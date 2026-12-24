@@ -18,7 +18,7 @@ use voltip_platform::foreground::from_exe_path;
 use voltip_platform::permissions::{Permission, PermissionReport};
 use voltip_platform::windows::{
     ConsentValue, ForegroundFacts, FrontWindow, InjectPreflight, IntegrityLevel, MicrophoneConsent, MicrophonePolicy, StackedWindow,
-    another_application_in_front, consent_store_app_key, is_paste_target, is_webview_image, microphone_consent,
+    another_application_in_front, consent_store_app_key, is_paste_target, is_webview_image, microphone_consent, no_application_because,
 };
 use windows_sys::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, HWND, RECT, S_OK};
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
@@ -83,14 +83,13 @@ pub fn inject_preflight() -> InjectPreflight {
 /// process image name (the same chain as the preflight) and the window's title, and with them the
 /// image's full path, which only the lookup of a better name reads. Voltip's own
 /// window, a WebView2 window and "no window has the focus" are no answer
-/// (`voltip_platform::windows::another_application_in_front`); a process that refuses to be
-/// opened is an error.
+/// (`voltip_platform::windows::another_application_in_front`), and the log says which; a process that
+/// refuses to be opened is an error.
 pub fn foreground_app() -> Result<Option<(ForegroundApp, String)>, String> {
-    let Some(hwnd) = front_window() else { return Ok(None) };
-    let Some(pid) = process_of(hwnd) else { return Ok(None) };
+    let Some((hwnd, pid)) = front_window().and_then(|hwnd| Some((hwnd, process_of(hwnd)?))) else { return Ok(unnamed(no_application_because(None))) };
     // SAFETY: no arguments.
     if pid == unsafe { GetCurrentProcessId() } {
-        return Ok(None);
+        return Ok(unnamed(no_application_because(Some(FrontWindow { own_process: true, webview: false }))));
     }
     // SAFETY: plain call with a valid access mask; a null handle is checked before use.
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
@@ -104,13 +103,21 @@ pub fn foreground_app() -> Result<Option<(ForegroundApp, String)>, String> {
 /// The application `process` runs, whose window `hwnd` is, and the full path of its image; `None`
 /// for a WebView2 window.
 fn application(process: HANDLE, hwnd: HWND) -> Option<(ForegroundApp, String)> {
-    let image = image_path(process)?;
-    if !another_application_in_front(Some(FrontWindow { own_process: false, webview: is_webview_image(&image) })) {
-        return None;
+    let Some((image, identity)) = image_path(process).and_then(|image| from_exe_path(&image).map(|identity| (image, identity))) else {
+        return unnamed(Some("unreadable image path"));
+    };
+    let none = no_application_because(Some(FrontWindow { own_process: false, webview: is_webview_image(&image) }));
+    if none.is_some() {
+        return unnamed(none);
     }
-    let identity = from_exe_path(&image)?;
     let app = ForegroundApp { app_id: identity.app_id, name: identity.name, title: window_title(hwnd), window: Some(hwnd as usize as u64) };
     Some((app, image))
+}
+
+/// No answer about the window in front, with `why` in the log: neither its title nor its name.
+fn unnamed<T>(why: Option<&'static str>) -> Option<T> {
+    tracing::debug!(why, "the window in front names no application");
+    None
 }
 
 /// The window in front, as the top-level window it is part of: `GetForegroundWindow` can name a

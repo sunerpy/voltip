@@ -32,6 +32,13 @@
 //! replaces tao's, whose `DeviceEvent`s Voltip never uses, and nothing registers it again unless
 //! the app calls `set_device_event_filter`, which `make lint` keeps out of the tree.
 //!
+//! The keyboards are registered only while another program's window is in front
+//! ([`KeyboardReports`], [`follow_front`]). While one of Voltip's own is, Windows would not call the
+//! keyboard hook of a process that has them registered: each key would come as a report alone, and
+//! the second key's space would open the window's menu. The recorder, whose page is such a window,
+//! takes tao's registration away for the same reason. What the hooks miss over Voltip's own window
+//! before the registration is gone counts as elsewhere, but puts no hook back: they are there.
+//!
 //! An event a low-level hook keeps (the swallowed mouse trigger) reaches neither Raw Input nor the
 //! async key state, so the mouse hook records the trigger button's state itself ([`is_down`]).
 //!
@@ -58,7 +65,8 @@ use windows_sys::Win32::Foundation::{ERROR_CLASS_ALREADY_EXISTS, GetLastError, H
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Power::{HPOWERNOTIFY, RegisterSuspendResumeNotification, UnregisterSuspendResumeNotification};
 use windows_sys::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification};
-use windows_sys::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
+use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
+use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyboardLayout, GetKeyboardLayoutList, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_CONTROL,
     VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_MENU, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_SHIFT, VkKeyScanExW,
@@ -68,16 +76,16 @@ use windows_sys::Win32::UI::Input::{
     RIM_TYPEMOUSE, RegisterRawInputDevices,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow, GetMessageTime,
-    GetMessageW, GetWindowThreadProcessId, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE,
-    PM_QS_INPUT, PM_REMOVE, PeekMessageW, PostThreadMessageW, RI_KEY_BREAK, RI_KEY_E0, RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_4_UP, RI_MOUSE_BUTTON_5_DOWN,
-    RI_MOUSE_BUTTON_5_UP, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_UP, RI_MOUSE_RIGHT_BUTTON_DOWN, RegisterClassW,
-    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WINDOWS_HOOK_ID, WM_INPUT, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_MBUTTONDOWN,
-    WM_MBUTTONUP, WM_QUIT, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
-    XBUTTON1, XBUTTON2,
+    CallNextHookEx, CreateWindowExW, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyWindow, DispatchMessageW, EVENT_SYSTEM_FOREGROUND, GA_ROOT,
+    GetAncestor, GetForegroundWindow, GetMessageTime, GetMessageW, GetWindowThreadProcessId, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED,
+    LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PM_QS_INPUT, PM_REMOVE, PeekMessageW, PostThreadMessageW, RI_KEY_BREAK, RI_KEY_E0,
+    RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_4_UP, RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_BUTTON_5_UP, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN,
+    RI_MOUSE_MIDDLE_BUTTON_UP, RI_MOUSE_RIGHT_BUTTON_DOWN, RegisterClassW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL,
+    WINDOWS_HOOK_ID, WINEVENT_OUTOFCONTEXT, WM_INPUT, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT, WM_RBUTTONDOWN,
+    WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, XBUTTON1, XBUTTON2,
 };
 
-use crate::watch::{self, Called, HookWatch, Recovery, What, later, recovery_for_message};
+use crate::watch::{self, Called, HookWatch, KeyboardReports, Recovery, What, later, recovery_for_message};
 
 // The constants the host-independent rules in `watch.rs` spell out themselves.
 const _: () = assert!(watch::WM_POWERBROADCAST == windows_sys::Win32::UI::WindowsAndMessaging::WM_POWERBROADCAST);
@@ -85,6 +93,9 @@ const _: () = assert!(watch::WM_WTSSESSION_CHANGE == windows_sys::Win32::UI::Win
 const _: () = assert!(watch::PBT_APMRESUMEAUTOMATIC as u32 == windows_sys::Win32::UI::WindowsAndMessaging::PBT_APMRESUMEAUTOMATIC);
 const _: () = assert!(watch::PBT_APMRESUMESUSPEND as u32 == windows_sys::Win32::UI::WindowsAndMessaging::PBT_APMRESUMESUSPEND);
 const _: () = assert!(watch::WTS_SESSION_UNLOCK as u32 == windows_sys::Win32::UI::WindowsAndMessaging::WTS_SESSION_UNLOCK);
+
+/// To the hook thread itself: [`renew_keyboard_hook`], once no hook is being called.
+const WM_RENEW: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 2;
 
 /// A thread message that removes the hooks without telling the watch, as the system does (the
 /// tests' stand-in for `LowLevelHooksTimeout`).
@@ -380,6 +391,10 @@ struct HookState {
     mouse: HookWatch,
     /// Raw Input against both hooks, event by event.
     called: Called,
+    /// Whether Raw Input reports the keyboards as well.
+    reports: KeyboardReports,
+    /// [`own_window_in_front`]; the tests have no window.
+    own_in_front: fn() -> bool,
     /// The application in front did not see the trigger button go down: the hook kept its last press, or
     /// the button went down before the hook started and Windows does not know of it.
     kept: bool,
@@ -404,7 +419,16 @@ struct Missed {
 
 impl HookState {
     fn new(listener: Listener, synthetic: bool) -> Self {
-        Self { listener, synthetic, keys: HookWatch::new(), mouse: HookWatch::new(), called: Called::default(), kept: true }
+        Self {
+            listener,
+            synthetic,
+            keys: HookWatch::new(),
+            mouse: HookWatch::new(),
+            called: Called::default(),
+            reports: KeyboardReports::default(),
+            own_in_front: own_window_in_front,
+            kept: true,
+        }
     }
 
     /// What a key is by the name that Raw Input has for it.
@@ -425,8 +449,13 @@ impl HookState {
 
     /// Whether the hook was called for what Raw Input says of an event at `time`.
     fn on_raw(&mut self, event: RawEvent, time: u32) -> RawStep {
+        // Over Voltip's own window Windows calls no keyboard hook until the registration of the
+        // keyboards is gone: a key there is no reason to put the hooks back. If they are gone, the
+        // next press over another program says so. The mice stay registered, so a click the mouse
+        // hook missed there counts against it as elsewhere.
+        let own_window = event.press && !event.mouse && (self.own_in_front)();
         let watch = if event.mouse { &mut self.mouse } else { &mut self.keys };
-        let recovery = if event.press { watch.on_raw(Instant::now()) } else { None };
+        let recovery = if event.press && !own_window { watch.on_raw(Instant::now()) } else { None };
         let (what, down) = match (event.trigger, event.key) {
             (Some(down), _) => (What::Trigger, down),
             (None, Some(key)) => (What::Key(key), event.press),
@@ -438,7 +467,11 @@ impl HookState {
         }
         // At once: what joins the trigger is the hook's again.
         let starts = (what, down) == (What::Trigger, true) && self.listener.is_a_new_press();
-        RawStep { recovery: starts.then_some(Recovery::Removed).or(recovery), missed: Some(Missed { what, down, origin: self.origin(event.injected) }) }
+        if starts && own_window {
+            tracing::debug!("the lone-key hook was not called over Voltip's own window; Raw Input reported the press");
+        }
+        let recovery = (starts && !own_window).then_some(Recovery::NotCalled).or(recovery);
+        RawStep { recovery, missed: Some(Missed { what, down, origin: self.origin(event.injected) }) }
     }
 
     /// Fold what went past the hook. Whether to tap the mask key.
@@ -491,6 +524,8 @@ static FORCED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::
 thread_local! {
     /// The hook thread's two hooks (null when not installed).
     static HOOKS: Cell<(HHOOK, HHOOK)> = const { Cell::new((null_mut(), null_mut())) };
+    /// The window that this thread's [`Watcher`] gets the reports with.
+    static WATCHER: Cell<HWND> = const { Cell::new(null_mut()) };
 }
 
 fn state() -> MutexGuard<'static, Option<HookState>> {
@@ -565,6 +600,11 @@ fn run(listener: Listener, synthetic: bool, ready: &mpsc::SyncSender<Result<(u32
     let trigger = listener.trigger();
     let key = trigger.map_or("recorder", SoloKey::as_str);
     let keyboard = listener.needs_keyboard();
+    if trigger.is_none() {
+        // The recorder's page is in front, and tao has the keyboards registered until a lone key's
+        // watcher replaces it.
+        send_reports(KEYBOARDS, null_mut());
+    }
     // Every key and click on the computer waits for this thread, and Windows removes a hook that lets
     // them wait. It must not queue behind a busy program, which it does below the normal priority: Task
     // Scheduler starts programs there.
@@ -595,7 +635,7 @@ fn run(listener: Listener, synthetic: bool, ready: &mpsc::SyncSender<Result<(u32
     // without: it runs for seconds, with the user looking.
     let window = trigger.and_then(|_| {
         Watcher::open(keyboard)
-            .map_err(|e| tracing::warn!(key = %key, error = %e, "the lone-key hook's watch window is missing; a removed hook is not put back"))
+            .map_err(|e| tracing::warn!(key = %key, error = %e, "the lone-key hook's watch window is missing; a hook that is not called is not put back"))
             .ok()
     });
     // SAFETY: no arguments; always succeeds.
@@ -608,6 +648,10 @@ fn run(listener: Listener, synthetic: bool, ready: &mpsc::SyncSender<Result<(u32
         if msg.hwnd.is_null() && msg.message == WM_FORCE_UNHOOK {
             uninstall();
             FORCED.fetch_add(1, Ordering::SeqCst);
+            continue;
+        }
+        if msg.hwnd.is_null() && msg.message == WM_RENEW {
+            renew_keyboard_hook();
             continue;
         }
         // SAFETY: a message GetMessageW filled in, handed to its window's procedure.
@@ -650,6 +694,25 @@ fn uninstall() {
     unhook(mouse);
 }
 
+/// Set the keyboard hook anew, before the one there goes. Over Voltip's own window no report tells of
+/// a hook that Windows removed, so the time there starts with one that is called. There is no moment
+/// without a hook, so nobody hears of it and a hold goes on.
+fn renew_keyboard_hook() {
+    let (old, mouse) = HOOKS.get();
+    if old.is_null() {
+        return;
+    }
+    // SAFETY: a null module name asks for the executable's own handle, which stays valid;
+    // `keyboard_proc` has the HOOKPROC signature and lives for the whole program.
+    let new = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), GetModuleHandleW(std::ptr::null()), 0) };
+    if new.is_null() {
+        tracing::warn!(error = %std::io::Error::last_os_error(), "the keyboard hook was not set anew; the one there stays");
+        return;
+    }
+    HOOKS.set((new, mouse));
+    unhook(old);
+}
+
 fn unhook(hook: HHOOK) {
     if !hook.is_null() {
         // SAFETY: a handle SetWindowsHookExW returned on this thread, unhooked once.
@@ -664,9 +727,10 @@ fn resume(tracker: &mut SoloTracker, pressed_at: &mut Option<Instant>, down: boo
     *pressed_at = down.then(Instant::now);
 }
 
-/// Put the hooks back (docs/dictation.md §29) and report it. When Windows refuses, [`SoloEdge::Lost`]
-/// says so; the watch keeps counting and the next verdict, wake or unlock tries again.
-fn put_back(recovery: Recovery) {
+/// Put the hooks back (docs/dictation.md §29) and report it. `missed_by` names the hook that was not
+/// called, for the log. When Windows refuses, [`SoloEdge::Lost`] says so; the watch keeps counting and the next
+/// verdict, wake or unlock tries again.
+fn put_back(recovery: Recovery, missed_by: &'static str) {
     let Some((Some(key), keyboard)) = state().as_ref().map(|hook| (hook.listener.trigger(), hook.listener.needs_keyboard())) else { return };
     uninstall();
     let installed = install(keyboard);
@@ -681,14 +745,16 @@ fn put_back(recovery: Recovery) {
         Ok(()) => {
             // Raw Input went on reporting the keys while there was no hook, so what it said holds.
             // Asleep or locked nobody did.
-            if recovery != Recovery::Removed {
+            if recovery == Recovery::NotCalled {
+                tracing::warn!(key = %key, why = recovery.as_str(), hook = missed_by, held = down, "lone-key hooks put back");
+            } else {
                 resume(tracker, pressed_at, down);
+                tracing::info!(key = %key, why = recovery.as_str(), hook = missed_by, held = down, "lone-key hooks put back");
             }
-            tracing::warn!(key = %key, why = recovery.as_str(), held = down, "lone-key hooks put back");
             let _ = edges.tx.send(SoloEdge::Recovered);
         }
         Err(e) => {
-            tracing::warn!(key = %key, why = recovery.as_str(), error = %e, "lone-key hooks could not be put back");
+            tracing::warn!(key = %key, why = recovery.as_str(), hook = missed_by, error = %e, "lone-key hooks could not be put back");
             let _ = edges.tx.send(SoloEdge::Lost(SoloLoss::Hook));
         }
     }
@@ -741,7 +807,11 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
                 && !late
                 && !verdict.swallow
             {
-                hook.called.awaits_report(what, down, info.time);
+                if hook.reports.on() {
+                    hook.called.awaits_report(what, down, info.time);
+                } else {
+                    hook.called.stands_alone(what, down, info.time);
+                }
             }
             hook.tell();
         }
@@ -779,7 +849,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
         });
         let late = event.is_some_and(|(what, _, down)| read_reports_until(WH_MOUSE_LL, what, down, info.time));
         if let Some(hook) = state().as_mut() {
-            // Every move calls back: a live mouse hook is never judged removed.
+            // Every move calls back: a live mouse hook is never put back.
             hook.mouse.on_hook();
             let mut swallow = false;
             if let Some((what, button, down)) = event
@@ -801,13 +871,83 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
     unsafe { CallNextHookEx(null_mut(), code, wparam, lparam) }
 }
 
-/// The hook thread's hidden window: Raw Input of the devices the hooks watch, the power and the
-/// session notifications. Dropping it unregisters all three.
+/// The hook thread's hidden window: Raw Input of the devices the hooks watch, the window that comes
+/// to the front, the power and the session notifications. Dropping it unregisters all four.
 struct Watcher {
     hwnd: HWND,
     power: HPOWERNOTIFY,
     session: bool,
-    raw: Vec<RAWINPUTDEVICE>,
+    /// The mice are registered. [`HookState::reports`] says so of the keyboards.
+    mice: bool,
+    /// Calls [`front_changed`]; null without a keyboard hook.
+    front: HWINEVENTHOOK,
+}
+
+/// The devices of the generic desktop page that the hooks watch, by their usage.
+const MICE: u16 = 0x02;
+const KEYBOARDS: u16 = 0x06;
+
+/// Have Raw Input send the reports of all `devices` to `target`, in the background as well; null takes
+/// them away from whatever window of this process has them.
+fn send_reports(devices: u16, target: HWND) -> bool {
+    let flags = if target.is_null() { RIDEV_REMOVE } else { RIDEV_INPUTSINK };
+    let device = RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: devices, dwFlags: flags, hwndTarget: target };
+    // SAFETY: an initialised RAWINPUTDEVICE and its exact size.
+    unsafe { RegisterRawInputDevices(&raw const device, 1, std::mem::size_of::<RAWINPUTDEVICE>() as u32) != 0 }
+}
+
+/// Register the keyboards with this thread's window, or take the registration away; whether Windows
+/// does as asked now. Taking away what is not there fails.
+fn register_keyboards(on: bool) -> bool {
+    let done = send_reports(KEYBOARDS, if on { WATCHER.get() } else { null_mut() });
+    if on && !done {
+        tracing::warn!(error = %std::io::Error::last_os_error(), "RegisterRawInputDevices failed; a key that the lone-key hook misses goes unnoticed");
+    }
+    done || !on
+}
+
+/// Whether the window in front is Voltip's own. `GetForegroundWindow` can name a window of the WebView2
+/// runtime inside it, so the top-level window counts.
+fn own_window_in_front() -> bool {
+    let mut process = 0;
+    // SAFETY: plain Win32 calls; a null or stale window makes them return null and 0, and `process` is
+    // a valid out-pointer.
+    unsafe {
+        let front = GetForegroundWindow();
+        let root = GetAncestor(front, GA_ROOT);
+        GetWindowThreadProcessId(if root.is_null() { front } else { root }, &raw mut process);
+        process != 0 && process == GetCurrentProcessId()
+    }
+}
+
+/// The hook starts, or another window has come to the front: have the keyboards registered only while that
+/// is another program's ([`KeyboardReports`]). `register` asks Windows. The reports that wait in the
+/// thread's queue stay there and are read in their turn, whatever becomes of the registration. What
+/// was done: registered or not, nothing without a change.
+fn follow_front(register: impl FnOnce(bool) -> bool) -> Option<bool> {
+    let on = state().as_ref().and_then(|hook| hook.reports.wanted((hook.own_in_front)()))?;
+    if !register(on) {
+        return None;
+    }
+    if let Some(hook) = state().as_mut() {
+        hook.reports.now(on);
+        if !on {
+            hook.called.reports_end();
+        }
+    }
+    let front = if on { "another program's window" } else { "Voltip's own window" };
+    tracing::debug!(registered = on, "Raw Input of the keyboards, with {front} in front");
+    Some(on)
+}
+
+/// Windows calls this for the window that came to the front whenever the thread asks for a message, in the
+/// middle of [`next_report`] too, where nothing of the state is locked. A hook may be running then, so
+/// the new one waits for the thread's loop.
+unsafe extern "system" fn front_changed(_hook: HWINEVENTHOOK, _event: u32, _window: HWND, _object: i32, _child: i32, _thread: u32, _time: u32) {
+    if follow_front(register_keyboards) == Some(false) {
+        // SAFETY: this thread's own id and a message without pointers.
+        unsafe { PostThreadMessageW(GetCurrentThreadId(), WM_RENEW, 0, 0) };
+    }
 }
 
 /// Window class of [`Watcher`], NUL-terminated UTF-16.
@@ -858,16 +998,21 @@ impl Watcher {
         if hwnd.is_null() {
             return Err(format!("CreateWindowEx 失败（{}）", std::io::Error::last_os_error()));
         }
-        let mut watcher = Self { hwnd, power: 0, session: false, raw: Vec::new() };
-        // Generic desktop: mice (usage 2) for the mouse hook, keyboards (usage 6) for the keyboard
-        // hook.
-        let device = |usage| RAWINPUTDEVICE { usUsagePage: 0x01, usUsage: usage, dwFlags: RIDEV_INPUTSINK, hwndTarget: hwnd };
-        let devices: Vec<RAWINPUTDEVICE> = if keyboard { vec![device(0x02), device(0x06)] } else { vec![device(0x02)] };
-        // SAFETY: initialised RAWINPUTDEVICE values, their count and their exact size.
-        if unsafe { RegisterRawInputDevices(devices.as_ptr(), devices.len() as u32, std::mem::size_of::<RAWINPUTDEVICE>() as u32) } != 0 {
-            watcher.raw = devices;
-        } else {
-            tracing::warn!(error = %std::io::Error::last_os_error(), "RegisterRawInputDevices failed; a removed lone-key hook is not noticed");
+        let mut watcher = Self { hwnd, power: 0, session: false, mice: send_reports(MICE, hwnd), front: null_mut() };
+        if !watcher.mice {
+            tracing::warn!(error = %std::io::Error::last_os_error(), "RegisterRawInputDevices failed; a click that the lone-key hook misses goes unnoticed");
+        }
+        WATCHER.set(hwnd);
+        if keyboard {
+            // SAFETY: an out-of-context hook on every process and thread, whose callback this thread's
+            // message loop calls; it is removed on drop.
+            watcher.front =
+                unsafe { SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, null_mut(), Some(front_changed), 0, 0, WINEVENT_OUTOFCONTEXT) };
+            if watcher.front.is_null() {
+                tracing::warn!(error = %std::io::Error::last_os_error(), "SetWinEventHook failed; Raw Input of the keyboards stays as the hook starts with it");
+            }
+            // Which window comes next is heard from now on. The hooks were set a moment ago.
+            follow_front(register_keyboards);
         }
         // SAFETY: a window this thread owns; the handle is unregistered on drop.
         watcher.power = unsafe { RegisterSuspendResumeNotification(hwnd as HANDLE, DEVICE_NOTIFY_WINDOW_HANDLE) };
@@ -879,12 +1024,17 @@ impl Watcher {
 
 impl Drop for Watcher {
     fn drop(&mut self) {
-        if !self.raw.is_empty() {
-            let removal: Vec<RAWINPUTDEVICE> =
-                self.raw.iter().map(|device| RAWINPUTDEVICE { dwFlags: RIDEV_REMOVE, hwndTarget: null_mut(), ..*device }).collect();
-            // SAFETY: the registrations made in `open`, removed once.
-            unsafe { RegisterRawInputDevices(removal.as_ptr(), removal.len() as u32, std::mem::size_of::<RAWINPUTDEVICE>() as u32) };
+        if !self.front.is_null() {
+            // SAFETY: the handle SetWinEventHook returned on this thread, removed once.
+            unsafe { UnhookWinEvent(self.front) };
         }
+        if state().as_ref().is_some_and(|hook| hook.reports.on()) {
+            send_reports(KEYBOARDS, null_mut());
+        }
+        if self.mice {
+            send_reports(MICE, null_mut());
+        }
+        WATCHER.set(null_mut());
         if self.power != 0 {
             // SAFETY: the handle RegisterSuspendResumeNotification returned, unregistered once.
             unsafe { UnregisterSuspendResumeNotification(self.power) };
@@ -1060,7 +1210,12 @@ fn read_reports_until(calling: WINDOWS_HOOK_ID, what: What, down: bool, time: u3
     false
 }
 
-/// Fold one Raw Input report, whose message is stamped `time`: put the hooks back if they are gone,
+/// The log's name for the hook that a report is held against.
+const fn hook_name(mouse: bool) -> &'static str {
+    if mouse { "mouse" } else { "keyboard" }
+}
+
+/// Fold one Raw Input report, whose message is stamped `time`: put the hooks back if they are not called,
 /// unless it is the one that is `calling`, and do for the trigger what they would have done. What went
 /// past the hook, if this did.
 fn raw_input(input: &RAWINPUT, time: u32, calling: Option<WINDOWS_HOOK_ID>) -> Option<(What, bool)> {
@@ -1074,7 +1229,7 @@ fn raw_input(input: &RAWINPUT, time: u32, calling: Option<WINDOWS_HOOK_ID>) -> O
     if let Some(recovery) = recovery
         && calling != Some(if mouse { WH_MOUSE_LL } else { WH_KEYBOARD_LL })
     {
-        put_back(recovery);
+        put_back(recovery, hook_name(mouse));
     }
     let missed = missed?;
     // The key itself is through already; the mask key still keeps its release from being a lone one.
@@ -1105,7 +1260,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
             reported(&input, unsafe { GetMessageTime() } as u32);
         }
     } else if let Some(recovery) = recovery_for_message(message, wparam) {
-        put_back(recovery);
+        put_back(recovery, "both");
     }
     // SAFETY: every message also takes the default path (WM_INPUT's clean-up included).
     unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
@@ -1174,12 +1329,16 @@ mod tests {
     use std::cell::RefCell;
     use std::collections::VecDeque;
 
-    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Foundation::{CloseHandle, RECT};
     use windows_sys::Win32::System::Threading::{GetThreadPriority, OpenThread, THREAD_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::UI::Input::GetRegisteredRawInputDevices;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT_MOUSE, KEYEVENTF_EXTENDEDKEY, KLF_NOTELLSHELL, LoadKeyboardLayoutW, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, UnloadKeyboardLayout,
+        INPUT_MOUSE, KEYEVENTF_EXTENDEDKEY, KLF_NOTELLSHELL, LoadKeyboardLayoutW, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP,
+        MOUSEINPUT, UnloadKeyboardLayout,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_MOUSEMOVE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, PostMessageW, SW_HIDE, SW_SHOW, SetCursorPos, ShowWindow, WM_MOUSEMOVE, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    };
 
     use super::*;
 
@@ -1198,18 +1357,13 @@ mod tests {
     }
 
     fn xbutton(which: u16, up: bool) -> INPUT {
+        mouse(if up { MOUSEEVENTF_XUP } else { MOUSEEVENTF_XDOWN }, which)
+    }
+
+    fn mouse(flags: u32, which: u16) -> INPUT {
         INPUT {
             r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 {
-                mi: MOUSEINPUT {
-                    dx: 0,
-                    dy: 0,
-                    mouseData: u32::from(which),
-                    dwFlags: if up { MOUSEEVENTF_XUP } else { MOUSEEVENTF_XDOWN },
-                    time: 0,
-                    dwExtraInfo: 0,
-                },
-            },
+            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: u32::from(which), dwFlags: flags, time: 0, dwExtraInfo: 0 } },
         }
     }
 
@@ -1300,6 +1454,20 @@ mod tests {
 
     /// Whether Windows says that the trigger is down ([`listening`]).
     static FINGER: AtomicBool = AtomicBool::new(false);
+    /// Whether a window of Voltip's own is in front ([`listening`]).
+    static OWN_WINDOW: AtomicBool = AtomicBool::new(false);
+
+    /// The thread hears that another window came to the front, Voltip's `own` or another program's. What
+    /// it asks Windows for: to register the keyboards or to take the registration away.
+    fn comes_to_the_front(own: bool) -> Option<bool> {
+        OWN_WINDOW.store(own, Ordering::SeqCst);
+        let mut asked = None;
+        follow_front(|on| {
+            asked = Some(on);
+            true
+        });
+        asked
+    }
 
     /// Hand the keyboard hook's procedure one event the way Windows does; whether it kept it. No
     /// desktop takes part, so these tests run anywhere.
@@ -1464,6 +1632,223 @@ mod tests {
             right_alt_reported(true, by_device, 9_000);
             right_alt_reported(false, by_device, 9_080);
             assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Release], "and the press that ends it");
+        }
+    }
+
+    /// docs/dictation.md §29.1: Windows calls no keyboard hook over Voltip's own window while the
+    /// keyboards are registered. In a run log each of the six presses of Right Alt there put the hooks
+    /// back, which changed nothing, and the settings said that the key had recovered. A press counts all
+    /// the same; the hooks stay, until one is missed over another program.
+    #[test]
+    fn regression_a_press_missed_over_the_apps_own_window_counts_and_the_hooks_stay() {
+        let _serial = serial();
+        // Two missed presses, two seconds ago: with a third one the hook is put back.
+        let two_missed = || {
+            let earlier = Instant::now().checked_sub(Duration::from_secs(2)).expect("the computer has run for longer");
+            if let Some(hook) = state().as_mut() {
+                assert_eq!((hook.keys.on_raw(earlier), hook.keys.on_raw(earlier)), (None, None));
+            }
+        };
+        for by_device in [false, true] {
+            let _hooks = NoHooks;
+            let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+            // The thread has not heard of the window yet.
+            OWN_WINDOW.store(true, Ordering::SeqCst);
+            two_missed();
+            for start in [1_000, 3_000] {
+                right_alt_reported(true, by_device, start);
+                right_alt_reported(false, by_device, start + 80);
+                key_reported(u16::from(b'C'), true, start + 500);
+                key_reported(u16::from(b'C'), false, start + 560);
+                assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Press, SoloEdge::Release], "by a device: {by_device}");
+            }
+            OWN_WINDOW.store(false, Ordering::SeqCst);
+            key_reported(u16::from(b'C'), true, 5_000);
+            assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Recovered], "the third key missed over another program");
+            right_alt_reported(true, by_device, 7_000);
+            right_alt_reported(false, by_device, 7_080);
+            assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Recovered, SoloEdge::Press, SoloEdge::Release]);
+        }
+    }
+
+    /// docs/dictation.md §29.1: the mice are registered whatever window is in front. A back button that
+    /// the mouse hook missed over Voltip's own window means what it means elsewhere, that the hook is
+    /// gone: without it each click would also reach the page.
+    #[test]
+    fn regression_a_click_missed_over_the_apps_own_window_puts_the_hooks_back() {
+        let _serial = serial();
+        for own in [true, false] {
+            let _hooks = NoHooks;
+            let rx = listening(SoloKey::MouseBack, &[]);
+            let _button = back_button();
+            OWN_WINDOW.store(own, Ordering::SeqCst);
+            back_reported(true, 1_000);
+            back_reported(false, 1_080);
+            assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Recovered, SoloEdge::Press, SoloEdge::Release], "own window: {own}");
+        }
+    }
+
+    /// docs/dictation.md §29.1: no report tells of a hook that Windows removed before Voltip's own
+    /// window came to the front, so the lone key was dead there until another program was in front
+    /// again. The time there starts with a new keyboard hook, set by the thread's loop, and a hold
+    /// goes on.
+    #[test]
+    fn regression_the_keyboard_hook_is_set_anew_for_the_apps_own_window() {
+        let _serial = serial();
+        let _hooks = NoHooks;
+        let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+        install(true).expect("hooks");
+        let before = HOOKS.get();
+        // A thread gets its message queue with the first message it asks for.
+        let mut msg = MSG::default();
+        // SAFETY: a writable MSG; the messages of this thread.
+        unsafe { PeekMessageW(&raw mut msg, null_mut(), WM_RENEW, WM_RENEW, PM_NOREMOVE) };
+        let mut comes = |own: bool| {
+            OWN_WINDOW.store(own, Ordering::SeqCst);
+            // SAFETY: the callback uses none of its arguments.
+            unsafe { front_changed(null_mut(), EVENT_SYSTEM_FOREGROUND, null_mut(), 0, 0, 0, 0) };
+            // SAFETY: as above.
+            unsafe { PeekMessageW(&raw mut msg, null_mut(), WM_RENEW, WM_RENEW, PM_REMOVE) != 0 }
+        };
+        assert!(comes(true) && !comes(true), "asked for once");
+        assert_eq!(HOOKS.get(), before, "not while a hook may be running");
+        assert!(!hooked_at(RIGHT_ALT, true, 0, 0, 1_000));
+        renew_keyboard_hook();
+        let after = HOOKS.get();
+        assert!(after.0 != before.0 && !after.0.is_null(), "a new keyboard hook");
+        assert_eq!(after.1, before.1, "the mouse hook stays");
+        assert!(!hooked_at(RIGHT_ALT, false, 0, 0, 1_400));
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Press, SoloEdge::Release], "and nobody hears of it");
+        uninstall();
+        renew_keyboard_hook();
+        assert_eq!(HOOKS.get(), (null_mut(), null_mut()), "no hook where there was none");
+    }
+
+    /// docs/dictation.md §29.1: the registration goes when a window of Voltip's own comes to the front,
+    /// so that the hook is called there and keeps the second key's space, and comes back with another
+    /// program's. Hooks put back in between change nothing about it.
+    #[test]
+    fn regression_the_hook_keeps_the_second_key_from_the_apps_own_window() {
+        let _serial = serial();
+        let _hooks = NoHooks;
+        let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+        assert_eq!(comes_to_the_front(true), Some(false));
+        assert_eq!(comes_to_the_front(true), None, "a dialog of Voltip's own");
+        put_back(Recovery::Unlocked, "both");
+        assert_eq!(comes_to_the_front(true), None);
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Recovered]);
+        // No reports: the hook is called for all of it.
+        assert!(!hooked_at(RIGHT_ALT, true, 0, 0, 1_000));
+        assert!(hooked_at(SPACE, true, 0, 0, 1_050) && hooked_at(SPACE, false, 0, 0, 1_100), "the space opens no window menu");
+        assert!(!hooked_at(RIGHT_ALT, false, 0, 0, 1_150));
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Press, SoloEdge::Joined(SoloCombo::Space), SoloEdge::Release]);
+        assert_eq!(comes_to_the_front(false), Some(true));
+        assert_eq!(comes_to_the_front(false), None);
+    }
+
+    /// docs/dictation.md §29.1: the window in front changes in the middle of a hold. Its release ends it,
+    /// whichever of the hook and Raw Input tells of it, and no more than once.
+    #[test]
+    fn a_hold_ends_when_the_window_in_front_changes_during_it() {
+        let _serial = serial();
+        let called = |down, time| assert!(!hooked_at(RIGHT_ALT, down, 0, 0, time));
+        let told = |rx: &mpsc::Receiver<SoloEdge>| rx.try_iter().collect::<Vec<_>>();
+        let _hooks = NoHooks;
+
+        // Over another program first, then over Voltip's own window.
+        let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+        called(true, 1_000);
+        right_alt_reported(true, true, 1_000);
+        comes_to_the_front(true);
+        called(false, 1_400);
+        assert_eq!(told(&rx), [SoloEdge::Press, SoloEdge::Release]);
+
+        // The other way round.
+        called(true, 3_000);
+        comes_to_the_front(false);
+        called(false, 3_400);
+        right_alt_reported(false, true, 3_400);
+        assert_eq!(told(&rx), [SoloEdge::Press, SoloEdge::Release]);
+
+        // Voltip's own window is in front and the registration still there: the release has a report
+        // alone, which is read once the registration is gone.
+        called(true, 5_000);
+        right_alt_reported(true, true, 5_000);
+        waiting(|| right_alt_reported(false, true, 5_400));
+        comes_to_the_front(true);
+        read_queue();
+        assert_eq!(told(&rx), [SoloEdge::Press, SoloEdge::Release]);
+
+        // The same for the press.
+        comes_to_the_front(false);
+        waiting(|| right_alt_reported(true, true, 7_000));
+        comes_to_the_front(true);
+        called(false, 7_400);
+        assert_eq!(told(&rx), [SoloEdge::Press, SoloEdge::Release]);
+        read_queue();
+        called(true, 9_000);
+        called(false, 9_080);
+        assert_eq!(told(&rx), [SoloEdge::Press, SoloEdge::Release], "the next hold");
+    }
+
+    /// docs/dictation.md §29.1: reports wait in the thread's queue while the window in front changes, there
+    /// and back. Those of what the hook was called for are no missed ones when they are read, nor is one
+    /// that comes because the keyboards are registered between the call and the report. A key that
+    /// went past the hook is missed once.
+    #[test]
+    fn reports_from_before_the_window_in_front_changed_count_once() {
+        let _serial = serial();
+        let missed = || std::iter::from_fn(|| queued(None)).filter(|(input, time)| raw_input(input, *time, None).is_some()).count();
+        for back_again in [false, true] {
+            let _hooks = NoHooks;
+            let _rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+            let changes = || {
+                comes_to_the_front(true);
+                if back_again {
+                    comes_to_the_front(false);
+                }
+            };
+            for (down, time) in [(true, 1_000), (false, 1_080)] {
+                comes_to_the_front(false);
+                hooked_at(RIGHT_ALT, down, 0, 0, time);
+                waiting(|| right_alt_reported(down, true, time));
+                changes();
+                assert_eq!(missed(), 0, "down: {down}, back again: {back_again}");
+                comes_to_the_front(false);
+                waiting(|| right_alt_reported(down, true, time + 2_000));
+                changes();
+                assert_eq!(missed(), 1, "down: {down}, back again: {back_again}");
+            }
+            for (down, time) in [(true, 5_000), (false, 5_080)] {
+                comes_to_the_front(true);
+                hooked_at(RIGHT_ALT, down, 0, 0, time);
+                comes_to_the_front(false);
+                waiting(|| right_alt_reported(down, true, time));
+                assert_eq!(missed(), 0, "down: {down}");
+            }
+        }
+    }
+
+    /// docs/dictation.md §29.1: over Voltip's own window no report settles what the hook was called for.
+    /// Right afterwards the hook misses a press over another program: it is not that call's.
+    #[test]
+    fn regression_a_press_over_the_apps_own_window_hides_no_missed_one() {
+        let _serial = serial();
+        for by_device in [false, true] {
+            let _hooks = NoHooks;
+            let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+            // Called for this one too, whose report the removal of the registration forestalls.
+            let flags = if by_device { 0 } else { LLKHF_INJECTED };
+            hooked_at(RIGHT_ALT, true, flags, 0, 900);
+            comes_to_the_front(true);
+            for (down, time) in [(false, 960), (true, 1_200), (false, 1_260)] {
+                hooked_at(RIGHT_ALT, down, flags, 0, time);
+            }
+            assert_eq!(presses(&rx), [SoloEdge::Press, SoloEdge::Release, SoloEdge::Press, SoloEdge::Release]);
+            comes_to_the_front(false);
+            right_alt_reported(true, by_device, 1_700);
+            right_alt_reported(false, by_device, 1_780);
+            assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Recovered, SoloEdge::Press, SoloEdge::Release], "by a device: {by_device}");
         }
     }
 
@@ -1938,13 +2323,13 @@ mod tests {
         let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
         hooked_at(RIGHT_ALT, true, 0, 0, 1_000);
         assert_eq!(presses(&rx), [SoloEdge::Press]);
-        put_back(Recovery::Removed);
+        put_back(Recovery::NotCalled, "keyboard");
         right_alt_reported(false, true, 3_000);
         assert_eq!(presses(&rx), [SoloEdge::Release]);
         // So does a second key: the hook kept its press, and Raw Input tells its release.
         hooked_at(RIGHT_ALT, true, 0, 0, 4_000);
         assert!(hooked_at(SPACE, true, 0, 0, 4_050));
-        put_back(Recovery::Removed);
+        put_back(Recovery::NotCalled, "keyboard");
         key_reported(SPACE, false, 4_100);
         right_alt_reported(false, true, 4_150);
         assert!(!hooked_at(SPACE, true, 0, 0, 4_200), "the next space is typed");
@@ -2127,10 +2512,11 @@ mod tests {
         // The hook itself says whether a button is down.
         let reads: fn(&HeldKey) -> Option<bool> = if button.is_some() { is_down } else { |_| Some(FINGER.load(Ordering::SeqCst)) };
         let listener = Listener::Trigger { key, vk, button, combos: combos.to_vec(), tracker, edges: Edges::new(tx), reads, pressed_at: None };
-        *state() = Some(HookState::new(listener, false));
+        *state() = Some(HookState { own_in_front: || OWN_WINDOW.load(Ordering::SeqCst), ..HookState::new(listener, false) });
         LET_GO.store(false, Ordering::SeqCst);
         BUTTON_DOWN.store(false, Ordering::SeqCst);
         FINGER.store(false, Ordering::SeqCst);
+        assert_eq!(comes_to_the_front(false), Some(true), "another program is in front: Raw Input reports the keys");
         rx
     }
 
@@ -2385,6 +2771,171 @@ mod tests {
         assert!(!reached_the_system(SPACE));
         send(&[key(SPACE, true), xbutton(XBUTTON1, true)]);
         assert_eq!(next(&rx), Some(SoloEdge::Release));
+        backend.stop();
+    }
+
+    /// Window class and title of [`OwnWindow`], NUL-terminated UTF-16.
+    const OWN_CLASS_NAME: &str = "VoltipHooksOwnWindow";
+    const OWN_CLASS: [u16; OWN_CLASS_NAME.len() + 1] = utf16(OWN_CLASS_NAME);
+
+    /// How many times a space went down or up in [`OwnWindow`].
+    static SPACES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    unsafe extern "system" fn own_window_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        if matches!(message, WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP) && wparam == WPARAM::from(SPACE) {
+            SPACES.fetch_add(1, Ordering::SeqCst);
+        }
+        // SAFETY: the arguments Windows called this procedure with.
+        unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+    }
+
+    /// An ordinary window of this process, on a thread that pumps its messages; closed when dropped.
+    struct OwnWindow {
+        /// As a number: a window handle is not `Send`.
+        hwnd: usize,
+        thread_id: u32,
+        thread: Option<JoinHandle<()>>,
+    }
+
+    impl OwnWindow {
+        fn open() -> Self {
+            let (tx, rx) = mpsc::channel();
+            let thread = std::thread::spawn(move || {
+                // SAFETY: plain Win32 window creation and a message loop on this thread; the class and its
+                // name live for the whole program.
+                unsafe {
+                    let module = GetModuleHandleW(std::ptr::null());
+                    let class = WNDCLASSW { lpfnWndProc: Some(own_window_proc), hInstance: module, lpszClassName: OWN_CLASS.as_ptr(), ..WNDCLASSW::default() };
+                    // The class of an earlier test stays.
+                    RegisterClassW(&raw const class);
+                    let hwnd = CreateWindowExW(
+                        WS_EX_TOPMOST,
+                        OWN_CLASS.as_ptr(),
+                        OWN_CLASS.as_ptr(),
+                        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                        200,
+                        200,
+                        640,
+                        240,
+                        null_mut(),
+                        null_mut(),
+                        module,
+                        std::ptr::null(),
+                    );
+                    let _ = tx.send((hwnd as usize, GetCurrentThreadId()));
+                    let mut msg = MSG::default();
+                    while GetMessageW(&raw mut msg, null_mut(), 0, 0) > 0 {
+                        DispatchMessageW(&raw const msg);
+                    }
+                    DestroyWindow(hwnd);
+                }
+            });
+            let (hwnd, thread_id) = rx.recv_timeout(Duration::from_secs(5)).expect("the window's thread");
+            assert_ne!(hwnd, 0, "CreateWindowEx");
+            Self { hwnd, thread_id, thread: Some(thread) }
+        }
+
+        /// Show it and click it until it is in front: a program in the background may not put its window
+        /// there by itself, and a click right after a window is shown can miss it.
+        fn click_to_the_front(&self) {
+            wait_until("the window in front", || {
+                if !own_window_in_front() {
+                    let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+                    // SAFETY: this test's window and a RECT to write to.
+                    unsafe {
+                        ShowWindow(self.hwnd as HWND, SW_SHOW);
+                        GetWindowRect(self.hwnd as HWND, &raw mut rect);
+                        SetCursorPos(i32::midpoint(rect.left, rect.right), i32::midpoint(rect.top, rect.bottom));
+                    }
+                    send(&[mouse(MOUSEEVENTF_LEFTDOWN, 0), mouse(MOUSEEVENTF_LEFTUP, 0)]);
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                own_window_in_front()
+            });
+        }
+
+        fn hide(&self) {
+            // SAFETY: this test's window.
+            unsafe { ShowWindow(self.hwnd as HWND, SW_HIDE) };
+            wait_until("the window gone from the front", || !own_window_in_front());
+        }
+    }
+
+    impl Drop for OwnWindow {
+        fn drop(&mut self) {
+            // SAFETY: the id of the window's thread, whose loop this ends.
+            unsafe { PostThreadMessageW(self.thread_id, WM_QUIT, 0, 0) };
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    /// Whether this process has the keyboards registered for Raw Input.
+    fn keyboards_registered() -> bool {
+        let mut devices = [RAWINPUTDEVICE::default(); 8];
+        let mut count = devices.len() as u32;
+        // SAFETY: a buffer of `count` devices and their exact size.
+        let written = unsafe { GetRegisteredRawInputDevices(devices.as_mut_ptr(), &raw mut count, std::mem::size_of::<RAWINPUTDEVICE>() as u32) };
+        assert_ne!(written, u32::MAX, "GetRegisteredRawInputDevices");
+        devices[..written as usize].iter().any(|device| device.usUsage == KEYBOARDS)
+    }
+
+    /// docs/dictation.md §29.1: Windows calls no low-level keyboard hook over a window of the hook's own
+    /// process while that process has the keyboards registered for Raw Input. Over the settings page
+    /// each press came as a report alone, put the hooks back for nothing, and the second key's space
+    /// opened the window's menu. The hook hears a hold there from the first key on, and keeps the space,
+    /// whether the window is in front when it starts or comes to the front later.
+    #[test]
+    #[ignore = "needs an interactive Windows desktop"]
+    fn real_the_hook_hears_keys_over_the_apps_own_window() {
+        let _serial = serial();
+        let _up = LetGo(&[SPACE, RIGHT_CTRL]);
+        let window = OwnWindow::open();
+        for in_front_first in [true, false] {
+            if in_front_first {
+                window.click_to_the_front();
+            } else {
+                window.hide();
+            }
+            SPACES.store(0, Ordering::SeqCst);
+            let (tx, rx) = mpsc::channel();
+            let backend = start(SoloKey::RightCtrl, &[SoloCombo::Space], tx, false).expect("hooks");
+            if !in_front_first {
+                assert!(keyboards_registered(), "no window of this process is in front");
+                window.click_to_the_front();
+                wait_until("the thread hears of the window", || !keyboards_registered());
+            }
+            send(&[right_ctrl(false, 0), key(SPACE, false), key(SPACE, true), right_ctrl(true, 0)]);
+            let edges = [next(&rx), next(&rx), next(&rx)];
+            assert_eq!(edges, [Some(SoloEdge::Press), Some(SoloEdge::Joined(SoloCombo::Space)), Some(SoloEdge::Release)], "first: {in_front_first}");
+            assert_eq!(quiet(&rx), None);
+            assert_eq!((SPACES.load(Ordering::SeqCst), reached_the_system(SPACE)), (0, false), "the space reached the window");
+            window.hide();
+            wait_until("the thread hears of another program's window", keyboards_registered);
+            window.click_to_the_front();
+            wait_until("the thread hears of the window again", || !keyboards_registered());
+            backend.stop();
+            assert!(!keyboards_registered());
+            send(&[key(SPACE, false), key(SPACE, true)]);
+            wait_until("the window gets the next space", || SPACES.load(Ordering::SeqCst) == 2);
+        }
+    }
+
+    /// docs/dictation.md §29.1, §39.9: the page that records keys is Voltip's own window, and tao has the
+    /// keyboards registered from the start of the app.
+    #[test]
+    #[ignore = "needs an interactive Windows desktop"]
+    fn real_the_recorder_hears_keys_over_the_apps_own_window() {
+        let _serial = serial();
+        let _up = LetGo(&[RIGHT_CTRL]);
+        let window = OwnWindow::open();
+        window.click_to_the_front();
+        assert!(send_reports(KEYBOARDS, window.hwnd as HWND) && keyboards_registered());
+        let (tx, rx) = mpsc::channel();
+        let backend = record(&SoloCombo::ALL, tx, false).expect("hooks");
+        send(&[right_ctrl(false, 0), right_ctrl(true, 0)]);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(3)).ok(), Some(CapturedKeys::Solo { key: SoloKey::RightCtrl }));
         backend.stop();
     }
 

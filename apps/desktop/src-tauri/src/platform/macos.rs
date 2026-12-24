@@ -24,20 +24,30 @@ pub fn preferred_language() -> Option<String> {
 
 /// The frontmost application when a take starts (docs/dictation.md §18.2): its bundle identifier
 /// (the id) and localised name. Voltip itself, or an application without a bundle id, is no
-/// answer. No window title: reading it needs the Accessibility API, not used here. `NSWorkspace`
-/// is not main-thread-only, so the core's blocking thread may ask.
+/// answer, and the log says which. No window title: reading it needs the Accessibility API, not used
+/// here. `NSWorkspace` is not main-thread-only, so the core's blocking thread may ask.
 pub fn foreground_app() -> Result<Option<ForegroundApp>, String> {
-    let Some(front) = NSWorkspace::sharedWorkspace().frontmostApplication() else { return Ok(None) };
+    // Neither a title nor a name goes into the log.
+    let unnamed = |why: &str| tracing::debug!(why, "the window in front names no application");
+    let Some(front) = NSWorkspace::sharedWorkspace().frontmostApplication() else {
+        unnamed("no application in front");
+        return Ok(None);
+    };
     let current = NSRunningApplication::currentApplication();
     let current: &AnyObject = &current;
     if front.isEqual(Some(current)) {
+        unnamed("own window");
         return Ok(None);
     }
     let bundle = front.bundleIdentifier().map(|s| s.to_string());
     let name = front.localizedName().map(|s| s.to_string());
     // macOS names no window here; the front process stands in for it.
     let window = u64::try_from(front.processIdentifier()).ok();
-    Ok(from_bundle(bundle.as_deref(), name.as_deref()).map(|id| ForegroundApp { app_id: id.app_id, name: id.name, title: None, window }))
+    let Some(id) = from_bundle(bundle.as_deref(), name.as_deref()) else {
+        unnamed("an application without a bundle id");
+        return Ok(None);
+    };
+    Ok(Some(ForegroundApp { app_id: id.app_id, name: id.name, title: None, window }))
 }
 
 /// Both TCC states. The APIs are boolean (`AXIsProcessTrusted`,

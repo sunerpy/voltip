@@ -2,10 +2,13 @@
 //!
 //! - [`HookWatch`] (Windows): the system removes a low-level hook it finds slow without telling
 //!   anyone; Raw Input on the hook thread's own window keeps arriving. Presses Raw Input sees that
-//!   no hook callback saw prove the hook gone. A hook put back that still hears nothing (another
-//!   program's hook ahead of it keeps the input) is put back again less and less often.
+//!   no hook callback saw show that the hook is not called. A hook put back that still hears nothing
+//!   (another program's hook ahead of it keeps the input) is put back again less and less often.
 //! - [`Called`] (Windows): the events that no hook callback saw. Raw Input's report stands for each of
 //!   them at once, so nobody has to press twice.
+//! - [`KeyboardReports`] (Windows): the keyboards are registered for Raw Input only while another
+//!   program's window is in front, since the registration keeps the hook from being called over
+//!   Voltip's own.
 //! - [`recovery_for_message`] (Windows): waking from sleep and unlocking the session put the hook
 //!   back as well, whatever its state.
 //! - [`retry_after`] (macOS, X11): how long to wait before the next attempt to bring a hook back
@@ -13,10 +16,10 @@
 
 use std::time::{Duration, Instant};
 
-/// Presses Raw Input reports without a hook callback before the hook counts as removed…
+/// Presses Raw Input reports without a hook callback before the hook is put back…
 pub const LOST_AFTER_PRESSES: u32 = 3;
 /// …once the first of them is at least this old. No presses, no judgement: a hook nobody presses a
-/// key for is never taken for a removed one.
+/// key for is never put back.
 pub const LOST_AFTER: Duration = Duration::from_secs(1);
 /// The longest wait between two attempts to bring a hook back ([`retry_after`]).
 pub const RETRY_CAP: Duration = Duration::from_secs(60);
@@ -24,8 +27,9 @@ pub const RETRY_CAP: Duration = Duration::from_secs(60);
 /// Why a hook was put back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Recovery {
-    /// [`HookWatch`] found presses the hook never saw: the system removed it.
-    Removed,
+    /// Raw Input reported presses that the hook was not called for. Whether the system removed it or
+    /// another program's hook keeps them from it, Windows does not say.
+    NotCalled,
     /// The computer woke from sleep.
     Resumed,
     /// The session was unlocked.
@@ -39,7 +43,7 @@ impl Recovery {
     /// The log's name for it.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Removed => "removed",
+            Self::NotCalled => "not_called",
             Self::Resumed => "resumed",
             Self::Unlocked => "unlocked",
             Self::Reinstalled => "reinstalled",
@@ -101,7 +105,7 @@ impl HookWatch {
         self.on_reinstall();
         self.misses = self.misses.saturating_add(1);
         self.last = Some(now);
-        Some(Recovery::Removed)
+        Some(Recovery::NotCalled)
     }
 }
 
@@ -128,8 +132,18 @@ pub enum What {
 /// without a callback is one that the hook missed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Called {
-    /// Callbacks that Raw Input has yet to report: for what, whether it went down, and when.
-    waiting: Vec<(What, bool, u32)>,
+    /// Callbacks that Raw Input has not reported yet.
+    waiting: Vec<Callback>,
+}
+
+/// One callback: for what, whether it went down, and when.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Callback {
+    what: What,
+    down: bool,
+    time: u32,
+    /// Raw Input will report it. Without that, only a report of the same time is its own.
+    due: bool,
 }
 
 /// No thread is this far behind: a time that far ahead is one from before the clock's last turn.
@@ -143,21 +157,69 @@ pub const fn later(a: u32, b: u32) -> bool {
 impl Called {
     /// The hook was called for `what` going `down` or up at `time`, and Raw Input will report it.
     pub fn awaits_report(&mut self, what: What, down: bool, time: u32) {
-        self.forget_before(time);
-        self.waiting.push((what, down, time));
+        self.push(Callback { what, down, time, due: true });
+    }
+
+    /// As [`Called::awaits_report`], while the device is not registered: no report is due, and this
+    /// callback stands for no other event. Its own may still be reported, when the device is
+    /// registered before Windows gets to the report.
+    pub fn stands_alone(&mut self, what: What, down: bool, time: u32) {
+        self.push(Callback { what, down, time, due: false });
+    }
+
+    /// A registration is gone: only the reports sent before are still to come.
+    pub fn reports_end(&mut self) {
+        self.waiting.iter_mut().for_each(|callback| callback.due = false);
+    }
+
+    fn push(&mut self, callback: Callback) {
+        self.forget_before(callback.time);
+        self.waiting.push(callback);
     }
 
     /// The callbacks too old for a report of `time`.
     fn forget_before(&mut self, time: u32) {
-        self.waiting.retain(|(.., at)| time.wrapping_sub(*at) as i32 <= SAME_EVENT_MS as i32);
+        self.waiting.retain(|callback| time.wrapping_sub(callback.time) as i32 <= SAME_EVENT_MS as i32);
     }
 
     /// Raw Input reports that `what` went `down` or up at `time`; whether the hook was called for it.
     pub fn settle(&mut self, what: What, down: bool, time: u32) -> bool {
         self.forget_before(time);
         let apart = |at: u32| (time.wrapping_sub(at) as i32).unsigned_abs();
-        let own = self.waiting.iter().enumerate().filter(|(_, (w, d, _))| (*w, *d) == (what, down)).min_by_key(|(_, (.., at))| apart(*at)).map(|(i, _)| i);
+        let may_be = |c: &Callback| (c.what, c.down) == (what, down) && (c.due || c.time == time);
+        let own = self.waiting.iter().enumerate().filter(|(_, c)| may_be(c)).min_by_key(|(_, c)| apart(c.time)).map(|(i, _)| i);
         own.map(|i| self.waiting.remove(i)).is_some()
+    }
+}
+
+/// Whether the keyboards are registered for Raw Input beside the keyboard hook (Windows).
+///
+/// Windows does not call a low-level keyboard hook while a window of the hook's own process is in
+/// front and that process has the keyboards registered: the keys come as reports alone, and nothing
+/// keeps a second key from the window. Without the registration the hook is called there too. So the
+/// keyboards are registered only while the window in front is another program's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyboardReports {
+    /// `None` until Windows was asked: something else in the process may have registered them.
+    on: Option<bool>,
+}
+
+impl KeyboardReports {
+    /// What to ask Windows for: to register the keyboards (`true`), to remove the registration
+    /// (`false`), or nothing.
+    pub fn wanted(self, own_in_front: bool) -> Option<bool> {
+        let on = !own_in_front;
+        (self.on != Some(on)).then_some(on)
+    }
+
+    /// Windows did it.
+    pub fn now(&mut self, on: bool) {
+        self.on = Some(on);
+    }
+
+    /// Whether Raw Input reports the keys to the hook's thread.
+    pub fn on(self) -> bool {
+        self.on == Some(true)
     }
 }
 
@@ -216,14 +278,14 @@ mod tests {
         // The third press, but the first one is not a second old yet.
         assert_eq!(watch.on_raw(t0 + 999 * MS), None);
         // A fourth, a second after the first: the hook is gone.
-        assert_eq!(watch.on_raw(t0 + 1000 * MS), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 1000 * MS), Some(Recovery::NotCalled));
         // The verdict starts the count again; the hook put back calls back.
         assert_eq!(watch.on_raw(t0 + 1100 * MS), None);
         assert_eq!(watch.on_raw(t0 + 1200 * MS), None);
         watch.on_hook();
         assert_eq!(watch.on_raw(t0 + 1300 * MS), None);
         assert_eq!(watch.on_raw(t0 + 1400 * MS), None);
-        assert_eq!(watch.on_raw(t0 + 2300 * MS), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 2300 * MS), Some(Recovery::NotCalled));
     }
 
     #[test]
@@ -247,7 +309,7 @@ mod tests {
         watch.on_hook();
         assert_eq!(watch.on_raw(t0 + 100 * S), None);
         assert_eq!(watch.on_raw(t0 + 100 * S + 500 * MS), None);
-        assert_eq!(watch.on_raw(t0 + 101 * S), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 101 * S), Some(Recovery::NotCalled));
     }
 
     #[test]
@@ -261,13 +323,13 @@ mod tests {
         assert_eq!(watch.on_raw(t0 + 1000 * MS), None);
         assert_eq!(watch.on_raw(t0 + 1100 * MS), None);
         assert_eq!(watch.on_raw(t0 + 1900 * MS), None);
-        assert_eq!(watch.on_raw(t0 + 2000 * MS), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 2000 * MS), Some(Recovery::NotCalled));
         // A reinstall does not forget the verdicts no callback answered: the backoff stays.
         watch.on_reinstall();
         assert_eq!(watch.on_raw(t0 + 2100 * MS), None);
         assert_eq!(watch.on_raw(t0 + 2200 * MS), None);
         assert_eq!(watch.on_raw(t0 + 3100 * MS), None, "the second verdict waits 2 s after the first");
-        assert_eq!(watch.on_raw(t0 + 4000 * MS), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 4000 * MS), Some(Recovery::NotCalled));
     }
 
     const C: What = What::Key(0x43);
@@ -318,6 +380,46 @@ mod tests {
         assert!(later(3, u32::MAX - 2) && !later(u32::MAX - 2, 3) && !later(3, 3));
     }
 
+    /// Over the app's own window the keyboards are not registered, so no report comes for what the
+    /// hook was called for. Such a callback does not stand for the press that the hook misses over
+    /// another program right afterwards. Its own report may still come: Windows may have sent it
+    /// before the registration went, or be asked for reports between the call and the report.
+    #[test]
+    fn regression_a_callback_without_a_report_stands_for_its_own_event_alone() {
+        let mut called = Called::default();
+        called.stands_alone(What::Trigger, true, 1_000);
+        called.stands_alone(What::Trigger, false, 1_080);
+        assert!(called.settle(What::Trigger, false, 1_080), "its own report");
+        assert!(!called.settle(What::Trigger, true, 1_300), "another press");
+        // The same for one whose report was still to come when the registration went.
+        let mut called = Called::default();
+        called.awaits_report(C, true, 2_000);
+        called.awaits_report(C, false, 2_050);
+        called.reports_end();
+        assert!(called.settle(C, true, 2_000), "sent before");
+        assert!(!called.settle(C, false, 2_400), "another release");
+        // Registered again, each callback waits for its report as before.
+        called.awaits_report(C, true, 3_000);
+        assert!(called.settle(C, true, 3_004));
+    }
+
+    /// Windows calls no low-level keyboard hook over a window of a process that has the keyboards
+    /// registered: they are registered only while another program's window is in front.
+    #[test]
+    fn regression_the_keyboards_are_registered_only_while_another_program_is_in_front() {
+        let mut reports = KeyboardReports::default();
+        assert!(!reports.on(), "not by the hook yet");
+        assert_eq!(reports.wanted(true), Some(false), "whoever registered them");
+        reports.now(false);
+        assert_eq!((reports.on(), reports.wanted(true)), (false, None), "one own window after the other");
+        assert_eq!(reports.wanted(false), Some(true));
+        // Windows refused: the next window in front asks again.
+        assert_eq!(reports.wanted(false), Some(true));
+        reports.now(true);
+        assert_eq!((reports.on(), reports.wanted(false), reports.wanted(true)), (true, None, Some(false)));
+        assert_eq!(KeyboardReports::default().wanted(false), Some(true), "another program is in front when the hook starts");
+    }
+
     #[test]
     fn a_hook_callback_clears_the_count() {
         let t0 = Instant::now();
@@ -329,7 +431,7 @@ mod tests {
         assert_eq!(watch.on_raw(t0 + 1500 * MS), None);
         assert_eq!(watch.on_raw(t0 + 1600 * MS), None);
         assert_eq!(watch.on_raw(t0 + 2000 * MS), None, "the first counted press is 0.5 s old");
-        assert_eq!(watch.on_raw(t0 + 2500 * MS), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 2500 * MS), Some(Recovery::NotCalled));
         // A live hook calls back for every key: every press is preceded by its callback.
         let mut alive = HookWatch::new();
         for i in 0..100 {
@@ -352,6 +454,7 @@ mod tests {
         // Another message with the same parameter.
         assert_eq!(recovery_for_message(0x0100, PBT_APMRESUMEAUTOMATIC), None);
         assert_eq!(Recovery::Unlocked.as_str(), "unlocked");
+        assert_eq!(Recovery::NotCalled.as_str(), "not_called", "all that Raw Input shows");
     }
 
     #[test]

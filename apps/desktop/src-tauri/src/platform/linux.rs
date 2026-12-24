@@ -49,6 +49,12 @@ fn x_err(e: impl std::fmt::Display) -> String {
     format!("x11: {e}")
 }
 
+/// No answer about the window in front, with `why` in the log: neither its title nor its name.
+fn unnamed<T>(why: &'static str) -> Option<T> {
+    tracing::debug!(why, "the window in front names no application");
+    None
+}
+
 impl X11Probe {
     /// The focused application on `$DISPLAY`, `None` without one (pure Wayland, no session).
     pub fn foreground(&self) -> Result<Option<ForegroundApp>, String> {
@@ -57,7 +63,7 @@ impl X11Probe {
 
     /// [`X11Probe::foreground`] on an explicit display name (tests pass `None` / a test server).
     pub fn foreground_on(&self, display: Option<&OsStr>) -> Result<Option<ForegroundApp>, String> {
-        let Some(name) = display.and_then(OsStr::to_str).filter(|d| !d.is_empty()) else { return Ok(None) };
+        let Some(name) = display.and_then(OsStr::to_str).filter(|d| !d.is_empty()) else { return Ok(unnamed("the session names no application")) };
         // A previous probe still blocked on the server holds the lock: do not pile up behind it.
         let Some(mut guard) = self.display.try_lock() else {
             tracing::debug!("x11 probe busy (the previous one has not returned); no answer");
@@ -100,14 +106,16 @@ impl X11Probe {
 
     fn query(display: &Display) -> Result<Option<ForegroundApp>, String> {
         let active = Self::property(display, display.root, display.atoms.net_active_window, AtomEnum::WINDOW, 1)?;
-        let Some(window) = active.value32().and_then(|mut v| v.next()).filter(|w| *w != x11rb::NONE) else { return Ok(None) };
+        let Some(window) = active.value32().and_then(|mut v| v.next()).filter(|w| *w != x11rb::NONE) else {
+            return Ok(unnamed("no window in front"));
+        };
         let pid = Self::property(display, window, display.atoms.net_wm_pid, AtomEnum::CARDINAL, 1)?.value32().and_then(|mut v| v.next());
         if pid == Some(std::process::id()) {
             // Voltip's own window (the dictation came from its UI): not a target application.
-            return Ok(None);
+            return Ok(unnamed("own window"));
         }
         let class = Self::property(display, window, AtomEnum::WM_CLASS, AtomEnum::STRING, CLASS_UNITS)?;
-        let Some(identity) = from_wm_class(&class.value) else { return Ok(None) };
+        let Some(identity) = from_wm_class(&class.value) else { return Ok(unnamed("a window without WM_CLASS")) };
         let net_name = Self::property(display, window, display.atoms.net_wm_name, display.atoms.utf8_string, TITLE_UNITS)?;
         let title_bytes =
             if net_name.value.is_empty() { Self::property(display, window, AtomEnum::WM_NAME, AtomEnum::ANY, TITLE_UNITS)?.value } else { net_name.value };
