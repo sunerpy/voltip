@@ -17,7 +17,8 @@ import { UpdateControls } from "./General";
 
 /** 设置 › 关于与更新 (docs/frontend.md §4): the version the core reports (`state.app_version`, the
  *  shells' package version), automatic updates (`settings_set_auto_update`) and the updater, the
- *  way to the 反馈 dialog, the project's repository (opened by the shell, `project_link_open`),
+ *  way to the 反馈 dialog, the folder of the app's log (docs/feedback.md 「运行日志」), the project's
+ *  repository (opened by the shell, `project_link_open`),
  *  the licence, and where the catalogue's local models come from. */
 export function AboutPane() {
   const { t } = useI18n();
@@ -74,6 +75,26 @@ export function AboutPane() {
               navigate({ name: "feedback" });
             }}>
             {t("settings.brief.about.writeFeedback")}
+          </Button>
+        </StatusRow>
+        <StatusRow
+          label={t("settings.brief.about.logs")}
+          help={t("settings.brief.about.logsHelp")}
+          anchor="logs">
+          <Button
+            size="sm"
+            icon="folder"
+            data-testid="about-logs"
+            onClick={() => {
+              backend.logsOpen().catch(() => {
+                shell.toast({
+                  message: t("settings.brief.about.logsFailed"),
+                  duration: 4000,
+                  tone: "danger",
+                });
+              });
+            }}>
+            {t("settings.brief.about.logsOpen")}
           </Button>
         </StatusRow>
         <StatusRow

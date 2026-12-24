@@ -19,6 +19,7 @@ export function FullScreenDialog({
   action,
   children,
   testID,
+  scrolls = true,
 }: {
   visible: boolean;
   title: string;
@@ -27,6 +28,8 @@ export function FullScreenDialog({
   action?: { label: string; onPress: () => void; disabled?: boolean };
   children: ReactNode;
   testID?: string;
+  /** Off for content that scrolls by itself (a long list). */
+  scrolls?: boolean;
 }) {
   const theme = useAppTheme();
   const t = useT();
@@ -59,13 +62,17 @@ export function FullScreenDialog({
               </Button>
             )}
           </Appbar.Header>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-            <ScrollView
-              contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}
-              keyboardShouldPersistTaps="handled">
-              {children}
-            </ScrollView>
-          </KeyboardAvoidingView>
+          {scrolls ? (
+            <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+              <ScrollView
+                contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}
+                keyboardShouldPersistTaps="handled">
+                {children}
+              </ScrollView>
+            </KeyboardAvoidingView>
+          ) : (
+            <View style={{ flex: 1, paddingBottom: insets.bottom }}>{children}</View>
+          )}
         </View>
       </Portal.Host>
     </Modal>

@@ -13,9 +13,10 @@
 #   3. its menu holds exactly the build's entries in the UI's language;
 #   4. Open shows the main window; Settings shows it with the Settings dialog open (the webview's
 #      role=dialog in the accessibility tree); Check for Updates asks the update source and gets
-#      an answer; the AI Polish submenu lists its switch and every preset with the ones in use
-#      checked, a preset and the switch reach the core, the menu is rebuilt from what it saved,
-#      and choosing the preset in use keeps it checked (docs/dictation.md §21); a real click on
+#      an answer; Send Feedback shows it with the Feedback dialog open; the AI Polish submenu
+#      lists its switch and every preset with the ones in use checked, a preset and the switch
+#      reach the core, the menu is rebuilt from what it saved, and choosing the preset in use
+#      keeps it checked (docs/dictation.md §21); a real click on
 #      the item opens the menu once the double-click interval has passed, and a real double
 #      click shows the main window and opens no menu (user request 2026-09-30; releases before
 #      0.0.16 fail here by design); Quit ends the process with exit code 0.
@@ -149,21 +150,21 @@ case $installed in *updater=true*) updater=1 ;; *) updater=0 ;; esac
 if [ "${VOLTIP_NO_UPDATER:-0}" = 1 ]; then want_updater=0; else want_updater=1; fi
 [ "$updater" = "$want_updater" ] || fail "updater=$updater, expected $want_updater"
 if [ "$zh" = 1 ]; then
-  labels=("打开 Voltip" "复制上一条结果" "AI 润色" "设置…" "检查更新…" "退出 Voltip")
-  title="设置"
+  labels=("打开 Voltip" "复制上一条结果" "AI 润色" "设置…" "检查更新…" "发送反馈…" "退出 Voltip")
+  title="设置" feedback_title="反馈"
   toggle="启用 AI 润色"
   presets=("校对" "提示词优化" "要点整理" "书面语")
 else
-  labels=("Open Voltip" "Copy Last Result" "AI Polish" "Settings…" "Check for Updates…" "Quit Voltip")
-  title="Settings"
+  labels=("Open Voltip" "Copy Last Result" "AI Polish" "Settings…" "Check for Updates…" "Send Feedback…" "Quit Voltip")
+  title="Settings" feedback_title="Feedback"
   toggle="Enable AI Polish"
   presets=("Proofread" "Prompt optimizer" "Key points" "Formal")
 fi
 # Copy Last Result (docs/dictation.md §28) is listed, greyed until there is a result.
-open_label=${labels[0]} copy_last_label=${labels[1]} polish_label=${labels[2]} settings_label=${labels[3]} update_label=${labels[4]} quit_label=${labels[5]}
+open_label=${labels[0]} copy_last_label=${labels[1]} polish_label=${labels[2]} settings_label=${labels[3]} update_label=${labels[4]} feedback_label=${labels[5]} quit_label=${labels[6]}
 expected=("$open_label" "$copy_last_label" "$polish_label" "$settings_label")
 [ "$updater" = 1 ] && expected+=("$update_label")
-expected+=("$quit_label")
+expected+=("$feedback_label" "$quit_label")
 wait_for 60 'the main window' window_shown
 # The window is mapped before its webview draws: wait for the brand's text, then for pixels.
 ax wait-text Voltip Voltip >/dev/null
@@ -233,6 +234,13 @@ if [ "$updater" = 1 ]; then
   screencapture -x "$out/update.png"
   note "Check for Updates: $(log_text | grep -E -o '(no update available|update available)[^[:cntrl:]]*' | head -1)"
 fi
+
+# Send Feedback: the window with the Feedback dialog.
+ax press "$feedback_label"
+wait_for 30 'the Send Feedback entry in the log' log_has 'tray menu action=Feedback'
+wait_for 30 'Send Feedback to show the window' window_shown
+note "Send Feedback: window shown with $(ax dialog "$feedback_title")"
+screencapture -x "$out/feedback.png"
 
 # 4d. AI Polish (docs/dictation.md §21): the switch and every preset (a fresh profile has no
 # custom one), the ones in use checked; each choice goes through the core and the menu is rebuilt

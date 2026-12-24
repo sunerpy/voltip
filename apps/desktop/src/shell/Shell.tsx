@@ -227,6 +227,10 @@ export function Shell({
         navigate(SETTINGS_ROUTE);
         return;
       }
+      if (request === "feedback") {
+        navigate({ name: "feedback" });
+        return;
+      }
       if (request === "history") {
         navigate({ name: "history" });
         return;

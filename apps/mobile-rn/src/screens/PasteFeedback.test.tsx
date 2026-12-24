@@ -132,7 +132,7 @@ describe("opt-in paste reports", () => {
     await press("feedback-send");
     await screen.findByText("反馈已发送，谢谢");
     expect(backend.feedbackSent).toEqual([
-      { kind: "bug", message: "无法粘贴" + suffix, contact: null, locale: "zh-CN" },
+      { kind: "bug", message: "无法粘贴" + suffix, contact: null, locale: "zh-CN", log: true },
     ]);
     expect(bubble.peek().pasteDebugLog).toBeUndefined();
   });

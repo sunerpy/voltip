@@ -527,8 +527,18 @@ export const feedbackInfoSchema = z.object({
 });
 export type FeedbackInfo = z.infer<typeof feedbackInfoSchema>;
 
-/** `feedback_submit`'s answer. */
-export const feedbackReceiptSchema = z.object({ id: z.string() });
+/** `feedback_log` (docs/feedback.md 「运行日志」): the end of the app's log as a report would carry
+ *  it, word for word, and when its first and last lines were written. */
+export const feedbackLogSchema = z.object({
+  text: z.string(),
+  size: z.number().int().nonnegative(),
+  from_ms: z.number().int(),
+  to_ms: z.number().int(),
+});
+export type FeedbackLog = z.infer<typeof feedbackLogSchema>;
+
+/** `feedback_submit`'s answer; `log` is false when the report arrived but its log did not. */
+export const feedbackReceiptSchema = z.object({ id: z.string(), log: z.boolean() });
 export type FeedbackReceipt = z.infer<typeof feedbackReceiptSchema>;
 
 /** Why a report did not go out (the shell's `SendError` wire names). `attachments`: the report
@@ -588,13 +598,14 @@ export interface AttachmentFile {
 }
 
 /** The page's report; `locale` is the language the webview resolved, `attachments` the ids of
- *  the files it staged. */
+ *  the files it staged, `log` whether the log it showed goes along. */
 export interface FeedbackDraft {
   kind: FeedbackKind;
   message: string;
   contact: string | null;
   locale: string;
   attachments?: string[];
+  log?: boolean;
 }
 
 export const APP_LICENSE = "AGPL-3.0-or-later";
@@ -4469,6 +4480,8 @@ export interface CommandArgs {
   guide_open: { page: GuidePage; locale: string; provider?: ProviderId };
   /** Query (docs/feedback.md): what a report would carry, and whether the build can send one. */
   feedback_diagnostics: { locale: string };
+  /** Query: the log the next report would carry (`Backend.feedbackLog`), `null` without one. */
+  feedback_log: undefined;
   /** Query: post the 反馈 dialog's report; rejects with a `FeedbackError` wire name. */
   feedback_submit: FeedbackDraft;
   /** Query: stage a file for the next report (`Backend.feedbackAttachmentAdd`); the bytes travel as
@@ -4478,6 +4491,9 @@ export interface CommandArgs {
   feedback_attachment_remove: { id: string };
   /** Query: drop every staged file (`Backend.feedbackAttachmentsClear`). */
   feedback_attachments_clear: undefined;
+  /** The log's folder in the file manager; on a phone, the log to the share sheet
+   *  (`Backend.logsOpen`). */
+  logs_open: undefined;
   /** Phone (docs/dictation.md §20.6): send text for the desktop to insert at its cursor. */
   phone_text_send: { publicKey: string; body: string; source: PhoneTextSource };
   /** Phone: forget the list of sent texts. */
@@ -4848,10 +4864,12 @@ export type QueryCommand =
   | "model_terms_open"
   | "models_location_choose"
   | "feedback_diagnostics"
+  | "feedback_log"
   | "feedback_submit"
   | "feedback_attachment_add"
   | "feedback_attachment_remove"
   | "feedback_attachments_clear"
+  | "logs_open"
   | "phone_clipboard_read"
   | "presets_builtin"
   | "scenes_builtin"
@@ -4917,10 +4935,12 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "model_terms_open",
   "models_location_choose",
   "feedback_diagnostics",
+  "feedback_log",
   "feedback_submit",
   "feedback_attachment_add",
   "feedback_attachment_remove",
   "feedback_attachments_clear",
+  "logs_open",
   "phone_clipboard_read",
   "presets_builtin",
   "scenes_builtin",

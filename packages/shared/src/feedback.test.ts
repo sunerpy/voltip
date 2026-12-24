@@ -1,7 +1,9 @@
 // In-app feedback (docs/feedback.md): the wire schemas mirror the shell's src/feedback.rs, both
 // backends answer the two queries, and the mock plays the endpoint.
+import { logSpan } from "./feedback-drafts";
 import {
   MOCK_FEEDBACK_MS,
+  MOCK_LOG,
   MockBackend,
   cleanAttachmentName,
   desktopIdentity,
@@ -25,10 +27,12 @@ describe("feedback", () => {
   it("the feedback commands are queries, not UiCommands", () => {
     for (const command of [
       "feedback_diagnostics",
+      "feedback_log",
       "feedback_submit",
       "feedback_attachment_add",
       "feedback_attachment_remove",
       "feedback_attachments_clear",
+      "logs_open",
     ] as const)
       expect(QUERY_COMMANDS).toContain(command);
   });
@@ -69,7 +73,7 @@ describe("feedback", () => {
     );
     const sent = mock.feedbackSubmit({ ...draft, attachments: [shot.id] });
     vi.advanceTimersByTime(MOCK_FEEDBACK_MS);
-    expect(await sent).toEqual({ id: "feedback-1" });
+    expect(await sent).toEqual({ id: "feedback-1", log: true });
     expect(mock.feedbackSent).toEqual([{ ...draft, attachments: [shot.id] }]);
     // The report took its file; the other stays staged until it is cleared.
     expect(mock.feedbackStaged.map((a) => a.id)).toEqual([clip.id]);
@@ -84,7 +88,7 @@ describe("feedback", () => {
     const partial = new MockBackend({ feedback: "attachments" });
     const plain = partial.feedbackSubmit(draft);
     vi.advanceTimersByTime(MOCK_FEEDBACK_MS);
-    expect(await plain).toEqual({ id: "feedback-1" });
+    expect(await plain).toEqual({ id: "feedback-1", log: true });
     const staged = await partial.feedbackAttachmentAdd(png);
     const withFile = partial.feedbackSubmit({ ...draft, attachments: [staged.id] });
     vi.advanceTimersByTime(MOCK_FEEDBACK_MS);
@@ -205,7 +209,7 @@ describe("feedback", () => {
       locale: "en",
     });
     vi.advanceTimersByTime(MOCK_FEEDBACK_MS);
-    expect(await sent).toEqual({ id: "feedback-1" });
+    expect(await sent).toEqual({ id: "feedback-1", log: true });
     expect(mock.feedbackSent).toEqual([
       { kind: "bug", message: "hi", contact: null, locale: "en" },
     ]);
@@ -248,7 +252,7 @@ describe("feedback", () => {
       attachments: [staged.id],
     });
     vi.advanceTimersByTime(MOCK_FEEDBACK_MS);
-    await expect(sent).resolves.toEqual({ id: "feedback-1" });
+    await expect(sent).resolves.toEqual({ id: "feedback-1", log: true });
     expect(phone.feedbackSent).toHaveLength(1);
     vi.useRealTimers();
   });
@@ -272,13 +276,15 @@ describe("feedback", () => {
     const backend = new TauriBackend({
       invoke: (command, args) => {
         calls.push({ command, args });
-        return Promise.resolve(command === "feedback_diagnostics" ? info : { id: "f-9" });
+        return Promise.resolve(
+          command === "feedback_diagnostics" ? info : { id: "f-9", log: true },
+        );
       },
       listen: () => Promise.resolve(() => undefined),
     });
     expect(await backend.feedbackDiagnostics("en")).toEqual(info);
     const draft = { kind: "other" as const, message: "m", contact: "c", locale: "en" };
-    expect(await backend.feedbackSubmit(draft)).toEqual({ id: "f-9" });
+    expect(await backend.feedbackSubmit(draft)).toEqual({ id: "f-9", log: true });
     expect(calls).toEqual([
       { command: "feedback_diagnostics", args: { locale: "en" } },
       { command: "feedback_submit", args: draft },
@@ -289,5 +295,59 @@ describe("feedback", () => {
     });
     await expect(broken.feedbackDiagnostics("en")).rejects.toThrow(/invalid|expected/i);
     await expect(broken.feedbackSubmit(draft)).rejects.toThrow(/invalid|expected/i);
+  });
+
+  /** docs/feedback.md 「运行日志」: the report carries the log the page showed. */
+  it("the log a report would carry is asked for, sent on demand, and a report without it says so", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    const log = { text: "Voltip 0.4.0\nline\n", size: 18, from_ms: 1, to_ms: 2 };
+    let answer: unknown = log;
+    const backend = new TauriBackend({
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(answer);
+      },
+      listen: () => Promise.resolve(() => undefined),
+    });
+    expect(await backend.feedbackLog()).toEqual(log);
+    answer = null;
+    expect(await backend.feedbackLog()).toBeNull();
+    await backend.logsOpen();
+    answer = { id: "f-1", log: false };
+    const draft = { kind: "bug" as const, message: "m", contact: null, locale: "en", log: true };
+    expect(await backend.feedbackSubmit(draft)).toEqual({ id: "f-1", log: false });
+    expect(calls).toEqual([
+      { command: "feedback_log", args: undefined },
+      { command: "feedback_log", args: undefined },
+      { command: "logs_open", args: undefined },
+      { command: "feedback_submit", args: draft },
+    ]);
+    answer = { text: "x" };
+    await expect(backend.feedbackLog()).rejects.toThrow(/invalid|expected/i);
+  });
+
+  it("the mock keeps a log, may have none yet, and may lose it on the way", async () => {
+    vi.useFakeTimers();
+    const mock = new MockBackend({ feedback: "log_lost" });
+    expect(await mock.feedbackLog()).toEqual(MOCK_LOG);
+    expect(await new MockBackend({ appLog: null }).feedbackLog()).toBeNull();
+    await mock.logsOpen();
+    expect(mock.logsOpened).toBe(1);
+    const draft = { kind: "bug" as const, message: "m", contact: null, locale: "en" };
+    const without = mock.feedbackSubmit(draft);
+    const withLog = mock.feedbackSubmit({ ...draft, log: true });
+    vi.advanceTimersByTime(MOCK_FEEDBACK_MS);
+    expect([(await without).log, (await withLog).log]).toEqual([true, false]);
+    expect(mock.feedbackSent).toHaveLength(2);
+  });
+
+  it("a log's span names the days only when it runs over more than one", () => {
+    const at = (day: number, hour: number, minute: number) =>
+      new Date(2026, 11, day, hour, minute, 30).getTime();
+    expect(logSpan({ from_ms: at(24, 19, 2), to_ms: at(24, 19, 31) })).toBe("19:02 – 19:31");
+    expect(logSpan({ from_ms: at(24, 19, 2), to_ms: at(24, 19, 2) })).toBe("19:02");
+    expect(logSpan({ from_ms: at(23, 9, 5), to_ms: at(24, 0, 7) })).toBe(
+      "12/23 09:05 – 12/24 00:07",
+    );
   });
 });

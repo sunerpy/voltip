@@ -83,6 +83,7 @@ use crate::engines::{ChineseScript, EngineIssue, FallbackTarget, InjectMode, Liv
 use crate::history::{EditRecord, HistoryEntry, Outcome};
 use crate::home::{HOME_CONVERSATION_KEEP, HOME_DEADLINE, HomeError, HomeFailure, HomeLink, HomeOutcome, HomeRequest, HomeRun};
 use crate::hotkey::Modifier;
+use crate::logged::{self, Told};
 use crate::models::ModelManager;
 use crate::presets::{CustomPreset, PresetId, TakePreset, resolve};
 use crate::providers::{ProviderId, ServiceKind};
@@ -158,7 +159,7 @@ pub enum ShownEvent {
     /// A sentence was committed.
     Segment(Segment),
     /// It stopped following the audio.
-    Degraded(String),
+    Degraded(Told),
     /// It flushed: the whole text it heard.
     Finished(String),
 }
@@ -219,7 +220,7 @@ pub enum Internal {
         /// Session.
         session: u64,
         /// Why.
-        reason: String,
+        reason: Told,
         /// Who wrote the stream's text so far (docs/dictation.md §3.5, §3.14): `live_inject` may
         /// have pasted some of it.
         served: Receipt,
@@ -366,7 +367,7 @@ impl std::fmt::Debug for Internal {
             // Preview text never reaches the log, like transcripts.
             Self::Partial { session, current } => f.debug_struct("Partial").field("session", session).field("chars", &current.chars().count()).finish(),
             Self::Segment { session, segment } => f.debug_struct("Segment").field("session", session).field("end_ms", &segment.end_ms).finish(),
-            Self::StreamDegraded { session, reason, .. } => f.debug_struct("StreamDegraded").field("session", session).field("reason", reason).finish(),
+            Self::StreamDegraded { session, reason, .. } => f.debug_struct("StreamDegraded").field("session", session).field("reason", &reason.logged).finish(),
             Self::StreamFinished { session, result, .. } => {
                 f.debug_struct("StreamFinished").field("session", session).field("segments", &result.as_ref().map(|r| r.committed.len())).finish()
             }
@@ -923,6 +924,8 @@ struct Take {
     /// Why the streaming path was abandoned or cut short (`Done.live_error`); only recorded when a
     /// streaming mode was requested.
     live_error: Option<String>,
+    /// Why the take failed, for its last line in the log: the kind, never the words.
+    failure: Option<String>,
     /// The live worker will report (`StreamFinished` / `StreamDegraded`) — it was spawned and has
     /// not reported yet.
     worker_pending: bool,
@@ -1043,6 +1046,7 @@ impl Take {
             requested,
             mode: requested,
             live_error: None,
+            failure: None,
             worker_pending: false,
             live_plan: LivePlan::default(),
             live_provider: None,
@@ -1314,40 +1318,41 @@ pub fn engine_clients(
         }
         None => engines,
     };
-    let asr_port = |port: Arc<dyn Transcriber>, provider: ProviderId| -> Arc<dyn Transcriber> {
+    let asr_port = |port: Arc<dyn Transcriber>, provider: ProviderId, model: &str| -> Arc<dyn Transcriber> {
         match meter {
-            Some(meter) => Arc::new(MeteredTranscriber::new(port, provider, meter.clone())),
+            Some(meter) => Arc::new(MeteredTranscriber::new(port, provider, meter.clone()).with_model(model)),
             None => port,
         }
     };
-    let llm_port = |port: Arc<dyn Refiner>, provider: ProviderId| -> Arc<dyn Refiner> {
+    let llm_port = |port: Arc<dyn Refiner>, provider: ProviderId, model: &str| -> Arc<dyn Refiner> {
         match meter {
-            Some(meter) => Arc::new(MeteredRefiner::new(port, provider, meter.clone())),
+            Some(meter) => Arc::new(MeteredRefiner::new(port, provider, meter.clone()).with_model(model)),
             None => port,
         }
     };
     let (transcriber, refiner) = factory(engines);
-    let transcriber = asr_port(transcriber, engines.asr_provider);
-    let refiner = refiner.map(|port| llm_port(port, engines.llm_provider.unwrap_or_default()));
+    let transcriber = asr_port(transcriber, engines.asr_provider, &engines.asr_model);
+    let refiner = refiner.map(|port| llm_port(port, engines.llm_provider.unwrap_or_default(), &engines.refine_model));
     let asr: Vec<&FallbackTarget> = engines.asr_fallback.targets().collect();
-    let transcriber =
-        match &engines.asr_fallback.selected {
-            Some(selected) if !asr.is_empty() => {
-                let mut links = vec![Link { key: selected.clone(), port: transcriber }];
-                links.extend(asr.into_iter().map(|target| Link {
-                    key: target.key.clone(),
-                    port: asr_port(factory(&engines.with_candidate(ServiceKind::Asr, target)).0, target.provider),
-                }));
-                Arc::new(FallbackTranscriber::new(links, quota.clone(), ChainPolicy::asr(engines.asr_fallback.on_outage))) as Arc<dyn Transcriber>
-            }
-            _ => transcriber,
-        };
+    let transcriber = match &engines.asr_fallback.selected {
+        Some(selected) if !asr.is_empty() => {
+            let mut links = vec![Link { key: selected.clone(), port: transcriber }];
+            links.extend(asr.into_iter().map(|target| Link {
+                key: target.key.clone(),
+                port: asr_port(factory(&engines.with_candidate(ServiceKind::Asr, target)).0, target.provider, &target.key.model),
+            }));
+            Arc::new(FallbackTranscriber::new(links, quota.clone(), ChainPolicy::asr(engines.asr_fallback.on_outage))) as Arc<dyn Transcriber>
+        }
+        _ => transcriber,
+    };
     let llm: Vec<&FallbackTarget> = engines.refine_fallback.targets().collect();
     let refiner = match (refiner, &engines.refine_fallback.selected) {
         (Some(refiner), Some(selected)) if !llm.is_empty() => {
             let mut links = vec![Link { key: selected.clone(), port: refiner }];
             links.extend(llm.into_iter().filter_map(|target| {
-                factory(&engines.with_candidate(ServiceKind::Llm, target)).1.map(|port| Link { key: target.key.clone(), port: llm_port(port, target.provider) })
+                factory(&engines.with_candidate(ServiceKind::Llm, target))
+                    .1
+                    .map(|port| Link { key: target.key.clone(), port: llm_port(port, target.provider, &target.key.model) })
             }));
             Some(Arc::new(FallbackRefiner::new(links, quota.clone(), ChainPolicy::refine(engines.refine_fallback.on_outage))) as Arc<dyn Refiner>)
         }
@@ -1374,7 +1379,7 @@ pub fn capture_independent_of_scene(scenes: &[Scene], kind: TakeKind) -> bool {
 fn release(capture: Box<dyn Capture>) {
     tokio::task::spawn_blocking(move || {
         if let Err(e) = capture.stop() {
-            tracing::debug!(error = %e, "discarded capture did not stop cleanly");
+            tracing::debug!(failure = %logged::failure(&e), "discarded capture did not stop cleanly");
         }
     });
 }
@@ -2228,6 +2233,7 @@ impl DictationEngine {
         self.drop_follow();
         self.status.session += 1;
         self.status.kind = kind;
+        self.recording_ms = 0;
         let session = self.status.session;
         let mode = match kind {
             TakeKind::Dictation => {
@@ -3095,9 +3101,9 @@ impl DictationEngine {
                 true
             }),
             ShownEvent::Degraded(reason) => {
-                tracing::warn!(session, reason = %reason, "the local model's preview degraded; the take goes on without it");
+                tracing::warn!(session, reason = %reason.logged, "the local model's preview degraded; the take goes on without it");
                 self.on_live(session, |live| {
-                    live.degraded = Some(reason);
+                    live.degraded = Some(reason.shown);
                     true
                 })
             }
@@ -3153,15 +3159,24 @@ impl DictationEngine {
         self.take.served_asr.glossary_sent = glossary_sent;
     }
 
+    /// Whose recogniser the live text comes from, for the log: the one that `served` it, else the
+    /// take's.
+    fn stream_model(&self, served: &Receipt) -> (&'static str, String) {
+        let ((model, provider), _) = self.take_models();
+        (served.provider.unwrap_or(provider).as_str(), served.model.clone().unwrap_or(model))
+    }
+
     /// The live worker gave up (docs/dictation.md §11 / §12). Whole take: the preview is marked
     /// degraded, nothing else. Streaming modes: before the first sentence the run becomes a whole
     /// take; `live_inject` after a sentence keeps what it pasted and later transcribes only the
     /// remainder. `Done.live_error` carries the reason either way.
-    fn on_stream_degraded(&mut self, session: u64, reason: String, served: Receipt) -> Vec<Effect> {
+    fn on_stream_degraded(&mut self, session: u64, reason: Told, served: Receipt) -> Vec<Effect> {
         if session != self.status.session {
             return Vec::new();
         }
-        tracing::warn!(session, reason = %reason, mode = self.take.mode.as_str(), "live preview degraded; the recording continues without it");
+        let Told { shown: reason, logged } = reason;
+        let (provider, model) = self.stream_model(&served);
+        tracing::warn!(session, reason = %logged, provider, model, mode = self.take.mode.as_str(), "live preview degraded; the recording continues without it");
         self.take.worker_pending = false;
         if self.take.mode == OutputMode::LiveInject && !self.take.inject.segments.is_empty() {
             // Sentences of the stream were taken: they came from its model.
@@ -3258,7 +3273,8 @@ impl DictationEngine {
         let fin = match result {
             Ok(fin) => fin,
             Err(e) => {
-                tracing::warn!(session, error = %e, mode = self.take.mode.as_str(), "live preview flush failed");
+                let (provider, model) = self.stream_model(&before);
+                tracing::warn!(session, failure = %logged::failure(&e), provider, model, mode = self.take.mode.as_str(), "live preview flush failed");
                 if self.take.mode == OutputMode::LiveInject && !self.take.inject.segments.is_empty() {
                     self.served_by(before);
                 }
@@ -3423,7 +3439,7 @@ impl DictationEngine {
             }
             Ok(_) => tracing::info!(session, "the remainder transcribed to nothing"),
             Err(e) => {
-                tracing::warn!(session, error = %e, "the remainder's transcription failed; closing with what was pasted");
+                tracing::warn!(session, failure = %logged::failure(&e), "the remainder's transcription failed; closing with what was pasted");
                 let reason = self.take.live_error.take().unwrap_or_default();
                 self.take.live_error = Some(format!("{reason}; 补齐失败：{e}"));
             }
@@ -3565,7 +3581,7 @@ impl DictationEngine {
                 li.pasted_chars += piece.chars;
             }
             Ok(LivePiece::Delivered(Injection { via: Via::Clipboard, note })) => {
-                tracing::info!(session, idx, ?note, "paste fell back to the clipboard; accumulating the rest");
+                tracing::info!(session, idx, note = note.as_ref().map(logged::note), "paste fell back to the clipboard; accumulating the rest");
                 li.note = note;
                 let mut rest = piece.text;
                 rest.extend(li.queue.drain(..).map(|p| p.text));
@@ -3582,7 +3598,7 @@ impl DictationEngine {
                 li.rest = Some(rest);
             }
             Err(e) => {
-                tracing::warn!(session, idx, error = %e, "live injection failed; accumulating the rest");
+                tracing::warn!(session, idx, failure = %logged::failure(&e), "live injection failed; accumulating the rest");
                 li.note = Some(InjectNote::other(e.to_string()));
                 let mut rest = piece.text;
                 rest.extend(li.queue.drain(..).map(|p| p.text));
@@ -3885,7 +3901,7 @@ impl DictationEngine {
             Err(e) => {
                 *mic = Mic::Closed;
                 drop(mic);
-                tracing::warn!(error = %e, "capture did not start");
+                tracing::warn!(failure = %logged::failure(&e), "capture did not start");
                 match self.status.phase {
                     // Listening (with or without a stop already requested): the run failed.
                     DictationPhase::Listening { .. } | DictationPhase::Processing { .. } => self.fail(&e, None),
@@ -3958,7 +3974,7 @@ impl DictationEngine {
         let recording = match result {
             Ok(r) => r,
             Err(e) => {
-                tracing::warn!(error = %e, "capture did not stop cleanly");
+                tracing::warn!(failure = %logged::failure(&e), "capture did not stop cleanly");
                 return self.fail(&e, None);
             }
         };
@@ -4009,13 +4025,13 @@ impl DictationEngine {
             });
             return effects;
         }
+        self.recording_ms = recording.duration_ms;
         // `live_inject` with sentences already pasted cannot be an empty take.
         let pasted_something = self.take.mode == OutputMode::LiveInject && !self.take.inject.segments.is_empty();
         if !pasted_something && (recording.duration_ms < u64::try_from(MIN_RECORDING.as_millis()).unwrap_or(u64::MAX) || wav::is_silent(&recording.wav)) {
             tracing::info!(duration_ms = recording.duration_ms, "recording empty or silent; not uploaded");
             return self.fail(&DictationError::NoSpeech, None);
         }
-        self.recording_ms = recording.duration_ms;
         if self.status.kind == TakeKind::Edit {
             // The instruction waits for the selection when the copy is still out (§19).
             self.take.recording = Some(recording);
@@ -4238,7 +4254,7 @@ impl DictationEngine {
                     SegmentText::Pending { attempts } => attempts + 1,
                     _ => 1,
                 };
-                tracing::warn!(session, idx, attempts, error = %e, "a segment of the long take was not recognised");
+                tracing::warn!(session, idx, attempts, failure = %logged::failure(&e), "a segment of the long take was not recognised");
                 segment.text = if attempts >= long::SEGMENT_ATTEMPTS { SegmentText::Failed } else { SegmentText::Pending { attempts } };
                 l.last_error = Some(e);
             }
@@ -4484,21 +4500,8 @@ impl DictationEngine {
             Some(model) => Receipt { model: Some(model), provider: refine_provider, fallback: refine_fallback, glossary_sent: None },
             None => Receipt::default(),
         };
-        // docs/dictation.md §30.1: the timeline as the take ends, in one line of the log (no text).
+        // docs/dictation.md §30.1: the timeline as the take ends.
         let timing = self.take.timing.finish();
-        tracing::info!(
-            session = self.status.session,
-            device_open_ms = ?timing.device_open_ms,
-            first_audio_ms = ?timing.first_audio_ms,
-            first_text_ms = ?timing.first_text_ms,
-            released_ms = ?timing.released_ms,
-            tail_ms = timing.tail_ms,
-            asr_ms = timing.asr_ms,
-            refine_ms = ?timing.refine_ms,
-            insert_ms = timing.insert_ms,
-            done_ms = timing.done_ms,
-            "take timing"
-        );
         let mut entry = HistoryEntry {
             id: Uuid::new_v4(),
             at_ms: now_ms(),
@@ -4639,6 +4642,7 @@ impl DictationEngine {
     /// may still want to copy, and when the pill offers to set up the missing AI service (§28).
     fn fail(&mut self, error: &DictationError, text: Option<String>) -> Vec<Effect> {
         let code = FailureCode::from(error);
+        self.take.failure = Some(logged::failure(error));
         let dwell = if text.is_some() || code.needs_ai() { DWELL_WITH_TEXT } else { DWELL };
         self.terminal(DictationPhase::Failed { code, message: error.to_string(), text }, dwell)
     }
@@ -4653,8 +4657,9 @@ impl DictationEngine {
         if matches!((&self.home, &self.take.home), (Some(now), Some(then)) if now.connection == then.connection) {
             self.home_conversation = conversation_id.map(|id| (id, tokio::time::Instant::now()));
         }
-        // docs/dictation.md §30.1: the timeline in one line of the log (no command, no answer).
         let timing = self.take.timing.finish();
+        // What only a home take has to say (no command, no answer), next to the line every take
+        // ends with.
         tracing::info!(
             session = self.status.session,
             kind = answer.kind.as_str(),
@@ -4678,6 +4683,7 @@ impl DictationEngine {
             return self.fail(error, None);
         }
         tracing::warn!(session = self.status.session, error = %error, "the home take's request failed");
+        self.take.failure = Some(logged::failure(error));
         self.terminal(DictationPhase::Failed { code: FailureCode::from(error), message: error.to_string(), text: None }, DWELL_WITH_TEXT)
     }
 
@@ -4691,6 +4697,7 @@ impl DictationEngine {
             self.take.recording = None;
             self.take.question = None;
         }
+        self.log_end(&phase);
         self.end_live_session(false);
         self.discard_long(&phase);
         self.status.segments = None;
@@ -4712,6 +4719,73 @@ impl DictationEngine {
         let mut effects = vec![self.set_phase(phase)];
         effects.extend(unrecognised);
         effects
+    }
+
+    /// The line every take ends with: how it ended, how its text went out, the length of the
+    /// recording and the timeline (docs/dictation.md §30.1). No text, no name.
+    fn log_end(&mut self, phase: &DictationPhase) {
+        let failure = self.take.failure.take();
+        let measured = match phase {
+            DictationPhase::Done { timing, .. } | DictationPhase::Answered { timing, .. } => timing.as_deref().copied(),
+            _ => None,
+        };
+        let timing = measured.unwrap_or_else(|| self.take.timing.finish());
+        let (mut via, mut clipboard_code, mut check, mut refined, mut unpolished, mut chars) = (None, None, None, None, None, None);
+        let outcome = match phase {
+            DictationPhase::Done { via: how, clipboard_code: code, check: read, refined: polished, refine_failure, chars: count, .. } => {
+                via = Some(if *how == Via::Paste { "paste" } else { "clipboard" });
+                clipboard_code = code.as_ref().map(logged::kind);
+                check = read.map(InsertCheck::as_str);
+                refined = Some(*polished);
+                unpolished = refine_failure.as_ref().map(logged::kind);
+                chars = Some(*count);
+                if *how == Via::Paste { "delivered" } else { "copied" }
+            }
+            DictationPhase::Answered { .. } | DictationPhase::Replied { .. } => "answered",
+            DictationPhase::Failed { code: FailureCode::NoSpeech, .. } => "nothing_said",
+            DictationPhase::Failed { .. } => "failed",
+            DictationPhase::Cancelled { injected_chars } => {
+                chars = (*injected_chars > 0).then_some(*injected_chars);
+                "cancelled"
+            }
+            DictationPhase::Idle | DictationPhase::Listening { .. } | DictationPhase::Processing { .. } => return,
+        };
+        tracing::info!(
+            session = self.status.session,
+            kind = self.status.kind.as_str(),
+            outcome,
+            failure,
+            mode = self.take.mode.as_str(),
+            via,
+            clipboard_code,
+            check,
+            chars,
+            refined,
+            unpolished,
+            recorded_ms = self.recorded_ms(),
+            device_open_ms = timing.device_open_ms,
+            first_audio_ms = timing.first_audio_ms,
+            first_text_ms = timing.first_text_ms,
+            released_ms = timing.released_ms,
+            tail_ms = timing.tail_ms,
+            asr_ms = timing.asr_ms,
+            refine_ms = timing.refine_ms,
+            insert_ms = timing.insert_ms,
+            home_ms = timing.home_ms,
+            done_ms = timing.done_ms,
+            "take timing"
+        );
+    }
+
+    /// How long the take recorded: the recording's length, or, for a take that ended before there
+    /// was one, how long the microphone was open.
+    fn recorded_ms(&self) -> u64 {
+        if self.recording_ms > 0 {
+            return self.recording_ms;
+        }
+        let timing = &self.take.timing;
+        let ended = timing.stopped.unwrap_or_else(tokio::time::Instant::now);
+        timing.first_audio.or(timing.device_open).map_or(0, |open| TimingMarks::ms(open, ended))
     }
 
     fn set_phase(&mut self, phase: DictationPhase) -> Effect {
@@ -4777,7 +4851,7 @@ impl Drop for DictationEngine {
         if let Mic::Open(capture) = std::mem::replace(&mut *self.mic.lock(), Mic::Closed)
             && let Err(e) = capture.stop()
         {
-            tracing::debug!(error = %e, "capture stop on shutdown failed");
+            tracing::debug!(failure = %logged::failure(&e), "capture stop on shutdown failed");
         }
     }
 }
@@ -4890,7 +4964,8 @@ struct LiveJob {
 /// [`Internal::StreamDegraded`] and ends the worker; the recording never notices.
 fn run_live(job: LiveJob) {
     let LiveJob { session, mut pcm, streaming, role, language, script, cancelled, tx } = job;
-    let degrade = |reason: String, served: Receipt| {
+    let failed = |step: &str, e: &DictationError| Told { shown: format!("{step}: {e}"), logged: format!("{step}: {}", logged::failure(e)) };
+    let degrade = |reason: Told, served: Receipt| {
         let event = match role {
             LiveRole::Text => Internal::StreamDegraded { session, reason, served },
             LiveRole::Shown => Internal::Shown { session, event: ShownEvent::Degraded(reason) },
@@ -4899,8 +4974,8 @@ fn run_live(job: LiveJob) {
     };
     let mut stream = match std::panic::catch_unwind(AssertUnwindSafe(|| streaming.open(language.as_deref()))) {
         Ok(Ok(s)) => s,
-        Ok(Err(e)) => return degrade(format!("open: {e}"), Receipt::default()),
-        Err(_) => return degrade("open: recogniser panicked".to_owned(), Receipt::default()),
+        Ok(Err(e)) => return degrade(failed("open", &e), Receipt::default()),
+        Err(_) => return degrade("open: recogniser panicked".into(), Receipt::default()),
     };
     // docs/dictation.md §11.10: whose model the text session's words come from, for the pill's tag
     // — known at the open for a fallback chain's stream, after the first answer for a preview
@@ -4919,7 +4994,7 @@ fn run_live(job: LiveJob) {
     let mut buf = vec![0.0_f32; LIVE_CHUNK_SAMPLES];
     let mut pending: Vec<f32> = Vec::with_capacity(LIVE_CHUNK_SAMPLES * 2);
     let mut throttle = PartialThrottle::default();
-    let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
+    let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| -> Result<(), Told> {
         loop {
             // Cancelled while listening: nothing more of the take goes to the recogniser.
             if cancelled.load(Ordering::SeqCst) {
@@ -4932,19 +5007,20 @@ fn run_live(job: LiveJob) {
             let n = pcm.read(&mut buf);
             pending.extend_from_slice(&buf[..n]);
             if pcm.overrun() {
-                return Err("live tap overrun: the decoder fell behind the microphone".to_owned());
+                return Err("live tap overrun: the decoder fell behind the microphone".into());
             }
             let closed = was_closed && n == 0;
             // Everything the session has to say, sent on: after a feed, and while no audio comes,
             // since a remote recogniser's answer arrives whenever it does (docs/dictation.md §11.8).
-            let mut drain = |stream: &mut Box<dyn StreamingSession>| -> Result<(), String> {
+            let mut drain = |stream: &mut Box<dyn StreamingSession>| -> Result<(), Told> {
                 loop {
                     match stream.poll() {
                         StreamEvent::Idle => {
                             report_served(stream.as_ref());
                             return Ok(());
                         }
-                        StreamEvent::Error(e) => return Err(e),
+                        // The recogniser's words, which can quote what it heard.
+                        StreamEvent::Error(e) => return Err(Told { logged: format!("stream: {}", logged::words(&e)), shown: e }),
                         StreamEvent::Endpoint { text, start_ms, end_ms } => {
                             throttle.reset();
                             let segment = Segment { text: normalized(script, &text), refined: None, start_ms, end_ms };
@@ -4985,7 +5061,7 @@ fn run_live(job: LiveJob) {
         Ok(Ok(())) => {}
         // The text the stream gave so far came from its model (docs/dictation.md §3.5).
         Ok(Err(reason)) => return degrade(reason, Receipt::of_session(stream.as_ref())),
-        Err(_) => return degrade("decoder panicked".to_owned(), Receipt::default()),
+        Err(_) => return degrade("decoder panicked".into(), Receipt::default()),
     }
     // A cancelled take ends here, without the flush: with the built-in service's preview the
     // flush would upload the rest of a take the person abandoned (docs/dictation.md §11.8). The
@@ -5016,7 +5092,7 @@ fn run_live(job: LiveJob) {
             let text = LiveText { committed: fin.committed, current: fin.tail, ..LiveText::default() }.preview();
             Internal::Shown { session, event: ShownEvent::Finished(text) }
         }
-        (LiveRole::Shown, Err(e)) => Internal::Shown { session, event: ShownEvent::Degraded(format!("flush: {e}")) },
+        (LiveRole::Shown, Err(e)) => Internal::Shown { session, event: ShownEvent::Degraded(failed("flush", &e)) },
     };
     let _ = tx.blocking_send(event);
 }

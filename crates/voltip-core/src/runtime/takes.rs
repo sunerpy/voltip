@@ -27,10 +27,11 @@ use voltip_protocol::app::{AppMessage, MAX_TAKE_AUDIO_BYTES, TAKE_SAMPLE_RATE_HZ
 use voltip_protocol::relay::RelayFrame;
 
 use super::take_codec::{TakeDecoder, TakeEncoder};
-use super::{CoreEvent, Runtime, now_ms};
+use super::{BY_PHONE, CoreEvent, Runtime, now_ms};
 use crate::CoreError;
 use crate::dictation::remote::RemoteFeed;
 use crate::dictation::{Capture, CaptureOptions, DictationError, DictationPhase, DictationStatus, LevelFrame, LivePcm};
+use crate::logged;
 use crate::peer::PeerPhase;
 use crate::phone::{PhoneTakeFailure, PhoneTakeState, PhoneTakeView, take_state_for};
 
@@ -96,6 +97,11 @@ impl PhoneTake {
         !self.view.state.is_final()
     }
 
+    /// The length of the audio that went to the desktop, in milliseconds.
+    fn sent_ms(&self) -> u64 {
+        self.samples.saturating_mul(1000) / u64::from(TAKE_SAMPLE_RATE_HZ)
+    }
+
     /// Close the microphone and the pump; the audio is discarded (it went out in chunks already).
     fn release(&mut self) {
         if let Some(pump) = self.pump.take() {
@@ -111,7 +117,7 @@ impl PhoneTake {
 fn stop_capture(capture: Box<dyn Capture>) {
     tokio::task::spawn_blocking(move || {
         if let Err(e) = capture.stop() {
-            tracing::debug!(error = %e, "phone take capture stop failed");
+            tracing::debug!(failure = %logged::failure(&e), "phone take capture stop failed");
         }
     });
 }
@@ -161,7 +167,7 @@ impl Runtime {
     pub(super) async fn flush_takes(&mut self) {
         for (peer, msg) in std::mem::take(&mut self.take_outbox) {
             if let Err(e) = self.send_app(peer, &msg).await {
-                tracing::debug!(peer = %peer.fingerprint(), error = %e, "take message not sent");
+                tracing::debug!(peer = %peer.fingerprint(), error = %logged::core(&e), "take message not sent");
             }
         }
     }
@@ -198,13 +204,13 @@ impl Runtime {
                 tracing::warn!(peer = %peer.fingerprint(), quiet, "phone take abandoned; cancelling");
                 match self.dictation.cancel() {
                     Ok(effects) => self.apply_dictation(effects),
-                    Err(e) => tracing::debug!(error = %e, "phone take cancel refused"),
+                    Err(e) => tracing::debug!(failure = %logged::failure(&e), "phone take cancel refused"),
                 }
             }
         }
         let offline = self.phone_take.as_ref().filter(|t| t.running()).map(|t| t.to).is_some_and(|to| !self.peer_online(&to));
         if offline && let Some(t) = &mut self.phone_take {
-            tracing::warn!("the desktop went offline during the phone take");
+            tracing::warn!(take = t.take(), sent_ms = t.sent_ms(), "the desktop went offline during the phone take");
             t.release();
             t.view.state = PhoneTakeState::Failed { code: PhoneTakeFailure::Offline, message: "电脑已离线".into(), text: None };
             self.emit_phone_take();
@@ -240,7 +246,7 @@ impl Runtime {
         // docs/dictation.md §27: the usage record names the phone the take came from.
         match self.dictation.start_from_origin(feed.source(), crate::usage::UsageOrigin::Phone { name: name.clone() }) {
             Ok(effects) => {
-                tracing::info!(phone = %name, take, "phone take started");
+                tracing::info!(phone = %peer.fingerprint(), take, session = self.dictation.status().session, "phone take started");
                 self.remote_take = Some(RemoteTake { peer, take, session: self.dictation.status().session, feed, name, reported: None, opus: None });
                 self.apply_dictation(effects);
             }
@@ -291,9 +297,8 @@ impl Runtime {
         if self.remote_take_of(peer, take).is_none() {
             return;
         }
-        match self.dictation.stop() {
-            Ok(effects) => self.apply_dictation(effects),
-            Err(e) => tracing::debug!(error = %e, "phone take stop refused"),
+        if let Err(e) = self.stop_now(BY_PHONE) {
+            tracing::debug!(error = %logged::core(&e), "phone take stop refused");
         }
     }
 
@@ -301,9 +306,8 @@ impl Runtime {
         if self.remote_take_of(peer, take).is_none() {
             return;
         }
-        match self.dictation.cancel() {
-            Ok(effects) => self.apply_dictation(effects),
-            Err(e) => tracing::debug!(error = %e, "phone take cancel refused"),
+        if let Err(e) = self.cancel_now(BY_PHONE) {
+            tracing::debug!(error = %logged::core(&e), "phone take cancel refused");
         }
     }
 
@@ -389,6 +393,7 @@ impl Runtime {
         t.release();
         t.view.state = PhoneTakeState::Cancelled;
         let (to, take) = (t.to, t.take());
+        tracing::info!(take, sent_ms = t.sent_ms(), outcome = "cancelled", "phone take over");
         self.take_outbox.push((to, AppMessage::TakeCancel { version: ProtocolVersion::CURRENT, take }));
         self.emit_phone_take();
         Ok(())
@@ -452,7 +457,7 @@ impl Runtime {
         let mut capture = match result {
             Ok(capture) => capture,
             Err(e) => {
-                tracing::warn!(error = %e, "phone take: the microphone did not open");
+                tracing::warn!(take, failure = %logged::failure(&e), "phone take: the microphone did not open");
                 t.view.state = PhoneTakeState::Failed { code: PhoneTakeFailure::Microphone, message: e.to_string(), text: None };
                 self.take_outbox.push((to, AppMessage::TakeCancel { version: ProtocolVersion::CURRENT, take }));
                 self.emit_phone_take();
@@ -460,6 +465,7 @@ impl Runtime {
             }
         };
         let Some(live) = capture.live_pcm() else {
+            tracing::warn!(take, "phone take: the microphone gives no live audio");
             stop_capture(capture);
             t.view.state = PhoneTakeState::Failed { code: PhoneTakeFailure::Microphone, message: "microphone: 没有实时音频".into(), text: None };
             self.take_outbox.push((to, AppMessage::TakeCancel { version: ProtocolVersion::CURRENT, take }));
@@ -472,7 +478,7 @@ impl Runtime {
         } else {
             *t.capture.get_mut() = Some(capture);
         }
-        tracing::info!(take, "phone take streaming");
+        tracing::info!(take, computer = %to.fingerprint(), "phone take streaming");
     }
 
     /// The desktop reported where our take is; `opus` = it decodes Opus, so the rest of the take
@@ -494,6 +500,14 @@ impl Runtime {
         if state.is_final() {
             // The desktop is done with it (delivered, refused, cancelled): nothing more to stream.
             t.release();
+            if was_running {
+                let (pasted, failure) = match &state {
+                    PhoneTakeState::Done { pasted, .. } => (Some(*pasted), None),
+                    PhoneTakeState::Failed { code, .. } => (None, Some(logged::kind(code))),
+                    _ => (None, None),
+                };
+                tracing::info!(take, sent_ms = t.sent_ms(), outcome = %logged::kind(&state), pasted, failure, "phone take over");
+            }
         } else if !was_running {
             return; // a late `listening` after the phone cancelled
         }
@@ -517,7 +531,6 @@ impl Runtime {
     /// full record (recognition, clean-up, timings); this one is never uploaded (§20.8).
     fn sent_take_record(&self, to: PublicKey, text: &str, pasted: bool) -> crate::history::HistoryEntry {
         use crate::history::{EntryOrigin, HistoryEntry, OriginKind, Outcome};
-        let samples = self.phone_take.as_ref().map_or(0, |t| t.samples);
         let computer = self.trusted.get_by_key(&to).map_or_else(|| to.fingerprint(), |d| d.name);
         HistoryEntry {
             id: uuid::Uuid::new_v4(),
@@ -532,7 +545,7 @@ impl Runtime {
             refine_model: None,
             refine_provider: None,
             refine_fallback: None,
-            duration_ms: samples.saturating_mul(1000) / u64::from(TAKE_SAMPLE_RATE_HZ),
+            duration_ms: self.phone_take.as_ref().map_or(0, PhoneTake::sent_ms),
             asr_ms: 0,
             refine_ms: None,
             refine_failure: None,

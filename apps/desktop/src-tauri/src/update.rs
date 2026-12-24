@@ -616,6 +616,8 @@ async fn run<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, slot: &Arc<UpdateS
         slot.publish(bridge, ready);
     }
     slot.publish(bridge, UpdateStatus::Installing { version: version.clone() });
+    // On Windows the installer ends this process: no line after this one is certain.
+    tracing::info!(version, "installing the update");
     let Pending { update, bytes } = pending;
     let bytes = bytes.unwrap_or_default();
     #[cfg(target_os = "macos")]

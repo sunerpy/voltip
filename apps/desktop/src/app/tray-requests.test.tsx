@@ -108,6 +108,16 @@ describe("tray requests", () => {
     expect(invoke).toHaveBeenCalledWith("update_check");
   });
 
+  it("the tray's 发送反馈… opens the feedback dialog", async () => {
+    const tray = fakeTray();
+    renderApp({ traySource: tray.source });
+    await waitFor(() => {
+      expect(tray.subscribed()).toBe(true);
+    });
+    await tray.send({ action: "feedback" });
+    expect(await screen.findByRole("dialog", { name: "反馈" })).toBeInTheDocument();
+  });
+
   it("docs/dictation.md section 28: the result card's 打开历史 brings the main window up on the history page", async () => {
     const tray = fakeTray();
     renderApp({ traySource: tray.source });

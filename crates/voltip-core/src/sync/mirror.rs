@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::wire::Profile;
 use crate::CoreError;
 use crate::history::{BUSY_TIMEOUT, HistoryEntry, HistoryReader, TABLES, insert_copy};
+use crate::logged;
 
 /// The directory of the copies inside the app data directory.
 pub const MIRROR_DIR_NAME: &str = "mirror";
@@ -238,7 +239,8 @@ fn apply_batch(
 }
 
 fn read_profile(conn: &Connection) -> rusqlite::Result<Option<Profile>> {
-    Ok(meta(conn, PROFILE_KEY)?.and_then(|json| serde_json::from_str(&json).inspect_err(|e| tracing::warn!(error = %e, "copied settings unreadable")).ok()))
+    Ok(meta(conn, PROFILE_KEY)?
+        .and_then(|json| serde_json::from_str(&json).inspect_err(|e| tracing::warn!(error = %logged::json(e), "copied settings unreadable")).ok()))
 }
 
 /// One entry of a copy and whether it was shortened, read through `path` (inside

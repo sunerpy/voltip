@@ -7,9 +7,10 @@ use reqwest::multipart::{Form, Part};
 use reqwest::{Client, StatusCode};
 use serde::Deserialize;
 
-use crate::config::{AsrConfig, AudioUpload, MAX_ERROR_BODY_CHARS, QUOTA_HEADER, normalize_base_url, report_reset_ms};
-use crate::error::{AsrError, quota_error};
+use crate::config::{AsrConfig, AudioUpload, QUOTA_HEADER, normalize_base_url, report_reset_ms};
+use crate::error::{AsrError, quota_error, summary};
 use crate::ogg_opus;
+use voltip_reply::reason::{Reason, connection_cause};
 
 /// The HTTP client builder with the trust roots of this platform. Elsewhere reqwest verifies with
 /// the system's own store (rustls-platform-verifier); on Android that verifier needs a JNI context
@@ -23,6 +24,9 @@ pub(crate) fn client_builder() -> reqwest::ClientBuilder {
     let builder = builder.tls_certs_only(mozilla_roots());
     builder
 }
+
+/// The call this client makes, behind the address of the service.
+const TRANSCRIPTIONS: &str = "/audio/transcriptions";
 
 /// The pauses before a request goes again after its connection failed: DNS, TCP or the TLS
 /// handshake, so nothing reached the service and any request may be sent again. A timeout is not
@@ -44,11 +48,14 @@ pub(crate) async fn send(build: impl Fn() -> Result<reqwest::RequestBuilder, Asr
         let pause = if error.is_connect() && !error.is_timeout() { pauses.next() } else { None };
         match (pause, map_reqwest(error)) {
             (Some(pause), failure) => {
-                tracing::info!(attempt = attempts, error = %failure, ?pause, "could not connect; trying again");
+                tracing::info!(attempt = attempts, kind = failure.kind(), cause = failure.cause(), ?pause, "could not connect; trying again");
                 tokio::time::sleep(*pause).await;
                 attempts += 1;
             }
-            (None, AsrError::Network(message)) if attempts > 1 => return Err(AsrError::Network(format!("{message} ({attempts} attempts)"))),
+            (None, AsrError::Network(reason)) if attempts > 1 => {
+                let text = format!("{reason} ({attempts} attempts)");
+                return Err(AsrError::Network(reason.reworded(text)));
+            }
             (None, failure) => return Err(failure),
         }
     }
@@ -102,13 +109,13 @@ impl AsrClient {
             .timeout(config.timeout)
             .user_agent(concat!("voltip-asr/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|e| AsrError::InvalidConfig(format!("http client: {e}")))?;
+            .map_err(no_client)?;
         Ok(Self::with_http(config, &base, http))
     }
 
     /// The client of `config` (base URL `base`, normalised) on the HTTP client `http`.
     fn with_http(config: AsrConfig, base: &str, http: Client) -> Self {
-        let endpoint = format!("{base}/audio/transcriptions");
+        let endpoint = format!("{base}{TRANSCRIPTIONS}");
         Self { config, endpoint, http }
     }
 
@@ -152,7 +159,8 @@ impl AsrClient {
         let upload = self.upload(wav).await;
         // A multipart form is sent once: each attempt builds its own.
         let request = || {
-            let file = Part::bytes(upload.bytes.clone()).file_name(upload.name).mime_str(upload.mime).map_err(|e| AsrError::InvalidConfig(e.to_string()))?;
+            let file =
+                Part::bytes(upload.bytes.clone()).file_name(upload.name).mime_str(upload.mime).map_err(|e| AsrError::InvalidConfig(e.to_string().into()))?;
             let mut form = Form::new().part("file", file).text("model", self.config.model.clone()).text("response_format", "json");
             if let Some(language) = language {
                 form = form.text("language", language.to_string());
@@ -203,8 +211,7 @@ impl AsrClient {
             });
         }
         let body = response.text().await.map_err(map_reqwest)?;
-        let parsed: TranscriptionResponse =
-            serde_json::from_str(&body).map_err(|e| AsrError::BadResponse(format!("{e}: {}", truncate_chars(&body, MAX_ERROR_BODY_CHARS))))?;
+        let parsed: TranscriptionResponse = serde_json::from_str(&body).map_err(|e| AsrError::not_json("", &e, &body))?;
         let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let text = parsed.text.trim().to_string();
         tracing::debug!(latency_ms, chars = text.chars().count(), "transcribed");
@@ -247,10 +254,14 @@ struct Upload {
 /// services send OpenAI's `insufficient_quota` with 403, others with 429), then by status, each
 /// with what the service said (§3.12).
 pub(crate) fn http_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
+    sort_error(status, retry_after_ms, body).answered(status)
+}
+
+fn sort_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
     if let Some(quota) = quota_error(body) {
         return quota;
     }
-    let message = voltip_reply::summary(body);
+    let message = summary(body);
     if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
         return AsrError::Unauthorized { message };
     }
@@ -268,6 +279,7 @@ pub(crate) fn map_reqwest(error: reqwest::Error) -> AsrError {
     // No URL in the message: it reaches the UI and the history, and the built-in service's host
     // must not (docs/dictation.md §3). reqwest's Display already chains the source.
     let error = error.without_url();
+    let cause = connection_cause(&error);
     let mut message = error.to_string();
     let mut source = std::error::Error::source(&error);
     while let Some(inner) = source {
@@ -278,7 +290,13 @@ pub(crate) fn map_reqwest(error: reqwest::Error) -> AsrError {
         }
         source = inner.source();
     }
-    AsrError::Network(message)
+    AsrError::Network(Reason::new(message, cause))
+}
+
+/// The HTTP client could not be made: the trust store, the proxy's setting.
+pub(crate) fn no_client(error: reqwest::Error) -> AsrError {
+    let error = error.without_url();
+    AsrError::InvalidConfig(Reason::new(format!("http client: {error}"), format!("http client: {}", connection_cause(&error))))
 }
 
 /// `Retry-After` as milliseconds when it is a delay in seconds (HTTP-dates are not parsed).
@@ -291,11 +309,12 @@ pub(crate) fn truncate_chars(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
-/// The path of `endpoint` without scheme and host (`https://h.example/v1/x` → `/v1/x`), for log
-/// lines: a debug log users paste into a bug report must not carry the built-in service's host.
-fn log_path(endpoint: &str) -> &str {
-    let rest = endpoint.split_once("://").map_or(endpoint, |(_, rest)| rest);
-    rest.find('/').map_or("/", |i| &rest[i..])
+/// The part of `endpoint` this client put behind the address
+/// (`https://h.example/team/v1/audio/transcriptions` → `/audio/transcriptions`), for log lines: a
+/// log goes along with a feedback report and must carry neither the built-in service's host nor a
+/// path the user typed.
+fn log_path(endpoint: &str) -> &'static str {
+    if endpoint.ends_with(TRANSCRIPTIONS) { TRANSCRIPTIONS } else { "/" }
 }
 
 #[cfg(test)]
@@ -325,10 +344,11 @@ mod tests {
     /// Regression (2026-09-27): the debug log carried the whole endpoint URL, host included.
     #[test]
     fn regression_the_request_log_names_the_path_not_the_host() {
-        assert_eq!(log_path("https://asr.example.test/v1/audio/transcriptions"), "/v1/audio/transcriptions");
-        assert_eq!(log_path("http://127.0.0.1:8001/v1/chat/completions"), "/v1/chat/completions");
+        assert_eq!(log_path("https://asr.example.test/v1/audio/transcriptions"), "/audio/transcriptions");
+        assert_eq!(log_path("http://127.0.0.1:8001/v1/audio/transcriptions"), "/audio/transcriptions");
+        assert_eq!(log_path("https://asr.example.test/a-path-of-the-users/v1/audio/transcriptions"), "/audio/transcriptions");
         assert_eq!(log_path("https://host.example.test"), "/");
-        assert_eq!(log_path("/v1/models"), "/v1/models");
+        assert_eq!(log_path("/v1/models"), "/");
     }
 
     const WAV: &[u8] = b"RIFF\x24\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\x3e\0\0\0\x7d\0\0\x02\0\x10\0data\0\0\0\0";
@@ -677,17 +697,17 @@ mod tests {
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(429).insert_header("Retry-After", "3")).await;
         let err = client(&server, None).transcribe(WAV, None).await.unwrap_err();
-        assert_eq!(err, AsrError::RateLimited { retry_after_ms: Some(3000), message: String::new() });
+        assert_eq!(err, AsrError::RateLimited { retry_after_ms: Some(3000), message: Reason::default() });
         assert!(err.is_retryable());
 
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(429).insert_header("Retry-After", "Wed, 21 Oct 2015 07:28:00 GMT")).await;
         let err = client(&server, None).transcribe(WAV, None).await.unwrap_err();
-        assert_eq!(err, AsrError::RateLimited { retry_after_ms: None, message: String::new() });
+        assert_eq!(err, AsrError::RateLimited { retry_after_ms: None, message: Reason::default() });
 
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(429)).await;
-        assert_eq!(client(&server, None).transcribe(WAV, None).await.unwrap_err(), AsrError::RateLimited { retry_after_ms: None, message: String::new() });
+        assert_eq!(client(&server, None).transcribe(WAV, None).await.unwrap_err(), AsrError::RateLimited { retry_after_ms: None, message: Reason::default() });
     }
 
     #[tokio::test]
@@ -699,7 +719,7 @@ mod tests {
         match &err {
             AsrError::Server { status, body } => {
                 assert_eq!(*status, 500);
-                assert_eq!(body.chars().count(), MAX_ERROR_BODY_CHARS);
+                assert_eq!(body.chars().count(), crate::MAX_ERROR_BODY_CHARS);
             }
             other => panic!("{other:?}"),
         }

@@ -32,6 +32,25 @@ describe("PageBoundary", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("the log gets the page that failed, not what was searched for on it", () => {
+    const backend = new MockBackend();
+    const Page = () => {
+      throw new Error("bad state");
+    };
+    render(
+      <BackendProvider backend={backend}>
+        <I18nProvider locale="en">
+          <PageBoundary at="/history?q=%E5%BC%A0%E4%B8%89">
+            <Page />
+          </PageBoundary>
+        </I18nProvider>
+      </BackendProvider>,
+    );
+    expect(backend.pageErrors).toHaveLength(1);
+    expect(backend.pageErrors[0]).toMatch(/^\/history: Error: bad state/);
+    expect(backend.pageErrors[0]).not.toContain(window.location.origin);
+  });
+
   it("opens the feedback over the page that failed", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/devices" });

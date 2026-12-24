@@ -278,6 +278,29 @@ pub enum FailureCode {
 }
 
 impl FailureCode {
+    /// Wire name (`no_speech`, `edit_in_terminal`, …), also what the log says.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NoSpeech => "no_speech",
+            Self::Audio => "audio",
+            Self::Asr => "asr",
+            Self::Refine => "refine",
+            Self::Inject => "inject",
+            Self::NoSelection => "no_selection",
+            Self::SelectionTooLong => "selection_too_long",
+            Self::Selection => "selection",
+            Self::EditUnavailable => "edit_unavailable",
+            Self::EditInTerminal => "edit_in_terminal",
+            Self::HomeUnavailable => "home_unavailable",
+            Self::Home => "home",
+            Self::TranslateUnavailable => "translate_unavailable",
+            Self::Translate => "translate",
+            Self::AskUnavailable => "ask_unavailable",
+            Self::Quota => "quota",
+            Self::Unknown => "unknown",
+        }
+    }
+
     /// What the take was for needs an AI service and none is configured: the pill offers the page
     /// where one is set up (docs/dictation.md §28).
     pub fn needs_ai(self) -> bool {
@@ -1176,6 +1199,7 @@ mod tests {
         ];
         for (error, code, wire) in cases {
             assert_eq!(FailureCode::from(&error), code, "{error}");
+            assert_eq!(code.as_str(), wire, "the log uses the wire name");
             assert_eq!(serde_json::to_string(&code).unwrap(), format!("\"{wire}\""));
             assert_eq!(serde_json::from_str::<FailureCode>(&format!("\"{wire}\"")).unwrap(), code);
         }

@@ -273,13 +273,15 @@ pub enum TrayAction {
     Settings,
     /// The main window with the update dialog; only in a build that has an update source.
     CheckUpdate,
+    /// The main window with the feedback dialog.
+    Feedback,
     /// Quit Voltip.
     Quit,
 }
 
 impl TrayAction {
     /// Every entry, in menu order.
-    pub const ALL: [Self; 5] = [Self::Open, Self::CopyLast, Self::Settings, Self::CheckUpdate, Self::Quit];
+    pub const ALL: [Self; 6] = [Self::Open, Self::CopyLast, Self::Settings, Self::CheckUpdate, Self::Feedback, Self::Quit];
 
     /// The menu item id.
     pub const fn id(self) -> &'static str {
@@ -288,6 +290,7 @@ impl TrayAction {
             Self::CopyLast => "tray-copy-last",
             Self::Settings => "tray-settings",
             Self::CheckUpdate => "tray-check-update",
+            Self::Feedback => "tray-feedback",
             Self::Quit => "tray-quit",
         }
     }
@@ -307,6 +310,7 @@ impl TrayAction {
             Self::CopyLast => text.copy_last,
             Self::Settings => text.settings,
             Self::CheckUpdate => text.check_update,
+            Self::Feedback => text.feedback,
             Self::Quit => text.quit,
         }
     }
@@ -317,6 +321,7 @@ impl TrayAction {
         match self {
             Self::Settings => Some("settings"),
             Self::CheckUpdate => Some("update"),
+            Self::Feedback => Some("feedback"),
             Self::Open | Self::CopyLast | Self::Quit => None,
         }
     }
@@ -330,7 +335,7 @@ impl TrayAction {
     pub const fn shown(self, updater: bool) -> bool {
         match self {
             Self::CheckUpdate => updater,
-            Self::Open | Self::CopyLast | Self::Settings | Self::Quit => true,
+            Self::Open | Self::CopyLast | Self::Settings | Self::Feedback | Self::Quit => true,
         }
     }
 }
@@ -764,7 +769,7 @@ mod tests {
     /// Regression (user report 2026-09-28): the tray had no menu, so there was no way to quit.
     #[test]
     fn the_menu_opens_the_window_settings_updates_and_quits() {
-        assert_eq!(TrayAction::ALL.map(TrayAction::id), ["tray-open", "tray-copy-last", "tray-settings", "tray-check-update", "tray-quit"]);
+        assert_eq!(TrayAction::ALL.map(TrayAction::id), ["tray-open", "tray-copy-last", "tray-settings", "tray-check-update", "tray-feedback", "tray-quit"]);
         for action in TrayAction::ALL {
             assert_eq!(TrayAction::from_id(action.id()), Some(action));
             assert!(action.label(TrayLocale::ZhCn).chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{action:?}");
@@ -779,6 +784,8 @@ mod tests {
         assert!(TrayAction::Quit.shown(false), "quit is always there");
         assert_eq!(TrayAction::Settings.webview_action(), Some("settings"));
         assert_eq!(TrayAction::CheckUpdate.webview_action(), Some("update"));
+        assert_eq!(TrayAction::Feedback.webview_action(), Some("feedback"));
+        assert!(TrayAction::Feedback.shown(false), "feedback is always there");
         assert_eq!(TrayAction::Open.webview_action(), None);
         assert_eq!(TrayAction::Quit.webview_action(), None);
     }
@@ -795,7 +802,7 @@ mod tests {
         assert_eq!(TrayAction::CopyLast.webview_action(), None);
         assert!(!TrayAction::CopyLast.opens_window());
         assert!(!TrayAction::Quit.opens_window());
-        assert!([TrayAction::Open, TrayAction::Settings, TrayAction::CheckUpdate].into_iter().all(TrayAction::opens_window));
+        assert!([TrayAction::Open, TrayAction::Settings, TrayAction::CheckUpdate, TrayAction::Feedback].into_iter().all(TrayAction::opens_window));
     }
 
     // PR #301: masking GetUserDefaultUILanguage down to the primary language lost the region.

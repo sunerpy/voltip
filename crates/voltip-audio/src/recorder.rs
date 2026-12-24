@@ -538,7 +538,7 @@ impl Recorder {
                     // speaker records without the cue.
                     match backend.open_cue_output(Arc::clone(shared)) {
                         Ok(output) => streams.push(output),
-                        Err(e) => tracing::warn!(error = %e, "the ready cue has no output device; recording without it"),
+                        Err(e) => tracing::warn!(kind = e.kind(), "the ready cue has no output device; recording without it"),
                     }
                 }
                 None => {
@@ -551,9 +551,9 @@ impl Recorder {
             (None, None) => return Err(AudioError::NoDevice),
         }
         tracing::info!(
-            device = %device.id,
-            name = %device.name,
-            output = ?output.as_ref().map(|d| d.id.as_str()),
+            chosen = config.device_id.is_some(),
+            default = device.is_default,
+            output = output.is_some(),
             source = ?config.source,
             target_rate_hz = config.target_rate_hz,
             ?max_duration,
@@ -633,7 +633,6 @@ impl Recorder {
         let samples: Vec<i16> = resampled.iter().copied().map(f32_to_i16).collect();
         let recording = Recording::from_samples(samples, self.target_rate_hz, capture.truncated);
         tracing::info!(
-            device = %self.device.id,
             native_rate_hz = capture.rate,
             channels = capture.channels,
             duration_ms = recording.duration_ms,
@@ -649,7 +648,7 @@ impl Drop for Recorder {
     fn drop(&mut self) {
         if !self.streams.is_empty() {
             self.streams.clear();
-            tracing::info!(device = %self.device.id, "recorder dropped without stop; audio discarded");
+            tracing::info!("recorder dropped without stop; audio discarded");
         }
     }
 }

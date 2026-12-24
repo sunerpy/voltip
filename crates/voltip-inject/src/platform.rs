@@ -535,7 +535,7 @@ impl SystemKeys {
                     self.backend.name()
                 ),
             ))),
-            Err(EnigoError::Input(e)) => Err(DeliveryError::Failed(format!("{}: input refused: {e}", self.backend.name()))),
+            Err(EnigoError::Input(e)) => Err(DeliveryError::Failed(format!("{}: input refused: {e}", self.backend.name()).into())),
         }
     }
 }

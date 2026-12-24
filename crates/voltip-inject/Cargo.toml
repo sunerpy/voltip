@@ -61,5 +61,7 @@ clipboard-win = { version = "=5.5.0", features = ["std"] }
 [dev-dependencies]
 # Fake paste tools on a private PATH directory (src/process.rs, src/linux.rs tests).
 tempfile.workspace = true
+# Every log line of a run of the crate (tests/logs.rs).
+tracing-subscriber.workspace = true
 # Also the fake remote-desktop portal and EIS keyboard of tests/support/portal.rs, on a private
 # D-Bus session bus, are built from the Linux dependencies above.

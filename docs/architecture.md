@@ -19,6 +19,7 @@ crates/voltip-relay      可选中继服务（axum WS）：会话/短码索引�
 crates/voltip-core       应用外观层：把 identity + pairing + transport + trusted store 组合成 CoreCommand → CoreEvent；Hotkey 解析/规范化与 Settings.hotkey
 crates/voltip-tauri-bridge  UiCommand / UiEvent / UiState：webview 看到的唯一契约；Bridge::publish 让 shell 自己产生的状态（热键注册结果）并入同一状态流
 crates/voltip-audio      麦克风枚举与输入电平（cpal：WASAPI / CoreAudio / ALSA / Android AAudio），纯 DSP 可脱离硬件测试
+crates/voltip-logs       本机的运行日志（docs/feedback.md「运行日志」）：进程的 tracing 订阅者，逐行去掉地址、主目录和密钥后由单独的线程写进数据目录的 logs/，限制大小和天数；反馈时取末尾的一段。桌面壳和两个手机壳使用
 crates/voltip-reply      服务拒绝请求时说了什么（docs/dictation.md §3.12）：各服务商错误体的代码与消息，合并空白、遮住密钥与账号后显示在悬浮窗、历史和测试连接里
 crates/voltip-access     设备票据（docs/pairing.md「设备票据」）：CI 编入的构建密钥，向 voltip-auth 证明版本、续 1 小时的票据；传输层把它给构建自带的中继，计量把它给内置服务
 crates/voltip-net        网络代理（docs/dictation.md §24）：跟随系统 / 不使用 / 手动的代理计划，reqwest 客户端每个请求都按它走，WebSocket 连接经它打开 TCP 流（HTTP CONNECT、SOCKS5）
@@ -34,7 +35,7 @@ apps/desktop/src-tauri   桌面 shell：全局热键（tauri-plugin-global-short
 apps/server              无头服务端 voltip-server（Linux x64 tar.gz）：命令行、只读地读 App 的数据目录与系统钥匙串，没有 GUI 和音频依赖
 ```
 
-依赖方向只允许向下：`apps → core → {pairing, transport, identity} → {crypto, protocol}`；`voltip-net` 在最底层，`transport`、`asr`、`refine`、`asr-local`、`cloud` 和 `core` 都依赖它，它不依赖任何 Voltip crate；`voltip-reply` 同样在最底层，只有 `asr` 和 `refine` 依赖它；`voltip-access` 也在最底层（HTTP 客户端由壳注入），`transport`、`core`、`cloud` 和 `apps/server` 依赖它；`relay` 只依赖 `protocol`，不依赖 `crypto`（它拿不到、也不需要会话密钥）。`voltip-serve` 是 `voltip-core` 之上的适配层（实现核心的 `ServeHost` 端口，调用 `SpeechService`），只有桌面壳和 `apps/server` 依赖它。`voltip-media` 同样在 `voltip-core` 之上（实现 `MediaDecoder` 端口，借用 `voltip-serve` 的重采样器），只有桌面壳依赖它。`voltip-focus` 只依赖 `voltip-platform`，桌面壳把它包成核心的 `FocusReader` 端口。`voltip-overlay` 不依赖任何 Voltip crate，只有桌面壳依赖它。`voltip-apps` 只依赖 `voltip-platform`（应用 id 的写法），供桌面壳使用。`voltip-home` 同样在 `voltip-core` 之上（实现 `HomeAssistant` 端口），依赖 `voltip-core` 与 `voltip-net`，只有桌面壳依赖它（`CoreConfig.home`）；手机和 `apps/server` 不接 Home Assistant。
+依赖方向只允许向下：`apps → core → {pairing, transport, identity} → {crypto, protocol}`；`voltip-net` 在最底层，`transport`、`asr`、`refine`、`asr-local`、`cloud` 和 `core` 都依赖它，它不依赖任何 Voltip crate；`voltip-reply` 同样在最底层，只有 `asr`、`refine` 和 `cloud` 依赖它；`voltip-logs` 也在最底层，只有 `cloud`（反馈）和各个壳依赖它，其他 crate 只用 `tracing` 写日志；`voltip-access` 也在最底层（HTTP 客户端由壳注入），`transport`、`core`、`cloud` 和 `apps/server` 依赖它；`relay` 只依赖 `protocol`，不依赖 `crypto`（它拿不到、也不需要会话密钥）。`voltip-serve` 是 `voltip-core` 之上的适配层（实现核心的 `ServeHost` 端口，调用 `SpeechService`），只有桌面壳和 `apps/server` 依赖它。`voltip-media` 同样在 `voltip-core` 之上（实现 `MediaDecoder` 端口，借用 `voltip-serve` 的重采样器），只有桌面壳依赖它。`voltip-focus` 只依赖 `voltip-platform`，桌面壳把它包成核心的 `FocusReader` 端口。`voltip-overlay` 不依赖任何 Voltip crate，只有桌面壳依赖它。`voltip-apps` 只依赖 `voltip-platform`（应用 id 的写法），供桌面壳使用。`voltip-home` 同样在 `voltip-core` 之上（实现 `HomeAssistant` 端口），依赖 `voltip-core` 与 `voltip-net`，只有桌面壳依赖它（`CoreConfig.home`）；手机和 `apps/server` 不接 Home Assistant。
 
 ## 1.1 原生优先（硬约束）
 

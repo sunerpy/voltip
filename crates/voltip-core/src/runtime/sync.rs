@@ -23,6 +23,7 @@ use voltip_protocol::relay::RelayFrame;
 
 use super::Runtime;
 use crate::history::{EntryOrigin, HistoryEntry, OriginKind};
+use crate::logged;
 use crate::peer::{LinkId, PeerPhase};
 use crate::settings::Locale;
 use crate::sync::{BATCH_BUDGET_BYTES, BulkBody, BulkKind, MAX_UPLOAD_RECORDS, MirrorStore, MirrorSyncState, MirrorView, Profile, SyncRole};
@@ -233,7 +234,7 @@ impl Runtime {
         match body.encode() {
             Ok(bytes) => self.push_bulk(to, kind, bytes),
             Err(e) => {
-                tracing::error!(error = %e, "sync body not sent");
+                tracing::error!(error = %logged::core(&e), "sync body not sent");
                 None
             }
         }
@@ -279,7 +280,7 @@ impl Runtime {
                             *room = room.saturating_sub(1);
                         }
                         Err(e) => {
-                            tracing::warn!(error = %e, "bulk part not sealed");
+                            tracing::warn!(error = %logged::transport(&e), "bulk part not sealed");
                             break;
                         }
                     }
@@ -290,7 +291,7 @@ impl Runtime {
         self.config.sync_stats.max_in_flight.fetch_max(most, Ordering::Relaxed);
         for (link, frame) in frames {
             if let Err(e) = self.send_on(link, frame).await {
-                tracing::debug!(error = %e, "bulk part not sent");
+                tracing::debug!(error = %logged::core(&e), "bulk part not sent");
             }
         }
     }
@@ -300,7 +301,7 @@ impl Runtime {
         let body = match BulkBody::decode(bytes) {
             Ok(body) => body,
             Err(e) => {
-                tracing::warn!(peer = %key.fingerprint(), error = %e, "sync body unreadable; dropped");
+                tracing::warn!(peer = %key.fingerprint(), len = bytes.len(), error = %logged::core(&e), "sync body unreadable; dropped");
                 return;
             }
         };
@@ -486,7 +487,7 @@ impl Runtime {
             }
         }
         if let Err(e) = self.send_app(key, &AppMessage::PhoneRecordsAck { version: ProtocolVersion::CURRENT, ids }).await {
-            tracing::debug!(error = %e, "records confirmation not sent; the phone sends them again");
+            tracing::debug!(error = %logged::core(&e), "records confirmation not sent; the phone sends them again");
         }
     }
 
@@ -497,7 +498,7 @@ impl Runtime {
         self.cancel_bulk(&key, BulkKind::Reply);
         let msg = AppMessage::MirrorRevoke { version: ProtocolVersion::CURRENT, generation: record.sync_gen };
         if let Err(e) = self.send_app(key, &msg).await {
-            tracing::debug!(error = %e, "revoke not sent (the phone is offline; its next request gets one)");
+            tracing::debug!(error = %logged::core(&e), "revoke not sent (the phone is offline; its next request gets one)");
         }
     }
 
@@ -575,7 +576,7 @@ impl Runtime {
             supported_locales: extra_locales(),
         };
         if let Err(e) = self.send_app(key, &msg).await {
-            tracing::debug!(error = %e, "sync request not sent; asked again later");
+            tracing::debug!(error = %logged::core(&e), "sync request not sent; asked again later");
         }
     }
 
@@ -722,7 +723,7 @@ impl Runtime {
         let body = match (BulkBody::records(outbox.records)).encode() {
             Ok(body) => body,
             Err(e) => {
-                tracing::error!(error = %e, "upload batch not encoded");
+                tracing::error!(error = %logged::core(&e), "upload batch not encoded");
                 return;
             }
         };

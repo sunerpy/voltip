@@ -34,13 +34,14 @@ use tokio_tungstenite::tungstenite::handshake::client::Request;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use url::Url;
 
-use crate::client::{Transcript, truncate_chars};
-use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
+use crate::client::Transcript;
+use crate::config::AsrConfig;
 use crate::credentials;
 use crate::dashscope::{join_sentences, wav_format};
 use crate::error::AsrError;
 use crate::realtime::{self, BYTES_PER_MS, Pace, Socket};
 use crate::vendor::{self, RealtimeEvent, RealtimeEvents, RealtimeInput, VendorAsr};
+use voltip_reply::reason::Reason;
 
 /// Where live takes go: 双向流式优化版, which answers whenever the result changes.
 const LIVE_PATH: &str = "/api/v3/sauc/bigmodel_async";
@@ -172,9 +173,10 @@ impl VolcengineAsr {
         let (socket, response) = realtime::connect(self.handshake(url)?, &self.config.network).await.map_err(refused)?;
         // The service's log id identifies the session in a report to Volcengine; it is no secret.
         let logid = response.headers().get("x-tt-logid").and_then(|v| v.to_str().ok()).map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned);
-        tracing::debug!(path = url.path(), model = %self.model, logid = logid.as_deref().unwrap_or_default(), "豆包语音 connected");
+        tracing::debug!(model = %self.model, logid = logid.as_deref().unwrap_or_default(), "豆包语音 connected");
         let (mut outgoing, mut incoming) = socket.split();
-        let json = serde_json::to_vec(parameters).map_err(|e| AsrError::InvalidConfig(format!("request parameters: {e}")))?;
+        let json =
+            serde_json::to_vec(parameters).map_err(|e| AsrError::InvalidConfig(Reason::new(format!("request parameters: {e}"), "request parameters")))?;
         send(&mut outgoing, &mut incoming, client_frame(FULL_CLIENT_REQUEST, NO_SEQUENCE, JSON, &json)?).await?;
         Ok((outgoing, incoming, logid))
     }
@@ -480,7 +482,7 @@ fn client_frame(message_type: u8, flags: u8, serialization: u8, payload: &[u8]) 
 }
 
 fn gzip(bytes: &[u8]) -> Result<Vec<u8>, AsrError> {
-    let failed = |e: std::io::Error| AsrError::Audio(format!("could not compress a packet: {e}"));
+    let failed = |e: std::io::Error| AsrError::Audio(Reason::own(format!("could not compress a packet: {e}")));
     let mut encoder = GzEncoder::new(Vec::with_capacity(bytes.len() / 2 + 32), Compression::fast());
     encoder.write_all(bytes).map_err(failed)?;
     encoder.finish().map_err(failed)
@@ -488,7 +490,10 @@ fn gzip(bytes: &[u8]) -> Result<Vec<u8>, AsrError> {
 
 fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, AsrError> {
     let mut out = Vec::new();
-    GzDecoder::new(bytes).take(MAX_PAYLOAD_BYTES).read_to_end(&mut out).map_err(|e| AsrError::BadResponse(format!("豆包语音 frame: gzip: {e}")))?;
+    GzDecoder::new(bytes)
+        .take(MAX_PAYLOAD_BYTES)
+        .read_to_end(&mut out)
+        .map_err(|e| AsrError::BadResponse(Reason::own(format!("豆包语音 frame: gzip: {e}"))))?;
     Ok(out)
 }
 
@@ -506,7 +511,7 @@ enum ServerFrame {
 
 /// Read one frame of the service (the doc's full server response and error message from server).
 fn server_frame(bytes: &[u8]) -> Result<ServerFrame, AsrError> {
-    let bad = |why: &str| AsrError::BadResponse(format!("豆包语音 frame: {why}"));
+    let bad = |why: &str| AsrError::BadResponse(Reason::own(format!("豆包语音 frame: {why}")));
     let header = bytes.get(..4).ok_or_else(|| bad("shorter than its header"))?;
     let mut at = usize::from(header[0] & 0x0F) * 4;
     if at < 4 {
@@ -536,9 +541,7 @@ fn server_frame(bytes: &[u8]) -> Result<ServerFrame, AsrError> {
             let payload = if payload.is_empty() {
                 Value::Null
             } else {
-                serde_json::from_slice(&payload).map_err(|e| {
-                    AsrError::BadResponse(format!("豆包语音 response: {e}: {}", truncate_chars(&String::from_utf8_lossy(&payload), MAX_ERROR_BODY_CHARS)))
-                })?
+                serde_json::from_slice(&payload).map_err(|e| AsrError::not_json("豆包语音 response", &e, &String::from_utf8_lossy(&payload)))?
             };
             Ok(ServerFrame::Response { last: flags & LAST_PACKET != 0, payload })
         }
@@ -565,16 +568,16 @@ fn server_frame(bytes: &[u8]) -> Result<ServerFrame, AsrError> {
 /// (`45000001` parameters, `45000002` empty audio).
 fn frame_error(code: u64, message: &str) -> AsrError {
     let said = voltip_reply::clean(message);
-    let with_code = || if said.is_empty() { code.to_string() } else { format!("{code}: {said}") };
+    let with_code = || Reason::said(if said.is_empty() { code.to_string() } else { format!("{code}: {said}") }, &code.to_string());
     if says_arrears(message) {
-        return AsrError::QuotaExhausted { code: code.to_string(), message: said, retry_at_ms: None };
+        return AsrError::QuotaExhausted { code: code.to_string(), message: said.into(), retry_at_ms: None };
     }
     match code {
         45_000_081 => AsrError::Timeout,
         45_000_151 => AsrError::Audio(with_code()),
         55_000_031 => AsrError::Server { status: 503, body: with_code() },
         55_000_000..=55_099_999 => AsrError::Server { status: 500, body: with_code() },
-        _ => AsrError::Service { code: code.to_string(), message: said },
+        _ => AsrError::Service { code: code.to_string(), message: said.into() },
     }
 }
 
@@ -705,7 +708,7 @@ fn credential_headers(token: Option<&str>) -> Result<Vec<(&'static str, HeaderVa
 fn pcm_of(wav: &[u8]) -> Result<&[u8], AsrError> {
     let format = wav_format(wav)?;
     if format.sample_rate != realtime::SAMPLE_RATE {
-        return Err(AsrError::Audio(format!("the take is {} Hz; 豆包语音 takes 16 kHz", format.sample_rate)));
+        return Err(AsrError::Audio(Reason::own(format!("the take is {} Hz; 豆包语音 takes 16 kHz", format.sample_rate))));
     }
     Ok(&wav[format.data.0..format.data.1])
 }
@@ -1272,7 +1275,7 @@ mod tests {
     #[test]
     fn error_codes_are_sorted() {
         assert_eq!(frame_error(45_000_001, "invalid params"), AsrError::Service { code: "45000001".into(), message: "invalid params".into() });
-        assert_eq!(frame_error(45_000_002, ""), AsrError::Service { code: "45000002".into(), message: String::new() });
+        assert_eq!(frame_error(45_000_002, ""), AsrError::Service { code: "45000002".into(), message: Reason::default() });
         assert_eq!(frame_error(45_000_081, "wait timeout"), AsrError::Timeout);
         assert_eq!(frame_error(45_000_151, "bad format"), AsrError::Audio("45000151: bad format".into()));
         assert_eq!(frame_error(55_000_031, ""), AsrError::Server { status: 503, body: "55000031".into() });

@@ -21,6 +21,7 @@ export * from "./history-stats";
 export * from "./audio-cache";
 export * from "./imports";
 export * from "./usage";
+export * from "./error-reports";
 export * from "./feedback-drafts";
 export * from "./proxy";
 export * from "./home";

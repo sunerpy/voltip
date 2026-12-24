@@ -109,6 +109,6 @@ Some phones close apps that run in the background. Allow Voltip to start automat
 
 ## Something else
 
-Use **Feedback** at the bottom of the sidebar, or [open an issue on GitHub](https://github.com/sunerpy/voltip/issues). The feedback dialog lists everything it sends before you send it.
+Use **Feedback** at the bottom of the sidebar or **Send Feedback…** in the tray menu (Windows and macOS), or [open an issue on GitHub](https://github.com/sunerpy/voltip/issues). The feedback dialog lists everything it sends before you send it. The [app log](/privacy#app-log) goes along to help find the cause; you can view it or leave it out.
 
 To ask other users, join one of the groups on the [Community](/reference/community) page.

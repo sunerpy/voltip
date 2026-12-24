@@ -318,7 +318,7 @@ step "TALK ON THE PHONE"
 # The microphone hears the device's room; whatever it records, the take must run its course:
 # recording, recognition (the built-in service), then a result or a reason.
 # The result line stays a few seconds before the card goes idle again, so the outcome is read from
-# the core's own log: `phase=done`, or `take failed code=…` (the shell logs the code only).
+# the core's own log: `phase="done"`, or the reason in the take's last line (`failure="…"`).
 if hold_text '^按住说话$|^Hold to talk$' 4000; then
   measure talk_pressed yes
   shot 02-talk-result
@@ -327,14 +327,14 @@ if hold_text '^按住说话$|^Hold to talk$' 4000; then
   deadline=$((SECONDS + 60))
   while [ "$SECONDS" -lt "$deadline" ]; do
     adb logcat -d --pid="$pid" >"$out/talk-logcat.txt" 2>&1
-    if grep -q "phase=done kind=dictation" "$out/talk-logcat.txt"; then outcome="done"; break; fi
-    code=$(sed -n 's/.*take failed code=\([A-Za-z_]*\).*/\1/p' "$out/talk-logcat.txt" | tail -1)
+    if grep -qE 'phase="?done"? kind="?dictation' "$out/talk-logcat.txt"; then outcome="done"; break; fi
+    code=$(sed -n 's/.*take timing.* failure="\([^"]*\)".*/\1/p' "$out/talk-logcat.txt" | tail -1)
     if [ -n "$code" ]; then outcome="failed:$code"; break; fi
     sleep 2
   done
   measure talk_outcome "$outcome"
   if [ "$outcome" = none ]; then measure talk_finished timeout; else measure talk_finished yes; fi
-  grep -E "recorder (started|finished)|dictation phase|take failed" "$out/talk-logcat.txt" | sed 's/^.*voltip_/voltip_/' | tail -12
+  grep -E "recorder started|recording finished|dictation phase|take timing" "$out/talk-logcat.txt" | sed 's/^.*voltip_/voltip_/' | tail -12
   shot 02b-talk-after
 else
   measure talk_pressed missing
@@ -344,18 +344,18 @@ step "HOLD, SLIP AND TAP"
 # docs/dictation.md §20.11 (2026-10-13): a finger that slips while holding still sends, a release
 # more than the button's width (120 dp) from the press cancels, and 点按 under the card turns the
 # button into tap to start, tap again to finish. Each take is read from the core's phase lines
-# that follow the gesture; the next gesture waits for `phase=idle` (a result stays on the card for
+# that follow the gesture; the next gesture waits for `phase="idle"` (a result stays on the card for
 # its dwell, and the button ignores a press until then).
 phases() {
   local pid
   pid=$(adb shell pidof "$PKG" | tr -d '\r')
-  [ -n "$pid" ] && adb logcat -d --pid="$pid" 2>/dev/null | grep -E "dictation phase|take failed"
+  [ -n "$pid" ] && adb logcat -d --pid="$pid" 2>/dev/null | grep -E "dictation phase|take timing"
 }
 settle() {
   local deadline=$((SECONDS + 30)) last
   while [ "$SECONDS" -lt "$deadline" ]; do
     last=$(phases | grep "dictation phase" | tail -1)
-    if [ -z "$last" ] || printf '%s' "$last" | grep -q "phase=idle"; then return 0; fi
+    if [ -z "$last" ] || printf '%s' "$last" | grep -qE 'phase="?idle'; then return 0; fi
     sleep 1
   done
   return 1
@@ -367,15 +367,15 @@ take_outcome() {
   while [ "$SECONDS" -lt "$deadline" ]; do
     lines=$(phases | tail -n +$((skip + 1)))
     printf '%s\n' "$lines" >"$out/$name-phases.txt"
-    if printf '%s\n' "$lines" | grep -q "phase=cancelled"; then
+    if printf '%s\n' "$lines" | grep -qE 'phase="?cancelled'; then
       outcome=cancelled
-    elif printf '%s\n' "$lines" | grep -q "phase=done kind=dictation"; then
+    elif printf '%s\n' "$lines" | grep -qE 'phase="?done"? kind="?dictation'; then
       outcome="done"
-    elif printf '%s\n' "$lines" | grep -q "phase=failed"; then
-      code=$(printf '%s\n' "$lines" | sed -n 's/.*take failed code=\([A-Za-z_]*\).*/\1/p' | tail -1)
+    elif printf '%s\n' "$lines" | grep -qE 'phase="?failed'; then
+      code=$(printf '%s\n' "$lines" | sed -n 's/.*take timing.* failure="\([^"]*\)".*/\1/p' | tail -1)
       outcome=failed:${code:-unknown}
     fi
-    if [ "$outcome" != none ] && printf '%s\n' "$lines" | grep -q "phase=idle"; then break; fi
+    if [ "$outcome" != none ] && printf '%s\n' "$lines" | grep -qE 'phase="?idle'; then break; fi
     sleep 2
   done
   echo "$outcome"
@@ -412,7 +412,7 @@ if tap_text '^phone-talk-mode-tap$' && wait_text '^点按开始说话$|^Tap to t
     adb shell input tap "$x" "$y"
     started=no
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-      if phases | tail -n +$((n + 1)) | grep -q "phase=listening"; then started=yes; break; fi
+      if phases | tail -n +$((n + 1)) | grep -qE 'phase="?listening'; then started=yes; break; fi
       sleep 1
     done
     measure tap_started "$started"

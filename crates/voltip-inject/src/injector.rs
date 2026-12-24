@@ -151,14 +151,68 @@ pub enum DeliveryError {
     /// No tool / connection / permission to try with (nothing reached the application).
     Unavailable(InjectNote),
     /// A tool ran and reported failure, or the connection broke mid-way.
-    Failed(String),
+    Failed(ToolFailure),
+}
+
+/// Why a tool failed: the words the interface shows, and the ones a log line may hold. They differ
+/// for a tool that types the text itself, whose complaint can repeat what it was given. Equal to
+/// another with the same words.
+#[derive(Clone, Debug)]
+pub struct ToolFailure {
+    text: String,
+    logged: String,
+}
+
+impl ToolFailure {
+    /// `text` for the interface, `logged` for the log.
+    pub fn new(text: impl Into<String>, logged: impl Into<String>) -> Self {
+        Self { text: text.into(), logged: logged.into() }
+    }
+
+    /// The same failure after those of the tools tried `before` it.
+    pub fn after(self, before: &[String]) -> Self {
+        let joined = |last: String| before.iter().map(String::as_str).chain([last.as_str()]).collect::<Vec<_>>().join("; ");
+        Self { text: joined(self.text), logged: joined(self.logged) }
+    }
+
+    /// What a log line may say of it.
+    pub fn logged(&self) -> &str {
+        &self.logged
+    }
+}
+
+impl std::fmt::Display for ToolFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl PartialEq for ToolFailure {
+    fn eq(&self, other: &Self) -> bool {
+        self.text == other.text
+    }
+}
+
+impl Eq for ToolFailure {}
+
+/// Words that quote nothing of the text: the log gets them as they are.
+impl From<String> for ToolFailure {
+    fn from(text: String) -> Self {
+        Self { logged: text.clone(), text }
+    }
+}
+
+impl From<&str> for ToolFailure {
+    fn from(text: &str) -> Self {
+        text.to_owned().into()
+    }
 }
 
 impl std::fmt::Display for DeliveryError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Unavailable(note) => f.write_str(&note.detail),
-            Self::Failed(r) => f.write_str(r),
+            Self::Failed(failure) => failure.fmt(f),
         }
     }
 }
@@ -258,6 +312,12 @@ fn still_ours(clipboard: &dyn ClipboardPort, ours: &Ours) -> bool {
         (Some(then), Some(now)) => then == now,
         _ => matches!(clipboard.read_text(), Ok(Some(text)) if text == ours.text),
     }
+}
+
+/// The log's line about a text that did not reach the clipboard: nothing is inserted, whichever
+/// way (`method`, as [`Injector::describe`] names it) it was to go.
+fn not_written(error: &InjectError, method: &'static str, chars: usize) {
+    tracing::warn!(%error, method, chars, "the text could not be written to the clipboard");
 }
 
 /// Put `snapshot` back if the clipboard still holds `ours`; log, never fail.
@@ -417,12 +477,8 @@ impl InjectSession for PasteSession {
         self.save();
         // Marked for clipboard histories only when something comes back over it.
         let transient = self.after == AfterPaste::Restore && self.to_put_back(&text).is_some();
-        let marked = if transient {
-            self.clipboard.write_transient(&text)?
-        } else {
-            self.clipboard.write_text(&text)?;
-            false
-        };
+        let written = if transient { self.clipboard.write_transient(&text) } else { self.clipboard.write_text(&text).map(|()| false) };
+        let marked = written.inspect_err(|err| not_written(err, "clipboard+paste", chars))?;
         self.ours = Some(Ours { text: text.clone(), seq: self.clipboard.change_count() });
         std::thread::sleep(self.options.paste_delay);
         if !may_deliver() {
@@ -449,11 +505,11 @@ impl InjectSession for PasteSession {
                 self.left_for_user = true;
                 Ok(PieceOutcome::Delivered(Injection::clipboard(chars, Some(note))))
             }
-            Err(DeliveryError::Failed(reason)) => {
+            Err(DeliveryError::Failed(failure)) => {
                 // Something was attempted and failed: the clipboard comes back right away.
                 let restored = self.put_back_now();
-                tracing::warn!(%reason, chord = %self.chord, restored, "paste failed");
-                Err(InjectError::Keystroke(if restored { reason } else { format!("{reason} (text left on the clipboard)") }))
+                tracing::warn!(reason = failure.logged(), chord = %self.chord, restored, "paste failed");
+                Err(InjectError::Keystroke(if restored { failure.to_string() } else { format!("{failure} (text left on the clipboard)") }))
             }
         }
     }
@@ -523,8 +579,8 @@ impl Injector for ClipboardOnlyInjector {
         if text.trim().is_empty() {
             return Err(InjectError::EmptyText);
         }
-        self.clipboard.write_text(text)?;
         let chars = text.chars().count();
+        self.clipboard.write_text(text).inspect_err(|err| not_written(err, self.describe(), chars))?;
         tracing::debug!(chars, "copied to clipboard");
         Ok(Injection::clipboard(chars, None))
     }

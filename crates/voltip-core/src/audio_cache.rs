@@ -28,6 +28,7 @@ use crate::CoreError;
 use crate::dictation::archive::{self, KeptLong};
 use crate::dictation::{FailureCode, TakeKind};
 use crate::engines::EngineSettings;
+use crate::logged;
 use crate::providers::ProviderId;
 use crate::scenes::AppRef;
 use crate::settings::AudioCacheSettings;
@@ -632,7 +633,7 @@ fn load(dir: &Path) -> Vec<KeptRecording> {
                 None
             }
             Err(e) => {
-                tracing::warn!(error = %e, "the audio cache's index is unusable; starting empty");
+                tracing::warn!(error = %logged::json(&e), "the audio cache's index is unusable; starting empty");
                 None
             }
         },

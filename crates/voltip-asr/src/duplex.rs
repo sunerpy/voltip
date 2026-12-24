@@ -23,11 +23,11 @@ use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
-use crate::client::{Transcript, truncate_chars};
-use crate::config::MAX_ERROR_BODY_CHARS;
+use crate::client::Transcript;
 use crate::dashscope::{DashscopeClient, join_sentences, service_error, wav_format};
-use crate::error::AsrError;
-use crate::error::is_quota_exhausted;
+use crate::error::{AsrError, is_quota_exhausted};
+use crate::realtime::{bad_endpoint, no_connection, socket_fault};
+use voltip_reply::reason::{Reason, connection_cause};
 
 /// Deadline for the handshake and `task-started`.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -148,7 +148,7 @@ pub async fn connect(options: &DuplexOptions) -> Result<(DuplexSender, DuplexRec
 }
 
 async fn open(options: &DuplexOptions) -> Result<(DuplexSender, DuplexReceiver), AsrError> {
-    let mut request = options.url.as_str().into_client_request().map_err(|e| AsrError::InvalidConfig(format!("realtime endpoint: {e}")))?;
+    let mut request = options.url.as_str().into_client_request().map_err(|e| bad_endpoint(&e))?;
     let headers = request.headers_mut();
     headers.insert("user-agent", HeaderValue::from_static(concat!("voltip-asr/", env!("CARGO_PKG_VERSION"))));
     if let Some(token) = &options.token {
@@ -157,8 +157,8 @@ async fn open(options: &DuplexOptions) -> Result<(DuplexSender, DuplexReceiver),
     }
     // The TCP stream comes through the proxy when the plan says so; TLS and the handshake run on it
     // as `connect_async` would run them.
-    let url = url::Url::parse(&options.url).map_err(|e| AsrError::InvalidConfig(format!("realtime endpoint: {e}")))?;
-    let stream = options.network.connect(&url, CONNECT_TIMEOUT).await.map_err(|e| AsrError::Network(format!("realtime connection: {e}")))?;
+    let url = url::Url::parse(&options.url).map_err(|e| bad_endpoint(&e))?;
+    let stream = options.network.connect(&url, CONNECT_TIMEOUT).await.map_err(|e| no_connection(&e))?;
     let (socket, _) = tokio_tungstenite::client_async_tls_with_config(request, stream, None, None).await.map_err(map_ws)?;
     let (mut sink, mut stream) = socket.split();
     let task_id = uuid::Uuid::new_v4().to_string();
@@ -210,22 +210,22 @@ fn parse_event(text: &str) -> Result<Option<DuplexEvent>, AsrError> {
 }
 
 fn bad_event(e: &serde_json::Error, text: &str) -> AsrError {
-    AsrError::BadResponse(format!("realtime event: {e}: {}", truncate_chars(text, MAX_ERROR_BODY_CHARS)))
+    AsrError::not_json("realtime event", e, text)
 }
 
 /// `task-failed` as an error: the free tier's stop, throttling and the key are named.
 fn task_failed(value: &Value) -> AsrError {
     let field = |key: &str| value.pointer(&format!("/header/{key}")).and_then(Value::as_str).unwrap_or_default().to_owned();
     let (code, message) = (field("error_code"), field("error_message"));
-    let said = || voltip_reply::clean(&if message.is_empty() { code.clone() } else { format!("{code}: {message}") });
+    let said = || Reason::said(voltip_reply::clean(&if message.is_empty() { code.clone() } else { format!("{code}: {message}") }), &code);
     if is_quota_exhausted(&code, &message) {
-        AsrError::QuotaExhausted { message: voltip_reply::clean(&message), code, retry_at_ms: None }
+        AsrError::QuotaExhausted { message: voltip_reply::clean(&message).into(), code, retry_at_ms: None }
     } else if code.starts_with("Throttling") {
         AsrError::RateLimited { retry_after_ms: None, message: said() }
     } else if code == "InvalidApiKey" {
         AsrError::Unauthorized { message: said() }
     } else {
-        AsrError::Service { message: voltip_reply::clean(&message), code }
+        AsrError::Service { message: voltip_reply::clean(&message).into(), code }
     }
 }
 
@@ -238,11 +238,11 @@ fn map_ws(error: tungstenite::Error) -> AsrError {
             let body = response.body().as_deref().map(String::from_utf8_lossy).unwrap_or_default().into_owned();
             service_error(response.status(), None, &body)
         }
-        E::Url(e) => AsrError::InvalidConfig(format!("realtime endpoint: {e}")),
+        E::Url(e) => bad_endpoint(&e),
         E::ConnectionClosed | E::AlreadyClosed => closed_early(),
-        E::Io(e) => AsrError::Network(e.to_string()),
-        E::Tls(e) => AsrError::Network(format!("TLS: {e}")),
-        other => AsrError::Network(other.to_string()),
+        E::Io(e) => AsrError::Network(Reason::new(e.to_string(), connection_cause(&e))),
+        E::Tls(e) => AsrError::Network(Reason::new(format!("TLS: {e}"), "TLS")),
+        other => AsrError::Network(Reason::new(other.to_string(), socket_fault(&other))),
     }
 }
 

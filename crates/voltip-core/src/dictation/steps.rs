@@ -9,7 +9,7 @@ use super::ports::{AsrNote, DictationError, RefineHints, Refiner, SwitchReason, 
 use crate::engines::{ChineseScript, models_page};
 use crate::providers::ProviderId;
 use crate::script::{has_kana, normalized};
-use crate::vocabulary::{Step, Vocabulary};
+use crate::vocabulary::{Step, StepFallback, Vocabulary};
 
 /// Why a requested clean-up did not run: no clean-up service is configured.
 pub const REFINE_UNCONFIGURED: &str = concat!("尚未配置 AI 服务，已保留原文。请在", models_page!("润色与问答模型"), "添加并设为当前");
@@ -63,8 +63,8 @@ pub async fn recognize(
 
 /// Log a vocabulary step that fell back to its input (docs/dictation.md §16.3); the take goes on.
 pub fn note_fallback(step: &Step, what: &str) {
-    if let Some(reason) = &step.error {
-        tracing::warn!(step = what, %reason, "vocabulary step fell back to the unmodified text");
+    if let Some(StepFallback { reason, rule }) = step.fallback {
+        tracing::warn!(step = what, rule = rule.map(tracing::field::display), reason, "vocabulary step fell back to the unmodified text");
     }
 }
 

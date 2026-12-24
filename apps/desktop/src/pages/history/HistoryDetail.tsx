@@ -650,15 +650,26 @@ export function HistoryDetail({
         <ClipboardNote outcome={entry.outcome} />
       )}
       {notWritten !== undefined && (
-        <p
-          className={`rounded-control px-3 py-2 text-aux leading-normal ${
+        <div
+          className={`flex items-center justify-between gap-3 rounded-control px-3 py-2 text-aux leading-normal ${
             entry.outcome.kind === "failed"
               ? "bg-danger-soft text-danger"
               : "bg-warning-soft text-warning"
-          }`}
-          data-testid="history-not-written">
-          {t("history.detail.notWritten", { reason: notWritten })}
-        </p>
+          }`}>
+          <p className="min-w-0" data-testid="history-not-written">
+            {t("history.detail.notWritten", { reason: notWritten })}
+          </p>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="shrink-0"
+            data-testid="history-report"
+            onClick={() => {
+              navigate({ name: "feedback" });
+            }}>
+            {t("shell.nav.feedback")}
+          </Button>
+        </div>
       )}
       {unpolished && (
         // §3.6: the clean-up's request failed, or no AI service was set up (§3.19); why, in words,

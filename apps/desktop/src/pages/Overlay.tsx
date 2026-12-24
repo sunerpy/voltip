@@ -33,6 +33,7 @@ import {
   takeKindLabel,
   takePhaseLabel,
   notRefinedText,
+  withoutOrigin,
 } from "@voltip/shared";
 import {
   ErrorBoundary,
@@ -549,7 +550,7 @@ export function Overlay({ state }: OverlayProps) {
   const { dictation } = useUiState();
   const drag = usePillDrag(backend);
   const report = (message: string) => {
-    void backend.pageError(message).catch(() => undefined);
+    void backend.pageError(withoutOrigin(message, window.location.origin)).catch(() => undefined);
   };
   return (
     <div
@@ -869,7 +870,9 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
           void backend.openLink(url).catch(() => undefined);
         }}
         onError={(message) => {
-          void backend.pageError(message).catch(() => undefined);
+          void backend
+            .pageError(withoutOrigin(message, window.location.origin))
+            .catch(() => undefined);
         }}
         title={card === undefined ? undefined : cardTitle(card, phase, t)}
         body={body}

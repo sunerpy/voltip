@@ -21,6 +21,7 @@ pub mod hotkey;
 pub mod import;
 pub mod last_result;
 mod list_file;
+mod logged;
 pub mod mcp;
 pub mod mode_keys;
 pub mod model_terms;

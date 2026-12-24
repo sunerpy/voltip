@@ -2,7 +2,8 @@
 // from the photo picker, with the exact diagnostics shown before anything is sent. The shell posts
 // the report; a build without an endpoint offers the repository's issue page instead.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
-import { MockBackend } from "@voltip/shared/mock";
+import { logSpan } from "@voltip/shared";
+import { MOCK_LOG, MockBackend } from "@voltip/shared/mock";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 
@@ -258,6 +259,34 @@ describe("设置 › 反馈", () => {
     expect(screen.queryByTestId("phone-feedback")).toBeNull();
   });
 
+  it("closes no other page when it was left while the report was on its way", async () => {
+    const backend = new MockBackend({ role: "phone" });
+    let arrive: (() => void) | undefined;
+    jest.spyOn(backend, "feedbackSubmit").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          arrive = () => {
+            resolve({ id: "f-1", log: true });
+          };
+        }),
+    );
+    await renderApp({ backend });
+    const page = await openFeedback();
+    await fireEvent.changeText(within(page).getByTestId("feedback-message"), "按键没有反应");
+    await waitFor(() => {
+      expect(within(page).getByTestId("feedback-send")).toBeEnabled();
+    });
+    await fireEvent.press(within(page).getByTestId("feedback-send"));
+    await fireEvent.press(nth(screen.getAllByLabelText("返回"), 0));
+    expect(await screen.findByTestId("phone-about")).toBeOnTheScreen();
+    await act(async () => {
+      arrive?.();
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("反馈已发送，谢谢")).toBeOnTheScreen();
+    expect(screen.getByTestId("phone-about")).toBeOnTheScreen();
+  });
+
   it("says why the issue page did not open when the shell gives a plain reason", async () => {
     const backend = new MockBackend({ role: "phone", feedback: "not_configured" });
     await renderApp({ backend });
@@ -265,5 +294,51 @@ describe("设置 › 反馈", () => {
     jest.spyOn(backend, "projectLinkOpen").mockRejectedValueOnce("没有浏览器");
     await fireEvent.press(await within(page).findByTestId("feedback-open-issue"));
     expect(await screen.findByText(/没有浏览器/)).toBeOnTheScreen();
+  });
+
+  /** docs/feedback.md 「运行日志」. */
+  it("the app log goes along by itself, can be read and shared first, and can be left out", async () => {
+    const { backend } = await renderApp();
+    let page = await openFeedback();
+    const row = await within(page).findByTestId("feedback-log");
+    expect(within(row).getByText(`${logSpan(MOCK_LOG)} · 86 KB`)).toBeOnTheScreen();
+    expect(within(row).getByTestId("feedback-log-include")).toBeChecked();
+    await fireEvent.press(within(row).getByTestId("feedback-log-view"));
+    const dialog = await screen.findByTestId("feedback-log-dialog");
+    for (const line of MOCK_LOG.text.trimEnd().split("\n"))
+      expect(within(dialog).getByText(line)).toBeOnTheScreen();
+    await fireEvent.press(within(dialog).getByText("分享"));
+    expect(backend.logsOpened).toBe(1);
+    jest.spyOn(backend, "logsOpen").mockRejectedValueOnce(new Error("no log is kept"));
+    await fireEvent.press(within(dialog).getByText("分享"));
+    expect(await screen.findByText("无法打开运行日志")).toBeOnTheScreen();
+    await fireEvent.press(within(dialog).getByLabelText("关闭"));
+    await fireEvent.changeText(within(page).getByTestId("feedback-message"), "没有反应");
+    await fireEvent.press(within(page).getByTestId("feedback-send"));
+    expect(await screen.findByText("反馈已发送，谢谢")).toBeOnTheScreen();
+    expect(backend.feedbackSent[0]).toMatchObject({ message: "没有反应", log: true });
+
+    await fireEvent.press(await screen.findByTestId("settings-feedback"));
+    page = await screen.findByTestId("phone-feedback");
+    await fireEvent.press(await within(page).findByTestId("feedback-log-include"));
+    expect(within(page).getByTestId("feedback-log-include")).not.toBeChecked();
+    await fireEvent.changeText(within(page).getByTestId("feedback-message"), "不附日志");
+    await fireEvent.press(within(page).getByTestId("feedback-send"));
+    await waitFor(() => {
+      expect(backend.feedbackSent[1]).toMatchObject({ message: "不附日志", log: false });
+    });
+  });
+
+  it("says when the log did not arrive, and when there is none", async () => {
+    const { backend } = await renderApp({ mock: { feedback: "log_lost" } });
+    const page = await openFeedback();
+    await within(page).findByTestId("feedback-log-include");
+    await fireEvent.changeText(within(page).getByTestId("feedback-message"), "没有反应");
+    await fireEvent.press(within(page).getByTestId("feedback-send"));
+    expect(await screen.findByText("反馈已发送，但运行日志没有传完整。")).toBeOnTheScreen();
+    jest.spyOn(backend, "feedbackLog").mockRejectedValueOnce(new Error("disk"));
+    await fireEvent.press(await screen.findByTestId("settings-feedback"));
+    expect(await screen.findByText("尚无运行日志。")).toBeOnTheScreen();
+    expect(screen.queryByTestId("feedback-log-include")).toBeNull();
   });
 });

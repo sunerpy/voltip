@@ -132,7 +132,7 @@ impl RecognizerLoader for GgufLoader {
             Ok(model) => model,
             // A GPU that does not initialise (driver, memory) must not take the recogniser with it.
             Err(e) if options != CPU_ONLY => {
-                tracing::warn!(model = entry.id, error = %e, "GPU load failed; running on the CPU");
+                tracing::warn!(model = entry.id, kind = ?e.kind(), status = e.raw_status(), "GPU load failed; running on the CPU");
                 Model::load_with(&path, &CPU_ONLY).map_err(|e| format!("transcribe.cpp could not load {}: {e}", entry.id))?
             }
             Err(e) => return Err(format!("transcribe.cpp could not load {}: {e}", entry.id)),

@@ -85,13 +85,15 @@ impl Default for AudioHub {
                 voltip_audio::Meter::start(config, move |frame| sink(frame))
             };
             // The chosen microphone is gone (unplugged): meter the default input, as a take would.
-            match open(device_id.clone()) {
-                Err(voltip_audio::AudioError::DeviceNotFound(id)) if device_id.is_some() => {
-                    tracing::warn!(device = %id, "the chosen microphone is not connected; metering the default input");
-                    open(None).map_err(|e| e.to_string())
+            let opened = match open(device_id.clone()) {
+                Err(voltip_audio::AudioError::DeviceNotFound(_)) if device_id.is_some() => {
+                    tracing::warn!("the chosen microphone is not connected; metering the default input");
+                    open(None)
                 }
-                other => other.map_err(|e| e.to_string()),
-            }
+                other => other,
+            };
+            // The message names the device, so the log has the kind of the error alone.
+            opened.inspect_err(|e| tracing::warn!(kind = e.kind(), "level meter could not open the device")).map_err(|e| e.to_string())
         }))
     }
 }
@@ -131,7 +133,7 @@ impl AudioHub {
         drop(retired); // a stream drop may join the audio thread; never do that under the lock
         match &outcome {
             Ok(()) => tracing::info!(id, subscribers = self.subscriber_count(), "level meter subscriber added"),
-            Err(e) => tracing::warn!(id, error = %e, "level meter subscription rolled back"),
+            Err(_) => tracing::warn!(id, "level meter subscription rolled back"),
         }
         outcome.map(|()| id)
     }
@@ -270,13 +272,11 @@ impl AudioHub {
                 });
                 match (self.open)(inner.device_id.clone(), sink) {
                     Ok(meter) => {
-                        tracing::info!(device = %meter.device().name, "level meter started");
                         inner.source = Source::Device(meter);
                         inner.frames = 0;
                         (Ok(()), None)
                     }
                     Err(e) => {
-                        tracing::warn!(error = %e, "level meter could not open the device");
                         inner.source = Source::Unavailable(e.clone());
                         (Err(e), None)
                     }
@@ -321,7 +321,7 @@ pub struct Outputs {
 pub async fn outputs() -> Result<Outputs, String> {
     let (system_audio, devices) = tauri::async_runtime::spawn_blocking(voltip_audio::list_output_devices).await.map_err(|e| e.to_string())?;
     let devices = devices.unwrap_or_else(|e| {
-        tracing::warn!(error = %e, "output devices could not be listed");
+        tracing::warn!(kind = e.kind(), "output devices could not be listed");
         Vec::new()
     });
     Ok(Outputs { system_audio, devices })

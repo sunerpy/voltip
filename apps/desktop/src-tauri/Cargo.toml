@@ -74,9 +74,10 @@ tauri-plugin-updater = { version = "=2.14.1", default-features = false }
 parking_lot.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
 voltip-asr.workspace = true
 voltip-cloud.workspace = true
+# The log kept on this computer, which goes along with feedback (docs/feedback.md).
+voltip-logs.workspace = true
 # The proxy every connection follows (docs/dictation.md §24).
 voltip-net.workspace = true
 # The home take's Home Assistant client (docs/dictation.md §36), over the same network.
@@ -189,6 +190,8 @@ tauri-utils = { version = "=2.10.4", default-features = false }
 # tests/bundle.rs: merges a --config overlay using RFC 7396, as the Tauri CLI does.
 json-patch = { version = "=6.0.0", default-features = false }
 tempfile.workspace = true
+# src/platform/graphics.rs: reads the lines a test's own subscriber received.
+tracing-subscriber.workspace = true
 # The automatic update's looks hours apart, on a paused clock (src/update.rs).
 tokio = { workspace = true, features = ["test-util"] }
 voltip-audio = { workspace = true, features = ["test-support"] }

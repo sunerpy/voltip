@@ -16,6 +16,7 @@ use zeroize::Zeroizing;
 
 use crate::IdentityError;
 use crate::per_build::{Ask, Keychain, Read, Stored};
+use crate::secret_store::SIGNED_ACCOUNT_SUFFIX;
 
 /// `errSecItemNotFound`.
 const NOT_FOUND: i32 = -25300;
@@ -89,7 +90,8 @@ impl Keychain for SecurityKeychain {
             }
             Err(e) => return Err(unavailable(e)),
         }
-        tracing::info!(service, account, "reading the keychain item an earlier build stored; macOS asks once");
+        // Not the account: it begins with the name of the computer's user.
+        tracing::info!(service, signed = account.contains(SIGNED_ACCOUNT_SUFFIX), "reading the keychain item an earlier build stored; macOS asks once");
         match self.keychain.find_generic_password(service, account) {
             Ok((password, _item)) => Ok(Read::Found(Zeroizing::new(password.to_vec()))),
             Err(e) if e.code() == NOT_FOUND => Ok(Read::Missing),
@@ -121,7 +123,7 @@ impl Keychain for SecurityKeychain {
         match self.search(service).account(account).load_refs(true).search() {
             Err(e) if e.code() == NOT_FOUND => Ok(()),
             Ok(left) if left.is_empty() => Ok(()),
-            Ok(_) => Err(IdentityError::StoreUnavailable(format!("the keychain item {service} ({account}) could not be removed"))),
+            Ok(_) => Err(IdentityError::StoreUnavailable(format!("the keychain item {service} could not be removed"))),
             Err(e) => Err(unavailable(e)),
         }
     }

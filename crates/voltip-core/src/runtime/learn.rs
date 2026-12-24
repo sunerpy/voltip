@@ -27,6 +27,7 @@ use super::{CoreEvent, Runtime, now_ms};
 use crate::dictation::activation::EdgeSource;
 use crate::dictation::{DictationPhase, ForegroundApp};
 use crate::history::{CorrectedText, CorrectionVia, HistoryReader, MAX_RECENT_TEXTS};
+use crate::logged;
 use crate::settings::OverlayPlacement;
 use crate::vocabulary::learn::{LEARN_TAKES, MAX_LEARN_SELECTION_CHARS, match_around, match_selection, storable};
 use crate::vocabulary::{BatchItem, BatchUndoOutcome, SuggestionPick, edit_picks};
@@ -433,7 +434,7 @@ async fn read_and_compare(
                     None
                 }
                 Err(e) => {
-                    tracing::debug!(error = %e, "learn selection: the read task failed");
+                    tracing::debug!(error = logged::task(&e), "learn selection: the read task failed");
                     None
                 }
             }

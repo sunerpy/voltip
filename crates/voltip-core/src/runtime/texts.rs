@@ -24,6 +24,7 @@ use super::{CoreEvent, Runtime, now_ms};
 use crate::CoreError;
 use crate::dictation::{DictationError, Injection, OutputMode, TakeKind, Via};
 use crate::history::{EntryOrigin, HistoryEntry, OriginKind, Outcome};
+use crate::logged;
 use crate::paste::{PasteFailure, PasteOutcome, PasteTarget, paste_blocking, valid_paste_text};
 use crate::phone::{SentText, SentTextFailure, SentTextState};
 
@@ -85,7 +86,7 @@ impl Runtime {
             return;
         }
         let name = self.trusted.get_by_key(&peer).map_or_else(|| peer.fingerprint(), |d| d.name);
-        tracing::info!(phone = %name, id, chars = body.chars().count(), ?source, "text from the phone");
+        tracing::info!(phone = %peer.fingerprint(), id, chars = body.chars().count(), ?source, "text from the phone");
         self.texts.queue.push_back(IncomingText { peer, id, body, source, name });
         if !self.deliver_next_text() {
             self.take_outbox.push((peer, AppMessage::phone_text_status(id, PhoneTextState::Queued)));
@@ -132,7 +133,13 @@ impl Runtime {
             }
             Err(e) => (PhoneTextState::failed(PhoneTextFailure::Failed, &e.to_string()), Outcome::Failed { reason: e.to_string() }),
         };
-        tracing::info!(phone = %text.name, id = text.id, ?state, "text from the phone handled");
+        match &result {
+            Ok(Injection { via, note }) => {
+                let note = note.as_ref().map(logged::note);
+                tracing::info!(phone = %text.peer.fingerprint(), id = text.id, via = %logged::kind(via), note, "text from the phone handled");
+            }
+            Err(e) => tracing::warn!(phone = %text.peer.fingerprint(), id = text.id, failure = %logged::failure(e), "text from the phone not inserted"),
+        }
         self.take_outbox.push((text.peer, AppMessage::phone_text_status(text.id, state)));
         let entry = HistoryEntry {
             id: Uuid::new_v4(),
@@ -196,7 +203,7 @@ impl Runtime {
         let (injector, probe, tx) = (self.dictation.injector(), self.dictation.probe(), self.phone_tx.clone());
         tokio::spawn(async move {
             let outcome = tokio::task::spawn_blocking(move || paste_blocking(&*injector, probe.as_deref(), &text, target)).await.unwrap_or_else(|e| {
-                tracing::warn!(error = %e, "paste task failed");
+                tracing::warn!(error = logged::task(&e), "paste task failed");
                 PasteOutcome::Failed { reason: PasteFailure::Inject }
             });
             let _ = tx.send(PhoneEvent::Pasted { request_id, outcome }).await;
@@ -231,6 +238,7 @@ impl Runtime {
             return Err(CoreError::Invalid("设备不在线".into()));
         }
         let id = self.sent_texts.next_id();
+        tracing::info!(computer = %to.fingerprint(), id, chars = body.chars().count(), ?source, "text sent to the computer");
         self.take_outbox.push((to, AppMessage::PhoneText { version: ProtocolVersion::CURRENT, id, body: body.clone(), source }));
         self.sent_texts.push(SentText { id, device: to.to_hex(), device_name: device.name, body, source, sent_at: now_ms(), state: SentTextState::Sending });
         self.emit_sent_texts();
@@ -239,7 +247,10 @@ impl Runtime {
 
     /// The desktop answered about one of our texts.
     pub(super) fn on_phone_text_status(&mut self, from: PublicKey, id: u32, state: PhoneTextState) {
-        if self.sent_texts.update(&from.to_hex(), id, state.into()) {
+        let state = SentTextState::from(state);
+        let (kind, failure) = (logged::kind(&state), if let SentTextState::Failed { code, .. } = &state { Some(logged::kind(code)) } else { None });
+        if self.sent_texts.update(&from.to_hex(), id, state) {
+            tracing::info!(computer = %from.fingerprint(), id, state = %kind, failure, "the computer answered a sent text");
             self.emit_sent_texts();
         }
     }
@@ -258,6 +269,7 @@ impl Runtime {
             _ => None,
         });
         if expired {
+            tracing::warn!("a sent text got no answer from the computer");
             self.emit_sent_texts();
         }
     }

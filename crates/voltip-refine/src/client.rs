@@ -8,10 +8,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::ask::{AskRoute, ask_system_prompt, ask_user_message, parse_ask_answer};
 use crate::chat::{ChatPolicy, ChatThinking, Route, policy};
-use crate::config::{MAX_ERROR_BODY_CHARS, PURPOSE_HEADER, QUOTA_HEADER, RefineApi, RefineConfig, normalize_base_url, report_reset_ms};
-use crate::error::{CLOSED_CODE, RefineError, error_fields, is_quota_exhausted};
+use crate::config::{PURPOSE_HEADER, QUOTA_HEADER, RefineApi, RefineConfig, normalize_base_url, report_reset_ms};
+use crate::error::{CLOSED_CODE, RefineError, error_fields, is_quota_exhausted, summary};
 use crate::presets::{BUILTIN_OUTPUT_CAP, output_token_budget};
 use crate::prompt::{PromptHints, TEMPERATURE, edit_nonce, edit_system_prompt, edit_user_message, system_prompt};
+use voltip_reply::reason::{Reason, connection_cause};
+
+/// What this client asks for, behind the address of the service, by interface.
+const CHAT_COMPLETIONS: &str = "/chat/completions";
+const RESPONSES: &str = "/responses";
 
 /// The HTTP client builder with the trust roots of this platform. Elsewhere reqwest verifies with
 /// the system's own store (rustls-platform-verifier); on Android that verifier needs a JNI context
@@ -37,11 +42,14 @@ async fn send(build: impl Fn() -> reqwest::RequestBuilder) -> Result<reqwest::Re
         let pause = if error.is_connect() && !error.is_timeout() { pauses.next() } else { None };
         match (pause, map_reqwest(error)) {
             (Some(pause), failure) => {
-                tracing::info!(attempt = attempts, error = %failure, ?pause, "could not connect; trying again");
+                tracing::info!(attempt = attempts, kind = failure.kind(), cause = failure.cause(), ?pause, "could not connect; trying again");
                 tokio::time::sleep(*pause).await;
                 attempts += 1;
             }
-            (None, RefineError::Network(message)) if attempts > 1 => return Err(RefineError::Network(format!("{message} ({attempts} attempts)"))),
+            (None, RefineError::Network(reason)) if attempts > 1 => {
+                let text = format!("{reason} ({attempts} attempts)");
+                return Err(RefineError::Network(reason.reworded(text)));
+            }
             (None, failure) => return Err(failure),
         }
     }
@@ -544,15 +552,15 @@ impl RefineClient {
             .timeout(config.timeout)
             .user_agent(concat!("voltip-refine/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|e| RefineError::InvalidConfig(format!("http client: {e}")))?;
+            .map_err(no_client)?;
         Ok(Self::with_http(config, &base, http))
     }
 
     /// The client of `config` (base URL `base`, normalised) on the HTTP client `http`.
     fn with_http(config: RefineConfig, base: &str, http: Client) -> Self {
         let endpoint = match config.api {
-            RefineApi::ChatCompletions => format!("{base}/chat/completions"),
-            RefineApi::Responses => format!("{base}/responses"),
+            RefineApi::ChatCompletions => format!("{base}{CHAT_COMPLETIONS}"),
+            RefineApi::Responses => format!("{base}{RESPONSES}"),
         };
         Self { config, endpoint, http }
     }
@@ -769,7 +777,7 @@ impl RefineClient {
             Some("incomplete") => true,
             Some("failed") => {
                 let message = parsed.error.and_then(|e| e.message).unwrap_or_else(|| "the response failed".into());
-                return Err(RefineError::BadResponse(voltip_reply::clean(&message)));
+                return Err(RefineError::BadResponse(voltip_reply::clean(&message).into()));
             }
             Some(_) => return Err(RefineError::BadResponse("response did not complete".into())),
         };
@@ -789,7 +797,7 @@ impl RefineClient {
 
 /// Both the response and serde's error text can contain the user's dictation or selection.
 fn malformed_answer(error: serde_json::Error) -> RefineError {
-    RefineError::BadResponse(format!("invalid answer at line {} column {}", error.line(), error.column()))
+    RefineError::BadResponse(Reason::own(format!("invalid answer at line {} column {}", error.line(), error.column())))
 }
 
 /// What a clean-up request is made of: the system prompt, the text as sent and the answer's
@@ -891,12 +899,16 @@ async fn refusal_body(response: reqwest::Response) -> Result<String, RefineError
 /// A refused request: a used-up quota first, whatever the status (docs/dictation.md §3.5; Model
 /// Studio answers 免费额度用完即停 with 403, which used to read as a wrong key), then by status,
 /// each with what the service said (§3.12): the pill, the history and 测试连接 show it.
-fn refusal(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> RefineError {
+pub(crate) fn refusal(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> RefineError {
+    sort_refusal(status, retry_after_ms, body).answered(status)
+}
+
+fn sort_refusal(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> RefineError {
     let (code, message) = error_fields(body);
     if is_quota_exhausted(&code, &message) {
-        return RefineError::QuotaExhausted { code, message: voltip_reply::clean(&message), retry_at_ms: None };
+        return RefineError::QuotaExhausted { code, message: voltip_reply::clean(&message).into(), retry_at_ms: None };
     }
-    let message = voltip_reply::summary(body);
+    let message = summary(body);
     if status == StatusCode::GONE && code == CLOSED_CODE {
         return RefineError::Closed { message };
     }
@@ -934,12 +946,7 @@ pub async fn list_models(
     if timeout.is_zero() {
         return Err(RefineError::InvalidConfig("timeout must be greater than zero".into()));
     }
-    let http = network
-        .apply(client_builder())
-        .timeout(timeout)
-        .user_agent(concat!("voltip-refine/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| RefineError::InvalidConfig(format!("http client: {e}")))?;
+    let http = network.apply(client_builder()).timeout(timeout).user_agent(concat!("voltip-refine/", env!("CARGO_PKG_VERSION"))).build().map_err(no_client)?;
     let url = format!("{base}/models");
     let key = api_key.map(str::trim).filter(|k| !k.is_empty());
     let request = || {
@@ -954,16 +961,16 @@ pub async fn list_models(
     if !status.is_success() {
         let retry_after_ms = retry_after_ms(response.headers());
         // The body of a refusal is only read to say why: one that cannot be read sorts by status.
-        let message = voltip_reply::summary(&refusal_body(response).await?);
-        return Err(match status {
+        let message = summary(&refusal_body(response).await?);
+        let refused = match status {
             _ if key_refused(status, &message) => RefineError::Unauthorized { message },
             StatusCode::TOO_MANY_REQUESTS => RefineError::RateLimited { retry_after_ms, message },
             _ => RefineError::Server { status: status.as_u16(), body: message },
-        });
+        };
+        return Err(refused.answered(status));
     }
     let body = response.text().await.map_err(map_reqwest)?;
-    let parsed: ModelList =
-        serde_json::from_str(&body).map_err(|e| RefineError::BadResponse(format!("{e}: {}", truncate_chars(&body, MAX_ERROR_BODY_CHARS))))?;
+    let parsed: ModelList = serde_json::from_str(&body).map_err(|e| RefineError::not_json(&e, &body))?;
     Ok(parsed.data.into_iter().map(|m| m.id).filter(|id| !id.trim().is_empty()).collect())
 }
 
@@ -1079,6 +1086,7 @@ pub(crate) fn map_reqwest(error: reqwest::Error) -> RefineError {
     // No URL in the message: it reaches the UI and the history, and the built-in service's host
     // must not (docs/dictation.md §3). reqwest's Display already chains the source.
     let error = error.without_url();
+    let cause = connection_cause(&error);
     let mut message = error.to_string();
     let mut source = std::error::Error::source(&error);
     while let Some(inner) = source {
@@ -1089,7 +1097,13 @@ pub(crate) fn map_reqwest(error: reqwest::Error) -> RefineError {
         }
         source = inner.source();
     }
-    RefineError::Network(message)
+    RefineError::Network(Reason::new(message, cause))
+}
+
+/// The HTTP client could not be made: the trust store, the proxy's setting.
+fn no_client(error: reqwest::Error) -> RefineError {
+    let error = error.without_url();
+    RefineError::InvalidConfig(Reason::new(format!("http client: {error}"), format!("http client: {}", connection_cause(&error))))
 }
 
 /// `Retry-After` as milliseconds when it is a delay in seconds (HTTP-dates are not parsed).
@@ -1102,11 +1116,11 @@ pub(crate) fn truncate_chars(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
-/// The path of `endpoint` without scheme and host (`https://h.example/v1/x` → `/v1/x`), for log
-/// lines: a debug log users paste into a bug report must not carry the built-in service's host.
-fn log_path(endpoint: &str) -> &str {
-    let rest = endpoint.split_once("://").map_or(endpoint, |(_, rest)| rest);
-    rest.find('/').map_or("/", |i| &rest[i..])
+/// The part of `endpoint` this client put behind the address
+/// (`https://h.example/team/v1/responses` → `/responses`), for log lines: a log goes along with a
+/// feedback report and must carry neither the built-in service's host nor a path the user typed.
+fn log_path(endpoint: &str) -> &'static str {
+    [CHAT_COMPLETIONS, RESPONSES].into_iter().find(|path| endpoint.ends_with(path)).unwrap_or("/")
 }
 
 #[cfg(test)]
@@ -1138,12 +1152,13 @@ mod tests {
     /// Regression (2026-09-27): the debug log carried the whole endpoint URL, host included.
     #[test]
     fn regression_the_request_log_names_the_path_not_the_host() {
-        assert_eq!(log_path("https://asr.example.test/v1/audio/transcriptions"), "/v1/audio/transcriptions");
-        assert_eq!(log_path("http://127.0.0.1:8001/v1/chat/completions"), "/v1/chat/completions");
+        assert_eq!(log_path("https://llm.example.test/v1/responses"), "/responses");
+        assert_eq!(log_path("http://127.0.0.1:8001/v1/chat/completions"), "/chat/completions");
+        assert_eq!(log_path("https://llm.example.test/a-path-of-the-users/v1/chat/completions"), "/chat/completions");
         assert_eq!(log_path("https://host.example.test"), "/");
-        assert_eq!(log_path("/v1/models"), "/v1/models");
+        assert_eq!(log_path("/v1/models"), "/");
     }
-    use crate::{Preset, PromptContext, ReasoningEffort, USER_OUTPUT_CAP};
+    use crate::{MAX_ERROR_BODY_CHARS, Preset, PromptContext, ReasoningEffort, USER_OUTPUT_CAP};
 
     /// The plain prompt: 校对 and nothing after it.
     fn base() -> String {
@@ -1515,7 +1530,7 @@ mod tests {
         assert_eq!(err, RefineError::Truncated);
         server.reset().await;
         Mock::given(method("POST")).and(path("/v1/responses")).respond_with(ResponseTemplate::new(429).insert_header("retry-after", "7")).mount(&server).await;
-        assert_eq!(client.refine("x", None).await.unwrap_err(), RefineError::RateLimited { retry_after_ms: Some(7000), message: String::new() });
+        assert_eq!(client.refine("x", None).await.unwrap_err(), RefineError::RateLimited { retry_after_ms: Some(7000), message: Reason::default() });
         server.reset().await;
         Mock::given(method("POST"))
             .and(path("/v1/responses"))
@@ -1765,15 +1780,18 @@ mod tests {
         for status in [401_u16, 403] {
             let server = MockServer::start().await;
             mount(&server, ResponseTemplate::new(status)).await;
-            assert_eq!(client(&server, Some("k")).refine("x", None).await.unwrap_err(), RefineError::Unauthorized { message: String::new() });
+            assert_eq!(client(&server, Some("k")).refine("x", None).await.unwrap_err(), RefineError::Unauthorized { message: Reason::default() });
         }
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(429).insert_header("Retry-After", "7")).await;
-        assert_eq!(client(&server, None).refine("x", None).await.unwrap_err(), RefineError::RateLimited { retry_after_ms: Some(7000), message: String::new() });
+        assert_eq!(
+            client(&server, None).refine("x", None).await.unwrap_err(),
+            RefineError::RateLimited { retry_after_ms: Some(7000), message: Reason::default() }
+        );
 
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(429)).await;
-        assert_eq!(client(&server, None).refine("x", None).await.unwrap_err(), RefineError::RateLimited { retry_after_ms: None, message: String::new() });
+        assert_eq!(client(&server, None).refine("x", None).await.unwrap_err(), RefineError::RateLimited { retry_after_ms: None, message: Reason::default() });
 
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(502).set_body_string("y".repeat(500))).await;
@@ -1892,7 +1910,7 @@ mod tests {
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(410).set_body_json(gone(CLOSED_CODE))).await;
         let closed = client(&server, Some("k")).refine("x", None).await.unwrap_err();
-        assert_eq!(closed, RefineError::Closed { message: format!("内置 AI 润色已关闭 ({CLOSED_CODE})") });
+        assert_eq!(closed, RefineError::Closed { message: format!("内置 AI 润色已关闭 ({CLOSED_CODE})").into() });
         assert_eq!(client(&server, Some("k")).edit("你好", "改成英文", &PromptHints::default()).await.unwrap_err(), closed);
         assert_eq!(client(&server, Some("k")).ask("你好吗", None, &PromptHints::default()).await.unwrap_err(), closed);
         for (status, body) in [(410_u16, gone("gone")), (410, json!({})), (404, gone(CLOSED_CODE))] {
@@ -1915,13 +1933,16 @@ mod tests {
         let body = json!([{ "error": { "code": 503, "message": high_demand, "status": "UNAVAILABLE" } }]);
         mount(&server, ResponseTemplate::new(503).set_body_json(body)).await;
         let err = client(&server, Some("k")).refine("x", None).await.unwrap_err();
-        assert_eq!(err, RefineError::Overloaded { message: format!("{high_demand} (UNAVAILABLE)") });
+        assert_eq!(err, RefineError::Overloaded { message: format!("{high_demand} (UNAVAILABLE)").into() });
         assert_eq!(client(&server, Some("k")).edit("你好", "改成英文", &PromptHints::default()).await.unwrap_err(), err);
 
         let gone = "This model models/gemini-2.5-flash is no longer available to new users.";
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(404).set_body_json(json!([{ "error": { "code": 404, "message": gone, "status": "NOT_FOUND" } }]))).await;
-        assert_eq!(client(&server, Some("k")).refine("x", None).await.unwrap_err(), RefineError::Server { status: 404, body: format!("{gone} (NOT_FOUND)") });
+        assert_eq!(
+            client(&server, Some("k")).refine("x", None).await.unwrap_err(),
+            RefineError::Server { status: 404, body: format!("{gone} (NOT_FOUND)").into() }
+        );
     }
 
     #[tokio::test]
@@ -2130,7 +2151,7 @@ mod tests {
         Mock::given(method("GET")).respond_with(ResponseTemplate::new(401)).mount(&denied).await;
         assert_eq!(
             list_models(&denied.uri(), Some("bad"), Duration::from_secs(5), &voltip_net::Network::new()).await.unwrap_err(),
-            RefineError::Unauthorized { message: String::new() }
+            RefineError::Unauthorized { message: Reason::default() }
         );
         let broken = MockServer::start().await;
         Mock::given(method("GET")).respond_with(ResponseTemplate::new(502).set_body_string("bad gateway")).mount(&broken).await;
@@ -2494,7 +2515,10 @@ mod tests {
         // The shared transport still classifies HTTP failures for the edit.
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(401)).await;
-        assert_eq!(client(&server, Some("k")).edit("x", "y", &PromptHints::default()).await.unwrap_err(), RefineError::Unauthorized { message: String::new() });
+        assert_eq!(
+            client(&server, Some("k")).edit("x", "y", &PromptHints::default()).await.unwrap_err(),
+            RefineError::Unauthorized { message: Reason::default() }
+        );
         // Without a finish reason the answer is taken (older gateways omit it).
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(200).set_body_json(json!({ "choices": [{ "message": { "content": "Hello" } }] }))).await;

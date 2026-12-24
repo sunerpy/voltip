@@ -51,6 +51,7 @@
 //! session nothing is registered and `HotkeyStatus.error` tells the user to bind `--toggle` in the
 //! compositor; under XWayland the grab only fires while an X11 window has focus, which is logged.
 
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::{Arc, OnceLock, Weak};
 
 use parking_lot::Mutex;
@@ -62,7 +63,7 @@ use voltip_core::{
 };
 use voltip_inject::{Session, SessionKind, X11Grab};
 use voltip_platform::PermissionState;
-use voltip_platform::solo_key::SoloEdge;
+use voltip_platform::solo_key::{SoloEdge, SoloLoss};
 use voltip_tauri_bridge::{Bridge, UiCommand};
 
 use crate::held::{self, HeldKeys, KeyReader, MissedRelease};
@@ -322,6 +323,20 @@ fn remote_command(flag: &str) -> String {
     {
         voltip_inject::remote_command(None, std::env::current_exe().ok().as_deref(), |_| None, flag)
     }
+}
+
+/// `text` for a log line: a command in it names the program alone. The settings page shows where it
+/// is, a folder the user chose.
+fn logged(text: &str) -> String {
+    let programs = [std::env::var_os("APPIMAGE").map(PathBuf::from), std::env::current_exe().ok()];
+    without_folders(text, programs.iter().flatten().filter_map(|program| program.parent()))
+}
+
+/// `text` without `folders` before the names of what is in them.
+fn without_folders<'a>(text: &str, folders: impl Iterator<Item = &'a Path>) -> String {
+    folders
+        .filter(|folder| folder.file_name().is_some())
+        .fold(text.to_owned(), |text, folder| text.replace(&format!("{}{MAIN_SEPARATOR}", folder.display()), ""))
 }
 
 /// Why `label` cannot be registered at all in `session`, as the text of `HotkeyStatus.error`:
@@ -860,6 +875,8 @@ fn solo_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>, key: SoloKey, combo
         if registry.capturing() {
             return;
         }
+        // The kind alone: which other key went down is nobody's business but the user's.
+        tracing::info!(edge = solo_edge_name(edge), "trigger key");
         registry.solo_edge(&|event| bridge.publish(event), edge, key, now_ms());
         let command = match edge {
             SoloEdge::Press => {
@@ -886,6 +903,20 @@ fn solo_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>, key: SoloKey, combo
         if let Err(e) = bridge.dispatch(command) {
             tracing::warn!(error = %e, ?edge, "lone-key edge not accepted");
         }
+    }
+}
+
+/// An edge of the lone key as the log names it.
+const fn solo_edge_name(edge: SoloEdge) -> &'static str {
+    match edge {
+        SoloEdge::Press => "press",
+        SoloEdge::Release => "release",
+        SoloEdge::Joined(_) => "second_key",
+        SoloEdge::Chorded => "other_key",
+        SoloEdge::Recovered => "watching_again",
+        SoloEdge::Lost(SoloLoss::Hook) => "lost_hook",
+        SoloEdge::Lost(SoloLoss::Accessibility) => "lost_accessibility",
+        SoloEdge::Lost(SoloLoss::Display) => "lost_display",
     }
 }
 
@@ -921,6 +952,7 @@ fn sync_cancel_key<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &A
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
+                    tracing::info!("cancel key pressed");
                     if let Err(e) = bridge.dispatch(UiCommand::DictationCancel) {
                         tracing::warn!(error = %e, "cancel key not accepted");
                     }
@@ -971,7 +1003,7 @@ fn register<R: Runtime>(
     if let Some(blocked) = session_block(session, &label, &remote) {
         // `error` is the HotkeyStatus text the settings page shows; the log carries it too (the
         // Wayland smoke reads it from there).
-        tracing::warn!(hotkey = %label, purpose = purpose.as_str(), backend = %backend_name(), error = %blocked, "no global hotkey on this session; the compositor must run {remote}");
+        tracing::warn!(hotkey = %label, purpose = purpose.as_str(), backend = %backend_name(), error = %logged(&blocked), "no global hotkey on this session; the compositor must run {}", logged(&remote));
         return Err(blocked);
     }
     let bridge_for_handler = bridge.clone();
@@ -980,6 +1012,7 @@ fn register<R: Runtime>(
     let held_key = voltip_hooks::HeldKey::Chord(hotkey.key.clone());
     let result = app.global_shortcut().on_shortcut(shortcut.as_str(), move |_app, _shortcut, event| {
         let pressed = event.state() == ShortcutState::Pressed;
+        tracing::info!(purpose = purpose.as_str(), pressed, "hotkey");
         if pressed {
             registry_for_handler.held_pressed(held::Source::Chord(purpose), held_key.clone(), purpose);
         } else {
@@ -1000,7 +1033,7 @@ fn register<R: Runtime>(
         Ok(()) => {
             tracing::info!(hotkey = %label, shortcut = %shortcut, purpose = purpose.as_str(), "global hotkey registered");
             if let Some(caveat) = session_caveat(session, &remote) {
-                tracing::warn!(hotkey = %label, "{caveat}");
+                tracing::warn!(hotkey = %label, "{}", logged(&caveat));
             }
             Ok(label)
         }
@@ -1018,7 +1051,7 @@ fn register_copy_last<R: Runtime>(app: &AppHandle<R>, text: &str, session: Optio
     let label = hotkey.display();
     let remote = copy_last_command();
     if let Some(blocked) = session_block(session, &label, &remote) {
-        tracing::warn!(hotkey = %label, backend = %backend_name(), error = %blocked, "no global hotkey on this session; the compositor must run {remote}");
+        tracing::warn!(hotkey = %label, backend = %backend_name(), error = %logged(&blocked), "no global hotkey on this session; the compositor must run {}", logged(&remote));
         return Err(blocked);
     }
     let shortcut = hotkey.to_tauri_shortcut();
@@ -1031,7 +1064,7 @@ fn register_copy_last<R: Runtime>(app: &AppHandle<R>, text: &str, session: Optio
         Ok(()) => {
             tracing::info!(hotkey = %label, shortcut = %shortcut, "copy-last hotkey registered");
             if let Some(caveat) = session_caveat(session, &remote) {
-                tracing::warn!(hotkey = %label, "{caveat}");
+                tracing::warn!(hotkey = %label, "{}", logged(&caveat));
             }
             Ok(label)
         }
@@ -1057,7 +1090,7 @@ fn register_learn<R: Runtime>(app: &AppHandle<R>, text: &str, session: Option<Se
     let label = hotkey.display();
     let remote = learn_command();
     if let Some(blocked) = session_block(session, &label, &remote) {
-        tracing::warn!(hotkey = %label, backend = %backend_name(), error = %blocked, "no global hotkey on this session; the compositor must run {remote}");
+        tracing::warn!(hotkey = %label, backend = %backend_name(), error = %logged(&blocked), "no global hotkey on this session; the compositor must run {}", logged(&remote));
         return Err(blocked);
     }
     let shortcut = hotkey.to_tauri_shortcut();
@@ -1071,7 +1104,7 @@ fn register_learn<R: Runtime>(app: &AppHandle<R>, text: &str, session: Option<Se
         Ok(()) => {
             tracing::info!(hotkey = %label, shortcut = %shortcut, fires = ?fires, "learn hotkey registered");
             if let Some(caveat) = session_caveat(session, &remote) {
-                tracing::warn!(hotkey = %label, "{caveat}");
+                tracing::warn!(hotkey = %label, "{}", logged(&caveat));
             }
             Ok(label)
         }
@@ -1089,11 +1122,11 @@ pub fn follow_settings<R: Runtime>(app: AppHandle<R>, bridge: Bridge, registry: 
             session = %session,
             x11_grab = ?session.kind.x11_grab(),
             backend = %backend_name(),
-            toggle = %toggle_command(),
-            edit_toggle = %edit_toggle_command(),
-            home_toggle = %home_toggle_command(),
-            translate_toggle = %translate_toggle_command(),
-            ask_toggle = %ask_toggle_command(),
+            toggle = %logged(&toggle_command()),
+            edit_toggle = %logged(&edit_toggle_command()),
+            home_toggle = %logged(&home_toggle_command()),
+            translate_toggle = %logged(&translate_toggle_command()),
+            ask_toggle = %logged(&ask_toggle_command()),
             selection_timing = ?selection_timing_for(Some(session.kind)),
             "linux session"
         );
@@ -1134,8 +1167,6 @@ pub fn follow_settings<R: Runtime>(app: AppHandle<R>, bridge: Bridge, registry: 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use voltip_platform::solo_key::SoloLoss;
-
     use super::*;
 
     /// docs/dictation.md §29: the settings page hears how the lone-key hook is: being brought
@@ -1637,6 +1668,18 @@ mod tests {
         assert_eq!(backend_name_for("linux", Some(SessionKind::XWayland)), "global-shortcut · Linux · XWayland");
         assert_eq!(backend_name_for("linux", Some(SessionKind::Wayland)), "global-shortcut · Linux · Wayland");
         assert_eq!(backend_name(), backend_name_for(std::env::consts::OS, linux_session().map(|s| s.kind)));
+    }
+
+    /// The settings page tells the whole command to bind; the log only what is run.
+    #[test]
+    fn a_log_line_does_not_say_where_the_program_is() {
+        let folder = Path::new("/run/media/li/移动硬盘");
+        let block = |toggle: &str| session_block(Some(SessionKind::Wayland), "Ctrl+Alt+Space", toggle).unwrap();
+        let line = without_folders(&block("'/run/media/li/移动硬盘/Voltip 0.4.AppImage' --toggle"), [folder, Path::new("/")].into_iter());
+        assert_eq!(line, block("'Voltip 0.4.AppImage' --toggle"));
+        let own = std::env::current_exe().unwrap();
+        let line = logged(&format!("{} --toggle", own.display()));
+        assert_eq!(line, format!("{} --toggle", own.file_name().unwrap().to_string_lossy()));
     }
 
     #[test]

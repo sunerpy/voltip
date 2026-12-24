@@ -35,6 +35,7 @@ use crate::engines::{
     UserSecrets,
 };
 use crate::history::{HistoryEntry, HistoryStore};
+use crate::logged;
 use crate::mode_keys::{Chord, ModeKeys, RecommendedKeys, check_combos, checked_chord, combo_modifier, keys_for_existing, solo_modifier};
 use crate::models::{CancelToken, DEFAULT_LOCAL_MODEL_ID, ModelInstallState, ModelManager, ModelState};
 use crate::peer::{Incoming, LinkId, ParkedChannel, PeerPath, PeerPhase, PeerState};
@@ -58,6 +59,7 @@ mod edit_follow;
 mod home;
 pub use home::HOME_UNAVAILABLE;
 mod import;
+mod in_force;
 mod learn;
 pub use learn::{LEARN_NOTICE_DWELL, LearnNotice, LearnOutcome, NoticeAccepted};
 mod listing;
@@ -88,6 +90,10 @@ pub const EXTRA_RECORDING_POLL: Duration = Duration::from_millis(25);
 /// Upper bound for `Settings.hold_threshold_ms` and `Settings.extra_recording_ms` (a typo must not
 /// make the key or the stop unusable).
 pub const MAX_ACTIVATION_MS: u32 = 5_000;
+/// Who started, stopped or cancelled a take when no key's edge did (`Runtime::log_take`): the
+/// interface's command, or the phone that streams it.
+const BY_COMMAND: &str = "command";
+const BY_PHONE: &str = "phone";
 
 /// Milliseconds since the Unix epoch: the clock of `CoreCommand::HotkeyEdge { at_ms }`. Shells
 /// stamp their edges with it so the runtime's grace timer and the machine agree on "now".
@@ -1215,10 +1221,7 @@ impl AppCore {
         let trusted = TrustedDeviceStore::open(&config.data_dir)?;
         let settings_store = SettingsStore::new(&config.data_dir);
         let never_saved = settings_store.never_saved();
-        let (mut settings, quarantined) = settings_store.load_or_quarantine()?;
-        if let Some(reason) = quarantined {
-            tracing::warn!(%reason, "settings.json could not be read; starting with the defaults");
-        }
+        let (mut settings, _) = settings_store.load_or_quarantine()?;
         let history = HistoryStore::open(&config.data_dir);
         let sent_texts = crate::phone::SentTexts::open(&config.data_dir);
         let (dictionary, dictionary_notice) = DictionaryStore::open(&config.data_dir);
@@ -1400,6 +1403,8 @@ impl AppCore {
             listed_tx,
             sync: sync::SyncState::default(),
             history_dirty: std::sync::atomic::AtomicBool::new(true),
+            in_force_due: std::sync::atomic::AtomicBool::new(true),
+            last_in_force: None,
             profile_dirty: std::sync::atomic::AtomicBool::new(true),
             serve: serve::ServeRuntime::new(serve_host),
             mcp,
@@ -1546,6 +1551,39 @@ fn no_glossary(dictionary: &[crate::vocabulary::DictionaryEntry], scenes: &[crat
         && !scenes.iter().any(|scene| scene.enabled && scene.builtin.is_some_and(|category| !crate::vocabulary::packs::terms(category).is_empty()))
 }
 
+/// How a connection test ended. What the service said about it stays with the interface.
+fn log_probe(report: &ProbeReport) {
+    let (provider, service) = (report.provider.as_str(), kind_name(report.kind));
+    match &report.outcome {
+        ProbeOutcome::Ok { models, latency_ms } => tracing::info!(provider, service, models = models.len(), latency_ms, "connection test answered"),
+        ProbeOutcome::Failed { reason, status, .. } => {
+            tracing::warn!(provider, service, reason = %logged::kind(reason), status, "connection test failed");
+        }
+    }
+}
+
+/// How a pairing ended without a trusted device (that has its own line): `expired`, `rejected`, or
+/// the failure's reason. `None` while it goes on.
+fn pairing_end(state: PairingState) -> Option<String> {
+    match state {
+        PairingState::Expired | PairingState::Rejected => Some(logged::kind(&state)),
+        PairingState::Failed { reason: voltip_pairing::FailureReason::Relay { code } } => Some(format!("relay/{}", logged::kind(&code))),
+        PairingState::Failed { reason } => Some(logged::kind(&reason)),
+        PairingState::Idle
+        | PairingState::CreatingSession
+        | PairingState::WaitingForPeer
+        | PairingState::KeyExchange
+        | PairingState::AwaitingVerification
+        | PairingState::Trusted => None,
+    }
+}
+
+fn log_pairing_end(state: PairingState) {
+    if let Some(outcome) = pairing_end(state) {
+        tracing::info!(outcome, "pairing ended");
+    }
+}
+
 fn kind_name(kind: ServiceKind) -> &'static str {
     match kind {
         ServiceKind::Asr => "asr",
@@ -1599,6 +1637,8 @@ enum ActivationTimer {
 /// A stop waiting out `Settings.extra_recording_ms` (docs/dictation.md §13).
 struct DeferredStop {
     session: u64,
+    /// Who asked for the stop ([`Runtime::log_take`]).
+    by: &'static str,
     cancel: Arc<AtomicBool>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -1803,6 +1843,10 @@ struct Runtime {
     sync: sync::SyncState,
     /// The history changed since the sync last looked.
     history_dirty: std::sync::atomic::AtomicBool,
+    /// Something the log's line of the settings in force says may have changed since that line.
+    in_force_due: std::sync::atomic::AtomicBool,
+    /// What that line said last.
+    last_in_force: Option<in_force::InForce>,
     /// The settings a phone shows changed since the sync last looked.
     profile_dirty: std::sync::atomic::AtomicBool,
     /// The local speech service the app hosts (docs/dictation.md §23.6).
@@ -1838,6 +1882,9 @@ struct Runtime {
 
 impl Runtime {
     fn emit(&self, event: CoreEvent) {
+        if matches!(event, CoreEvent::Settings(_) | CoreEvent::Engines(_) | CoreEvent::Devices(_)) {
+            self.in_force_due.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         match &event {
             CoreEvent::History { .. } => self.history_dirty.store(true, std::sync::atomic::Ordering::Relaxed),
             CoreEvent::Settings(_) | CoreEvent::Engines(_) | CoreEvent::Presets(_) | CoreEvent::Dictionary(_) | CoreEvent::Rules(_) | CoreEvent::Scenes(_) => {
@@ -2002,6 +2049,7 @@ impl Runtime {
         self.emit_auto_backup();
         self.apply_serve().await;
         self.apply_mcp().await;
+        self.log_in_force();
         let mut ticker = tokio::time::interval(self.config.tick);
         // docs/dictation.md §3.5: a model running out of quota (or 重新检查) shows on the pages.
         let mut quota_rx = self.dictation.quota().subscribe();
@@ -2045,6 +2093,7 @@ impl Runtime {
             // Sync (docs/dictation.md §20.8): who came and went, answers, uploads, the parts the
             // windows allow.
             self.sync_step().await;
+            self.log_in_force();
         }
         // Commands that came after Shutdown do not run, and their callers hear so: the queue is
         // closed and emptied, which drops any reply in it. A sender that took its place before the
@@ -2082,8 +2131,10 @@ impl Runtime {
             CoreCommand::Answered { command, reply } => (*command, Some(reply)),
             cmd => (cmd, None),
         };
+        // What it carries is the user's; its name is enough to say what failed.
+        let command = logged::variant(&cmd);
         let result = match cmd {
-            CoreCommand::StartPairing => self.start_pairing().await,
+            CoreCommand::StartPairing => self.start_pairing().await.inspect(|()| tracing::info!(way = "show", "pairing started")),
             CoreCommand::JoinWithCode(code) => self.join(JoinSpec::Code(code)).await,
             CoreCommand::JoinWithTicket(uri) => self.join(JoinSpec::Ticket(uri)).await,
             CoreCommand::ConfirmPairing => self.step_pairing(Event::UserConfirm).await,
@@ -2174,9 +2225,9 @@ impl Runtime {
                 self.emit_devices();
                 Ok(())
             }
-            CoreCommand::DictationStart => self.dictation_start(),
-            CoreCommand::DictationStop => self.dictation_stop(),
-            CoreCommand::DictationCancel => self.dictation_cancel(),
+            CoreCommand::DictationStart => self.dictation_start().inspect(|()| self.log_take("started", BY_COMMAND)),
+            CoreCommand::DictationStop => self.dictation_stop(BY_COMMAND),
+            CoreCommand::DictationCancel => self.dictation_cancel(BY_COMMAND),
             CoreCommand::DictationDismiss { session } => {
                 let fx = self.dictation.dismiss(session);
                 self.apply_dictation(fx);
@@ -2427,7 +2478,7 @@ impl Runtime {
             CoreCommand::Shutdown => Ok(()),
         };
         if let Err(e) = &result {
-            tracing::warn!(error = %e, "command failed");
+            tracing::warn!(command, error = %logged::core(e), "command failed");
         }
         match (result, reply) {
             // Whoever waits says it; the interface is not told a second time.
@@ -2629,13 +2680,13 @@ impl Runtime {
     /// `DictationStop`: with `extra_recording_ms > 0` the microphone stays open that much longer
     /// (trailing syllables) and closes from [`Runtime::on_activation_timer`]; a second stop inside
     /// the window closes it at once. Otherwise the engine stops now.
-    fn dictation_stop(&mut self) -> Result<(), CoreError> {
+    fn dictation_stop(&mut self, by: &'static str) -> Result<(), CoreError> {
         if self.activation.take_deferred() {
-            return self.stop_now();
+            return self.stop_now(by);
         }
         let extra = u64::from(self.settings.extra_recording_ms);
         if extra == 0 || !matches!(self.dictation.status().phase, DictationPhase::Listening { .. }) {
-            return self.stop_now();
+            return self.stop_now(by);
         }
         // The take's timeline counts the window from here (docs/dictation.md §30.1).
         self.dictation.note_release();
@@ -2658,19 +2709,43 @@ impl Runtime {
             }
             let _ = tx.send(ActivationTimer::ExtraOver { session }).await;
         });
-        self.activation.deferred_stop = Some(DeferredStop { session, cancel, task });
-        tracing::info!(session, extra_ms = extra, "stop deferred for the extra recording window");
+        self.activation.deferred_stop = Some(DeferredStop { session, by, cancel, task });
+        tracing::info!(session, source = by, extra_ms = extra, "stop deferred for the extra recording window");
         Ok(())
     }
 
-    fn stop_now(&mut self) -> Result<(), CoreError> {
-        self.dictation.stop().map(|fx| self.apply_dictation(fx)).map_err(CoreError::from)
+    fn stop_now(&mut self, by: &'static str) -> Result<(), CoreError> {
+        let listening = matches!(self.dictation.status().phase, DictationPhase::Listening { .. });
+        let effects = self.dictation.stop()?;
+        if listening {
+            self.log_take("stopped", by);
+        }
+        self.apply_dictation(effects);
+        Ok(())
     }
 
     /// `DictationCancel`: a stop waiting out the extra window is dropped with the recording.
-    fn dictation_cancel(&mut self) -> Result<(), CoreError> {
+    fn dictation_cancel(&mut self, by: &'static str) -> Result<(), CoreError> {
         self.activation.take_deferred();
-        self.dictation.cancel().map(|fx| self.apply_dictation(fx)).map_err(CoreError::from)
+        self.cancel_now(by)
+    }
+
+    fn cancel_now(&mut self, by: &'static str) -> Result<(), CoreError> {
+        let running = matches!(self.dictation.status().phase, DictationPhase::Listening { .. } | DictationPhase::Processing { .. });
+        let effects = self.dictation.cancel()?;
+        // A text that is already going out is delivered all the same.
+        if running && matches!(self.dictation.status().phase, DictationPhase::Cancelled { .. }) {
+            self.log_take("cancelled", by);
+        }
+        self.apply_dictation(effects);
+        Ok(())
+    }
+
+    /// The log's line for a take that `by` started, stopped or cancelled: a key's edge by its
+    /// source, [`BY_COMMAND`] or [`BY_PHONE`]. Which key it was is not said.
+    fn log_take(&self, what: &'static str, by: &'static str) {
+        let status = self.dictation.status();
+        tracing::info!(session = status.session, kind = status.kind.as_str(), source = by, activation = self.settings.activation.as_str(), "take {what}");
     }
 
     /// The engine's phase as the machine sees it: the extra-recording window counts as processing
@@ -2942,8 +3017,8 @@ impl Runtime {
             match intent {
                 Intent::Start => self.start_take(purpose, purpose, source)?,
                 Intent::StartAs(kind) => self.start_take(kind, purpose, source)?,
-                Intent::Stop => self.dictation_stop()?,
-                Intent::Cancel => self.dictation_cancel()?,
+                Intent::Stop => self.dictation_stop(source.as_str())?,
+                Intent::Cancel => self.dictation_cancel(source.as_str())?,
                 Intent::Lock => {
                     if !self.activation.locked {
                         self.activation.locked = true;
@@ -2967,7 +3042,9 @@ impl Runtime {
             TakeKind::Home => self.home_start(),
             TakeKind::Translate => self.translate_start(),
         };
-        if started.is_err() {
+        if started.is_ok() {
+            self.log_take("started", source.as_str());
+        } else {
             self.activation.driver = before;
             self.activation.machine(driver).on_start_failed();
         }
@@ -3019,12 +3096,9 @@ impl Runtime {
                 Ok(())
             }
             ActivationTimer::ExtraOver { session } => {
-                let current = self.activation.deferred_stop.as_ref().map(|d| d.session);
-                if current != Some(session) {
-                    return;
-                }
+                let Some(by) = self.activation.deferred_stop.as_ref().filter(|d| d.session == session).map(|d| d.by) else { return };
                 self.activation.take_deferred();
-                self.stop_now().and_then(|()| {
+                self.stop_now(by).and_then(|()| {
                     // The run may have ended by itself inside the window (auto-stop, device error):
                     // the stop was then a no-op and a press remembered meanwhile must still fire.
                     let mut result = Ok(());
@@ -3040,7 +3114,7 @@ impl Runtime {
             }
         };
         if let Err(e) = result {
-            tracing::warn!(error = %e, "activation intent failed");
+            tracing::warn!(error = %logged::core(&e), "activation intent failed");
             self.emit(CoreEvent::Error(e.to_string()));
         }
     }
@@ -3318,7 +3392,11 @@ impl Runtime {
         key: Option<String>,
         model: Option<String>,
     ) -> Result<(), CoreError> {
-        let refused = |reason| ProbeReport { provider, kind, outcome: ProbeOutcome::Failed { reason, status: None, detail: None } };
+        let refused = |reason| {
+            let report = ProbeReport { provider, kind, outcome: ProbeOutcome::Failed { reason, status: None, detail: None } };
+            log_probe(&report);
+            report
+        };
         let (url, key) = match self.probe_target(provider, kind, base_url, key) {
             Ok(target) => target,
             Err(reason) => {
@@ -3358,7 +3436,9 @@ impl Runtime {
                 Ok(models) => ProbeOutcome::Ok { models, latency_ms },
                 Err(ProbeError { reason, status, detail }) => ProbeOutcome::Failed { reason, status, detail },
             };
-            if evt.send(CoreEvent::ProviderProbe(ProbeReport { provider, kind, outcome })).is_err() {
+            let report = ProbeReport { provider, kind, outcome };
+            log_probe(&report);
+            if evt.send(CoreEvent::ProviderProbe(report)).is_err() {
                 tracing::debug!("provider probe answered after the UI went away");
             }
         });
@@ -3393,7 +3473,9 @@ impl Runtime {
                 Ok(()) => ProbeOutcome::Ok { models: presets, latency_ms },
                 Err(ProbeError { reason, status, detail }) => ProbeOutcome::Failed { reason, status, detail },
             };
-            if evt.send(CoreEvent::ProviderProbe(ProbeReport { provider, kind, outcome })).is_err() {
+            let report = ProbeReport { provider, kind, outcome };
+            log_probe(&report);
+            if evt.send(CoreEvent::ProviderProbe(report)).is_err() {
                 tracing::debug!("provider probe answered after the UI went away");
             }
         });
@@ -3601,6 +3683,7 @@ impl Runtime {
     /// history entry is written.
     fn try_preset(&mut self, id: u64, trial: &PresetTrial, text: String) {
         let Some(refiner) = self.dictation.refiner() else {
+            tracing::warn!(failure = "no_ai_service", "preset trial failed");
             self.emit(CoreEvent::PresetTry { id, outcome: PresetTryOutcome::Failed { reason: PRESET_TRY_UNCONFIGURED.to_owned() } });
             return;
         };
@@ -3615,12 +3698,18 @@ impl Runtime {
         let evt = self.evt.clone();
         tokio::spawn(async move {
             let outcome = match refiner.refine(&text, &hints).await {
-                Ok(out) => PresetTryOutcome::Ok {
-                    text: crate::dictation::steps::refined_in_script(script, &hints, &out.text),
-                    latency_ms: out.latency_ms,
-                    model: out.model,
-                },
-                Err(e) => PresetTryOutcome::Failed { reason: e.to_string() },
+                Ok(out) => {
+                    tracing::info!(latency_ms = out.latency_ms, "preset trial answered");
+                    PresetTryOutcome::Ok {
+                        text: crate::dictation::steps::refined_in_script(script, &hints, &out.text),
+                        latency_ms: out.latency_ms,
+                        model: out.model,
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!(failure = %logged::failure(&e), "preset trial failed");
+                    PresetTryOutcome::Failed { reason: e.to_string() }
+                }
             };
             if evt.send(CoreEvent::PresetTry { id, outcome }).is_err() {
                 tracing::debug!("preset trial answered after the UI went away");
@@ -3670,7 +3759,7 @@ impl Runtime {
                         let seen = if hint == PhaseHint::Idle || driver == purpose { hint } else { PhaseHint::Processing };
                         let intents = self.activation.machine(purpose).on_phase(seen);
                         if let Err(e) = self.apply_intents(intents, purpose, EdgeSource::Hotkey) {
-                            tracing::warn!(error = %e, "pending activation start failed");
+                            tracing::warn!(error = %logged::core(&e), "pending activation start failed");
                             self.emit(CoreEvent::Error(e.to_string()));
                         }
                     }
@@ -3813,6 +3902,7 @@ impl Runtime {
         }
         self.require_relay()?;
         self.pairing_link = Some(LinkId::Relay);
+        tracing::info!(way = if matches!(method, JoinMethod::Ticket(_)) { "scan" } else { "code" }, "pairing started");
         self.begin_responder(method).await
     }
 
@@ -3828,6 +3918,7 @@ impl Runtime {
             Err(state) => {
                 // Expired / replayed ticket: show the terminal state without touching the network.
                 self.pairing_link = None;
+                log_pairing_end(state);
                 let snap = Snapshot {
                     state,
                     session_id: None,
@@ -3920,6 +4011,7 @@ impl Runtime {
                     if snapshot.session_id.is_some() {
                         self.pairing_session = snapshot.session_id;
                     }
+                    log_pairing_end(snapshot.state);
                     self.emit(CoreEvent::Pairing(*snapshot));
                     Ok(())
                 }
@@ -3927,7 +4019,7 @@ impl Runtime {
                 Action::Close => self.leave_pairing_session().await,
             };
             if let Err(e) = result {
-                tracing::warn!(error = %e, "pairing action failed");
+                tracing::warn!(error = %logged::core(&e), "pairing action failed");
                 self.emit(CoreEvent::Error(e.to_string()));
             }
         }
@@ -3936,7 +4028,7 @@ impl Runtime {
     async fn on_trusted(&mut self, est: voltip_pairing::Established) -> Result<(), CoreError> {
         let key = est.remote_static;
         let record = self.trusted.trust(&est.peer, key, Self::now().unix_secs)?;
-        tracing::info!(peer = %est.peer.name, "device trusted");
+        tracing::info!(peer = %key.fingerprint(), "device trusted");
         self.emit(CoreEvent::Trusted(record));
         self.on_sync_paired(key).await;
         self.peers.entry(key).or_default();
@@ -3978,7 +4070,7 @@ impl Runtime {
             && self.trusted.get_by_key(&key).is_some()
             && let Err(e) = self.send_app(key, &AppMessage::unpair()).await
         {
-            tracing::debug!(peer = %key.fingerprint(), error = %e, "unpair notice not sent");
+            tracing::debug!(peer = %key.fingerprint(), error = %logged::core(&e), "unpair notice not sent");
         }
         self.trusted.forget(&key)?;
         self.attach_retry.remove(&key);
@@ -4042,11 +4134,11 @@ impl Runtime {
             let outcome = match tokio::task::spawn_blocking(move || injector.copy(&text)).await {
                 Ok(Ok(())) => CopyLastOutcome::Copied,
                 Ok(Err(e)) => {
-                    tracing::warn!(error = %e, "the last result could not be copied");
+                    tracing::warn!(failure = %logged::failure(&e), "the last result could not be copied");
                     CopyLastOutcome::Failed
                 }
                 Err(e) => {
-                    tracing::warn!(error = %e, "the copy task failed");
+                    tracing::warn!(error = logged::task(&e), "the copy task failed");
                     CopyLastOutcome::Failed
                 }
             };
@@ -4254,10 +4346,10 @@ impl Runtime {
         match sc.channel.seal(&msg) {
             Ok(bytes) => {
                 if let Err(e) = self.send_on(link, RelayFrame::forward(sid, bytes)).await {
-                    tracing::warn!(error = %e, "device info announce failed");
+                    tracing::warn!(error = %logged::core(&e), "device info announce failed");
                 }
             }
-            Err(e) => tracing::warn!(error = %e, "device info seal failed"),
+            Err(e) => tracing::warn!(error = %logged::transport(&e), "device info seal failed"),
         }
     }
 
@@ -4279,7 +4371,8 @@ impl Runtime {
     /// An attempt failed or the connection went down: why, for the status the link's next report
     /// carries (`Reconnecting` follows at once). The build's own relay keeps only the kind of it.
     fn on_link_failed(&mut self, id: LinkId, failure: voltip_transport::LinkFailure) {
-        tracing::warn!(kind = ?failure.kind, failure = %failure.detail, link = ?id, "link");
+        // The detail can quote the endpoint and what the relay sent.
+        tracing::warn!(kind = %logged::kind(&failure.kind), min_version = failure.min_version, link = ?id, "the link failed");
         match id {
             LinkId::Relay => self.relay_status.last_failure = Some(crate::RelayFailure::of(failure, self.relay_status.source, now_ms())),
         }
@@ -4299,6 +4392,12 @@ impl Runtime {
                     ConnectionState::Connected => 0,
                     _ => self.relay_status.attempts,
                 };
+                // The link says each attempt itself; here it is what they came to.
+                if to.is_connected() {
+                    tracing::info!(attempts = self.relay_status.attempts, "relay link up");
+                } else if lost || to.is_closed() {
+                    tracing::info!(state = %logged::kind(&to), "relay link down");
+                }
                 self.relay_status.state = to;
                 self.relay_status.attempts = attempts;
                 if to.is_connected() {
@@ -4329,7 +4428,15 @@ impl Runtime {
     /// A pairing that ran on `link` cannot continue once the link is gone.
     async fn fail_pairing_on(&mut self, link: LinkId) {
         if self.pairing_link == Some(link) && !matches!(self.pairing, Pairing::None) {
-            let _ = self.step_pairing(Event::Relay(RelayFrame::error(RelayErrorCode::SessionExpired))).await;
+            // One that is over stays as it ended.
+            let running = self.pairing_state().is_some_and(|state| !state.is_terminal());
+            if running {
+                tracing::info!("the relay link went down during a pairing");
+            }
+            let stepped = self.step_pairing(Event::Relay(RelayFrame::error(RelayErrorCode::SessionExpired))).await;
+            if running && let Err(e) = stepped {
+                tracing::warn!(error = %logged::core(&e), "pairing: the lost link could not be handled");
+            }
         }
     }
 
@@ -4355,7 +4462,7 @@ impl Runtime {
             let channel = rendezvous_channel(&self.identity.keypair.public, &key);
             self.pending_attach.entry(link).or_default().push_back(key);
             if let Err(e) = self.send_on(link, RelayFrame::Attach { version: ProtocolVersion::CURRENT, channel }).await {
-                tracing::warn!(error = %e, link = ?link, "attach failed");
+                tracing::warn!(error = %logged::core(&e), link = ?link, "attach failed");
             }
             return;
         };
@@ -4477,6 +4584,7 @@ impl Runtime {
                     && !self.session_to_peer.contains_key(&(id, session_id))
                 {
                     if let Err(e) = self.step_pairing(Event::Peer(payload)).await {
+                        tracing::warn!(error = %logged::core(&e), "pairing: a message of the other device was refused");
                         self.emit(CoreEvent::Error(e.to_string()));
                     }
                     return;
@@ -4505,6 +4613,7 @@ impl Runtime {
                     return;
                 }
                 if let Err(e) = self.step_pairing(Event::Relay(frame)).await {
+                    tracing::warn!(error = %logged::core(&e), "pairing: a frame of the relay was refused");
                     self.emit(CoreEvent::Error(e.to_string()));
                 }
             }
@@ -4530,11 +4639,11 @@ impl Runtime {
                 if let Some(sid) = p.session_id
                     && let Err(e) = self.send_on(link, RelayFrame::forward(sid, first)).await
                 {
-                    tracing::warn!(error = %e, "peer handshake send failed");
+                    tracing::warn!(error = %logged::core(&e), "peer handshake send failed");
                 }
             }
             Ok(None) => {}
-            Err(e) => tracing::warn!(error = %e, "peer handshake start failed"),
+            Err(e) => tracing::warn!(peer = %key.fingerprint(), error = %e, "peer handshake start failed"),
         }
     }
 
@@ -4574,7 +4683,7 @@ impl Runtime {
                 let (reply, finished) = match p.handshake_input(&payload) {
                     Ok(v) => v,
                     Err(e) => {
-                        tracing::warn!(error = %e, "peer handshake failed");
+                        tracing::warn!(peer = %key.fingerprint(), error = %e, "peer handshake failed");
                         p.handshake_failed(Instant::now(), initiator);
                         return;
                     }
@@ -4582,7 +4691,7 @@ impl Runtime {
                 if let Some(bytes) = reply
                     && let Err(e) = self.send_on(link, RelayFrame::forward(session_id, bytes)).await
                 {
-                    tracing::warn!(error = %e, "peer handshake reply failed");
+                    tracing::warn!(error = %logged::core(&e), "peer handshake reply failed");
                 }
                 if finished {
                     self.finish_peer_handshake(key, link).await;
@@ -4631,7 +4740,7 @@ impl Runtime {
                 Ok(AppMessage::Unpair { .. }) => self.on_unpaired(key).await,
                 Ok(AppMessage::Pong { seq, .. }) => self.on_pong(key, seq),
                 Ok(_) => {}
-                Err(e) => tracing::warn!(error = %e, "undecryptable peer message"),
+                Err(e) => tracing::warn!(peer = %key.fingerprint(), len = payload.len(), error = %logged::transport(&e), "a peer's message could not be read"),
             },
             PeerPhase::IdentityChanged { .. } => {}
         }
@@ -4644,7 +4753,7 @@ impl Runtime {
         tracing::info!(peer = %key.fingerprint(), "peer unpaired this device; forgetting it");
         match self.forget(key, false).await {
             Ok(()) => self.emit(CoreEvent::Unpaired(record)),
-            Err(e) => tracing::warn!(peer = %key.fingerprint(), error = %e, "could not forget the peer that unpaired"),
+            Err(e) => tracing::warn!(peer = %key.fingerprint(), error = %logged::core(&e), "could not forget the peer that unpaired"),
         }
     }
 
@@ -4663,7 +4772,7 @@ impl Runtime {
         let remote = match p.finish() {
             Ok(r) => r,
             Err(e) => {
-                tracing::warn!(error = %e, "peer handshake finish failed");
+                tracing::warn!(peer = %key.fingerprint(), error = %e, "peer handshake finish failed");
                 p.handshake_failed(Instant::now(), initiator);
                 return;
             }
@@ -4680,7 +4789,7 @@ impl Runtime {
                 let previous = self.trusted.get_by_key(&key);
                 p.phase = PeerPhase::IdentityChanged { presented: remote };
                 if let Some(previous) = previous {
-                    tracing::warn!(peer = %previous.name, "identity changed — refusing to trust silently");
+                    tracing::warn!(peer = %key.fingerprint(), presented = %remote.fingerprint(), "identity changed — refusing to trust silently");
                     self.emit(CoreEvent::IdentityChanged { previous, presented_fingerprint: remote.fingerprint() });
                 }
             }
@@ -4745,7 +4854,10 @@ impl Runtime {
             match self.step_pairing(Event::Tick).await {
                 Ok(()) => {}
                 Err(CoreError::Pairing(voltip_pairing::PairingError::InvalidTransition { .. })) => {}
-                Err(e) => self.emit(CoreEvent::Error(e.to_string())),
+                Err(e) => {
+                    tracing::warn!(error = %logged::core(&e), "pairing: a timeout could not be handled");
+                    self.emit(CoreEvent::Error(e.to_string()));
+                }
             }
         }
         self.keep_pairing_open().await;

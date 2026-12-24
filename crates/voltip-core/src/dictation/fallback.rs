@@ -21,6 +21,7 @@ use super::ports::{
     Asked, DictationError, Outage, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber,
     Transcript,
 };
+use crate::logged;
 use crate::providers::{ProviderId, ServiceKind};
 
 /// How long a model whose quota ran out is skipped. Then it is tried once more: a refused request
@@ -321,7 +322,7 @@ where
                 return Ok((value, Served { index: i, provider: link.key.provider, model: link.key.model.clone(), reason }));
             }
             Err(e) if e.is_quota_exhausted() => {
-                tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, "the model's quota is used up; trying the next model");
+                tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, failure = %logged::failure(&e), "the model's quota is used up; trying the next model");
                 // The built-in service's quota is a day's (docs/dictation.md §27): back when it
                 // says, else at Beijing midnight; any other is tried again a day later.
                 let builtin_day = (link.key.provider == ProviderId::Builtin).then(|| crate::usage::next_beijing_midnight_ms(ledger.now_ms()));
@@ -336,7 +337,7 @@ where
             }
             Err(e @ DictationError::Unreachable { cause: Outage::Timeout | Outage::Server(504), .. }) if !policy.retry_timeouts => return Err(e),
             Err(e) if policy.on_outage && e.is_outage() => {
-                tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, "the model failed; trying the next model");
+                tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, failure = %logged::failure(&e), "the model failed; trying the next model");
                 // A service that said how long to wait is left alone that long (at most a day).
                 match e.retry_after_ms() {
                     Some(wait) => ledger.mark_until(&link.key, ledger.now_ms().saturating_add(wait.min(ms(QUOTA_RETRY_AFTER))), SwitchReason::Outage),

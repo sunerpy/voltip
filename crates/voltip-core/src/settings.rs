@@ -10,6 +10,7 @@ use crate::CoreError;
 use crate::dictation::activation::{Activation, DEFAULT_HOLD_THRESHOLD_MS};
 use crate::engines::EngineSettings;
 use crate::hotkey::{SoloCombo, SoloKey};
+use crate::logged::{self, Told};
 pub use crate::overlay_style::{OverlayColor, OverlayLayout, OverlaySize, OverlayStyle, OverlaySurface, OverlayText, OverlayWave};
 use crate::scenes::ContextSharing;
 use crate::translation::default_translate_targets;
@@ -670,8 +671,9 @@ impl ProxySettings {
         match self.plan(password) {
             Ok(plan) => (plan, None),
             Err(e) => {
-                tracing::warn!(error = %e, "the proxy settings cannot be used; following the system's proxy");
-                (voltip_net::ProxyPlan::System, Some(format!("代理设置无法使用，已改为跟随系统：{}", proxy_error(&e).1)))
+                let (field, reason) = proxy_error(&e);
+                tracing::warn!(field, error = %logged::variant(&e), "the proxy settings cannot be used; following the system's proxy");
+                (voltip_net::ProxyPlan::System, Some(format!("代理设置无法使用，已改为跟随系统：{reason}")))
             }
         }
     }
@@ -859,10 +861,14 @@ impl SettingsStore {
 
     /// Load, or defaults when the file is absent. A corrupt file is an error, not silently reset.
     pub fn load(&self) -> Result<Settings, CoreError> {
+        self.read().map_err(|why| CoreError::Settings(why.shown))
+    }
+
+    /// [`Self::load`], with the reason for the log beside the one that quotes the file.
+    pub(crate) fn read(&self) -> Result<Settings, Told> {
         match std::fs::read(&self.path) {
             Ok(bytes) => {
-                let StoredSettings { settings: mut s, locale, preferred_locale, preferred_theme } =
-                    serde_json::from_slice(&bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
+                let StoredSettings { settings: mut s, locale, preferred_locale, preferred_theme } = serde_json::from_slice(&bytes)?;
                 let fallback = locale.as_str().and_then(Locale::from_setting).unwrap_or_default();
                 // An older build or a manual edit may have changed the fallback since the save.
                 s.locale = preferred_locale.as_str().and_then(Locale::from_setting).filter(|p| p.legacy() == fallback).unwrap_or(fallback);
@@ -873,31 +879,33 @@ impl SettingsStore {
                     s.theme = theme;
                 }
                 if s.schema != SETTINGS_SCHEMA {
-                    return Err(CoreError::Settings(format!("unsupported settings schema {}", s.schema)));
+                    let why = format!("unsupported settings schema {}", s.schema);
+                    return Err(Told { shown: why.clone(), logged: why });
                 }
                 crate::translation::tidy(&mut s);
                 Ok(s)
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
-            Err(e) => Err(CoreError::Settings(e.to_string())),
+            Err(e) => Err(Told { shown: e.to_string(), logged: e.to_string() }),
         }
     }
 
     /// [`Self::load`], except that a corrupt or unsupported file does not stop the app from
     /// starting: the file is moved aside to `settings.json.corrupt-<unix seconds>` (never deleted,
-    /// never overwritten) and the defaults are returned together with the reason, for the caller
-    /// to log. A missing file is not a quarantine. I/O errors other than "not found" still fail:
+    /// never overwritten) and the defaults are returned together with the reason, which quotes the
+    /// file: its kind and place are logged here. A missing file is not a quarantine. I/O errors other than "not found" still fail:
     /// they say nothing about the file's content.
     pub fn load_or_quarantine(&self) -> Result<(Settings, Option<String>), CoreError> {
-        match self.load() {
+        match self.read() {
             Ok(settings) => Ok((settings, None)),
-            Err(CoreError::Settings(reason)) if self.path.is_file() => {
+            Err(Told { shown: reason, logged }) if self.path.is_file() => {
                 let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
                 let quarantine = self.path.with_file_name(format!("{SETTINGS_FILE_NAME}.corrupt-{stamp}"));
                 std::fs::rename(&self.path, &quarantine).map_err(|e| CoreError::Settings(format!("{reason}; and moving the file aside failed: {e}")))?;
+                tracing::warn!(why = %logged, moved_to = %quarantine.display(), "settings.json could not be read; starting with the defaults");
                 Ok((Settings::default(), Some(format!("{reason}; the file was moved to {}", quarantine.display()))))
             }
-            Err(e) => Err(e),
+            Err(why) => Err(CoreError::Settings(why.shown)),
         }
     }
 

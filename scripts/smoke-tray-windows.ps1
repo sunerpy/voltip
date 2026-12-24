@@ -15,7 +15,8 @@
        (tray-menu.png);
     4. Open shows the main window; Settings shows it with the Settings dialog open (found in the
        webview's accessibility tree, settings.png); Check for Updates asks the update source and
-       gets an answer (update.png); the AI Polish submenu lists its switch and every preset with
+       gets an answer (update.png); Send Feedback shows it with the Feedback dialog open
+       (feedback.png); the AI Polish submenu lists its switch and every preset with
        the ones in use checked, choosing a preset or the switch reaches the core and the menu is
        rebuilt from what it saved, and choosing the preset in use keeps it checked
        (tray-polish.png, docs/dictation.md section 21); a double click on the tray button shows
@@ -316,13 +317,14 @@ try {
   # are spelled as code points: the ellipsis U+2026 and the Chinese labels.
   $dots = [string][char]0x2026
   $settingsZh = U 0x8BBE 0x7F6E
+  $feedbackZh = U 0x53CD 0x9988
   $labels = if ($zh) {
-    @("$(U 0x6253 0x5F00) Voltip", "$(U 0x590D 0x5236 0x4E0A 0x4E00 0x6761 0x7ED3 0x679C)", "AI $(U 0x6DA6 0x8272)", "$settingsZh$dots", "$(U 0x68C0 0x67E5 0x66F4 0x65B0)$dots", "$(U 0x9000 0x51FA) Voltip")
+    @("$(U 0x6253 0x5F00) Voltip", "$(U 0x590D 0x5236 0x4E0A 0x4E00 0x6761 0x7ED3 0x679C)", "AI $(U 0x6DA6 0x8272)", "$settingsZh$dots", "$(U 0x68C0 0x67E5 0x66F4 0x65B0)$dots", "$(U 0x53D1 0x9001)$feedbackZh$dots", "$(U 0x9000 0x51FA) Voltip")
   } else {
-    @('Open Voltip', 'Copy Last Result', 'AI Polish', "Settings$dots", "Check for Updates$dots", 'Quit Voltip')
+    @('Open Voltip', 'Copy Last Result', 'AI Polish', "Settings$dots", "Check for Updates$dots", "Send Feedback$dots", 'Quit Voltip')
   }
   # Copy Last Result (docs/dictation.md section 28) is listed, greyed until there is a result.
-  $openLabel, $copyLastLabel, $polishLabel, $settingsLabel, $updateLabel, $quitLabel = $labels
+  $openLabel, $copyLastLabel, $polishLabel, $settingsLabel, $updateLabel, $feedbackLabel, $quitLabel = $labels
   $expected = @($labels | Where-Object { $updater -or $_ -ne $updateLabel })
   # The AI Polish submenu: the switch, then the offered built-in presets (a fresh profile has no custom one).
   $toggleLabel = if ($zh) { "$(U 0x542F 0x7528) AI $(U 0x6DA6 0x8272)" } else { 'Enable AI Polish' }
@@ -386,6 +388,19 @@ try {
     (Save-Shot $A::FromHandle($hwnd) 'update.png').Dispose()
     Note "Check for Updates: $answer"
   }
+
+  # Send Feedback: the window with the Feedback dialog.
+  $opened = Open-TrayMenu
+  Click-MenuItem $opened $feedbackLabel
+  Wait-For { (Log-Text) -match 'tray menu action=Feedback' } $StepTimeoutSec 'the Send Feedback entry in the log' | Out-Null
+  Wait-For { [VoltipTray]::IsWindowVisible($hwnd) } $StepTimeoutSec 'Send Feedback to show the window' | Out-Null
+  $window = $A::FromHandle($hwnd)
+  $title = if ($zh) { $feedbackZh } else { 'Feedback' }
+  $dialog = Wait-For {
+    $window.FindFirst($TS::Descendants, (And-Cond (Cond $A::NameProperty $title) (Cond $A::LocalizedControlTypeProperty 'dialog')))
+  } $StepTimeoutSec "the '$title' dialog in the webview"
+  (Save-Shot $window 'feedback.png').Dispose()
+  Note "Send Feedback: window shown with the '$($dialog.Current.Name)' dialog"
 
   # 4d. AI Polish (docs/dictation.md section 21): the switch and every preset, the ones in use
   # checked; each choice goes through the core, and the menu is rebuilt from what it saved.

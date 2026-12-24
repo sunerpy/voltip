@@ -19,6 +19,7 @@ use super::ports::{
     Transcript,
 };
 use super::wav;
+use crate::logged;
 use crate::providers::ProviderId;
 use crate::usage::{AsrCall, UsageOrigin};
 
@@ -318,7 +319,7 @@ impl RedecodeSession {
             // (docs/dictation.md §27). The take itself still goes to the fallback models.
             (Job::Preview { .. }, Err(e)) if e.is_quota_exhausted() => self.fail(e),
             // A preview is only a preview: the next step asks again.
-            (Job::Preview { .. }, Err(e)) => tracing::debug!(error = %e, "live preview request failed"),
+            (Job::Preview { .. }, Err(e)) => tracing::debug!(failure = %logged::failure(&e), "live preview request failed"),
             (Job::Close { last: true, .. }, Ok(t)) => {
                 self.tail = t.text.trim().to_owned();
                 if !self.tail.is_empty() {

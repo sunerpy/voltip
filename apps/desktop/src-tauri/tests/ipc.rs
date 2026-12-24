@@ -26,8 +26,7 @@ use voltip_desktop_lib::dictation::ShellPorts;
 use voltip_desktop_lib::keychain_notice::{self, KeychainUnavailable, MainWindow};
 use voltip_desktop_lib::update::{NOT_CONFIGURED, UpdateSlot};
 use voltip_desktop_lib::{
-    COMMANDS, DEV_SECRET_STORE_ENV, KEYCHAIN_SERVICE, MAIN_WINDOW, PAGE_ERROR_MAX, ShellOptions, build_app, data_dir, dev_memory_store_requested,
-    page_error_line, secret_store, web_link,
+    COMMANDS, DEV_SECRET_STORE_ENV, KEYCHAIN_SERVICE, MAIN_WINDOW, ShellOptions, build_app, data_dir, dev_memory_store_requested, secret_store, web_link,
 };
 use voltip_identity::{IdentityError, MemorySecretStore, SecretStore};
 use voltip_pairing::PairingState;
@@ -990,11 +989,9 @@ fn a_link_of_an_answer_is_a_web_address_or_it_is_refused() {
     });
 }
 
-/// docs/frontend.md §4: what a page could not draw reaches the log on one line of a bounded length.
+/// docs/frontend.md §4: what a page could not draw reaches the log (`voltip_logs::page_error_line`).
 #[test]
 fn a_page_that_failed_to_draw_says_so_in_the_log() {
-    assert_eq!(page_error_line("TypeError: x\n    at Pill\r\n"), "TypeError: x     at Pill  ");
-    assert_eq!(page_error_line(&"字".repeat(PAGE_ERROR_MAX + 1)).chars().count(), PAGE_ERROR_MAX);
     with_running_app(|_, webview, _| {
         assert_eq!(invoke(webview, "page_error", json!({ "message": "TypeError: x is undefined" })), Ok(Value::Null));
     });
@@ -1733,6 +1730,10 @@ fn feedback_attachments_are_staged_from_a_raw_body_and_refused_by_name() {
         }
         assert_eq!(add("3.png", "image/png", vec![1]), refused("attachment_too_many"), "the removed one no longer counts");
         assert_eq!(invoke(webview, "feedback_attachments_clear", json!({})), Ok(Value::Null));
+        // docs/feedback.md 「运行日志」: no log was opened in this process, so there is none to
+        // send along and no folder to show.
+        assert_eq!(invoke(webview, "feedback_log", json!({})), Ok(Value::Null));
+        assert_eq!(invoke(webview, "logs_open", json!({})), Err(json!("no log is kept")));
         add("again.png", "image/png", vec![1]).unwrap();
         let report = json!({ "kind": "bug", "message": "hi", "contact": null, "locale": "en", "attachments": ["not-staged"] });
         let expected = if voltip_desktop_lib::feedback::feedback_url().is_none() { "not_configured" } else { "invalid" };
@@ -2737,10 +2738,12 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "model_terms_open",
             "models_location_choose",
             "feedback_diagnostics",
+            "feedback_log",
             "feedback_submit",
             "feedback_attachment_add",
             "feedback_attachment_remove",
             "feedback_attachments_clear",
+            "logs_open",
             "phone_clipboard_read",
             "presets_builtin",
             "scenes_builtin",

@@ -50,3 +50,4 @@ pub use prompt::{
     MAX_CONTEXT_TITLE_CHARS, MAX_INSTRUCTION_CHARS, MAX_OUTPUT_LANGUAGE_CHARS, OUTPUT_LANGUAGE_HEAD, PromptContext, PromptHints, TEMPERATURE,
     clean_context_line, edit_nonce, edit_system_prompt, edit_user_message, output_language_block, output_language_name, system_prompt,
 };
+pub use voltip_reply::reason::Reason;

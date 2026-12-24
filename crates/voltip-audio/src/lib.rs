@@ -73,6 +73,21 @@ pub enum AudioError {
     SystemAudioUnavailable(String),
 }
 
+impl AudioError {
+    /// Which of them it is, for a log line: the message names the device, and a headset's name is
+    /// often its owner's.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::NoDevice => "no_device",
+            Self::DeviceNotFound(_) => "device_not_found",
+            Self::Backend(_) => "backend",
+            Self::UnsupportedFormat(_) => "unsupported_format",
+            Self::Resample(_) => "resample",
+            Self::SystemAudioUnavailable(_) => "system_audio_unavailable",
+        }
+    }
+}
+
 /// Capture devices as the settings page lists them: the default device first, then the rest in
 /// the host's enumeration order. A host without any capture device yields `Ok(vec![])`.
 pub fn list_input_devices() -> Result<Vec<AudioDevice>, AudioError> {

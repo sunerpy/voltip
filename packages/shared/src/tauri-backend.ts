@@ -47,6 +47,7 @@ import {
   exportOutcomeSchema,
   builtinSceneTermsSchema,
   feedbackInfoSchema,
+  feedbackLogSchema,
   feedbackReceiptSchema,
   historyEntrySchema,
   historyHitsSchema,
@@ -386,6 +387,11 @@ export class TauriBackend implements Backend {
     return feedbackInfoSchema.parse(raw);
   }
 
+  async feedbackLog() {
+    const raw = await this.transport.invoke("feedback_log");
+    return feedbackLogSchema.nullable().parse(raw);
+  }
+
   async feedbackSubmit(draft: FeedbackDraft) {
     const raw = await this.transport.invoke("feedback_submit", { ...draft });
     return feedbackReceiptSchema.parse(raw);
@@ -405,6 +411,10 @@ export class TauriBackend implements Backend {
 
   async feedbackAttachmentsClear() {
     await this.transport.invoke("feedback_attachments_clear");
+  }
+
+  async logsOpen() {
+    await this.transport.invoke("logs_open");
   }
 
   async phoneClipboardRead() {

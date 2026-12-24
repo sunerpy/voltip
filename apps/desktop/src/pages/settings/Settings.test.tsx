@@ -519,6 +519,12 @@ describe("Settings · 外观", () => {
     // decision 2026-09-28).
     await user.click(screen.getByRole("button", { name: "源代码" }));
     expect(backend.linksOpened).toEqual(["source"]);
+    // The log's folder, and a word when there is none to open.
+    await user.click(screen.getByTestId("about-logs"));
+    expect(backend.logsOpened).toBe(1);
+    vi.spyOn(backend, "logsOpen").mockRejectedValueOnce(new Error("no log is kept"));
+    await user.click(screen.getByTestId("about-logs"));
+    expect(await screen.findByText("无法打开运行日志")).toBeInTheDocument();
     await user.click(screen.getByTestId("about-feedback"));
     expect(await screen.findByRole("dialog", { name: "反馈" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();

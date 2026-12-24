@@ -239,6 +239,7 @@ import {
   type FeedbackDraft,
   type FeedbackError,
   type FeedbackInfo,
+  type FeedbackLog,
   type FeedbackReceipt,
   type HardwareStatus,
   type PhoneTakeState,
@@ -446,8 +447,11 @@ export interface MockBackendOptions {
   /** How the preview's feedback endpoint answers (docs/feedback.md): `configured` (default) takes
    *  every report after `MOCK_FEEDBACK_MS`, `not_configured` is a build without one, a
    *  `FeedbackError` fails every submission with it (`storage_full` and `attachments` only a
-   *  report that carries files, as the endpoint does; `attachments` still takes the report). */
-  feedback?: "configured" | FeedbackError;
+   *  report that carries files, as the endpoint does; `attachments` still takes the report), and
+   *  `log_lost` takes the report without its log. */
+  feedback?: "configured" | "log_lost" | FeedbackError;
+  /** The log a report would carry (`feedback_log`), `MOCK_LOG` by default; `null` = none yet. */
+  appLog?: FeedbackLog | null;
   /** The phone's clipboard (docs/dictation.md §20.6); `null` = empty. Defaults to
    *  `MOCK_PHONE_CLIPBOARD`. */
   phoneClipboard?: string | null;
@@ -915,6 +919,24 @@ export const MOCK_GPU_HARDWARE: HardwareStatus = {
 export const PHONE_TAKE_UNAVAILABLE = "phone_take: 电脑接收手机的录音，不向其他设备推送";
 /** `voltip_desktop_lib::SHARE_UNAVAILABLE`: 「分享」 is the phone's system share sheet. */
 export const SHARE_UNAVAILABLE = "share: 电脑端没有系统分享";
+const MOCK_LOG_TEXT = `Voltip 0.0.1 · windows 10.0.26200.1742 (25H2) · x86_64
+2026-09-24 14:06:02.118 INFO  voltip_desktop_lib: voltip started version="0.0.1"
+2026-09-24 14:06:02.231 INFO  voltip_desktop_lib::hotkey: hotkeys registered count=3
+2026-09-24 14:31:40.006 INFO  voltip_desktop_lib::hotkey: trigger key edge="press"
+2026-09-24 14:31:40.021 INFO  voltip_core::dictation: take started source="microphone" kind="dictation"
+2026-09-24 14:31:44.870 INFO  voltip_desktop_lib::hotkey: trigger key edge="press"
+2026-09-24 14:31:45.512 WARN  voltip_core::dictation: recognition failed reason="timeout" attempt=1
+2026-09-24 14:31:46.390 INFO  voltip_core::dictation: take delivered via="paste" ms=1508
+`;
+
+/** The preview's log (docs/feedback.md 「运行日志」): the lines a support reader looks for. */
+export const MOCK_LOG: FeedbackLog = {
+  text: MOCK_LOG_TEXT,
+  size: 88_064,
+  from_ms: 1_758_693_962_118,
+  to_ms: 1_758_695_506_390,
+};
+
 /** `feedback::clean_name` in the desktop shell: the last path component, trimmed, control
  *  characters and quotes replaced, at most 120 characters (a longer one keeps its extension);
  *  `undefined` when nothing is left. */
@@ -1640,7 +1662,10 @@ export class MockBackend implements Backend {
   readonly shared: string[] = [];
   /** The last id a phone text took (`SentTexts::next_id` in the core). */
   private lastTextId = 0;
-  private readonly feedback: "configured" | FeedbackError;
+  private readonly feedback: "configured" | "log_lost" | FeedbackError;
+  private readonly appLog: FeedbackLog | null;
+  /** How often the log was opened (`logs_open`), for tests. */
+  logsOpened = 0;
   private readonly probeTimers = new Set<ReturnType<typeof setTimeout>>();
   /** The models each provider listed for its saved endpoint and key, by `provider:kind`
    *  (docs/dictation.md §3.3): `provider_models_refresh` and a 测试连接 with the saved values. */
@@ -1716,6 +1741,7 @@ export class MockBackend implements Backend {
     }
     this.probeModels = options.probeModels ?? {};
     this.feedback = options.feedback ?? "configured";
+    this.appLog = options.appLog === undefined ? MOCK_LOG : options.appLog;
     this.phoneClipboard =
       options.phoneClipboard === undefined ? MOCK_PHONE_CLIPBOARD : options.phoneClipboard;
     this.outputs =
@@ -5431,6 +5457,11 @@ export class MockBackend implements Backend {
     });
   }
 
+  /** `feedback_log`. */
+  feedbackLog(): Promise<FeedbackLog | null> {
+    return Promise.resolve(this.appLog === null ? null : { ...this.appLog });
+  }
+
   feedbackSubmit(draft: FeedbackDraft): Promise<FeedbackReceipt> {
     const message = draft.message.trim();
     const contact = draft.contact?.trim() ?? "";
@@ -5449,7 +5480,7 @@ export class MockBackend implements Backend {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.probeTimers.delete(timer);
-        if (failure !== "configured" && failure !== "attachments") {
+        if (failure !== "configured" && failure !== "attachments" && failure !== "log_lost") {
           reject(new Error(failure));
           return;
         }
@@ -5461,7 +5492,11 @@ export class MockBackend implements Backend {
         // The report went out: the shell forgets its files, uploaded or not.
         for (const id of ids) void this.feedbackAttachmentRemove(id);
         if (failure === "attachments") reject(new Error(failure));
-        else resolve({ id: `feedback-${this.feedbackSent.length}` });
+        else
+          resolve({
+            id: `feedback-${this.feedbackSent.length}`,
+            log: !(failure === "log_lost" && draft.log === true),
+          });
       }, MOCK_FEEDBACK_MS);
       this.probeTimers.add(timer);
     });
@@ -5504,6 +5539,12 @@ export class MockBackend implements Backend {
   /** `feedback_attachments_clear`. */
   feedbackAttachmentsClear(): Promise<void> {
     this.feedbackStaged.length = 0;
+    return Promise.resolve();
+  }
+
+  /** `logs_open`. */
+  logsOpen(): Promise<void> {
+    this.logsOpened += 1;
     return Promise.resolve();
   }
 

@@ -44,7 +44,7 @@ With the built-in service, the bottom of the **Hold to talk** card shows today's
 
 If AI polish times out on the phone and the dictionary or a replacement rule changed the text, you can still choose **Original** in the entry's details to see the transcript as it was recognised. After you process the entry with a preset, you can switch to **Processed**. Copy and share use the version on screen.
 
-**Settings** › **About and updates** › **Feedback** reports a problem or suggests an idea, with screenshots or screen recordings from the gallery; before anything is sent, the page lists everything that goes along. See [Privacy](/privacy).
+**Settings** › **About and updates** › **Feedback** reports a problem or suggests an idea, with screenshots or screen recordings from the gallery; before anything is sent, the page lists everything that goes along, including the [app log](/privacy#app-log), which you can view or leave out.
 
 **Settings** › **About and updates** shows the version and the license, checks for updates, and opens the source code, the releases and the [privacy policy](/privacy) in the browser.
 

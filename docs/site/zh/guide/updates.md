@@ -54,7 +54,7 @@ Voltip 先在本站检查更新并从本站下载。本站提供的文件与 Git
 | macOS | `~/Library/Application Support/dev.voltip.Voltip` |
 | Linux | `~/.local/share/voltip` |
 
-模型默认位于其中的 `models` 目录，通常占用大部分空间，也可以移到其他磁盘，见[保存位置](/zh/recognition/local#保存位置)。在「语音模型」页删除模型会同时删除它的文件。保留的录音位于 `audio-cache` 目录，默认最多占用 200 MB，可以在「设置 → 隐私与数据」的「录音」中清理，见[重新识别与重新润色](/zh/dictation/history#重新识别与重新润色)。自动备份默认位于 `backups` 目录，也可以改到其他位置，见[自动备份](/zh/dictation/history#自动备份)。
+模型默认位于其中的 `models` 目录，通常占用大部分空间，也可以移到其他磁盘，见[保存位置](/zh/recognition/local#保存位置)。在「语音模型」页删除模型会同时删除它的文件。保留的录音位于 `audio-cache` 目录，默认最多占用 200 MB，可以在「设置 → 隐私与数据」的「录音」中清理，见[重新识别与重新润色](/zh/dictation/history#重新识别与重新润色)。自动备份默认位于 `backups` 目录，也可以改到其他位置，见[自动备份](/zh/dictation/history#自动备份)。运行日志位于 `logs` 目录，最多 14 天、8 MB，见[运行日志](/zh/privacy#运行日志)。
 
 云端服务商的密钥和这台电脑的设备身份保存在系统钥匙串中（Windows 凭据管理器、macOS 钥匙串或 Linux 的 Secret Service），条目名称以 `dev.voltip.desktop` 开头。
 

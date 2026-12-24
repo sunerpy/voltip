@@ -68,7 +68,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 200] = [
+pub const COMMANDS: [&str; 202] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -136,10 +136,12 @@ pub const COMMANDS: [&str; 200] = [
     "project_link_open",
     "guide_open",
     "feedback_diagnostics",
+    "feedback_log",
     "feedback_submit",
     "feedback_attachment_add",
     "feedback_attachment_remove",
     "feedback_attachments_clear",
+    "logs_open",
     "history_delete",
     "history_clear",
     "history_star",
@@ -284,6 +286,9 @@ pub fn data_dir() -> std::path::PathBuf {
     }
     directories::ProjectDirs::from("dev", "voltip", "Voltip").map(|d| d.data_dir().to_path_buf()).unwrap_or_else(|| std::env::temp_dir().join("voltip"))
 }
+
+/// Where the log's files are, in [`data_dir`].
+pub const LOGS_DIR: &str = "logs";
 
 /// The user's Home Assistant as the core reaches it (docs/dictation.md §36): `voltip-home`'s
 /// WebSocket client over the shell's `network` (`CoreConfig::network`), so an address on the local
@@ -788,19 +793,11 @@ fn link_open(url: String) -> Result<(), String> {
     tauri_plugin_opener::open_url(web_link(&url)?.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
 
-/// The longest message of `page_error` that goes into the log, in characters.
-pub const PAGE_ERROR_MAX: usize = 2_000;
-
-/// A page's error on one line of the log, at most [`PAGE_ERROR_MAX`] characters of it.
-pub fn page_error_line(message: &str) -> String {
-    message.chars().map(|c| if c.is_control() { ' ' } else { c }).take(PAGE_ERROR_MAX).collect()
-}
-
 /// A page could not draw a part of itself and shows something simpler in its place
-/// (docs/frontend.md §4): the webview has no log of its own, so the shell writes down what was thrown.
+/// (docs/frontend.md §4), or nobody caught an error of its own: the webview has no log of its own, so the shell writes down what was thrown.
 #[tauri::command]
 fn page_error<R: Runtime>(window: tauri::WebviewWindow<R>, message: String) {
-    tracing::error!(window = window.label(), error = %page_error_line(&message), "a page failed to draw");
+    tracing::error!(window = window.label(), error = %voltip_logs::page_error_line(&message), "an error in a page");
 }
 
 /// What a 反馈 report would carry, and whether this build can send one (docs/feedback.md).
@@ -814,10 +811,24 @@ fn feedback_diagnostics(bridge: tauri::State<'_, Bridge>, locale: String) -> fee
     }
 }
 
-/// Post the 反馈 page's report with the diagnostics it showed and the attachments it staged; the
-/// error is the reason's wire name (`not_configured`, `invalid`, `rate_limited`, …), never the
-/// endpoint. The staged files are forgotten once the report went out (`attachments`: it did, but
-/// a file's bytes did not all follow).
+/// The end of the app's log as the next report would carry it (docs/feedback.md 「运行日志」); none
+/// while nothing was logged. Off the main thread: it reads the files.
+#[tauri::command(async)]
+fn feedback_log(staged: tauri::State<'_, feedback::Attachments>) -> Option<feedback::FeedbackLog> {
+    staged.show_log(voltip_logs::logs())
+}
+
+/// Open the folder the app keeps its log in.
+#[tauri::command]
+fn logs_open() -> Result<(), String> {
+    let dir = voltip_logs::logs().and_then(voltip_logs::Logs::dir).ok_or_else(|| "no log is kept".to_owned())?;
+    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Post the 反馈 page's report with the diagnostics it showed, the attachments it staged and, with
+/// `log`, the log it showed; the error is the reason's wire name (`not_configured`, `invalid`,
+/// `rate_limited`, …), never the endpoint. The staged files are forgotten once the report went out
+/// (`attachments`: it did, but a file's bytes did not all follow).
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn feedback_submit(
@@ -829,6 +840,7 @@ async fn feedback_submit(
     contact: Option<String>,
     locale: String,
     attachments: Option<Vec<String>>,
+    log: Option<bool>,
 ) -> Result<feedback::Receipt, String> {
     let url = feedback::feedback_url().ok_or_else(|| feedback::SendError::NotConfigured.as_str().to_owned())?;
     let (message, contact) = feedback::check(&message, contact.as_deref()).map_err(|e| e.as_str().to_owned())?;
@@ -837,7 +849,9 @@ async fn feedback_submit(
     let session = hotkey::linux_session().map(|s| s.kind.to_string());
     let diagnostics = feedback::diagnostics(&bridge.state(), &locale, session, APP_VERSION);
     let agent = concat!("voltip-desktop/", env!("VOLTIP_APP_VERSION"));
-    let sent = feedback::send(url, feedback::feedback_token(), agent, kind, &message, contact.as_deref(), &diagnostics, &files, &network).await;
+    let log = staged.log().filter(|_| log.unwrap_or_default());
+    let report = feedback::Report { kind, message: &message, contact: contact.as_deref(), diagnostics: &diagnostics, attachments: &files, log: log.as_deref() };
+    let sent = feedback::send(url, feedback::feedback_token(), agent, report, &network).await;
     // `Attachments`: the report itself went out, so its files are done with too.
     if matches!(sent, Ok(_) | Err(feedback::SendError::Attachments)) {
         staged.forget(&ids);
@@ -2248,10 +2262,12 @@ pub fn build_app<R: Runtime>(
             project_link_open,
             guide_open,
             feedback_diagnostics,
+            feedback_log,
             feedback_submit,
             feedback_attachment_add,
             feedback_attachment_remove,
             feedback_attachments_clear,
+            logs_open,
             history_delete,
             history_clear,
             history_star,
@@ -2384,6 +2400,18 @@ pub fn build_app<R: Runtime>(
         ])
 }
 
+/// Keep the log in the data folder from now on (docs/feedback.md 「运行日志」), beginning with what
+/// was logged since the start. A folder that cannot be made leaves the app without a log.
+fn open_logs() {
+    let Some(logs) = voltip_logs::logs() else { return };
+    let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
+    let scrubber = voltip_logs::Scrubber::new(home.as_deref(), &voltip_logs::computer_names());
+    match logs.open(&data_dir().join(LOGS_DIR), &voltip_logs::about(APP_VERSION), scrubber) {
+        Ok(()) => tracing::info!(version = APP_VERSION, debug = cfg!(debug_assertions), "voltip started"),
+        Err(e) => tracing::warn!(error = %e, "no log file can be written"),
+    }
+}
+
 /// Build and run the Tauri application with the production data dir and keychain. Parses the
 /// command line first (docs/dictation.md §13): the headless flags run and exit here without a
 /// window, tray, hotkey or microphone; `--toggle` / `--cancel` reach a running instance through
@@ -2395,12 +2423,10 @@ pub fn run() {
     // first window, and they can only be set safely while this is the only thread (#228).
     #[cfg(target_os = "linux")]
     let graphics = platform::graphics::prepare();
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,voltip=debug"));
     // Logs go to stderr in every mode: stdout carries only headless command output (`--json` must
-    // stay parseable), and a writer on stdout would contend with the CLI's own writes. Colour only
-    // on a terminal (and never with NO_COLOR): piped stderr is a log file or a script's capture.
-    let ansi = std::io::IsTerminal::is_terminal(&std::io::stderr()) && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(ansi).try_init();
+    // stay parseable), and a writer on stdout would contend with the CLI's own writes. The one
+    // running instance keeps them in a file as well, from `open_logs` on.
+    voltip_logs::install("info,voltip=debug");
     #[cfg(target_os = "linux")]
     graphics.log();
     // Before anything else: a macOS update that started this build hands the keychain over here.
@@ -2426,7 +2452,7 @@ pub fn run() {
         // to a running instance (and end this process); getting past `build` means there is none.
         cli::Action::Quit | cli::Action::CopyLast | cli::Action::LearnSelection => true,
         headless => {
-            tracing::debug!(?headless, "headless action");
+            tracing::debug!(action = headless.name(), "headless action");
             // Unlocked handles: each write takes the lock briefly. Holding `stdout().lock()` across
             // the call deadlocked `--transcribe-file` as soon as a worker thread logged, and holding
             // `stderr().lock()` would do the same now that the subscriber writes there.
@@ -2478,14 +2504,18 @@ pub fn run() {
     let mut app = match builder.plugin(guard).build(context) {
         Ok(app) => app,
         Err(e) => {
+            open_logs();
             tracing::error!(error = %e, "tauri failed to build");
-            std::process::exit(1);
+            exit::exit_process(1);
         }
     };
     if forward_only {
-        tracing::info!(?action, "no running instance");
+        tracing::info!(action = action.name(), "no running instance");
         exit::exit_process(0);
     }
+    // Past `build` this is the one running instance: a second launch handed its arguments over and
+    // ended in there.
+    open_logs();
     // macOS: the activation policy goes in between `build` and `run` (docs/dictation.md §15.2).
     platform::before_run(&mut app, start_hidden);
     // Linux leaves through `exit::exit_process` once Tauri has cleaned up (a restart after an

@@ -32,7 +32,7 @@ use super::glyph_for;
 /// Tray icon id (one per process).
 pub const TRAY_ID: &str = "voltip-tray";
 /// Event to the main window for a menu entry the webview completes once the window is up
-/// (`{ "action": "settings" | "update" }`, `TrayAction::webview_action`).
+/// (`{ "action": "settings" | "update" | "feedback" }`, `TrayAction::webview_action`).
 pub const TRAY_EVENT: &str = crate::MAIN_REQUEST_EVENT;
 
 #[derive(Clone, Copy, Debug, Serialize)]

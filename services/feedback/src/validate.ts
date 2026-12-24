@@ -47,6 +47,18 @@ export const MAX_ATTACHMENT_NAME_CHARS = 120;
  *  keeps every step well inside a Worker's limits, and a failed chunk is retried on its own. */
 export const ATTACHMENT_CHUNK_BYTES = 1024 * 1024;
 
+/** The app's own log (docs/feedback.md 「运行日志」), declared apart from what the user added: its
+ *  bytes follow in one chunk at the index after the last attachment's. */
+export const LOG_INDEX = MAX_ATTACHMENTS;
+export const LOG_NAME = "voltip.log";
+export const LOG_TYPE = "text/plain";
+export const MAX_LOG_BYTES = ATTACHMENT_CHUNK_BYTES;
+
+export interface Log {
+  size: number;
+  sha256: string;
+}
+
 export interface Attachment {
   name: string;
   type: AttachmentType;
@@ -71,6 +83,7 @@ export interface Feedback {
   contact: string | null;
   diagnostics: Diagnostics;
   attachments: Attachment[];
+  log: Log | null;
 }
 
 export type Validation = { ok: true; feedback: Feedback } | { ok: false; field: string };
@@ -114,6 +127,16 @@ function attachments(value: unknown): Attachment[] | string {
   return total > MAX_ATTACHMENT_TOTAL_BYTES ? "attachments" : out;
 }
 
+/** The declared log, or none: the app attaches it by itself, so a log this endpoint cannot take
+ *  never costs the user their report. */
+function log(value: unknown): Log | null {
+  if (!isRecord(value)) return null;
+  const { size, sha256 } = value;
+  if (typeof size !== "number" || !Number.isInteger(size) || size < 1 || size > MAX_LOG_BYTES)
+    return null;
+  return typeof sha256 === "string" && SHA256.test(sha256) ? { size, sha256 } : null;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -155,6 +178,13 @@ export function validate(body: unknown): Validation {
   if (typeof declared === "string") return { ok: false, field: declared };
   return {
     ok: true,
-    feedback: { kind: body.kind, message, contact, diagnostics, attachments: declared },
+    feedback: {
+      kind: body.kind,
+      message,
+      contact,
+      diagnostics,
+      attachments: declared,
+      log: log(body.log),
+    },
   };
 }

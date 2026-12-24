@@ -87,8 +87,9 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
     - iOS 用同一套接口：生成 Swift 绑定、把库编成静态库，再写一个 Swift 版的 Expo 模块即可，不必再手写一层桥。
 - 从 `apps/mobile/src-tauri` 复制、去掉 Tauri 依赖的模块：麦克风端口（`PhoneMicrophone`）、电平订阅、剪贴板
   注入器。两个外壳并存期间是重复代码；哪个外壳留下，就把这些模块合回一处（见 §10）。
-- 日志：`android-native-keyring-store` 的 `android-log` 特性提供 `KeyringLog.setLog`，Kotlin 在启动前调用一次，
-  Rust 的 `tracing` 输出进 logcat（按 target 分 tag）。
+- 日志：外壳启动时调用 `voltip_logs::install`，Rust 的 `tracing` 输出进 logcat（tag 都是 `voltip`，模块名在每行
+  开头：`adb logcat -s voltip`），同时写进 `noBackupFilesDir` 下的 `logs/`（`docs/feedback.md`「运行日志」）：
+  `filesDir` 会进系统的云端备份，日志在用户发送之前只留在手机上。
 - `CoreConfig` 与 Tauri 手机端相同（数据目录改为 RN 应用自己的 `filesDir`）：`accepts_phone_takes = false`、
   `shows_live_preview = false`、`manual_scenes = true`、`SyncRole::Phone`。0.1.0 起没有 mDNS 发现和组播锁
   （`docs/pairing.md`「只走中继」）。
@@ -461,7 +462,7 @@ scripts/build-android-rn.sh --unsigned  # 不签名：…_android_arm64-unsigned
 而属于进程。
 
 - **`VoltipRuntime`**（Kotlin `object`，`modules/voltip-native`）：持有进程唯一的 `VoltipShell` 和 `VoltipHost`，
-  `start(context)` 幂等（含 `KeyringLog.setLog` 与 `Keyring.initializeNdkContext`），谁先需要谁启动。`VoltipHost`
+  `start(context)` 幂等（含 `Keyring.initializeNdkContext`），谁先需要谁启动。`VoltipHost`
   把每个事件和电平帧交给监听者列表（`CopyOnWriteArrayList`）：原生模块在 `start` 时把自己的 `sendEvent` 登记为监听者，
   `OnDestroy` 时注销；JavaScript 重新加载时只换监听者，不换 host（`ffi.rs` 换 host 的路径留给测试）。
   中继的网络回调和代理也在这里，与进程同生命周期。`fire(command)` 在进程级的协程作用域里发出不等答复的命令，

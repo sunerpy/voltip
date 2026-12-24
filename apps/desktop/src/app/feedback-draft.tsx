@@ -19,6 +19,8 @@ export interface FeedbackDraftState {
   contact: string;
   /** The files the shell staged for this draft, in order. */
   files: readonly StagedAttachment[];
+  /** The app's log goes along (docs/feedback.md 「运行日志」). */
+  log: boolean;
 }
 
 export interface FeedbackDraftValue {
@@ -35,6 +37,9 @@ export interface FeedbackDraftValue {
   discard: () => void;
   /** After a report went out: empty the draft (the shell already forgot its files). */
   reset: () => void;
+  /** The report is on its way. It is, too, for a dialog opened again meanwhile. */
+  sending: boolean;
+  setSending: (sending: boolean) => void;
 }
 
 export const EMPTY_FEEDBACK_DRAFT: FeedbackDraftState = {
@@ -42,6 +47,7 @@ export const EMPTY_FEEDBACK_DRAFT: FeedbackDraftState = {
   message: "",
   contact: "",
   files: [],
+  log: true,
 };
 
 const FeedbackDraftContext = createContext<FeedbackDraftValue | undefined>(undefined);
@@ -51,6 +57,7 @@ const FeedbackDraftContext = createContext<FeedbackDraftValue | undefined>(undef
 export function FeedbackDraftProvider({ children }: { children: ReactNode }) {
   const { backend } = useBackend();
   const [draft, setDraft] = useState<FeedbackDraftState>(EMPTY_FEEDBACK_DRAFT);
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     void backend.feedbackAttachmentsClear().catch(() => undefined);
@@ -71,7 +78,10 @@ export function FeedbackDraftProvider({ children }: { children: ReactNode }) {
     void backend.feedbackAttachmentsClear().catch(() => undefined);
   }, [backend]);
 
-  const value = useMemo(() => ({ draft, update, discard, reset }), [draft, update, discard, reset]);
+  const value = useMemo(
+    () => ({ draft, update, discard, reset, sending, setSending }),
+    [draft, update, discard, reset, sending],
+  );
   return <FeedbackDraftContext.Provider value={value}>{children}</FeedbackDraftContext.Provider>;
 }
 

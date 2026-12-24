@@ -12,6 +12,7 @@ use tokio::sync::mpsc;
 
 use super::{CoreEvent, Runtime, now_ms};
 use crate::engines::BuiltIn;
+use crate::logged;
 use crate::providers::{ProviderId, ServiceKind};
 use crate::usage::{Metering, QuotaReport, UsageLedger, UsageNote, UsageNotice, UsageOrigin, UsageProbe, UsageView, beijing_day, next_beijing_midnight_ms};
 
@@ -122,7 +123,7 @@ impl UsageRuntime {
                 match result {
                     Ok(report) => self.reported(report, now),
                     Err(e) => {
-                        tracing::debug!(error = %e, "the built-in service's usage could not be asked");
+                        tracing::debug!(error = %logged::answer(&e), "the built-in service's usage could not be asked");
                         self.failing_since.get_or_insert(now);
                         self.next_probe_ms = now.saturating_add(ms(USAGE_RETRY));
                     }

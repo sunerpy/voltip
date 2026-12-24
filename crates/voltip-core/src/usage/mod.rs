@@ -22,6 +22,7 @@ use crate::dictation::{
     Asked, DictationError, LIVE_SAMPLE_RATE_HZ, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason,
     Transcriber, Transcript,
 };
+use crate::logged;
 use crate::providers::{ProviderId, ServiceKind};
 
 pub use ledger::{
@@ -335,17 +336,26 @@ impl Metering {
 }
 
 /// A recogniser whose answered takes are told to a [`Metering`] as `provider`'s (previews are not),
-/// a realtime model's streamed takes included.
+/// a realtime model's streamed takes included. A take's request that fails is logged with whose
+/// model it was.
 pub struct MeteredTranscriber {
     inner: Arc<dyn Transcriber>,
     provider: ProviderId,
+    /// The model's id, for the log.
+    model: String,
     metering: Metering,
 }
 
 impl MeteredTranscriber {
     /// `inner`, serving `provider`'s model.
     pub fn new(inner: Arc<dyn Transcriber>, provider: ProviderId, metering: Metering) -> Self {
-        Self { inner, provider, metering }
+        Self { inner, provider, model: String::new(), metering }
+    }
+
+    /// The same, naming the model in the log.
+    pub fn with_model(mut self, model: &str) -> Self {
+        model.clone_into(&mut self.model);
+        self
     }
 }
 
@@ -356,7 +366,16 @@ impl Transcriber for MeteredTranscriber {
     }
 
     async fn transcribe_as(&self, wav: &[u8], language: Option<&str>, glossary: &[String], call: &AsrCall) -> Result<Transcript, DictationError> {
-        let transcript = self.inner.transcribe_as(wav, language, glossary, call).await?;
+        let answer = self.inner.transcribe_as(wav, language, glossary, call).await;
+        // A preview that fails is asked again within the second, and says so itself.
+        if let Err(e) = &answer
+            && call.purpose != UsagePurpose::Preview
+        {
+            let (provider, model, purpose) = (self.provider.as_str(), self.model.as_str(), call.purpose.as_str());
+            let audio_ms = crate::dictation::wav::duration_ms(wav);
+            tracing::warn!(provider, model, purpose, audio_ms, failure = %logged::failure(e), "recognition failed");
+        }
+        let transcript = answer?;
         if call.purpose != UsagePurpose::Preview {
             let ms = crate::dictation::wav::duration_ms(wav).unwrap_or(0);
             self.metering.used(self.provider, transcript.model.clone(), ServiceKind::Asr, call.purpose, ms, call.origin.clone());
@@ -441,36 +460,53 @@ impl StreamingSession for MeteredSession {
 }
 
 /// A clean-up client whose answered requests are told to a [`Metering`] as `provider`'s, and the
-/// built-in one's closing when a request finds it (docs/dictation.md §3.19).
+/// built-in one's closing when a request finds it (docs/dictation.md §3.19). A request that fails is
+/// logged with whose model it was.
 pub struct MeteredRefiner {
     inner: Arc<dyn Refiner>,
     provider: ProviderId,
+    /// The model's id, for the log.
+    model: String,
     metering: Metering,
 }
 
 impl MeteredRefiner {
     /// `inner`, serving `provider`'s model.
     pub fn new(inner: Arc<dyn Refiner>, provider: ProviderId, metering: Metering) -> Self {
-        Self { inner, provider, metering }
+        Self { inner, provider, model: String::new(), metering }
+    }
+
+    /// The same, naming the model in the log.
+    pub fn with_model(mut self, model: &str) -> Self {
+        model.clone_into(&mut self.model);
+        self
+    }
+
+    /// A request for `purpose` failed: the error the caller gets ([`Metering::failed`]).
+    fn failed(&self, purpose: UsagePurpose, error: DictationError) -> DictationError {
+        let error = self.metering.failed(self.provider, error);
+        let (provider, model) = (self.provider.as_str(), self.model.as_str());
+        tracing::warn!(provider, model, purpose = purpose.as_str(), failure = %logged::failure(&error), "the AI service failed");
+        error
     }
 }
 
 #[async_trait]
 impl Refiner for MeteredRefiner {
     async fn refine(&self, text: &str, hints: &RefineHints) -> Result<Refined, DictationError> {
-        let refined = self.inner.refine(text, hints).await.map_err(|e| self.metering.failed(self.provider, e))?;
+        let refined = self.inner.refine(text, hints).await.map_err(|e| self.failed(UsagePurpose::Refine, e))?;
         self.metering.used(self.provider, Some(refined.model.clone()), ServiceKind::Llm, UsagePurpose::Refine, 1, hints.origin.clone());
         Ok(refined)
     }
 
     async fn edit(&self, selection: &str, instruction: &str, hints: &RefineHints) -> Result<Refined, DictationError> {
-        let refined = self.inner.edit(selection, instruction, hints).await.map_err(|e| self.metering.failed(self.provider, e))?;
+        let refined = self.inner.edit(selection, instruction, hints).await.map_err(|e| self.failed(UsagePurpose::Edit, e))?;
         self.metering.used(self.provider, Some(refined.model.clone()), ServiceKind::Llm, UsagePurpose::Edit, 1, hints.origin.clone());
         Ok(refined)
     }
 
     async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError> {
-        let asked = self.inner.ask(question, selection, hints).await.map_err(|e| self.metering.failed(self.provider, e))?;
+        let asked = self.inner.ask(question, selection, hints).await.map_err(|e| self.failed(UsagePurpose::Ask, e))?;
         self.metering.used(self.provider, Some(asked.answer.model.clone()), ServiceKind::Llm, UsagePurpose::Ask, 1, hints.origin.clone());
         Ok(asked)
     }

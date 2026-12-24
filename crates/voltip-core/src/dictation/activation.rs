@@ -27,6 +27,17 @@ pub enum Activation {
     HoldOrToggle,
 }
 
+impl Activation {
+    /// Wire name (`hold` | `toggle` | `hold_or_toggle`).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Hold => "hold",
+            Self::Toggle => "toggle",
+            Self::HoldOrToggle => "hold_or_toggle",
+        }
+    }
+}
+
 /// Default `hold_threshold_ms`: shorter presses lock in `hold_or_toggle`.
 pub const DEFAULT_HOLD_THRESHOLD_MS: u32 = 300;
 /// Default debounce window for hotkey edges (contact bounce).
@@ -71,6 +82,17 @@ pub enum EdgeSource {
     Cli,
     /// A webview or test edge (treated like a hotkey).
     Ui,
+}
+
+impl EdgeSource {
+    /// Wire name (`hotkey` | `cli` | `ui`).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Hotkey => "hotkey",
+            Self::Cli => "cli",
+            Self::Ui => "ui",
+        }
+    }
 }
 
 /// One key transition.

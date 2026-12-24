@@ -10,6 +10,7 @@ use voltip_pairing::PairingState;
 
 use super::Runtime;
 use crate::CoreError;
+use crate::logged;
 
 /// A waiting session this close to its end is replaced, so a phone never gets a code that dies
 /// in its hands.
@@ -65,11 +66,15 @@ impl Runtime {
         if self.pairing_state().is_some()
             && let Err(e) = self.reset_pairing().await
         {
-            tracing::warn!(error = %e, "always-on pairing: reset failed");
+            tracing::warn!(error = %logged::core(&e), "always-on pairing: reset failed");
         }
-        if let Err(e) = self.start_pairing().await {
-            tracing::debug!(error = %e, "always-on pairing: nothing to open a session on yet");
-            self.always_on_at = Some(now + RETRY);
+        match self.start_pairing().await {
+            // Renewed for as long as the app runs: not worth a line each at the usual level.
+            Ok(()) => tracing::debug!("always-on pairing: a session waits for a phone"),
+            Err(e) => {
+                tracing::debug!(error = %logged::core(&e), "always-on pairing: nothing to open a session on yet");
+                self.always_on_at = Some(now + RETRY);
+            }
         }
     }
 }

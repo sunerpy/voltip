@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::{UsageEvent, UsageOrigin, UsagePurpose, beijing_day_index, day_string};
+use crate::logged;
 use crate::providers::{ProviderId, ServiceKind};
 
 /// The file under the data directory.
@@ -149,7 +150,7 @@ impl UsageLedger {
                     Vec::new()
                 }
                 Err(e) => {
-                    tracing::warn!(error = %e, "usage.json could not be read; starting a new record");
+                    tracing::warn!(error = %logged::json(&e), "usage.json could not be read; starting a new record");
                     set_aside(&path);
                     Vec::new()
                 }

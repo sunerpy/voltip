@@ -1,5 +1,7 @@
 import { Button, EmptyState, ErrorBoundary, useBackend, useT } from "@voltip/ui";
+import { withoutOrigin } from "@voltip/shared";
 import type { ReactNode } from "react";
+import { placeOf } from "../app/error-reports";
 import { PAGE_MARGINS } from "./page-margins";
 
 export interface PageBoundaryProps {
@@ -21,7 +23,8 @@ export function PageBoundary({ at, children, onFeedback, onReload }: PageBoundar
       resetKey={at}
       fallback={<BrokenPage onFeedback={onFeedback} onReload={onReload} />}
       onError={(message) => {
-        void backend.pageError(`${at}: ${message}`).catch(() => undefined);
+        const said = withoutOrigin(message, window.location.origin);
+        void backend.pageError(`${placeOf(at)}: ${said}`).catch(() => undefined);
       }}>
       {children}
     </ErrorBoundary>

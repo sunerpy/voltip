@@ -932,6 +932,12 @@ describe("History detail · what to do with an entry", () => {
     await user.click(within(log).getByText("写好了。"));
     expect(screen.queryByTestId("history-not-written")).toBeNull();
     expect(within(foot()).getByRole("button", { name: "再次粘贴" })).not.toHaveClass("bg-primary");
+    expect(screen.queryByTestId("history-report")).toBeNull();
+
+    // Where the text did not arrive, the way to report it is beside the reason.
+    await user.click(within(log).getByText("写进输入框。"));
+    await user.click(screen.getByTestId("history-report"));
+    expect(await screen.findByRole("dialog", { name: "反馈" })).toBeInTheDocument();
   });
 
   it("regression: 再次粘贴 takes the text on the screen, as 复制 does", async () => {

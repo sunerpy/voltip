@@ -119,12 +119,11 @@ impl AudioSource for RecorderAudioSource {
             Err(e) => {
                 // Give the microphone back to the meter subscribers.
                 self.hub.leave_capture();
+                tracing::warn!(kind = e.kind(), source = options.source.as_str(), live, long = options.long, "the recording did not start");
                 return Err(DictationError::Audio(e.to_string()));
             }
         };
         tracing::info!(
-            device = %recorder.device().name,
-            output = ?recorder.output_device().map(|d| d.name.as_str()),
             source = options.source.as_str(),
             live,
             long = options.long,
@@ -143,7 +142,7 @@ pub fn connected_or_default(backend: &dyn Backend, device_id: Option<&str>) -> O
     let id = device_id?;
     match backend.input_devices() {
         Ok(devices) if !devices.iter().any(|d| d.id == id) => {
-            tracing::warn!(device = %id, "the chosen microphone is not connected; recording from the default input");
+            tracing::warn!("the chosen microphone is not connected; recording from the default input");
             None
         }
         _ => Some(id.to_owned()),
@@ -156,7 +155,7 @@ pub fn output_or_default(backend: &dyn Backend, device_id: Option<&str>) -> Opti
     let id = device_id?;
     match backend.output_devices() {
         Ok(devices) if !devices.iter().any(|d| d.id == id) => {
-            tracing::warn!(device = %id, "the chosen output device is not connected; recording the default output");
+            tracing::warn!("the chosen output device is not connected; recording the default output");
             None
         }
         _ => Some(id.to_owned()),
@@ -170,7 +169,11 @@ struct RecorderCapture {
 
 impl Capture for RecorderCapture {
     fn stop(self: Box<Self>) -> Result<Recording, DictationError> {
-        let result = self.recorder.stop().map_err(|e| DictationError::Audio(e.to_string()));
+        let result = self
+            .recorder
+            .stop()
+            .inspect_err(|e| tracing::warn!(kind = e.kind(), "the recording did not end as it should"))
+            .map_err(|e| DictationError::Audio(e.to_string()));
         // The device is free again whatever happened to the recording.
         self.hub.leave_capture();
         let recording = result?;

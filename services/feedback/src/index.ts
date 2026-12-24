@@ -1,7 +1,7 @@
 /** The feedback endpoint (docs/feedback.md): the desktop app's 反馈 page posts here, a Cloudflare
  *  Worker validates the report and stores it in D1. The app sends only what the page showed the
- *  user; the client address is kept as a salted hash, for the rate limit. Screenshots and screen
- *  recordings the report declares follow in 1 MiB chunks into a files database of their own. A
+ *  user; the client address is kept as a salted hash, for the rate limit. The screenshots, screen
+ *  recordings and log a report declares follow in 1 MiB chunks into a files database of their own. A
  *  stored report is announced to the owner (notify.ts), who reads it back and marks it handled. */
 import { type Notifier, type NotifyEnv, telegramNotifier } from "./notify";
 import {
@@ -14,7 +14,15 @@ import {
   d1Files,
   d1Store,
 } from "./store";
-import { ATTACHMENT_CHUNK_BYTES, chunkCount, validate } from "./validate";
+import {
+  ATTACHMENT_CHUNK_BYTES,
+  LOG_INDEX,
+  LOG_NAME,
+  LOG_TYPE,
+  type Log,
+  chunkCount,
+  validate,
+} from "./validate";
 
 export interface Env extends NotifyEnv {
   DB: D1Like;
@@ -40,6 +48,13 @@ const DAY_MS = 24 * HOUR_MS;
 export const ATTACHMENT_BYTES_PER_CLIENT_PER_DAY = 60 * 1024 * 1024;
 /** What the files database may hold: under the free plan's 500 MB per database. */
 export const ATTACHMENT_STORE_MAX_BYTES = 400 * 1024 * 1024;
+/** How long a report's log is kept; the report and what the user added to it stay. */
+export const LOG_KEEP_MS = 90 * DAY_MS;
+/** What the logs may hold, beside the attachments and under the same 500 MB: past it the oldest
+ *  make way. Apps attach a log by themselves, so it takes no room from what users add. */
+export const LOG_STORE_MAX_BYTES = 60 * 1024 * 1024;
+/** Log bytes one client address may declare a day. */
+export const LOG_BYTES_PER_CLIENT_PER_DAY = 10 * 1024 * 1024;
 /** How long after the report its attachments may still arrive. */
 export const UPLOAD_WINDOW_MS = HOUR_MS;
 
@@ -95,7 +110,7 @@ export interface Deps {
 }
 
 /** Sends the notice after the answer: a notice that fails is logged and changes nothing else. */
-function announce(deps: Deps, row: FeedbackRow, attachments: number): void {
+function announce(deps: Deps, row: FeedbackRow, attachments: number, log: boolean): void {
   if (deps.notify === undefined) return;
   const task = deps
     .notify({
@@ -105,6 +120,7 @@ function announce(deps: Deps, row: FeedbackRow, attachments: number): void {
       contact: row.contact !== null && row.contact.length > 0,
       diagnostics: row.diagnostics,
       attachments,
+      log,
       country: row.country,
     })
     .catch((error: unknown) => {
@@ -120,6 +136,26 @@ function refuseAppToken(request: Request, env: Env): Response | undefined {
   return token === undefined || !sameToken(token, env.FEEDBACK_TOKEN)
     ? json(401, { error: "unauthorized" })
     : undefined;
+}
+
+/** The declared log when there is room for it, after older logs made way. It comes along by itself:
+ *  whatever goes wrong with it, the report goes in without it. */
+async function roomForLog(
+  files: AttachmentStore,
+  log: Log,
+  ipHash: string,
+  now: number,
+): Promise<Log | null> {
+  try {
+    await files.pruneUnfinished(now - UPLOAD_WINDOW_MS);
+    const fromClient = await files.logBytesFrom(ipHash, now - DAY_MS);
+    if (fromClient + log.size > LOG_BYTES_PER_CLIENT_PER_DAY) return null;
+    await files.pruneLogs(now - LOG_KEEP_MS, LOG_STORE_MAX_BYTES - log.size);
+    return log;
+  } catch (error) {
+    console.warn(`feedback log not taken: ${error instanceof Error ? error.message : "error"}`);
+    return null;
+  }
 }
 
 async function submit(request: Request, env: Env, deps: Deps): Promise<Response> {
@@ -149,7 +185,7 @@ async function submit(request: Request, env: Env, deps: Deps): Promise<Response>
   if ((await deps.store.countSince(now - DAY_MS)) >= TOTAL_PER_DAY)
     return json(429, { error: "rate_limited" }, { "retry-after": "3600" });
 
-  const { attachments, ...report } = checked.feedback;
+  const { attachments, log: declaredLog, ...report } = checked.feedback;
   const attachmentBytes = attachments.reduce((n, a) => n + a.size, 0);
   const files = deps.files;
   if (attachments.length > 0) {
@@ -162,6 +198,10 @@ async function submit(request: Request, env: Env, deps: Deps): Promise<Response>
     if ((await files.totalBytes()) + attachmentBytes > ATTACHMENT_STORE_MAX_BYTES)
       return json(507, { error: "storage_full" });
   }
+  const log =
+    files === undefined || declaredLog === null
+      ? null
+      : await roomForLog(files, declaredLog, ipHash, now);
 
   const row: FeedbackRow = {
     id: deps.id(),
@@ -171,25 +211,38 @@ async function submit(request: Request, env: Env, deps: Deps): Promise<Response>
     country: request.headers.get("cf-ipcountry"),
   };
   await deps.store.insert(row);
-  announce(deps, row, attachments.length);
-  if (attachments.length === 0 || files === undefined) return json(201, { id: row.id });
+  announce(deps, row, attachments.length, log !== null);
+  if (files === undefined || (attachments.length === 0 && log === null))
+    return json(201, { id: row.id });
   const token = (deps.token ?? randomToken)();
-  const tokenHash = await sha256Hex(token);
-  await files.insert(
-    attachments.map((a, idx) => ({
-      report_id: row.id,
-      idx,
-      name: a.name,
-      type: a.type,
-      size: a.size,
-      sha256: a.sha256,
-      token_hash: tokenHash,
-      ip_hash: ipHash,
-      created_at: now,
-      uploaded_at: null,
-    })),
-  );
-  return json(201, { id: row.id, upload: { token, chunk_bytes: ATTACHMENT_CHUNK_BYTES } });
+  const kept = {
+    report_id: row.id,
+    token_hash: await sha256Hex(token),
+    ip_hash: ipHash,
+    created_at: now,
+    uploaded_at: null,
+  };
+  const rows: AttachmentRow[] = attachments.map((a, idx) => ({ ...kept, ...a, idx }));
+  if (rows.length > 0) await files.insert(rows);
+  let logged = log !== null;
+  if (log !== null) {
+    try {
+      await files.insert([{ ...kept, ...log, idx: LOG_INDEX, name: LOG_NAME, type: LOG_TYPE }]);
+    } catch (error) {
+      // The report is in. An error would have the app send it again for want of its log.
+      console.warn(`feedback log not taken: ${error instanceof Error ? error.message : "error"}`);
+      logged = false;
+    }
+  }
+  if (rows.length === 0 && !logged) return json(201, { id: row.id });
+  return json(201, {
+    id: row.id,
+    upload: {
+      token,
+      chunk_bytes: ATTACHMENT_CHUNK_BYTES,
+      ...(logged ? { log: LOG_INDEX } : {}),
+    },
+  });
 }
 
 /** `PUT /v1/feedback/<id>/attachments/<index>/<seq>`: one chunk of a declared attachment, with the
@@ -272,7 +325,7 @@ async function download(
   }
   return new Response(body, {
     headers: {
-      "content-type": attachment.type,
+      "content-type": attachment.type === LOG_TYPE ? `${LOG_TYPE}; charset=utf-8` : attachment.type,
       "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
       "x-content-type-options": "nosniff",
     },

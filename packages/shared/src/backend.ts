@@ -24,6 +24,7 @@ import type {
   BuiltinSceneTerms,
   FeedbackDraft,
   FeedbackInfo,
+  FeedbackLog,
   FeedbackReceipt,
   HistoryEntry,
   HistoryHits,
@@ -281,6 +282,10 @@ export interface Backend {
   /** What a 反馈 report would carry and whether this build can send it (`feedback_diagnostics`,
    *  docs/feedback.md); `locale` is the language the webview resolved. */
   feedbackDiagnostics(locale: string): Promise<FeedbackInfo>;
+  /** The end of the app's log as the next report would carry it (`feedback_log`, docs/feedback.md
+   *  「运行日志」): the shell keeps what it answered, and a report with `log` sends exactly that.
+   *  `null` while nothing was logged. */
+  feedbackLog(): Promise<FeedbackLog | null>;
   /** Post a report (`feedback_submit`); rejects with a `FeedbackError` wire name. */
   feedbackSubmit(draft: FeedbackDraft): Promise<FeedbackReceipt>;
   /** Stage a screenshot or a screen recording for the next report (`feedback_attachment_add`);
@@ -290,6 +295,9 @@ export interface Backend {
   feedbackAttachmentRemove(id: string): Promise<void>;
   /** Drop every staged file (`feedback_attachments_clear`). */
   feedbackAttachmentsClear(): Promise<void>;
+  /** Show the log (`logs_open`): its folder in the file manager, or on a phone the share sheet
+   *  with the log as a file. */
+  logsOpen(): Promise<void>;
   /** The phone's clipboard text (`phone_clipboard_read`, docs/dictation.md §20.6), `null` when it
    *  holds none; rejects on a shell that has no phone clipboard. */
   phoneClipboardRead(): Promise<string | null>;

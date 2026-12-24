@@ -20,6 +20,7 @@ use crate::dictation::long::{self, EnergySegmenter, SEGMENT_ATTEMPTS};
 use crate::dictation::ports::{DictationError, MIN_RECORDING, PCM_SAMPLE_RATE_HZ, Refiner, Segmenter, SegmenterFactory, Transcriber};
 use crate::dictation::{EngineFactory, RefineFailure, engine_clients, steps, wav};
 use crate::engines::{BuiltIn, EngineIssue, EngineSettings, LocalDevice, ResolvedEngines, UserSecrets};
+use crate::logged;
 use crate::models::{CancelToken, ModelManager, ModelState};
 use crate::presets::{CustomPreset, PresetRef, PresetStore};
 use crate::providers::{ProviderId, ServiceKind};
@@ -359,43 +360,40 @@ impl FileSource {
         }
         let before = loaded.stamps;
         let changed = |i: usize| stamps[i] != before[i];
-        let keep = |what: &str, why: &str| tracing::warn!(file = what, %why, "a file the service reads is unusable; keeping its last usable content");
+        // What is wrong with a list is in the line its reader writes.
+        let keep = |file: &str, why: Option<&str>| tracing::warn!(file, why, "a file the service reads is unusable; keeping its last usable content");
         let mut rerouted = false;
         if changed(0) {
-            match SettingsStore::new(dir).load() {
+            match SettingsStore::new(dir).read() {
                 Ok(settings) => {
-                    let (changed, notice) = apply_proxy(&self.config, &settings);
-                    if let Some(notice) = notice {
-                        tracing::warn!(%notice, "the proxy settings cannot be used");
-                    }
-                    rerouted = changed;
+                    rerouted = apply_proxy(&self.config, &settings).0;
                     loaded.settings = settings;
                 }
-                Err(e) => keep("settings.json", &e.to_string()),
+                Err(why) => keep("settings.json", Some(&why.logged)),
             }
         }
         if changed(1) {
             match PresetStore::read(dir) {
                 Ok(presets) => loaded.presets = Arc::new(presets),
-                Err(why) => keep("presets.json", &why),
+                Err(_) => keep("presets.json", None),
             }
         }
         if changed(2) {
             match SceneStore::read_on(dir, self.config.platform, crate::now_ms()) {
                 Ok(scenes) => loaded.scenes = Arc::new(scenes),
-                Err(why) => keep("scenes.json", &why),
+                Err(_) => keep("scenes.json", None),
             }
         }
         if changed(3) {
             match DictionaryStore::read(dir) {
                 Ok(dictionary) => loaded.dictionary = dictionary,
-                Err(why) => keep("dictionary.json", &why),
+                Err(_) => keep("dictionary.json", None),
             }
         }
         if changed(4) {
             match RuleStore::read(dir) {
                 Ok(rules) => loaded.rules = rules,
-                Err(why) => keep("rules.json", &why),
+                Err(_) => keep("rules.json", None),
             }
         }
         let previous = loaded.state.clone();
@@ -714,7 +712,7 @@ async fn recognize_long(state: &ServeState, recipe: &Recipe, audio: &PcmFile, ca
                     break;
                 }
                 Err(e) => {
-                    tracing::warn!(start, end, error = %e, "a segment of the long take was not recognised");
+                    tracing::warn!(start, end, failure = %logged::failure(&e), "a segment of the long take was not recognised");
                     last_error = Some(e);
                 }
             }

@@ -151,21 +151,21 @@ pub fn endpoint(base: &str, ws: bool, path: &str) -> Result<Url, AsrError> {
     if raw.is_empty() {
         return Err(AsrError::InvalidConfig("base_url is empty".into()));
     }
-    let mut url = Url::parse(raw).map_err(|e| AsrError::InvalidConfig(format!("base_url {raw:?}: {e}")))?;
+    let mut url = Url::parse(raw).map_err(|e| AsrError::bad_base_url(raw, &e.to_string()))?;
     let secure = match url.scheme() {
         "https" => true,
         "http" => false,
-        _ => return Err(AsrError::InvalidConfig(format!("base_url {raw:?}: scheme must be http or https"))),
+        _ => return Err(AsrError::bad_base_url(raw, "scheme must be http or https")),
     };
     if url.host_str().is_none() {
-        return Err(AsrError::InvalidConfig(format!("base_url {raw:?}: missing host")));
+        return Err(AsrError::bad_base_url(raw, "missing host"));
     }
     let joined = format!("{}/{}", url.path().trim_end_matches('/'), path.trim_start_matches('/'));
     url.set_path(&joined);
     url.set_query(None);
     url.set_fragment(None);
     if ws {
-        url.set_scheme(if secure { "wss" } else { "ws" }).map_err(|()| AsrError::InvalidConfig(format!("base_url {raw:?}: no WebSocket form")))?;
+        url.set_scheme(if secure { "wss" } else { "ws" }).map_err(|()| AsrError::bad_base_url(raw, "no WebSocket form"))?;
     }
     Ok(url)
 }

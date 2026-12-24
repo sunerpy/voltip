@@ -209,6 +209,23 @@ pub enum Action {
     },
 }
 
+impl Action {
+    /// The action as the log names it: never the files or names it was given.
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Gui { .. } => "gui",
+            Self::Quit => "quit",
+            Self::CopyLast => "copy-last",
+            Self::LearnSelection => "learn-selection",
+            Self::ListDevices => "list-devices",
+            Self::ListCompute => "list-compute",
+            Self::ListModels => "list-models",
+            Self::DownloadModel { .. } => "download-model",
+            Self::TranscribeFile { .. } => "transcribe-file",
+        }
+    }
+}
+
 impl Cli {
     /// Parse `argv` (including the program name); a usage error is returned, not printed.
     pub fn parse_args<I, T>(args: I) -> Result<Self, clap::Error>

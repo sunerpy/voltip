@@ -267,6 +267,20 @@ export function About() {
           }}
           testID="settings-feedback"
         />
+        <RowDivider />
+        <Anchor id="logs">
+          <NavRow
+            icon="text-box-outline"
+            title={t("settings.brief.about.logs")}
+            description={t("settings.brief.about.logsHelp")}
+            onPress={() => {
+              backend.logsOpen().catch(() => {
+                shell.toast(t("settings.brief.about.logsFailed"), "danger");
+              });
+            }}
+            testID="settings-logs"
+          />
+        </Anchor>
       </Section>
     </Page>
   );

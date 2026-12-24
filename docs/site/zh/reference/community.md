@@ -22,4 +22,4 @@ description: 在哪里提问、了解 Voltip 的新版本，以及报告问题�
 
 ## 问题与建议
 
-使用侧栏底部的「反馈」，或[在 GitHub 上提交 issue](https://github.com/sunerpy/voltip/issues)。反馈对话框会在发送前列出它要发送的全部内容。
+使用侧栏底部的「反馈」或托盘菜单中的「发送反馈…」（Windows、macOS），也可以[在 GitHub 上提交 issue](https://github.com/sunerpy/voltip/issues)。反馈对话框会在发送前列出它要发送的全部内容。[运行日志](/zh/privacy#运行日志)会自动附上，便于定位问题，你可以查看或取消。

@@ -19,6 +19,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::logged::Told;
+
 /// A JSON list file: where it is and whether it may be written.
 #[derive(Debug)]
 pub(crate) struct ListFile {
@@ -56,7 +58,8 @@ impl ListFile {
     }
 
     /// Read `dir/name` as [`Self::load`] does, with no side effect at all: missing → empty;
-    /// unreadable or unusable → the reason, the file left exactly as it is.
+    /// unreadable or unusable → the reason, the file left exactly as it is. The reason quotes what
+    /// the user keeps in the list, so its kind is logged here and the text is not for the log.
     pub(crate) fn read<T, F: DeserializeOwned>(
         dir: &Path,
         name: &str,
@@ -67,8 +70,14 @@ impl ListFile {
         match read_items(&dir.join(name), schema, into_items, check) {
             Contents::Missing => Ok(Vec::new()),
             Contents::Items(items) => Ok(items),
-            Contents::Unreadable(e) => Err(format!("{name} 无法读取（{e}）")),
-            Contents::Unusable(why) => Err(format!("{name} 无法使用（{why}）")),
+            Contents::Unreadable(e) => {
+                tracing::warn!(file = name, error = %e, "list file unreadable; left as it is");
+                Err(format!("{name} 无法读取（{e}）"))
+            }
+            Contents::Unusable(why) => {
+                tracing::warn!(file = name, why = %why.logged, "list file is unusable; left as it is");
+                Err(format!("{name} 无法使用（{}）", why.shown))
+            }
         }
     }
 
@@ -112,7 +121,7 @@ enum Contents<T> {
     /// The file is there but could not be read.
     Unreadable(std::io::Error),
     /// The file was read but is not a list `check` accepts (or not the schema).
-    Unusable(String),
+    Unusable(Told),
 }
 
 fn read_items<T, F: DeserializeOwned>(
@@ -130,17 +139,19 @@ fn read_items<T, F: DeserializeOwned>(
         Ok(file) => match into_items(file) {
             Some(items) => match check(&items) {
                 Ok(()) => Contents::Items(items),
-                Err(e) => Contents::Unusable(e),
+                // The check names the word, the rule or the scene it does not accept.
+                Err(shown) => Contents::Unusable(Told { shown, logged: "an entry is not acceptable".to_owned() }),
             },
-            None => Contents::Unusable(format!("schema 不是 {schema}")),
+            None => Contents::Unusable(Told { shown: format!("schema 不是 {schema}"), logged: format!("the schema is not {schema}") }),
         },
-        Err(e) => Contents::Unusable(e.to_string()),
+        Err(e) => Contents::Unusable(e.into()),
     }
 }
 
 /// Move an unusable file to `<file>.corrupt-<unix seconds>` (a `-N` suffix when that exists).
 /// Returns whether the store may write the original path again, and the notice for the UI.
-fn quarantine(path: &Path, name: &str, why: &str) -> (bool, String) {
+fn quarantine(path: &Path, name: &str, why: &Told) -> (bool, String) {
+    let Told { shown, logged } = why;
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let base = format!("{name}.corrupt-{secs}");
     let mut aside = path.with_file_name(&base);
@@ -151,12 +162,12 @@ fn quarantine(path: &Path, name: &str, why: &str) -> (bool, String) {
     }
     match std::fs::rename(path, &aside) {
         Ok(()) => {
-            tracing::warn!(%why, moved_to = %aside.display(), "list file is unusable; moved aside, starting empty");
-            (true, format!("{name} 无法使用（{why}），已移到 {}，从空列表开始", aside.display()))
+            tracing::warn!(file = name, why = %logged, moved_to = %aside.display(), "list file is unusable; moved aside, starting empty");
+            (true, format!("{name} 无法使用（{shown}），已移到 {}，从空列表开始", aside.display()))
         }
         Err(e) => {
-            tracing::warn!(%why, error = %e, "list file is unusable and could not be moved aside; starting empty, not writing it");
-            (false, format!("{name} 无法使用（{why}），也无法移开（{e}）；本次从空列表开始且不会覆盖该文件"))
+            tracing::warn!(file = name, why = %logged, error = %e, "list file is unusable and could not be moved aside; starting empty, not writing it");
+            (false, format!("{name} 无法使用（{shown}），也无法移开（{e}）；本次从空列表开始且不会覆盖该文件"))
         }
     }
 }

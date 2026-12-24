@@ -51,7 +51,11 @@ pub struct VendorTranscriber {
 impl VendorTranscriber {
     /// The client of `vendor` for `config`; fails on a configuration it cannot use.
     pub fn new(vendor: Vendor, config: voltip_asr::AsrConfig) -> Result<Self, DictationError> {
-        Ok(Self { client: voltip_asr::vendor::client(vendor, config).map_err(crate::asr_error)? })
+        Self::build(vendor, config).map_err(crate::asr_failure)
+    }
+
+    pub(crate) fn build(vendor: Vendor, config: voltip_asr::AsrConfig) -> Result<Self, AsrError> {
+        Ok(Self { client: voltip_asr::vendor::client(vendor, config)? })
     }
 
     /// The client itself (the probe's).
@@ -104,12 +108,17 @@ impl StreamingTranscriber for VendorStreaming {
         let (done_tx, done) = std_mpsc::sync_channel(1);
         runtime.spawn(async move {
             let result = drive(client.as_ref(), language.as_deref(), &glossary, input, &events_tx).await;
-            if let Err(e) = &result {
-                let _ = events_tx.send(StreamEvent::Error(e.to_string()));
-            }
-            let _ = done_tx.send(result.map_err(crate::asr_error));
+            let result = result.map_err(|e| {
+                // A session dropped before its end belongs to a cancelled take: how it ended is no
+                // failure to tell of.
+                if events_tx.send(StreamEvent::Error(e.to_string())).is_ok() {
+                    crate::log_asr_failure(&e);
+                }
+                crate::asr_failure(e)
+            });
+            let _ = done_tx.send(result);
         });
-        Ok(Box::new(VendorSession { input: input_tx, events, done, finish_timeout: self.finish_timeout, model, glossary_sent, fed: Fed::default() }))
+        Ok(Box::new(VendorSession { events, input: input_tx, done, finish_timeout: self.finish_timeout, model, glossary_sent, fed: Fed::default() }))
     }
 
     /// Nothing to load: the model is the service's.
@@ -117,8 +126,10 @@ impl StreamingTranscriber for VendorStreaming {
 }
 
 struct VendorSession {
-    input: mpsc::UnboundedSender<RealtimeInput>,
+    /// Before `input`, for the order they are dropped in: the end of the input ends the session,
+    /// and one that belongs to a cancelled take must find nobody listening by then.
     events: std_mpsc::Receiver<StreamEvent>,
+    input: mpsc::UnboundedSender<RealtimeInput>,
     done: std_mpsc::Receiver<Result<StreamFinal, DictationError>>,
     finish_timeout: Duration,
     /// The model the session streams to: its text's model (docs/dictation.md §3.5).
@@ -159,12 +170,7 @@ impl StreamingSession for VendorSession {
                 let note = silent.then(|| self.fed.note(fin.note.as_deref()));
                 StreamFinal { glossary_sent: Some(self.glossary_sent), note, ..fin }
             }),
-            // docs/dictation.md §3.14: the service went silent, a timeout.
-            Err(_) => Err(DictationError::Unreachable {
-                service: voltip_core::ServiceKind::Asr,
-                cause: voltip_core::dictation::Outage::Timeout,
-                detail: format!("realtime model: no last sentence within {} s", self.finish_timeout.as_secs()),
-            }),
+            Err(_) => Err(crate::no_last_sentence(self.finish_timeout)),
         }
     }
 }

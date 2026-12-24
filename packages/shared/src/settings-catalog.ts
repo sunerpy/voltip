@@ -1104,6 +1104,13 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     platforms: BOTH,
   },
   {
+    id: "logs",
+    part: "about",
+    anchor: "logs",
+    label: "settings.brief.about.logs",
+    platforms: BOTH,
+  },
+  {
     id: "source_code",
     part: "about",
     anchor: "source_code",

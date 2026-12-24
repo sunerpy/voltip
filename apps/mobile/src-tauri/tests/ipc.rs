@@ -621,6 +621,10 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         }
         assert_eq!(invoke(webview, "feedback_attachment_remove", json!({ "id": "nope" })), Ok(Value::Null));
         assert_eq!(invoke(webview, "feedback_attachments_clear", json!({})), Ok(Value::Null));
+        // docs/feedback.md 「运行日志」: no log was opened in this process.
+        assert_eq!(invoke(webview, "feedback_log", json!({})), Ok(Value::Null));
+        assert!(invoke(webview, "logs_open", json!({})).is_err());
+        assert_eq!(invoke(webview, "page_error", json!({ "message": "TypeError: x" })), Ok(Value::Null));
         let engines = json!({ "refine_enabled": false, "inject": "clipboard_only" });
         assert_eq!(invoke(webview, "settings_set_engines", json!({ "engines": engines })), Ok(Value::Null));
         wait_state(webview, |s| !s.engines.refine_enabled);
@@ -856,8 +860,6 @@ const DESKTOP_ONLY: &[&str] = &[
     "main_window_navigate",
     // A link of an answer (docs/dictation.md §39.3): the desktop's cards and history detail.
     "link_open",
-    // A page that failed to draw (docs/frontend.md §4): the desktop's windows.
-    "page_error",
     // The automatic backups (docs/dictation.md §4.6.1).
     "settings_set_backup",
     "backup_folder_choose",
@@ -947,10 +949,13 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "model_terms_open",
             "models_location_choose",
             "feedback_diagnostics",
+            "feedback_log",
             "feedback_submit",
             "feedback_attachment_add",
             "feedback_attachment_remove",
             "feedback_attachments_clear",
+            "logs_open",
+            "page_error",
             "phone_clipboard_read",
             "presets_builtin",
             "scenes_builtin",

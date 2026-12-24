@@ -316,6 +316,11 @@ pub fn before_run<R: Runtime>(app: &mut tauri::App<R>, start_hidden: bool) {
 pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
     match event {
         tauri::RunEvent::ExitRequested { .. } => crate::main_window::keep(app),
+        // The process ends right after this event, on Windows and macOS inside Tauri.
+        tauri::RunEvent::Exit => {
+            tracing::info!("voltip ends");
+            voltip_logs::flush();
+        }
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { .. } => {
             crate::show_main_window(app);

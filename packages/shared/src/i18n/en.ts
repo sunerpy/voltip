@@ -22,6 +22,7 @@ export const language = {
     copyLast: "Copy Last Result",
     settings: "Settings…",
     checkUpdate: "Check for Updates…",
+    feedback: "Send Feedback…",
     quit: "Quit Voltip",
     listening: "Voltip · Listening",
     processing: "Voltip · Processing",
@@ -4453,6 +4454,11 @@ export const en: Messages = {
         feedbackHelp:
           "Write feedback in the app, with screenshots or a screen recording if you like; the same page as Feedback in the sidebar.",
         writeFeedback: "Write feedback",
+        logs: "App log",
+        logsHelp:
+          "Kept on this device for up to 14 days, without dictations, keys or service addresses. Feedback carries it along; you can view it or leave it out before you send.",
+        logsOpen: "Open folder",
+        logsFailed: "The app log could not be opened",
         open: "Open",
       },
     },
@@ -4758,7 +4764,18 @@ export const en: Messages = {
     contactPlaceholder: "An email or other way to reach you, if you want a reply",
     attached: "Sent along",
     attachedHelp:
-      "Only these facts, what you wrote and the files you added are sent: no host name, no key, no dictation.",
+      "Only the above, what you wrote and the files you added are sent: no host name, no key, no dictation.",
+    log: {
+      title: "App log",
+      help: "What Voltip has been doing recently, to help find the cause of a problem.",
+      include: "Send the app log along",
+      view: "View",
+      back: "Back",
+      copy: "Copy",
+      copied: "App log copied",
+      none: "There is no app log yet.",
+      lost: "The feedback was sent, but the app log did not finish uploading.",
+    },
     attachLabel: "Attachments (optional)",
     attachAdd: "Add a screenshot or recording",
     attachAdding: "Adding…",
@@ -5001,6 +5018,8 @@ export const en: Messages = {
       clearBody: "The {n} entries on this phone will be deleted. This cannot be undone.",
     },
     feedback: {
+      viewLog: "View the app log",
+      shareLog: "Share",
       pasteLog: "Bubble paste log",
       pasteAbout:
         "Record the paste steps for one bubble dictation on this phone. The log contains no input text or app names. Review it before deciding whether to include it.",
@@ -5616,7 +5635,8 @@ export const en: Messages = {
       version: "version number current",
       auto_update: "update upgrade background download automatic",
       update_check: "update upgrade new version latest",
-      feedback: "report a problem suggestion contact issue log",
+      feedback: "report a problem suggestion contact issue",
+      logs: "log diagnostics troubleshooting trace",
       source_code: "github open source repository",
       licence: "license open source agpl third party notices",
       model_sources: "model source hugging face download",

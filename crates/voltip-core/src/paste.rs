@@ -10,6 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::dictation::{ForegroundApp, ForegroundProbe, Injection, Injector, Via};
+use crate::logged;
 
 /// Most characters a paste hands to the injector.
 pub const MAX_PASTE_TEXT_CHARS: usize = 50_000;
@@ -92,7 +93,7 @@ pub fn paste_blocking(injector: &dyn Injector, probe: Option<&dyn ForegroundProb
     let copy = |reason| match injector.copy(text) {
         Ok(()) => PasteOutcome::Copied { reason },
         Err(e) => {
-            tracing::warn!(error = %e, "the paste could not copy either");
+            tracing::warn!(failure = %logged::failure(&e), "the paste could not copy either");
             PasteOutcome::Failed { reason: PasteFailure::Inject }
         }
     };
@@ -114,11 +115,11 @@ pub fn paste_blocking(injector: &dyn Injector, probe: Option<&dyn ForegroundProb
         Ok(Injection { via: Via::Paste, .. }) => PasteOutcome::Pasted,
         Ok(Injection { via: Via::Clipboard, note: None }) => PasteOutcome::Copied { reason: CopyReason::ClipboardOnly },
         Ok(Injection { via: Via::Clipboard, note: Some(note) }) => {
-            tracing::info!(reason = %note.detail, code = ?note.code, "the paste fell back to the clipboard");
+            tracing::info!(note = %logged::note(&note), "the paste fell back to the clipboard");
             PasteOutcome::Copied { reason: CopyReason::PasteFailed }
         }
         Err(e) => {
-            tracing::warn!(error = %e, "the paste failed");
+            tracing::warn!(failure = %logged::failure(&e), "the paste failed");
             PasteOutcome::Failed { reason: PasteFailure::Inject }
         }
     }

@@ -20,6 +20,7 @@ export interface LanguageDefinition {
     copyLast: string;
     settings: string;
     checkUpdate: string;
+    feedback: string;
     quit: string;
     polish: string;
     polishToggle: string;

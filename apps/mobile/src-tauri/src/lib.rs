@@ -38,7 +38,7 @@ pub const KEYSTORE_SERVICE: &str = "dev.voltip.mobile";
 /// desktop-only commands (the local speech service's, the MCP service's, the recording cache's and
 /// the automatic backups', docs/dictation.md §23.6, §25, §26, §4.6.1) that `tests/ipc.rs` lists as
 /// `DESKTOP_ONLY`.
-pub const COMMANDS: [&str; 131] = [
+pub const COMMANDS: [&str; 134] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -92,10 +92,13 @@ pub const COMMANDS: [&str; 131] = [
     "project_link_open",
     "guide_open",
     "feedback_diagnostics",
+    "feedback_log",
     "feedback_submit",
     "feedback_attachment_add",
     "feedback_attachment_remove",
     "feedback_attachments_clear",
+    "logs_open",
+    "page_error",
     "history_delete",
     "history_clear",
     "history_star",
@@ -175,6 +178,15 @@ pub const COMMANDS: [&str; 131] = [
 /// App data directory.
 pub fn data_dir<R: Runtime>(app: &AppHandle<R>) -> std::path::PathBuf {
     app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("voltip-mobile"))
+}
+
+/// Keep the log in the app's own files from now on (docs/feedback.md 「运行日志」).
+fn open_logs<R: Runtime>(app: &AppHandle<R>) {
+    let Some(logs) = voltip_logs::logs() else { return };
+    let about = voltip_logs::about(&app.package_info().version.to_string());
+    if let Err(e) = logs.open(&data_dir(app).join("logs"), &about, voltip_logs::Scrubber::new(None, &[])) {
+        tracing::warn!(error = %e, "no log file can be written");
+    }
 }
 
 /// Core configuration for a real device: platform data dir, `<platform> 手机` as the first name.
@@ -599,9 +611,28 @@ fn feedback_diagnostics(bridge: tauri::State<'_, Bridge>, locale: String) -> fee
     feedback::FeedbackInfo { configured: feedback::feedback_url().is_some(), diagnostics: feedback::diagnostics(&state, &locale, None, &state.app_version) }
 }
 
-/// Post the 反馈 page's report with the diagnostics it showed and the attachments it staged, as
-/// the desktop does: the error is the reason's wire name, never the endpoint, and the staged files
-/// are forgotten once the report went out.
+/// The end of the app's log as the next report would carry it (docs/feedback.md 「运行日志」).
+#[tauri::command(async)]
+fn feedback_log(staged: tauri::State<'_, feedback::Attachments>) -> Option<feedback::FeedbackLog> {
+    staged.show_log(voltip_logs::logs())
+}
+
+/// The folder of the log is closed to every other app on a phone, and this shell has no file to
+/// hand to the share sheet.
+#[tauri::command]
+fn logs_open() -> Result<(), String> {
+    Err("the log is in the app's own files".to_owned())
+}
+
+/// An error in the page: the webview has no log of its own.
+#[tauri::command]
+fn page_error(message: String) {
+    tracing::error!(error = %voltip_logs::page_error_line(&message), "an error in a page");
+}
+
+/// Post the 反馈 page's report with the diagnostics it showed, the attachments it staged and, with
+/// `log`, the log it showed, as the desktop does: the error is the reason's wire name, never the
+/// endpoint, and the staged files are forgotten once the report went out.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn feedback_submit(
@@ -613,6 +644,7 @@ async fn feedback_submit(
     contact: Option<String>,
     locale: String,
     attachments: Option<Vec<String>>,
+    log: Option<bool>,
 ) -> Result<feedback::Receipt, String> {
     let url = feedback::feedback_url().ok_or_else(|| feedback::SendError::NotConfigured.as_str().to_owned())?;
     let (message, contact) = feedback::check(&message, contact.as_deref()).map_err(|e| e.as_str().to_owned())?;
@@ -621,7 +653,9 @@ async fn feedback_submit(
     let state = bridge.state();
     let diagnostics = feedback::diagnostics(&state, &locale, None, &state.app_version);
     let agent = format!("voltip-mobile/{}", state.app_version);
-    let sent = feedback::send(url, feedback::feedback_token(), &agent, kind, &message, contact.as_deref(), &diagnostics, &files, &network).await;
+    let log = staged.log().filter(|_| log.unwrap_or_default());
+    let report = feedback::Report { kind, message: &message, contact: contact.as_deref(), diagnostics: &diagnostics, attachments: &files, log: log.as_deref() };
+    let sent = feedback::send(url, feedback::feedback_token(), &agent, report, &network).await;
     if matches!(sent, Ok(_) | Err(feedback::SendError::Attachments)) {
         staged.forget(&ids);
     }
@@ -1331,10 +1365,13 @@ pub fn build_app<R: Runtime>(
             project_link_open,
             guide_open,
             feedback_diagnostics,
+            feedback_log,
             feedback_submit,
             feedback_attachment_add,
             feedback_attachment_remove,
             feedback_attachments_clear,
+            logs_open,
+            page_error,
             history_delete,
             history_clear,
             history_star,
@@ -1415,11 +1452,13 @@ pub fn build_app<R: Runtime>(
 /// Build and run with the platform data dir and secret store.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,voltip=debug"));
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
+    voltip_logs::install("info,voltip=debug");
 
-    let outcome =
-        build_app(tauri::Builder::default(), production_config, secret_store(), phone_ports, update::UpdateConfig::production).run(tauri::generate_context!());
+    let config = |app: &AppHandle<_>| {
+        open_logs(app);
+        production_config(app)
+    };
+    let outcome = build_app(tauri::Builder::default(), config, secret_store(), phone_ports, update::UpdateConfig::production).run(tauri::generate_context!());
     if let Err(e) = outcome {
         tracing::error!(error = %e, "tauri exited with error");
         std::process::exit(1);
