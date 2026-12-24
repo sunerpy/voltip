@@ -1,8 +1,9 @@
 //! Live preview from a recogniser that only takes whole recordings (docs/dictation.md §11.8). The
 //! built-in service's Qwen3-ASR answers whole files and has no streaming endpoint, so what is being
 //! said is sent to it again as it grows: every [`RedecodeParams::step`] of new audio, and at once
-//! when the speaker takes a [`RedecodeParams::breath`], one request at a time. Its latest answer is
-//! the preview (`Partial`). This is the way Qwen3-ASR's own streaming works (the audio so far goes
+//! when the speaker takes a [`RedecodeParams::breath`]. Its latest answer is the preview
+//! (`Partial`). Where answers take their time a second request goes out beside the first while the
+//! two carry little audio ([`TOGETHER`]). This is the way Qwen3-ASR's own streaming works (the audio so far goes
 //! in again), driven from the client against the endpoint every take already uses.
 //!
 //! What ends a piece depends on what the text is for:
@@ -37,14 +38,26 @@ const FRAME: usize = LIVE_SAMPLE_RATE_HZ as usize / 50;
 const FRESH: usize = 2 * FRAME;
 /// Failures in a row that end a preview which is only shown.
 const FAILURES: usize = 5;
+/// The longest wait before a preview that failed is asked for again.
+const RETRY: Duration = Duration::from_secs(2);
+/// A sentence is sent again once it has grown by this part of itself, so a second of speech costs
+/// the recogniser and the connection no more than this many seconds of audio.
+const SHARE: usize = 20;
+/// Audio two previews out at once may carry together. A longer sentence waits for its answer: over
+/// a slow uplink the second would only hold up the first.
+const TOGETHER: Duration = Duration::from_secs(8);
+/// Samples a step of the decode thread takes (40 ms): what is said waits no longer than that for a
+/// request that could carry it.
+const CHUNK: usize = 2 * FRAME;
 
 /// When the preview asks again, and when a sentence ends.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RedecodeParams {
-    /// Length of a sentence, its pre-roll included, at its first preview.
+    /// Speech heard in a sentence at its first preview: a syllable or so. Less holds no word yet.
     pub first: Duration,
-    /// New audio in the sentence before it is decoded again. A long one waits up to twice as long:
-    /// a tenth of its length, so the work per second of speech stays bounded.
+    /// New audio in the sentence before it is decoded again. One longer than [`SHARE`] of these
+    /// waits for that part of its length. After failures in a row the wait doubles, up to
+    /// [`RETRY`].
     pub step: Duration,
     /// Silence after words the recogniser has not heard yet that sends them at once: they would
     /// otherwise show only when more is said.
@@ -74,8 +87,8 @@ pub struct RedecodeParams {
 impl Default for RedecodeParams {
     fn default() -> Self {
         Self {
-            first: Duration::from_millis(700),
-            step: Duration::from_millis(500),
+            first: Duration::from_millis(200),
+            step: Duration::from_millis(240),
             breath: Duration::from_millis(240),
             pause: Duration::from_millis(1200),
             longest: Duration::from_secs(20),
@@ -95,6 +108,13 @@ fn samples(d: Duration) -> usize {
 
 fn ms(samples: usize) -> u64 {
     u64::try_from(samples).unwrap_or(u64::MAX) * 1000 / u64::from(LIVE_SAMPLE_RATE_HZ)
+}
+
+/// `text` without the mark that ends its last sentence: the recogniser ends whatever it is given
+/// with one, and while the speaker goes on it would move with every answer.
+fn unfinished(text: &str) -> &str {
+    let without = text.strip_suffix(['。', '？', '！', '?', '!']).or_else(|| text.strip_suffix('.').filter(|rest| !rest.ends_with('.')));
+    without.unwrap_or(text)
 }
 
 /// 16 kHz `f32` as the 16-bit WAV a recogniser takes.
@@ -239,14 +259,16 @@ impl RedecodeStreaming {
             current: Sentence::new(0, 0),
             next_id: 1,
             closing: VecDeque::new(),
-            running: None,
+            out: VecDeque::new(),
             events: VecDeque::new(),
             committed: Vec::new(),
             tail: String::new(),
             last_preview: String::new(),
+            on_pill: String::new(),
             receipt: Receipt::default(),
             preview: Receipt::default(),
             failures: 0,
+            in_doubt: false,
             failure: None,
         }
     }
@@ -256,14 +278,15 @@ impl StreamingTranscriber for RedecodeStreaming {
     fn open(&self, language: Option<&str>) -> Result<Box<dyn StreamingSession>, DictationError> {
         // The decode thread is a blocking task of the core's runtime: the requests go there.
         let rt = tokio::runtime::Handle::try_current().map_err(|_| DictationError::Asr("live preview: no runtime for the requests".into()))?;
-        // The first words need not wait for the connection: it opens as the recording does.
-        let transcriber = self.transcriber.clone();
-        rt.spawn(async move { transcriber.connect().await });
         Ok(Box::new(self.session(rt, language)))
     }
 
     /// Nothing to load: the recogniser is a remote service.
     fn warm(&self) {}
+
+    fn chunk_samples(&self) -> usize {
+        CHUNK
+    }
 }
 
 /// The sentence being spoken.
@@ -280,23 +303,45 @@ struct Sentence {
     sent: usize,
     /// Samples of speech since then.
     fresh: usize,
+    /// It went out in the middle of speech: the rest of that word may be short.
+    mid_word: bool,
     /// The last preview of it failed: a breath does not ask again, only a step does.
     failed: bool,
 }
 
 impl Sentence {
     fn new(id: u64, start: usize) -> Self {
-        Self { id, start, samples: Vec::new(), voiced: false, silence: 0, sent: 0, fresh: 0, failed: false }
+        Self { id, start, samples: Vec::new(), voiced: false, silence: 0, sent: 0, fresh: 0, mid_word: false, failed: false }
+    }
+
+    /// Words may have been said since it last went out.
+    fn unsent(&self) -> bool {
+        self.fresh >= if self.mid_word { FRAME } else { FRESH }
     }
 }
 
 enum Job {
-    /// A preview of sentence `sentence`; its answer is dropped once another sentence is current.
-    /// With `cut` (a whole take's preview) the answer is the text of that much of the sentence and
-    /// what came after it starts the next one.
-    Preview { sentence: u64, cut: Option<Cut> },
+    /// A preview of the first `len` samples of sentence `sentence`; its answer is dropped once
+    /// another sentence is current. With `cut` (a whole take's preview) the answer is the text of
+    /// that much of the sentence and what came after it starts the next one.
+    Preview { sentence: u64, len: usize, cut: Option<Cut> },
     /// A closed sentence's final decode; `last` is the one open when the take ended (the tail).
     Close { start_ms: u64, end_ms: u64, last: bool },
+}
+
+impl Job {
+    /// Samples a preview carries.
+    fn len(&self) -> usize {
+        match self {
+            Self::Preview { len, .. } => *len,
+            Self::Close { .. } => 0,
+        }
+    }
+
+    /// Nothing else goes out beside it: what follows depends on where it ends the sentence.
+    fn alone(&self) -> bool {
+        !matches!(self, Self::Preview { cut: None, .. })
+    }
 }
 
 /// Where a sentence is cut.
@@ -342,18 +387,23 @@ struct RedecodeSession {
     next_id: u64,
     /// Closed sentences waiting for their final decode, in order.
     closing: VecDeque<(Job, Vec<u8>)>,
-    /// The one request out.
-    running: Option<Running>,
+    /// The requests out, in the order they went: one, or two previews of the same sentence.
+    out: VecDeque<Running>,
     events: VecDeque<StreamEvent>,
     committed: Vec<Segment>,
     tail: String,
+    /// The latest preview of the current sentence.
     last_preview: String,
+    /// What the pill shows of it ([`unfinished`]).
+    on_pill: String,
     /// Who wrote the last non-empty committed sentence or tail (docs/dictation.md §3.5, §3.14).
     receipt: Receipt,
     /// Who wrote `last_preview`.
     preview: Receipt,
     /// Previews in a row that failed.
     failures: usize,
+    /// One failed while another was out, whose answer tells how the service is.
+    in_doubt: bool,
     failure: Option<DictationError>,
 }
 
@@ -402,14 +452,14 @@ impl RedecodeSession {
         self.closing.push_back((job, wav_of(&done.samples)));
     }
 
-    /// Send the next request when none is out: a closed sentence first, else a preview of the
-    /// current one once it has grown by a step or its speaker takes a breath.
+    /// Send what is due: a closed sentence once nothing else is out, else a preview of the current
+    /// one once it has grown by a step or its speaker takes a breath.
     fn pump(&mut self) {
-        // The preview still out is of the sentence that closed, or of one before it.
+        // The previews still out are of the sentence that closed, or of one before it.
         if !self.closing.is_empty() {
-            self.call_off_the_preview();
+            self.call_off_the_previews();
         }
-        if self.running.is_some() || self.failure.is_some() {
+        if self.failure.is_some() || self.out.iter().any(|running| running.job.alone()) {
             return;
         }
         if let Some((job, wav)) = self.closing.pop_front() {
@@ -419,35 +469,52 @@ impl RedecodeSession {
         if !self.previews || !self.current.voiced {
             return;
         }
-        let (only_shown, params) = (self.only_shown(), self.params);
-        let s = &mut self.current;
+        let (only_shown, params, failures) = (self.only_shown(), self.params, self.failures);
+        let s = &self.current;
         let len = s.samples.len();
         let breath = s.silence >= samples(params.breath);
         let settled = breath && len >= samples(params.settle);
-        if s.fresh < FRESH {
-            // Everything said is on the pill already.
-            if only_shown && (settled || s.silence >= samples(params.rest)) {
-                let cut = Cut { at: len, silence: s.silence };
-                self.cut_current(cut, String::new(), Receipt::default());
+        if !s.unsent() {
+            // Everything said is on the pill, once nothing is out any more.
+            if breath && self.out.is_empty() {
+                self.show(false);
+                if only_shown && (settled || self.current.silence >= samples(params.rest)) {
+                    let cut = Cut { at: len, silence: self.current.silence };
+                    self.cut_current(cut, String::new(), Receipt::default());
+                }
             }
             return;
         }
-        let step = samples(params.step);
-        let grown = if s.sent == 0 { samples(params.first) } else { s.sent + step.max(len / 10).min(2 * step) };
-        if len < grown && !(breath && !s.failed) {
+        let step = samples(params.step).max(len / SHARE);
+        let wait = if failures > 1 { (step << (failures - 1).min(4)).min(samples(RETRY)).max(step) } else { step };
+        let grown = if s.sent == 0 { s.fresh >= samples(params.first) } else { len >= s.sent + wait };
+        if !grown && !(breath && !s.failed) {
+            return;
+        }
+        // A service that failed is not asked twice at once.
+        let carried: usize = self.out.iter().map(|running| running.job.len()).sum();
+        if self.out.len() > 1 || (!self.out.is_empty() && (failures > 0 || self.in_doubt || carried + len > samples(TOGETHER))) {
             return;
         }
         let cut = only_shown && (settled || len >= samples(params.longest));
         let cut = cut.then_some(Cut { at: len, silence: s.silence });
-        (s.sent, s.fresh, s.failed) = (len, 0, false);
-        let (job, wav) = (Job::Preview { sentence: s.id, cut }, wav_of(&s.samples));
+        let (job, wav) = (Job::Preview { sentence: s.id, len, cut }, wav_of(&s.samples));
+        let s = &mut self.current;
+        (s.sent, s.fresh, s.mid_word, s.failed) = (len, 0, s.silence == 0, false);
         self.send(job, wav);
     }
 
-    /// Whatever a preview still out would answer is not needed any more.
-    fn call_off_the_preview(&mut self) {
-        if matches!(self.running, Some(Running { job: Job::Preview { .. }, .. })) {
-            self.running = None;
+    /// Whatever the previews still out would answer is not needed any more.
+    fn call_off_the_previews(&mut self) {
+        self.out.retain(|running| matches!(running.job, Job::Close { .. }));
+    }
+
+    /// Put the latest preview on the pill, as far as it is finished while its speaker is `talking`.
+    fn show(&mut self, talking: bool) {
+        let text = if talking { unfinished(&self.last_preview) } else { &self.last_preview };
+        if !text.is_empty() && text != self.on_pill {
+            self.on_pill = text.to_owned();
+            self.events.push_back(StreamEvent::Partial { current: self.on_pill.clone() });
         }
     }
 
@@ -455,6 +522,7 @@ impl RedecodeSession {
     /// said up to there, and the rest starts the next sentence, with the pre-roll before it.
     fn cut_current(&mut self, cut: Cut, text: String, by: Receipt) {
         let shown = std::mem::take(&mut self.last_preview);
+        self.on_pill.clear();
         let (text, by) = if text.is_empty() { (shown, std::mem::take(&mut self.preview)) } else { (text, by) };
         let start = self.current.start;
         let at = cut.at - cut.silence.min(samples(self.params.pre_roll));
@@ -492,34 +560,39 @@ impl RedecodeSession {
             };
             let _ = tx.send(result);
         });
-        self.running = Some(Running { job, answer, _request: Request(request.abort_handle()) });
+        self.out.push_back(Running { job, answer, _request: Request(request.abort_handle()) });
     }
 
     fn settle(&mut self, job: Job, answer: Result<Transcript, DictationError>) {
         if answer.is_ok() {
-            self.failures = 0;
+            (self.failures, self.in_doubt) = (0, false);
         }
         match (job, answer) {
             (Job::Preview { sentence, .. }, Ok(_)) if sentence != self.current.id => {}
             (Job::Preview { cut: Some(cut), .. }, Ok(t)) => self.cut_current(cut, t.text.trim().to_owned(), t.receipt()),
             (Job::Preview { cut: None, .. }, Ok(t)) => {
                 let text = t.text.trim();
-                if !text.is_empty() && text != self.last_preview {
+                if !text.is_empty() {
                     self.last_preview = text.to_owned();
                     self.preview = t.receipt();
-                    self.events.push_back(StreamEvent::Partial { current: text.to_owned() });
+                    // Later words are still to be recognised: the mark would move on with them.
+                    let more = !self.out.is_empty() || self.current.unsent();
+                    self.show(more || self.current.silence < samples(self.params.breath));
                 }
             }
             // A used-up quota that no fallback model took over ends the preview: asking on would
             // only be refused again (docs/dictation.md §27).
             (Job::Preview { .. }, Err(e)) if e.is_quota_exhausted() => self.fail(e),
             // A preview is only a preview: the next step asks again, a few times.
-            (Job::Preview { sentence, cut }, Err(e)) => {
+            (Job::Preview { sentence, len, cut }, Err(e)) => {
                 tracing::debug!(failure = %logged::failure(&e), "live preview request failed");
-                self.failures += 1;
+                // A connection that broke took both along, and that is one failure: while another
+                // one is out, its answer tells.
+                self.in_doubt = !self.out.is_empty();
+                self.failures += usize::from(!self.in_doubt);
                 if self.only_shown() && self.failures >= FAILURES {
                     self.fail(e);
-                } else if sentence == self.current.id {
+                } else if (sentence, len) == (self.current.id, self.current.sent) {
                     match cut {
                         // No request grows without end: what the pill shows of the piece stays.
                         Some(cut) if cut.at >= samples(self.params.longest) => self.cut_current(cut, String::new(), Receipt::default()),
@@ -538,6 +611,7 @@ impl RedecodeSession {
             }
             (Job::Close { start_ms, end_ms, last: false }, Ok(t)) => {
                 self.last_preview.clear();
+                self.on_pill.clear();
                 let text = t.text.trim().to_owned();
                 if !text.is_empty() {
                     self.receipt = t.receipt();
@@ -589,18 +663,25 @@ impl StreamingSession for RedecodeSession {
     }
 
     fn poll(&mut self) -> StreamEvent {
-        if let Some(running) = &self.running {
-            match running.answer.try_recv() {
+        // The newest first: with its answer the ones before it say nothing new.
+        for at in (0..self.out.len()).rev() {
+            match self.out[at].answer.try_recv() {
                 Ok(answer) => {
-                    if let Some(Running { job, .. }) = self.running.take() {
+                    let heard = answer.is_ok();
+                    if let Some(Running { job, .. }) = self.out.remove(at) {
+                        if heard {
+                            self.out.drain(..at);
+                        }
                         self.settle(job, answer);
                     }
                     self.pump();
+                    break;
                 }
                 Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => {
-                    self.running = None;
+                    self.out.clear();
                     self.fail(DictationError::Asr("live preview: the request was dropped".into()));
+                    break;
                 }
             }
         }
@@ -623,22 +704,22 @@ impl StreamingSession for RedecodeSession {
         }
         self.close_current(true);
         // A preview still out says less than the last sentence's own decode.
-        self.call_off_the_preview();
+        self.call_off_the_previews();
         let deadline = Instant::now() + self.params.finish_timeout;
         loop {
             if let Some(error) = &self.failure {
                 return Err(error.clone());
             }
-            if self.running.is_none() {
+            if self.out.is_empty() {
                 match self.closing.pop_front() {
                     Some((job, wav)) => self.send(job, wav),
                     None => break,
                 }
             }
-            let Some(running) = &self.running else { break };
+            let Some(running) = self.out.front() else { break };
             match running.answer.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok(answer) => {
-                    if let Some(Running { job, .. }) = self.running.take() {
+                    if let Some(Running { job, .. }) = self.out.pop_front() {
                         self.settle(job, answer);
                     }
                 }
@@ -667,6 +748,7 @@ mod tests {
 
     use super::*;
     use crate::dictation::fakes::FakeTranscriber;
+    use crate::providers::ServiceKind;
 
     /// `secs` of a 440 Hz tone at a third of full scale (speech to the pause detector).
     fn tone(secs: f32) -> Vec<f32> {
@@ -692,7 +774,7 @@ mod tests {
     }
 
     fn busy(s: &RedecodeSession) -> bool {
-        s.running.is_some() || !s.closing.is_empty()
+        !s.out.is_empty() || !s.closing.is_empty()
     }
 
     /// Poll until nothing is out any more, collecting the events.
@@ -786,11 +868,11 @@ mod tests {
         assert_eq!(
             events,
             [
-                StreamEvent::Partial { current: "第1段。".into() },
-                StreamEvent::Partial { current: "第2段。".into() },
+                StreamEvent::Partial { current: "第1段".into() },
+                StreamEvent::Partial { current: "第2段".into() },
                 StreamEvent::Partial { current: "第3段。".into() },
                 StreamEvent::Endpoint { text: "第4段。".into(), start_ms: 200, end_ms: 3000 },
-                StreamEvent::Partial { current: "第5段。".into() },
+                StreamEvent::Partial { current: "第5段".into() },
             ]
         );
         // The open sentence at the end is the tail; the closed one stays committed.
@@ -810,7 +892,7 @@ mod tests {
         // The previews grew by a second from the pre-roll on, the last one as the pause began; the
         // close carried the sentence with its 1.2 s pause; the second sentence starts with the 0.3 s
         // of silence before it.
-        assert_eq!(transcriber.durations_ms(), [1000, 2000, 3000, 4000, 1000, 1700]);
+        assert_eq!(transcriber.durations_ms(), [1300, 2300, 3100, 4000, 1300, 1700]);
         assert!(transcriber.languages().iter().all(|l| l.as_deref() == Some("zh")));
         assert!(transcriber.glossaries().iter().all(|g| g == &["Voltip".to_owned()]));
     }
@@ -866,30 +948,249 @@ mod tests {
         }
     }
 
-    /// The preview still out when its sentence closes says less than the sentence's own decode. It
-    /// used to be waited for, which held the final text of the sentence back by as long.
+    /// What lets a held answer go.
+    type Answer = tokio::sync::oneshot::Sender<Result<Transcript, DictationError>>;
+
+    /// Every call waits for the answer the test gives it, in any order. They stand in the order of
+    /// their audio, which is the order they were sent in: of two sent at once either may get here
+    /// first.
+    #[derive(Default)]
+    struct Asked(parking_lot::Mutex<Vec<(u64, Option<Answer>)>>);
+
+    impl Asked {
+        /// The audio of every call so far, in ms, once there are `n`.
+        fn wait_for(&self, n: usize) -> Vec<u64> {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while self.0.lock().len() < n {
+                assert!(Instant::now() < deadline, "call {n} never came");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            self.0.lock().iter().map(|&(ms, _)| ms).collect()
+        }
+
+        /// Answer call `n` (1-based).
+        fn answer(&self, n: usize, text: Result<&str, DictationError>) {
+            let to = self.0.lock()[n - 1].1.take().expect("a call is answered once");
+            let transcript = |text: &str| Transcript {
+                text: text.into(),
+                latency_ms: 0,
+                model: None,
+                backend_note: None,
+                provider: None,
+                fallback: None,
+                glossary_sent: false,
+            };
+            to.send(text.map(transcript)).unwrap_or_else(|_| panic!("call {n} was called off"));
+        }
+
+        /// Wait until nobody waits for the answer of call `n`.
+        fn wait_until_called_off(&self, n: usize) {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !self.0.lock()[n - 1].1.as_ref().is_some_and(tokio::sync::oneshot::Sender::is_closed) {
+                assert!(Instant::now() < deadline, "call {n} was never called off");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Transcriber for Asked {
+        async fn transcribe(&self, wav: &[u8], _: Option<&str>, _: &[String]) -> Result<Transcript, DictationError> {
+            let (tx, answer) = tokio::sync::oneshot::channel();
+            let ms = wav::duration_ms(wav).unwrap();
+            {
+                let mut calls = self.0.lock();
+                let at = calls.partition_point(|&(before, _)| before <= ms);
+                calls.insert(at, (ms, Some(tx)));
+            }
+            answer.await.unwrap()
+        }
+    }
+
+    /// The next event, waiting for the answer it takes.
+    fn next(s: &mut RedecodeSession) -> StreamEvent {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match s.poll() {
+                StreamEvent::Idle => assert!(Instant::now() < deadline, "no event within 10 s"),
+                event => return event,
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Poll until call `n` was made; its audio in ms.
+    fn asked_next(s: &mut RedecodeSession, asked: &Asked, n: usize) -> u64 {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while asked.0.lock().len() < n {
+            assert_eq!(s.poll(), StreamEvent::Idle);
+            assert!(Instant::now() < deadline, "call {n} never came");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        asked.0.lock()[n - 1].0
+    }
+
+    /// Poll until `n` requests are out.
+    fn wait_until_out(s: &mut RedecodeSession, n: usize) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while s.out.len() != n {
+            assert_eq!(s.poll(), StreamEvent::Idle);
+            assert!(Instant::now() < deadline, "{} requests out, not {n}", s.out.len());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// The previews still out when their sentence closes say less than the sentence's own decode.
+    /// They used to be waited for, which held the final text of the sentence back by as long.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn one_request_at_a_time_and_a_preview_of_a_closed_sentence_is_dropped() {
-        let transcriber = Arc::new(FirstCallHangs::default());
-        let t = transcriber.clone();
-        let (events, fin) = on_decode_thread(move || {
-            let mut s = RedecodeStreaming::with_params(t.clone(), Vec::new(), by_the_second()).session(tokio::runtime::Handle::current(), None);
-            s.feed(&tone(1.0));
-            // The preview's task may not have started on a busy machine yet: wait for it.
-            t.wait_for_the_first_call();
-            tone(1.5).chunks(1600).for_each(|chunk| s.feed(chunk));
-            assert_eq!(t.calls.load(Ordering::SeqCst), 1, "no other preview goes out meanwhile");
+    async fn the_previews_of_a_closed_sentence_are_dropped() {
+        let asked = Arc::new(Asked::default());
+        on_decode_thread(move || {
+            let mut s = RedecodeStreaming::with_params(asked.clone(), Vec::new(), by_the_second()).session(tokio::runtime::Handle::current(), None);
+            tone(2.5).chunks(1600).for_each(|chunk| s.feed(chunk));
+            assert_eq!(asked.wait_for(2), [1000, 2000]);
             // The pause closes the sentence: its decode goes out at once.
             quiet(1.5).chunks(1600).for_each(|chunk| s.feed(chunk));
-            let mut events = Vec::new();
-            settle(&mut s, &mut events);
-            (events, Box::new(s).finish().unwrap())
+            assert_eq!(asked.wait_for(3)[2], 3700);
+            asked.wait_until_called_off(1);
+            asked.wait_until_called_off(2);
+            asked.answer(3, Ok("说完了。"));
+            assert_eq!(next(&mut s), StreamEvent::Endpoint { text: "说完了。".into(), start_ms: 0, end_ms: 2500 });
+            assert_eq!(s.poll(), StreamEvent::Idle);
+            let fin = Box::new(s).finish().unwrap();
+            assert_eq!((fin.committed.len(), fin.tail.as_str()), (1, ""), "nothing was said after the pause");
         })
         .await;
-        assert_eq!(events, [StreamEvent::Endpoint { text: "说完了。".into(), start_ms: 0, end_ms: 2500 }]);
-        assert_eq!(fin.committed.len(), 1);
-        assert!(fin.tail.is_empty(), "nothing was said after the pause");
-        transcriber.wait_until_called_off().await;
+    }
+
+    /// Where an answer takes longer than a step, one request at a time set the pace: at 0.6 s an
+    /// answer the words shown were 1.1 s behind. Two go out while they carry little audio; the
+    /// newest answer counts, whichever comes first.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_second_preview_goes_out_beside_the_first_while_the_sentence_is_short() {
+        let asked = Arc::new(Asked::default());
+        on_decode_thread(move || {
+            let mut s =
+                RedecodeStreaming::with_params(asked.clone(), Vec::new(), by_the_second()).flushing(false).session(tokio::runtime::Handle::current(), None);
+            tone(3.0).chunks(1600).for_each(|chunk| s.feed(chunk));
+            assert_eq!((asked.wait_for(2), s.out.len()), (vec![1000, 2000], 2), "never three");
+            asked.answer(2, Ok("两秒。"));
+            assert_eq!(next(&mut s), StreamEvent::Partial { current: "两秒".into() });
+            asked.wait_until_called_off(1);
+            assert_eq!(asked.wait_for(3)[2], 3000, "what was said meanwhile follows at once");
+            // Longer than that a sentence waits for its answer.
+            tone(3.0).chunks(1600).for_each(|chunk| s.feed(chunk));
+            assert_eq!(asked.wait_for(4)[3], 4000);
+            asked.answer(3, Ok("三秒。"));
+            assert_eq!(next(&mut s), StreamEvent::Partial { current: "三秒".into() });
+            assert_eq!(s.out.len(), 1, "four and six seconds are too much at once");
+            asked.answer(4, Ok("四秒。"));
+            assert_eq!(next(&mut s), StreamEvent::Partial { current: "四秒".into() });
+            assert_eq!((asked.wait_for(5)[4], s.out.len()), (6000, 1));
+        })
+        .await;
+    }
+
+    /// A connection that breaks takes both previews along: that is one failure. After it the
+    /// service is asked once at a time, about everything said, until it answers.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn two_previews_that_fail_together_are_one_failure() {
+        let asked = Arc::new(Asked::default());
+        on_decode_thread(move || {
+            let lost = || DictationError::Asr("connection reset".into());
+            let mut s =
+                RedecodeStreaming::with_params(asked.clone(), Vec::new(), by_the_second()).flushing(false).session(tokio::runtime::Handle::current(), None);
+            tone(2.0).chunks(1600).for_each(|chunk| s.feed(chunk));
+            asked.wait_for(2);
+            asked.answer(2, Err(lost()));
+            wait_until_out(&mut s, 1);
+            assert_eq!(s.failures, 0, "the first may still be answered");
+            asked.answer(1, Err(lost()));
+            wait_until_out(&mut s, 0);
+            assert_eq!(s.failures, 1);
+            tone(2.5).chunks(1600).for_each(|chunk| s.feed(chunk));
+            assert_eq!((asked.wait_for(3)[2], s.out.len()), (3000, 1), "one at a time");
+            asked.answer(3, Ok("三秒。"));
+            assert_eq!(next(&mut s), StreamEvent::Partial { current: "三秒".into() });
+            assert_eq!((asked.wait_for(4)[3], s.failures), (4500, 0));
+        })
+        .await;
+    }
+
+    /// A service that refuses after more than a step had the next preview beside it by then, which
+    /// was refused beside the one after: no failure was ever counted, and it was asked four times a
+    /// second on and on.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn regression_a_service_that_refuses_late_is_asked_less_often_too() {
+        let asked = Arc::new(Asked::default());
+        on_decode_thread(move || {
+            let busy = || DictationError::RateLimited { service: ServiceKind::Asr, detail: "busy".into(), retry_after_ms: None };
+            let mut s =
+                RedecodeStreaming::with_params(asked.clone(), Vec::new(), by_the_second()).flushing(false).session(tokio::runtime::Handle::current(), None);
+            tone(2.0).chunks(1600).for_each(|chunk| s.feed(chunk));
+            asked.wait_for(2);
+            asked.answer(1, Err(busy()));
+            wait_until_out(&mut s, 1);
+            // Whether the service refuses is known once the other one is answered.
+            tone(1.5).chunks(1600).for_each(|chunk| s.feed(chunk));
+            assert_eq!((s.out.len(), s.failures), (1, 0), "nothing goes out beside it meanwhile");
+            asked.answer(2, Err(busy()));
+            // What was said meanwhile follows, alone.
+            assert_eq!(asked_next(&mut s, &asked, 3), 3500);
+            assert_eq!((s.out.len(), s.failures), (1, 1));
+            asked.answer(3, Err(busy()));
+            wait_until_out(&mut s, 0);
+            assert_eq!(s.failures, 2);
+        })
+        .await;
+    }
+
+    /// An answer that comes back in a pause may be of the words before the last ones: its mark
+    /// stood on the pill until the next answer moved it on.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn regression_the_mark_waits_for_the_answer_to_everything_said() {
+        let asked = Arc::new(Asked::default());
+        on_decode_thread(move || {
+            let mut s =
+                RedecodeStreaming::with_params(asked.clone(), Vec::new(), by_the_second()).flushing(false).session(tokio::runtime::Handle::current(), None);
+            [tone(2.0), quiet(0.5)].concat().chunks(1600).for_each(|chunk| s.feed(chunk));
+            asked.wait_for(2);
+            asked.answer(1, Ok("今天。"));
+            assert_eq!(next(&mut s), StreamEvent::Partial { current: "今天".into() });
+            asked.answer(2, Ok("今天天气很好。"));
+            assert_eq!(next(&mut s), StreamEvent::Partial { current: "今天天气很好。".into() });
+        })
+        .await;
+    }
+
+    /// The recogniser ends whatever it is given as a sentence, with a mark that moved with every
+    /// answer: 「如果有问？」 stood there while 「如果有问题」 was being said.
+    /// It shows once the speaker pauses, without asking again when nothing was said since.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_mark_that_ends_a_preview_waits_for_the_pause() {
+        let transcriber = Arc::new(FakeTranscriber::numbered(0, &[], Duration::ZERO));
+        let t = transcriber.clone();
+        let events = on_decode_thread(move || {
+            let mut events = Vec::new();
+            drive(&mut shown(&t, by_the_second()), &[tone(1.0), quiet(0.4)].concat(), &mut events);
+            events
+        })
+        .await;
+        let shown = |text: &str| StreamEvent::Partial { current: text.into() };
+        assert_eq!((events, transcriber.calls()), (vec![shown("第1段"), shown("第1段。")], 1));
+        for (text, without) in [
+            ("开会。", "开会"),
+            ("Done.", "Done"),
+            ("如果有问？", "如果有问"),
+            ("Really?", "Really"),
+            ("wait...", "wait..."),
+            ("3.5", "3.5"),
+            ("先看，", "先看，"),
+            ("。", ""),
+            ("", ""),
+        ] {
+            assert_eq!(unfinished(text), without);
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -904,7 +1205,7 @@ mod tests {
             events
         })
         .await;
-        assert_eq!(events, [StreamEvent::Partial { current: "第2段。".into() }]);
+        assert_eq!(events, [StreamEvent::Partial { current: "第2段".into() }]);
         // Call 2 (the close) fails: the session reports it once and the flush fails too.
         let transcriber = Arc::new(FakeTranscriber::numbered(0, &[2], Duration::ZERO));
         let t = transcriber.clone();
@@ -915,7 +1216,14 @@ mod tests {
             (events, Box::new(s).finish())
         })
         .await;
-        assert_eq!(events, [StreamEvent::Partial { current: "第1段。".into() }, StreamEvent::Error("asr: fake failure of call 2".into())]);
+        assert_eq!(
+            events,
+            [
+                StreamEvent::Partial { current: "第1段".into() },
+                StreamEvent::Partial { current: "第1段。".into() },
+                StreamEvent::Error("asr: fake failure of call 2".into())
+            ]
+        );
         assert_eq!(fin, Err(DictationError::Asr("fake failure of call 2".into())));
         assert_eq!(transcriber.calls(), 2, "nothing more goes out after the failure");
     }
@@ -1002,7 +1310,8 @@ mod tests {
             events
         })
         .await;
-        assert_eq!(events, [StreamEvent::Partial { current: "第1段。".into() }]);
+        let shown = |text: &str| StreamEvent::Partial { current: text.into() };
+        assert_eq!(events, [shown("第1段"), shown("第2段")]);
     }
 
     /// A voice at −46 dBFS in a quiet room was silence to the fixed level of −40 dBFS: its words
@@ -1079,13 +1388,13 @@ mod tests {
         assert_eq!(
             events,
             [
-                StreamEvent::Partial { current: "第1段。".into() },
+                StreamEvent::Partial { current: "第1段".into() },
                 StreamEvent::Partial { current: "第2段。".into() },
                 StreamEvent::Endpoint { text: "第2段。".into(), start_ms: 0, end_ms: 1500 },
-                StreamEvent::Partial { current: "第3段。".into() },
+                StreamEvent::Partial { current: "第3段".into() },
             ]
         );
-        assert_eq!(transcriber.durations_ms(), [1000, 1800, 1000]);
+        assert_eq!(transcriber.durations_ms(), [1000, 1800, 1300]);
         let click = Arc::new(FakeTranscriber::numbered(0, &[], Duration::ZERO));
         let t = click.clone();
         let events = on_decode_thread(move || {
@@ -1111,7 +1420,7 @@ mod tests {
         })
         .await;
         assert!(events.contains(&StreamEvent::Endpoint { text: "第3段。".into(), start_ms: 0, end_ms: 2500 }), "{events:?}");
-        assert_eq!(transcriber.durations_ms(), [1000, 2000, 2800, 1000], "the next piece starts anew");
+        assert_eq!(transcriber.durations_ms(), [1000, 2000, 2800, 1300], "the next piece starts anew, a second of speech after its pre-roll");
     }
 
     /// The longer the piece, the further apart its previews, up to twice the step: a preview is the
@@ -1120,11 +1429,18 @@ mod tests {
     async fn a_long_piece_is_asked_about_less_often() {
         let transcriber = Arc::new(FakeTranscriber::numbered(0, &[], Duration::ZERO));
         let t = transcriber.clone();
-        on_decode_thread(move || drive(&mut shown(&t, RedecodeParams::default()), &tone(12.0), &mut Vec::new())).await;
+        on_decode_thread(move || {
+            let mut s = shown(&t, RedecodeParams::default());
+            for chunk in tone(12.0).chunks(CHUNK) {
+                s.feed(chunk);
+                settle(&mut s, &mut Vec::new());
+            }
+        })
+        .await;
         let sent = transcriber.durations_ms();
         let steps: Vec<u64> = sent.windows(2).map(|w| w[1] - w[0]).collect();
-        assert_eq!((sent[0], steps[0]), (700, 500), "{sent:?}");
-        assert!(steps.is_sorted() && steps.last() == Some(&1000), "{sent:?}");
+        assert_eq!((sent[0], steps[0]), (200, 240), "{sent:?}");
+        assert!(steps.is_sorted() && steps.last() == Some(&600), "a twentieth of its length: {sent:?}");
     }
 
     /// A service that fails is asked again as more is said, not again and again while the speaker
@@ -1193,7 +1509,7 @@ mod tests {
         let t = transcriber.clone();
         let events = on_decode_thread(move || {
             let mut events = Vec::new();
-            drive(&mut shown(&t, params), &tone(8.0), &mut events);
+            drive(&mut shown(&t, params), &tone(10.0), &mut events);
             events
         })
         .await;
@@ -1240,7 +1556,7 @@ mod tests {
             events
         })
         .await;
-        assert_eq!(events, [StreamEvent::Partial { current: "说完了。".into() }]);
+        assert_eq!(events, [StreamEvent::Partial { current: "说完了".into() }]);
     }
 
     /// People talking behind the speaker, 28 dB under them, were speech to the level that follows
@@ -1313,23 +1629,6 @@ mod tests {
         assert_eq!(heard_behind(0.02, 50, 0.004), 8, "14 dB under the speaker: the end of a sentence");
         assert_eq!(heard_behind(0.1, 10, 0.004), 8, "a key was as loud, not a voice");
         assert_eq!(heard_behind(0.5, 50, 0.01), 10, "never deafer than the fixed level");
-    }
-
-    /// The connection opens with the session, without a request: after a while without takes the
-    /// first words waited up to half a second for it.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn opening_connects_before_anything_is_said() {
-        let transcriber = Arc::new(FakeTranscriber::ok("你好。"));
-        let session = RedecodeStreaming::new(transcriber.clone(), Vec::new()).open(None).unwrap();
-        tokio::time::timeout(Duration::from_secs(10), async {
-            while transcriber.connects() == 0 {
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
-        })
-        .await
-        .expect("the connection was opened");
-        drop(session);
-        assert_eq!((transcriber.connects(), transcriber.calls()), (1, 0));
     }
 
     #[test]

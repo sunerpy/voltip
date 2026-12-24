@@ -67,9 +67,9 @@ use super::long::{self, EnergySegmenter};
 use super::ports::{
     AskRoute, Asked, AsrNote, AudioSource, CONFIRM_WITHIN, Capture, CaptureOptions, ClipboardCode, DWELL, DWELL_WITH_TEXT, DictationError, FocusFollow,
     FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, GateCancel, InjectNote, Injection, Injector, InsertCheck, InsertGate, InsertSession, Inserted,
-    LIVE_CHUNK_SAMPLES, LevelFrame, LivePcm, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MIN_RECORDING, PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ, PcmStream, Receipt,
-    Recording, RefineContext, RefineHints, Refined, Refiner, Segment, Segmenter, SegmenterFactory, SelectionTiming, ServiceProbe, Settled, StreamEvent,
-    StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber, Transcript, UnconfirmedWhy, Via, done_dwell, max_recording,
+    LevelFrame, LivePcm, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MIN_RECORDING, PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ, PcmStream, Receipt, Recording,
+    RefineContext, RefineHints, Refined, Refiner, Segment, Segmenter, SegmenterFactory, SelectionTiming, ServiceProbe, Settled, StreamEvent, StreamFinal,
+    StreamingSession, StreamingTranscriber, SwitchReason, Transcriber, Transcript, UnconfirmedWhy, Via, done_dwell, max_recording,
 };
 use super::redecode::RedecodeStreaming;
 use super::tee;
@@ -2306,6 +2306,12 @@ impl DictationEngine {
             release(capture);
         }
         self.warm_streaming(self.take.mode);
+        if self.live_plan(self.take.mode).text == Some(LiveSource::Cloud) {
+            // docs/dictation.md §11.8: the first words need not wait for the connection. It opens
+            // with the key, before the device does.
+            let transcriber = self.transcriber.clone();
+            tokio::spawn(async move { transcriber.connect().await });
+        }
         let listening = self.set_phase(DictationPhase::Listening { started_at: now_ms(), ready: false, live: None, locked: false });
         // With a probe the scene is known once it answered (`Internal::Context`, docs/dictation.md
         // §18.4). The device opens at once when no scene can change what the take records, and
@@ -4964,7 +4970,7 @@ struct LiveJob {
 }
 
 /// The live decode loop (docs/dictation.md §11), on a blocking thread: open the streaming
-/// session, then read the tap in [`LIVE_CHUNK_SAMPLES`] steps, `feed`, `poll` until `Idle`,
+/// session, then read the tap in the recogniser's steps, `feed`, `poll` until `Idle`,
 /// forwarding partials at most every [`PARTIAL_THROTTLE`] and every endpoint at once. When the
 /// tap closes the session is flushed and [`Internal::StreamFinished`] carries the result. Every
 /// failure — open, tap overrun, decoder error, a panic in the recogniser — becomes one
@@ -4998,8 +5004,9 @@ fn run_live(job: LiveJob) {
         }
     };
     report_served(stream.as_ref());
-    let mut buf = vec![0.0_f32; LIVE_CHUNK_SAMPLES];
-    let mut pending: Vec<f32> = Vec::with_capacity(LIVE_CHUNK_SAMPLES * 2);
+    let step = streaming.chunk_samples();
+    let mut buf = vec![0.0_f32; step];
+    let mut pending: Vec<f32> = Vec::with_capacity(step * 2);
     let mut throttle = PartialThrottle::default();
     let partial = |current: &str| {
         let current = normalized(script, current);
@@ -5057,7 +5064,7 @@ fn run_live(job: LiveJob) {
                     }
                 }
             };
-            if pending.len() >= LIVE_CHUNK_SAMPLES || (closed && !pending.is_empty()) {
+            if pending.len() >= step || (closed && !pending.is_empty()) {
                 stream.feed(&pending);
                 pending.clear();
                 drain(&mut stream)?;
@@ -7284,8 +7291,30 @@ mod tests {
         let fx = r.run_to_terminal().await;
         assert!(matches!(phase(&fx), DictationPhase::Done { text, .. } if text == FAKE_TRANSCRIPT), "{fx:?}");
         assert_eq!(r.injector.injected(), vec![FAKE_TRANSCRIPT.to_owned()]);
-        // Previews from the first 0.7 s on, then the whole take; a whole take sends no flush.
+        // Previews from the first 0.2 s on, then the whole take; a whole take sends no flush.
         previews_and_one_take(&r.transcriber);
+    }
+
+    /// The connection opens with the key, before the device does and without a request: after a
+    /// while without takes the first words waited up to half a second for it.
+    #[tokio::test(start_paused = true)]
+    async fn the_connection_for_the_preview_opens_with_the_key() {
+        for previews in [true, false] {
+            let built_in = BuiltIn { asr_live_preview: previews, ..TEST_BUILT_IN };
+            let engines = ResolvedEngines::resolve(&EngineSettings { refine_enabled: false, ..EngineSettings::default() }, &UserSecrets::default(), &built_in);
+            let (audio, transcriber, injector) =
+                (Arc::new(FakeAudio::speech()), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)), Arc::new(FakeInjector::paste()));
+            let (levels_tx, levels) = broadcast::channel(64);
+            let (engine, rx) = DictationEngine::new(ports_with(audio.clone(), transcriber.clone(), None, injector.clone()), &engines, levels_tx);
+            let mut r = Rig { engine, rx, audio, transcriber, refiner: None, injector, levels };
+            assert_eq!(r.transcriber.connects(), 0, "not before a take");
+            r.start_open().await;
+            let transcriber = r.transcriber.clone();
+            wait_until(|| transcriber.connects() == usize::from(previews)).await;
+            r.engine.cancel().unwrap();
+            r.wait_stops(1).await;
+            assert_eq!(r.transcriber.connects(), usize::from(previews), "once a take");
+        }
     }
 
     /// Every request of `transcriber` was a preview but one, the 1.5 s take. How many previews a
@@ -7293,7 +7322,7 @@ mod tests {
     fn previews_and_one_take(transcriber: &FakeTranscriber) {
         let (sent, calls) = (transcriber.durations_ms(), transcriber.usage_calls());
         let takes: Vec<u64> = sent.iter().zip(&calls).filter(|(_, c)| c.purpose == crate::usage::UsagePurpose::Take).map(|(&ms, _)| ms).collect();
-        assert_eq!((sent.first(), takes.as_slice()), (Some(&700), [1500].as_slice()), "{sent:?} {calls:?}");
+        assert_eq!((sent.iter().min(), takes.as_slice()), (Some(&200), [1500].as_slice()), "{sent:?} {calls:?}");
         assert!(calls.iter().all(|c| matches!(c.purpose, crate::usage::UsagePurpose::Take | crate::usage::UsagePurpose::Preview)), "{calls:?}");
     }
 
@@ -8097,7 +8126,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn regression_an_answer_after_the_last_feed_still_reaches_the_preview() {
         use crate::dictation::fakes::FakeLivePcm;
-        let tone: Vec<f32> = (0..16_000).map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 16_000.0).sin() / 3.0).collect();
+        // Two requests carry it: what is left after them is less than a step.
+        let tone: Vec<f32> = (0..9_600).map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 16_000.0).sin() / 3.0).collect();
         // The answer comes back well after the tap, still open, has handed over all of its audio.
         let transcriber = Arc::new(FakeTranscriber::slow(FAKE_TRANSCRIPT, Duration::from_millis(300)));
         let closed = Arc::new(AtomicBool::new(false));
@@ -8128,7 +8158,10 @@ mod tests {
         closed.store(true, Ordering::SeqCst);
         worker.await.unwrap();
         assert_eq!(preview, Ok(Some(FAKE_TRANSCRIPT.to_owned())), "the preview arrives while the tap stays open");
-        assert_eq!(transcriber.calls(), 1);
+        // Both are out at once, and which of the two threads writes its own down first is open.
+        let mut sent = transcriber.durations_ms();
+        sent.sort_unstable();
+        assert_eq!(sent, [200, 440], "sent as soon as there was enough of it: the loop takes the recogniser's own steps");
     }
 
     /// Regression (2026-10-03, the goal gate): a take cancelled while listening still sent the rest
@@ -8203,7 +8236,7 @@ mod tests {
             }
         }
         let tap = ClosingTap {
-            queue: vec![0.1; 2 * LIVE_CHUNK_SAMPLES].into(),
+            queue: vec![0.1; 2 * crate::dictation::LIVE_CHUNK_SAMPLES].into(),
             emptied: std::sync::atomic::AtomicBool::new(false),
             closed: AtomicBool::new(false),
             last: Mutex::new(None),
@@ -11787,7 +11820,9 @@ mod tests {
             FakeInjector::paste(),
         );
         r.start_open().await;
-        r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.current == FAKE_TRANSCRIPT)).await;
+        // Two previews may be out at once: the words shown are the built-in service's, or already
+        // those of the fallback model, whose answer is the newer one.
+        r.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if !l.current.is_empty())).await;
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
         assert!(matches!(phase(&fx), DictationPhase::Done { text, mode: OutputMode::StreamingFinal, .. } if text == "候补模型识别的句子。"), "{fx:?}");

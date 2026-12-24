@@ -1022,7 +1022,7 @@ describe("what a recognition model does with a take and the dictionary (docs/dic
       asrAbilityHelp("builtin", "", "Qwen/Qwen3-ASR-1.7B", shell, t)[0];
     for (const outputMode of ["streaming_final", "live_inject"] as const) {
       expect(line({ ...desktop, outputMode })).toBe(
-        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，录音结束后只识别最后一句；说话时由内置服务显示预览，通常每秒更新一到两次。",
+        "使用「边说边识别」或「边说边输入」时，每句话说完由内置服务识别，录音结束后只识别最后一句；说话时由内置服务显示预览，通常每秒更新两到四次。",
       );
       // 服务商的实时文字 off: the built-in service still writes the text; the pill shows the Live
       // preview model's words while it can, none otherwise.
@@ -1076,7 +1076,7 @@ describe("what a recognition model does with a take and the dictionary (docs/dic
         en,
       )[0],
     ).toBe(
-      "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left when the recording ends; it shows a preview while you speak, usually updated once or twice a second.",
+      "In “While you speak” and “Type as you speak”, the built-in service recognises each sentence once you finish it, so only the last one is left when the recording ends; it shows a preview while you speak, usually updated two to four times a second.",
     );
   });
 });

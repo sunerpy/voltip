@@ -53,6 +53,7 @@ import {
   DottedText,
   KeyHint,
   KindTag,
+  ResultTag,
   ModeTag,
   NoteTag,
   RoundButton,
@@ -115,6 +116,8 @@ export interface PillProps {
   /** `processing` / `inserted`: the take's own text, in place of the preview: what was recognised,
    *  then what is written. With what became of the take it stays in the box. */
   result?: string;
+  /** `processing`: `result` is what is written, not only what was recognised. */
+  final?: boolean;
   /** `processing` only: the text is being polished or translated, no longer recognised. */
   polishing?: boolean;
   /** `listening` only (docs/dictation.md §12, §14.3): what happens to the rest of the text — a
@@ -391,6 +394,7 @@ function TakeBox({
   live,
   preview,
   result,
+  final = false,
   notice,
   stopKey = [],
   cancelKey = true,
@@ -419,8 +423,21 @@ function TakeBox({
       )}
     </Dotted>
   );
+  const settled = worded && !listening && result !== undefined && (
+    <ResultTag>{t(over || final ? "ui.pill.finalText" : "ui.pill.recognised")}</ResultTag>
+  );
   return (
     <>
+      {over && settled !== false && (
+        // The line the clock and the step had, as high as the take's tag made it: the text keeps
+        // its place.
+        <span
+          className={cx("flex min-w-0", hasText(tag) && "py-0.5")}
+          aria-hidden
+          data-testid="pill-head">
+          {settled}
+        </span>
+      )}
       {!bare && !over && (
         <span className="flex min-w-0 items-baseline gap-2" data-testid="pill-head">
           {hasText(tag) && <KindTag label={tag} />}
@@ -438,6 +455,7 @@ function TakeBox({
               </span>
             )}
             {about}
+            {settled}
           </span>
           <span className="flex shrink-0 items-center gap-2 pl-2 text-pill-muted" aria-live="off">
             {listening ? (
@@ -466,7 +484,15 @@ function TakeBox({
           aria-hidden={over || undefined}
           data-testid={result === undefined ? "pill-preview" : "pill-result"}>
           <Words size={size} text={text} clipped={clipTail(after, max) !== after}>
-            {clipTail(after, max)}
+            {/* The take's own text lights up as it comes, also where it reads as the preview did. */}
+            <span
+              key={result === undefined ? "preview" : result}
+              className={cx(
+                result !== undefined &&
+                  "rounded-[0.3em] box-decoration-clone motion-safe:[animation:vt-settled_900ms_ease-out]",
+              )}>
+              {clipTail(after, max)}
+            </span>
           </Words>
         </span>
       )}

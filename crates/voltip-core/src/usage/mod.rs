@@ -419,6 +419,10 @@ impl StreamingTranscriber for MeteredStreaming {
     fn warm(&self) {
         self.inner.warm();
     }
+
+    fn chunk_samples(&self) -> usize {
+        self.inner.chunk_samples()
+    }
 }
 
 /// One session of a [`MeteredStreaming`]: a take of the audio it was fed once its flush is

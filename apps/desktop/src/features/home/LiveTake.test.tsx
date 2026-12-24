@@ -64,20 +64,76 @@ describe("where the home page says a take goes", () => {
 });
 
 describe("the words of a take on the home page", () => {
-  it("are the preview's, then what was recognised, then what is written, in the colour of the text", async () => {
+  const text = () => screen.getByTestId("home-live-text");
+  const live = (streaming: boolean) => ({
+    committed: [{ text: "你好", start_ms: 0, end_ms: 500 }],
+    current: "世界",
+    injected: 0,
+    switched: false,
+    streaming,
+    source: "cloud" as const,
+  });
+  const listening = (streaming: boolean): Partial<DictationStatus> => ({
+    phase: { phase: "listening", started_at: 1, ready: true, locked: false, live: live(streaming) },
+  });
+  const done = {
+    phase: "done",
+    text: "你好，世界。",
+    raw_text: "你好，世界",
+    chars: 6,
+    via: "paste",
+    refined: true,
+    duration_ms: 1200,
+    asr_ms: 300,
+    mode: "whole_take",
+  } as const;
+
+  // They had the final text's colour from the release on, while the speech was still recognised.
+  it("regression: are grey while they are the preview's, then the take's own in the colour of the text", async () => {
     const { take } = await home();
-    for (const [stage, preview] of [
-      ["transcribing", "你好 世界"],
-      ["refining", "你好，世界"],
-      ["inserting", "你好，世界。"],
+    take(listening(false));
+    expect(text().textContent).toBe("你好世界");
+    expect(text().firstElementChild).toHaveClass("text-fg-muted");
+    for (const [stage, preview, colour] of [
+      ["transcribing", "你好 世界", "text-fg-muted"],
+      ["refining", "你好，世界", "text-fg"],
+      ["inserting", "你好，世界。", "text-fg"],
     ] as const) {
       take({
         phase: { phase: "processing", stage, started_at: 1, stage_started_at: 2, preview },
       });
-      const text = screen.getByTestId("home-live-text");
-      expect(text.textContent).toBe(preview);
-      expect(text.firstElementChild).toHaveClass("text-fg");
+      expect(text().textContent).toBe(preview);
+      expect(text().firstElementChild).toHaveClass(colour);
     }
+    // A closed sentence of a streaming take is its text already.
+    take({ session: 8, ...listening(true) });
+    expect(text().firstElementChild).toHaveClass("text-fg");
+  });
+
+  // The final text was there for 0.16 s: the card went back to its title as the take ended.
+  it("regression: the text that went in stays until the take is dismissed", async () => {
+    const { take } = await home();
+    take(listening(false));
+    take({ phase: done });
+    expect(text().textContent).toBe("你好，世界。");
+    expect(text().firstElementChild).toHaveClass("text-fg");
+    expect(screen.getByTestId("home-phase")).toHaveTextContent(/^已写入 6 字/);
+    expect(screen.queryByTestId("home-cancel")).toBeNull();
+    expect(screen.queryByTestId("home-finish")).toBeNull();
+    take({ phase: { phase: "idle" } });
+    expect(screen.queryByTestId("home-live")).toBeNull();
+    // Not without words of its own on the card, and not where the text did not arrive.
+    take({ session: 8, phase: done });
+    expect(screen.queryByTestId("home-live")).toBeNull();
+    take({ session: 9, ...listening(false) });
+    take({ session: 9, phase: { ...done, check: "not_written" } });
+    expect(screen.queryByTestId("home-live")).toBeNull();
+    // Copied because another window had come to the front: it stays until it is dismissed, and
+    // the card with its switches is not held back as long.
+    take({ session: 10, ...listening(false) });
+    take({ session: 10, phase: { ...done, via: "clipboard", clipboard_code: "target_changed" } });
+    expect(screen.queryByTestId("home-live")).toBeNull();
+    expect(screen.getByTestId("home-guide")).not.toHaveAttribute("inert");
   });
 });
 

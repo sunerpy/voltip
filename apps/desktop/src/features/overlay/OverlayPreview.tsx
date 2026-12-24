@@ -72,6 +72,13 @@ function useExampleTake(kind: PreviewKind): Partial<PillProps> {
   const { t, locale } = useI18n();
   const { settings, engines }: Pick<UiState, "settings" | "engines"> = useUiState();
   const text = `settings.appearance.overlayStyle.preview.${kind}` as const;
+  const from = engines.preview_source;
+  // docs/dictation.md §11.10: whether the words shown are the take's text or a preview of it. A
+  // translation and the assistant take the whole recording, but for a realtime model's stream.
+  const streaming =
+    from !== undefined &&
+    from === engines.live_source &&
+    (from === "stream" || (kind === "dictation" && engines.effective_output_mode !== "whole_take"));
   return {
     kind,
     tag: kind === "dictation" ? undefined : t(`takeKind.${kind}`),
@@ -82,11 +89,12 @@ function useExampleTake(kind: PreviewKind): Partial<PillProps> {
     live: {
       committed: t(`${text}.committed`),
       current: t(`${text}.current`),
+      provisional: from !== undefined && !streaming,
       tag:
-        engines.preview_source === undefined
+        from === undefined
           ? ""
           : livePreviewTag(
-              { source: engines.preview_source, provider: engines.preview_provider },
+              { source: from, provider: engines.preview_provider, streaming },
               { recognition: engines.asr_provider, locale },
             ),
     },

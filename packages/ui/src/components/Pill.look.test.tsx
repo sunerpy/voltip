@@ -201,9 +201,13 @@ describe("what the pill says of a take", () => {
       expect(screen.queryByTestId("pill-preview")).toBeNull();
       expect(screen.getByTestId("pill-result")).toHaveTextContent(/^你好，世界$/);
       expect(screen.getByTestId("pill-result")).not.toHaveClass("text-pill-muted");
-      expect(screen.getByTestId("pill-head")).toHaveTextContent("正在润色…");
+      expect(screen.getByTestId("pill-head")).toHaveTextContent(/^正在润色….*识别结果$/);
       const text = screen.getByTestId("pill-result");
       const width = screen.getByTestId(layout === "panel" ? "pill-panel" : "pill-box").style.width;
+      rerender(
+        <Pill state="processing" label="正在写入…" result="你好，世界。" final look={look} />,
+      );
+      expect(screen.getByTestId("pill-head")).toHaveTextContent(/^正在写入….*最终文字$/);
       rerender(<Pill state="inserted" label="已写入 6 字" result="你好，世界。" look={look} />);
       // The same place and the same width: only the words change.
       expect(screen.getByTestId("pill-result")).toBe(text);
@@ -212,11 +216,56 @@ describe("what the pill says of a take", () => {
       expect(screen.getByTestId(layout === "panel" ? "pill-panel" : "pill-box").style.width).toBe(
         width,
       );
-      // The capsule says what became of it, and nothing else is in the box.
-      expect(screen.getByTestId("pill-box")).toHaveTextContent(/^你好，世界。$/);
+      // The capsule says what became of it; the box says whose text this is.
+      expect(screen.getByTestId("pill-box")).toHaveTextContent(/^最终文字你好，世界。$/);
       expect(screen.getByTestId("pill-capsule")).toHaveTextContent(/^已写入 6 字$/);
       unmount();
     }
+  });
+
+  // The recognised text took the preview's place in the same spot and size, a shade darker: where
+  // the two read almost alike nobody saw it change.
+  it("regression: the box says when its text is the take's own, and the text lights up as it comes", () => {
+    const look = looks({ layout: "split" });
+    const { rerender } = render(
+      <Pill
+        state="listening"
+        live={{ committed: "你好，", current: "世界", provisional: true }}
+        look={look}
+      />,
+    );
+    // None of a preview is the take's text, also not the sentences that are closed.
+    expect(screen.getByTestId("pill-live-committed")).toHaveClass("text-pill-muted");
+    expect(screen.getByTestId("pill-live-current")).toHaveClass("text-pill-muted");
+    expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览$/);
+    rerender(<Pill state="processing" label="正在识别…" preview="你好，世界" look={look} />);
+    expect(screen.queryByTestId("pill-result-tag")).toBeNull();
+    const words = () => screen.getByText("你好，世界");
+    const preview = words();
+    expect(preview.className).not.toContain("vt-settled");
+    rerender(<Pill state="processing" label="正在润色…" result="你好，世界" look={look} />);
+    expect(screen.getByTestId("pill-result-tag")).toHaveTextContent(/^识别结果$/);
+    const recognised = words();
+    expect(recognised).not.toBe(preview);
+    expect(recognised.className).toContain("motion-safe:[animation:vt-settled_");
+    // The same text again is not lit up once more.
+    rerender(<Pill state="processing" label="正在写入…" result="你好，世界" final look={look} />);
+    expect(words()).toBe(recognised);
+    expect(screen.getByTestId("pill-result-tag")).toHaveTextContent(/^最终文字$/);
+  });
+
+  // The tag of a translation is taller than the words beside it: without it the line lost 4 px as
+  // the text went in, and the box of a pill at the top of the screen moved its text up.
+  it("regression: the line over the text keeps the height the take's tag gave it", () => {
+    const look = looks({ layout: "split" });
+    const { rerender } = render(
+      <Pill state="processing" tag="翻译" label="正在写入…" result="Hello." final look={look} />,
+    );
+    expect(screen.getByTestId("pill-tag")).toHaveClass("py-0.5");
+    rerender(<Pill state="inserted" tag="翻译" label="已写入 6 字" result="Hello." look={look} />);
+    expect(screen.getByTestId("pill-head")).toHaveClass("py-0.5");
+    rerender(<Pill state="inserted" label="已写入 6 字" result="Hello." look={look} />);
+    expect(screen.getByTestId("pill-head")).not.toHaveClass("py-0.5");
   });
 
   it("a text that went in has no box where the pill shows no words, and none over a card", () => {

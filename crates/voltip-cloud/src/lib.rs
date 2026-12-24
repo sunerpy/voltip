@@ -24,7 +24,7 @@ use async_trait::async_trait;
 use voltip_asr::{AsrClient, AsrConfig, AsrError, AudioUpload, DashscopeMode};
 use voltip_core::dictation::{AskRoute, Asked, DictationError, RefineHints, Refined, Refiner, ServiceProbe, Transcriber, Transcript};
 use voltip_core::providers::is_dashscope;
-use voltip_core::usage::{AUDIO_MS_HEADER, AsrCall, Metering, PURPOSE_HEADER, QuotaReport, UsageProbe};
+use voltip_core::usage::{AUDIO_MS_HEADER, AsrCall, Metering, PURPOSE_HEADER, QuotaReport, UsageProbe, UsagePurpose};
 use voltip_core::{AsrProtocol, BuiltinPreset, ProbeError, ProbeFailure, ProviderId, RemoteService, ResolvedEngines, ServiceKind, TakePreset};
 
 use crate::dashscope::DashscopeTranscriber;
@@ -72,7 +72,12 @@ impl Transcriber for HttpTranscriber {
             ],
             None => Vec::new(),
         };
-        let t = self.client.transcribe_with_headers(wav, language, prompt.as_deref(), &headers).await.map_err(asr_error)?;
+        // A preview is the sentence so far, sent again as it grows (docs/dictation.md §11.8).
+        let t = match call.purpose {
+            UsagePurpose::Preview => self.client.transcribe_growing(wav, language, prompt.as_deref(), &headers).await,
+            _ => self.client.transcribe_with_headers(wav, language, prompt.as_deref(), &headers).await,
+        }
+        .map_err(asr_error)?;
         Ok(Transcript {
             text: t.text,
             latency_ms: t.latency_ms,

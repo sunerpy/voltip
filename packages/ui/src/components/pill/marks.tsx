@@ -50,6 +50,19 @@ export function DottedText({ text }: { text: string }) {
   );
 }
 
+/** That the text in the box is the take's own, no longer the preview. */
+export function ResultTag({ children }: { children: string }) {
+  return (
+    <span
+      className="inline-flex shrink-0 items-baseline gap-1 font-medium text-(--pill-ink)"
+      data-testid="pill-result-tag">
+      {/* The line keeps its height: the words set the baseline, not the check. */}
+      <Icon name="check" size={12} strokeWidth={2.6} className="self-center" />
+      {children}
+    </span>
+  );
+}
+
 /** What the take records. */
 export function SourceTag({ name }: { name: string | undefined }) {
   if (name === undefined || name.length === 0) return null;

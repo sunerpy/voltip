@@ -3005,6 +3005,21 @@
     opacity: 0;
   }
 }
+/* The take's own text takes the preview's place in the pill. */
+@keyframes vt-settled {
+  0% {
+    opacity: 0.2;
+    background-color: var(--pill-soft);
+  }
+  25%,
+  60% {
+    opacity: 1;
+    background-color: var(--pill-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
 /* The drawer's panel (`Drawer`) comes in from the right edge. */
 @keyframes vt-drawer-in {
   from {

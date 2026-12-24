@@ -1,5 +1,6 @@
 //! The HTTP client.
 
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use reqwest::header::{HeaderMap, RETRY_AFTER};
@@ -94,6 +95,8 @@ pub struct AsrClient {
     config: AsrConfig,
     endpoint: String,
     http: Client,
+    /// The sentence [`AsrClient::transcribe_growing`] sent last, encoded.
+    growing: Arc<Mutex<ogg_opus::Growing>>,
 }
 
 impl AsrClient {
@@ -119,7 +122,7 @@ impl AsrClient {
     /// The client of `config` (base URL `base`, normalised) on the HTTP client `http`.
     fn with_http(config: AsrConfig, base: &str, http: Client) -> Self {
         let endpoint = format!("{base}{TRANSCRIPTIONS}");
-        Self { config, endpoint, http }
+        Self { config, endpoint, http, growing: Arc::default() }
     }
 
     /// The configuration this client was built from (token still redacted in `Debug`).
@@ -157,9 +160,37 @@ impl AsrClient {
         headers: &[(&str, String)],
     ) -> Result<Transcript, AsrError> {
         let started = Instant::now();
+        let upload = self.upload(wav, false).await;
+        self.request(started, wav.len(), upload, language, prompt, headers).await
+    }
+
+    /// [`AsrClient::transcribe_with_headers`] for audio that is sent again as it grows (the live
+    /// preview, docs/dictation.md §11.8): with [`AudioUpload::OggOpus`] only what is new since the
+    /// last call is encoded. The next whole take forgets it.
+    pub async fn transcribe_growing(
+        &self,
+        wav: &[u8],
+        language: Option<&str>,
+        prompt: Option<&str>,
+        headers: &[(&str, String)],
+    ) -> Result<Transcript, AsrError> {
+        let started = Instant::now();
+        let upload = self.upload(wav, true).await;
+        self.request(started, wav.len(), upload, language, prompt, headers).await
+    }
+
+    async fn request(
+        &self,
+        started: Instant,
+        wav_bytes: usize,
+        upload: Upload,
+        language: Option<&str>,
+        prompt: Option<&str>,
+        headers: &[(&str, String)],
+    ) -> Result<Transcript, AsrError> {
+        let encode_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let language = language.map(str::trim).filter(|l| !l.is_empty());
         let prompt = prompt.map(str::trim).filter(|p| !p.is_empty());
-        let upload = self.upload(wav).await;
         // A multipart form is sent once: each attempt builds its own.
         let request = || {
             let file =
@@ -180,7 +211,8 @@ impl AsrClient {
             model = %self.config.model,
             file = upload.name,
             bytes = upload.bytes.len(),
-            wav_bytes = wav.len(),
+            wav_bytes,
+            encode_ms,
             ?language,
             prompt_chars = prompt.map_or(0, |p| p.chars().count()),
             "transcribing"
@@ -250,13 +282,22 @@ impl AsrClient {
         Some(report)
     }
 
-    /// The multipart `file` for `wav` ([`AsrConfig::upload`]): the WAV, or its Ogg Opus. The encoder
-    /// runs on the blocking pool: a 36 s take is about half a second of one core, and the live
-    /// preview sends its growing sentence every second (docs/dictation.md §11.8).
-    async fn upload(&self, wav: &[u8]) -> Upload {
+    /// The multipart `file` for `wav` ([`AsrConfig::upload`]): the WAV, or its Ogg Opus, `growing`
+    /// from the last one or by itself. The encoder runs on the blocking pool: a 36 s take is about
+    /// half a second of one core.
+    async fn upload(&self, wav: &[u8], growing: bool) -> Upload {
         if self.config.upload == AudioUpload::OggOpus {
-            let owned = wav.to_vec();
-            match tokio::task::spawn_blocking(move || ogg_opus::from_wav(&owned)).await {
+            let (owned, state) = (wav.to_vec(), self.growing.clone());
+            let encode = move || {
+                let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                if growing {
+                    return state.file(&owned);
+                }
+                *state = ogg_opus::Growing::default();
+                drop(state);
+                ogg_opus::from_wav(&owned)
+            };
+            match tokio::task::spawn_blocking(encode).await {
                 Ok(Some(bytes)) => return Upload { bytes, name: "audio.ogg", mime: "audio/ogg" },
                 Ok(None) => tracing::debug!(bytes = wav.len(), "not a 16-bit mono WAV at a rate Opus takes; uploading the WAV"),
                 Err(error) => tracing::warn!(%error, "the Opus encoder failed; uploading the WAV"),
@@ -572,6 +613,22 @@ mod tests {
         assert!(requests[0].body.len() * 10 < take.len(), "{} bytes sent for a {}-byte WAV", requests[0].body.len(), take.len());
         let empty = String::from_utf8_lossy(&requests[1].body);
         assert!(empty.contains("filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n") && empty.contains("RIFF"), "no samples: the WAV as it is: {empty}");
+
+        // A sentence sent again as it grows goes on from its last file; the take is encoded by
+        // itself, to its last sample, and forgets the sentence.
+        let contains = |request: &wiremock::Request, file: &[u8]| request.body.windows(file.len()).any(|part| part == file);
+        let encoded = |client: &AsrClient| format!("{:?}", client.growing.lock().unwrap());
+        for bytes in [44 + 32_000, take.len()] {
+            client.transcribe_growing(&take[..bytes], None, None, &[]).await.unwrap();
+        }
+        assert!(encoded(&client).contains("80000"), "{}", encoded(&client));
+        client.transcribe(&take, None).await.unwrap();
+        assert!(encoded(&client).contains("samples: 0"), "{}", encoded(&client));
+        let requests = server.received_requests().await.unwrap();
+        let mut growing = ogg_opus::Growing::default();
+        assert!(contains(&requests[2], &growing.file(&take[..44 + 32_000]).unwrap()));
+        assert!(contains(&requests[3], &growing.file(&take).unwrap()));
+        assert!(contains(&requests[4], &ogg_opus::from_wav(&take).unwrap()));
     }
 
     /// docs/dictation.md §16.3: the dictionary terms travel as the multipart `prompt` field, and only

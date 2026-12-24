@@ -913,16 +913,18 @@ export function recognitionName(provider: ProviderId, locale: Locale = DEFAULT_L
 }
 
 /** The pill's preview tag (docs/dictation.md §11.10): `预览 豆包语音`, `预览 本机` — whose words they
- *  are, by the short name. It is empty where the service that recognises (`recognition`), which the
- *  pill names already, writes them itself, and plain `预览` while the core does not say whose they
- *  are. */
+ *  are, by the short name. Plain `预览` where the service that recognises (`recognition`), which the
+ *  pill names already, writes them itself, and while the core does not say whose they are; empty
+ *  where its words are the take's text (`streaming`), not a preview of it. Another one is named in
+ *  every case: the pill names only the selected service beside it. */
 export function livePreviewTag(
-  live: Pick<LiveText, "source" | "provider">,
+  live: Pick<LiveText, "source" | "provider"> & Partial<Pick<LiveText, "streaming">>,
   { recognition, locale = DEFAULT_LOCALE }: { recognition?: ProviderId; locale?: Locale } = {},
 ): string {
   const provider = live.provider ?? (live.source === "local" ? "local" : undefined);
-  if (provider === undefined) return translate(locale, "ui.pill.livePreview");
-  if (provider === recognition) return "";
+  if (provider !== undefined && provider === recognition && live.streaming === true) return "";
+  if (provider === undefined || provider === recognition)
+    return translate(locale, "ui.pill.livePreview");
   return translate(locale, "ui.pill.livePreviewFrom", {
     source: recognitionName(provider, locale),
   });

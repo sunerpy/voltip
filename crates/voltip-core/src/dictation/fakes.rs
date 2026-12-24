@@ -1943,8 +1943,9 @@ impl FakeStreaming {
 
 impl StreamingTranscriber for FakeStreaming {
     fn open(&self, language: Option<&str>) -> Result<Box<dyn StreamingSession>, DictationError> {
-        self.opens.fetch_add(1, Ordering::SeqCst);
+        // Counted last: a test that waits for the count then reads what the open was asked for.
         self.languages.lock().push(language.map(str::to_owned));
+        self.opens.fetch_add(1, Ordering::SeqCst);
         match &self.script {
             StreamScript::FailOpen(m) => Err(DictationError::Asr(m.clone())),
             StreamScript::Words { words, endpoint_every, error_after } => Ok(Box::new(FakeSession {

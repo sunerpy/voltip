@@ -783,11 +783,30 @@ async fn real_qwen3_redecode_preview_timing() {
 /// the answer is let go once the time the built-in service takes has passed on the recording's clock.
 struct Paced {
     inner: std::sync::Arc<LocalTranscriber>,
-    /// The request out: when it started and how much audio it carries, both in ms.
-    out: std::sync::Mutex<Option<(u64, u64)>>,
+    /// The requests out, oldest first.
+    out: std::sync::Mutex<Vec<Out>>,
     now_ms: std::sync::atomic::AtomicU64,
-    go: tokio::sync::Semaphore,
+    /// Every request so far: when it was sent and how much audio it carried, both in ms.
     requests: std::sync::Mutex<Vec<(u64, u64)>>,
+}
+
+/// One request out: which one it is, when it was sent and how much audio it carries (ms), and what
+/// lets its answer go.
+#[derive(Clone)]
+struct Out {
+    number: usize,
+    sent: u64,
+    audio: u64,
+    go: std::sync::Arc<tokio::sync::Semaphore>,
+}
+
+/// Takes its request off the list when it was answered, or when the session gave it up.
+struct Leaves<'a>(&'a Paced, usize);
+
+impl Drop for Leaves<'_> {
+    fn drop(&mut self) {
+        self.0.out.lock().unwrap().retain(|out| out.number != self.1);
+    }
 }
 
 #[async_trait::async_trait]
@@ -798,96 +817,131 @@ impl voltip_core::dictation::Transcriber for Paced {
         language: Option<&str>,
         glossary: &[String],
     ) -> Result<voltip_core::dictation::Transcript, voltip_core::dictation::DictationError> {
-        let audio_ms = voltip_core::dictation::wav::pcm_data(wav).map_or(0, |pcm| pcm.len() as u64 / 32);
-        let sent = (self.now_ms.load(std::sync::atomic::Ordering::SeqCst), audio_ms);
-        self.requests.lock().unwrap().push(sent);
-        *self.out.lock().unwrap() = Some(sent);
+        let audio = voltip_core::dictation::wav::pcm_data(wav).map_or(0, |pcm| pcm.len() as u64 / 32);
+        let sent = self.now_ms.load(std::sync::atomic::Ordering::SeqCst);
+        let go = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+        let number = {
+            let mut requests = self.requests.lock().unwrap();
+            requests.push((sent, audio));
+            requests.len()
+        };
+        self.out.lock().unwrap().push(Out { number, sent, audio, go: go.clone() });
+        let _leaves = Leaves(self, number);
         let answer = self.inner.transcribe(wav, language, glossary).await;
-        self.go.acquire().await.unwrap().forget();
+        go.acquire().await.unwrap().forget();
         answer
     }
 }
 
 /// How the built-in service's preview follows the speech (docs/dictation.md §11.8), with its model
-/// and the times a run log measured against it: 190 ms and 32 ms per second of audio, 450 ms more
-/// for a first request without a connection (`VOLTIP_PREVIEW_COLD_MS`). `VOLTIP_PREVIEW_WAVS` lists
-/// 16 kHz mono WAV files, `:`-separated. Prints every shown text with its time on the recording,
-/// how far the words shown last trail the end of the speech, and how the last preview differs from
-/// the recognition of the whole take.
+/// and the times a run log measured against it: 190 ms and 13 ms per second of audio
+/// (`VOLTIP_PREVIEW_ANSWER_MS`, `190/13`), 450 ms more for a first request without a connection
+/// (`VOLTIP_PREVIEW_COLD_MS`). `VOLTIP_PREVIEW_WAVS` lists 16 kHz mono WAV files, `:`-separated;
+/// `VOLTIP_PREVIEW_TIMES` other timings to compare, as `first/step` in ms, `:`-separated. Prints
+/// every shown text with its time on the recording, how far what is shown trails the speech on
+/// average, how many characters were taken back, and how the last preview differs from the
+/// recognition of the whole take.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs VOLTIP_LOCAL_GGUF (Qwen3-ASR 1.7B Q6_K) and VOLTIP_PREVIEW_WAVS; prints what the preview shows"]
 async fn real_the_built_in_preview_follows_the_speech() {
     use std::sync::atomic::Ordering;
+    use voltip_core::dictation::redecode::{RedecodeParams, RedecodeStreaming};
+    let pair = |text: &str| -> (u64, u64) {
+        let (a, b) = text.split_once('/').expect("two numbers, as a/b");
+        (a.trim().parse().unwrap(), b.trim().parse().unwrap())
+    };
     let gguf = PathBuf::from(std::env::var("VOLTIP_LOCAL_GGUF").expect("VOLTIP_LOCAL_GGUF"));
     let e = entry("qwen3-asr-1.7b").unwrap();
     let root = tempfile::tempdir().unwrap();
     stage(root.path(), e, |_| gguf.clone());
     let cold: u64 = std::env::var("VOLTIP_PREVIEW_COLD_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let (answer_ms, per_second) = std::env::var("VOLTIP_PREVIEW_ANSWER_MS").map_or((190, 13), |v| pair(&v));
+    let timings: Vec<RedecodeParams> = match std::env::var("VOLTIP_PREVIEW_TIMES") {
+        Err(_) => vec![RedecodeParams::default()],
+        Ok(list) => list
+            .split(':')
+            .map(pair)
+            .map(|(first, step)| RedecodeParams { first: Duration::from_millis(first), step: Duration::from_millis(step), ..RedecodeParams::default() })
+            .collect(),
+    };
     let local = std::sync::Arc::new(LocalTranscriber::new(root.path()).select(e.id));
     for path in std::env::var("VOLTIP_PREVIEW_WAVS").expect("VOLTIP_PREVIEW_WAVS").split(':') {
         let wav = std::fs::read(path).unwrap();
         let whole = local.transcribe(&wav, None, &[]).await.unwrap().text;
-        let paced = std::sync::Arc::new(Paced {
-            inner: local.clone(),
-            out: std::sync::Mutex::new(None),
-            now_ms: std::sync::atomic::AtomicU64::new(0),
-            go: tokio::sync::Semaphore::new(0),
-            requests: std::sync::Mutex::new(Vec::new()),
-        });
-        let (samples, rate) = voltip_asr_local::decode_wav(&wav).unwrap();
-        assert_eq!(rate, 16_000, "the sample must be 16 kHz mono");
-        let streaming = voltip_core::dictation::redecode::RedecodeStreaming::new(paced.clone(), Vec::new()).flushing(false);
-        let clock = paced.clone();
-        let (shown, last) = tokio::task::spawn_blocking(move || {
-            let mut session = streaming.open(None).unwrap();
-            let (mut committed, mut shown) = (String::new(), Vec::<(u64, String)>::new());
-            for (i, chunk) in samples.chunks(LIVE_CHUNK_SAMPLES).enumerate() {
-                let now = 100 * (i as u64 + 1);
-                clock.now_ms.store(now, Ordering::SeqCst);
-                session.feed(chunk);
-                // The request a feed starts is in the runtime's hands: its start is read below.
-                std::thread::sleep(Duration::from_millis(15));
-                let due = clock.out.lock().unwrap().is_some_and(|(at, audio)| {
-                    let first = clock.requests.lock().unwrap().len() == 1;
-                    now >= at + 190 + audio * 32 / 1000 + if first { cold } else { 0 }
-                });
-                if due {
-                    *clock.out.lock().unwrap() = None;
-                    clock.go.add_permits(1);
-                    let answered = Instant::now();
-                    while clock.go.available_permits() > 0 && answered.elapsed() < Duration::from_secs(60) {
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                    std::thread::sleep(Duration::from_millis(15));
-                }
-                loop {
-                    let text = match session.poll() {
-                        StreamEvent::Idle => break,
-                        StreamEvent::Partial { current } => format!("{committed}{current}"),
-                        StreamEvent::Endpoint { text, .. } => {
-                            committed.push_str(&text);
-                            committed.clone()
+        for params in &timings {
+            let paced = std::sync::Arc::new(Paced {
+                inner: local.clone(),
+                out: std::sync::Mutex::new(Vec::new()),
+                now_ms: std::sync::atomic::AtomicU64::new(0),
+                requests: std::sync::Mutex::new(Vec::new()),
+            });
+            let (samples, rate) = voltip_asr_local::decode_wav(&wav).unwrap();
+            assert_eq!(rate, 16_000, "the sample must be 16 kHz mono");
+            let streaming = RedecodeStreaming::with_params(paced.clone(), Vec::new(), *params).flushing(false);
+            let clock = paced.clone();
+            let (shown, behind) = tokio::task::spawn_blocking(move || {
+                let mut session = streaming.open(None).unwrap();
+                let chunk = streaming.chunk_samples();
+                let (mut committed, mut shown) = (String::new(), Vec::<(u64, String)>::new());
+                // When the newest answered request was sent, and how old that was at every step.
+                let (mut heard, mut behind) = (None::<u64>, Vec::<u64>::new());
+                for (i, piece) in samples.chunks(chunk).enumerate() {
+                    let now = (chunk * (i + 1)) as u64 / 16;
+                    clock.now_ms.store(now, Ordering::SeqCst);
+                    session.feed(piece);
+                    // The request a feed starts is in the runtime's hands: its start is read below.
+                    std::thread::sleep(Duration::from_millis(10));
+                    let mut due = clock.out.lock().unwrap().clone();
+                    due.retain(|o| now >= o.sent + answer_ms + o.audio * per_second / 1000 + if o.number == 1 { cold } else { 0 });
+                    for out in due {
+                        out.go.add_permits(1);
+                        let answered = Instant::now();
+                        let waiting = || clock.out.lock().unwrap().iter().any(|o| o.number == out.number);
+                        while waiting() && answered.elapsed() < Duration::from_secs(60) {
+                            std::thread::sleep(Duration::from_millis(2));
                         }
-                        StreamEvent::Error(e) => panic!("{e}"),
-                    };
-                    if shown.last().is_none_or(|(_, before)| *before != text) {
-                        shown.push((now, text));
+                        std::thread::sleep(Duration::from_millis(10));
+                        heard = heard.max(Some(out.sent));
+                    }
+                    behind.extend(heard.map(|at| now - at));
+                    loop {
+                        let text = match session.poll() {
+                            StreamEvent::Idle => break,
+                            StreamEvent::Partial { current } => format!("{committed}{current}"),
+                            StreamEvent::Endpoint { text, .. } => {
+                                committed.push_str(&text);
+                                committed.clone()
+                            }
+                            StreamEvent::Error(e) => panic!("{e}"),
+                        };
+                        if shown.last().is_none_or(|(_, before)| *before != text) {
+                            shown.push((now, text));
+                        }
                     }
                 }
+                (shown, behind)
+            })
+            .await
+            .unwrap();
+            println!("=== {path} first {:?} step {:?}", params.first, params.step);
+            for (at, text) in &shown {
+                println!("{:>6.2} s  {text}", *at as f64 / 1000.0);
             }
-            let last = shown.last().map(|(_, text)| text.clone()).unwrap_or_default();
-            (shown, last)
-        })
-        .await
-        .unwrap();
-        println!("=== {path}");
-        for (at, text) in &shown {
-            println!("{:>6.1} s  {text}", *at as f64 / 1000.0);
+            let requests = paced.requests.lock().unwrap().clone();
+            println!("requests (at ms, audio ms): {requests:?}");
+            assert!(!shown.is_empty(), "nothing was shown while the sample played");
+            let kept = |(_, a): &(u64, String), (_, b): &(u64, String)| a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
+            let taken_back: usize = shown.windows(2).map(|w| w[0].1.chars().count() - kept(&w[0], &w[1])).sum();
+            println!("last preview: {}", shown.last().unwrap().1);
+            println!("whole take:   {whole}");
+            println!(
+                "first {:.2} s, last {:.2} s, {} requests, {} ms behind on average, {taken_back} characters taken back",
+                shown[0].0 as f64 / 1000.0,
+                shown.last().unwrap().0 as f64 / 1000.0,
+                requests.len(),
+                behind.iter().sum::<u64>() / behind.len() as u64,
+            );
         }
-        println!("requests (at ms, audio ms): {:?}", paced.requests.lock().unwrap());
-        println!("last preview: {last}");
-        println!("whole take:   {whole}");
-        assert!(!shown.is_empty(), "nothing was shown while the sample played");
     }
 }
 

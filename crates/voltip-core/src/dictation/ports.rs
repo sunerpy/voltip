@@ -722,6 +722,11 @@ pub trait StreamingTranscriber: Send + Sync {
     /// Called when live preview becomes ready and on every hotkey press; must return at once and
     /// only log when the load fails.
     fn warm(&self);
+
+    /// Samples the decode thread collects before each [`StreamingSession::feed`].
+    fn chunk_samples(&self) -> usize {
+        LIVE_CHUNK_SAMPLES
+    }
 }
 
 /// One recording's streaming session, driven from the decode thread: [`StreamingSession::feed`]
@@ -1278,7 +1283,8 @@ pub fn done_dwell(ms: u32) -> Duration {
 pub const DWELL_WITH_TEXT: Duration = Duration::from_secs(6);
 /// Minimum interval between two `Listening.live` updates from partial results (12.5 Hz).
 pub const PARTIAL_THROTTLE: Duration = Duration::from_millis(80);
-/// Samples per decode step of the live worker (100 ms at 16 kHz).
+/// Samples per decode step of the live worker (100 ms at 16 kHz), unless the recogniser asks for
+/// another ([`StreamingTranscriber::chunk_samples`]).
 pub const LIVE_CHUNK_SAMPLES: usize = 1600;
 /// Sample rate of the live tap.
 pub const LIVE_SAMPLE_RATE_HZ: u32 = 16_000;

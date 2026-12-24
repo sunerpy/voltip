@@ -40,7 +40,8 @@ export interface LiveTakeProps {
 
 /** What a take is doing, in the place of the card's title: what it listens for and for how long,
  *  where it records from and writes to, its words as they come (the last two lines), the voice, and
- *  its two buttons. It takes up exactly the room the title had, so nothing below it moves. */
+ *  its two buttons; of one that is done, the text that went in. It takes up exactly the room the
+ *  title had, so nothing below it moves. */
 export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }: LiveTakeProps) {
   const { t, locale } = useI18n();
   const state = useUiState();
@@ -53,9 +54,17 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
   const label = takePhaseLabel(status, now, locale);
   const live = listening ? phase.live : undefined;
   const caption = live === undefined ? undefined : liveCaptionParts(live);
+  const done = phase.phase === "done";
   const committed =
-    caption?.committed ?? (phase.phase === "processing" ? (phase.preview ?? "") : "");
+    caption?.committed ??
+    (phase.phase === "processing" ? (phase.preview ?? "") : done ? phase.text : "");
   const current = caption?.current ?? "";
+  // docs/dictation.md §39.6: grey while it is a preview, in the colour of the text once it is the
+  // take's own.
+  const previewed =
+    live?.streaming === false ||
+    (phase.phase === "processing" &&
+      (phase.stage === "transcribing" || phase.stage === "finalizing"));
   // Nobody has to talk while the computer's sound alone is recorded.
   const words = status.source === "system" ? "home.guide.system" : "home.guide.voice";
   const waiting = !listening
@@ -72,11 +81,15 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
         {/* What it does and for how long is never cut: in a narrow card the application and the note
             about the preview give way. */}
         <span className="inline-flex shrink-0 items-center gap-2">
-          <Lamp size={8} pulse className={polishing ? POLISH_LAMP : MODE_LAMP[mode]} />
+          {done ? (
+            <Icon name="check" size={14} strokeWidth={2.4} className="text-fn-ok-icon" />
+          ) : (
+            <Lamp size={8} pulse className={polishing ? POLISH_LAMP : MODE_LAMP[mode]} />
+          )}
           <span
             className={cx(
               "shrink-0 text-body font-semibold whitespace-nowrap tabular-nums",
-              polishing ? POLISH_TEXT : MODE_TEXT[mode],
+              done ? "text-fn-ok-text" : polishing ? POLISH_TEXT : MODE_TEXT[mode],
             )}
             title={label.text}
             data-testid="home-phase">
@@ -124,7 +137,7 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
         {committed === "" && current === "" ? (
           <p className="my-auto text-section font-normal text-fg-subtle">{waiting}</p>
         ) : (
-          <p className="break-words text-fg" data-user-text>
+          <p className={cx("break-words", previewed ? "text-fg-muted" : "text-fg")} data-user-text>
             {committed}
             {liveTextGap(committed, current)}
             {current !== "" && <span className="text-fg-muted">{current}</span>}
@@ -143,10 +156,12 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
           label={null}
           className="min-w-0 flex-1"
         />
-        <Button data-testid="home-cancel" onClick={onCancel}>
-          {t("common.cancel")}
-          {cancelKeyWorks(state.hotkey) && <Keycap size="sm">Esc</Keycap>}
-        </Button>
+        {!done && (
+          <Button data-testid="home-cancel" onClick={onCancel}>
+            {t("common.cancel")}
+            {cancelKeyWorks(state.hotkey) && <Keycap size="sm">Esc</Keycap>}
+          </Button>
+        )}
         {listening && (
           <Button variant="soft" data-testid="home-finish" onClick={onFinish}>
             {t("home.guide.complete")}

@@ -1,7 +1,14 @@
-import { stopKeys, takeEndsOnPress, takeKeys, takePhaseLabel } from "@voltip/shared";
+import {
+  livePreviewText,
+  stopKeys,
+  takeEndsOnPress,
+  takeKeys,
+  takePhaseLabel,
+} from "@voltip/shared";
 import { Button, Card, type LevelHistory, cx, useI18n, useUiState } from "@voltip/ui";
 import { type ReactNode, useState } from "react";
 import { useRouter } from "../../app/router";
+import { resultCardFor } from "../../pages/Overlay";
 import { type RecordingSourceState, SourceSwitch } from "../audio/RecordingSource";
 import type { DictationControls } from "../dictation/useDictation";
 import { KeyCaps } from "./KeyCaps";
@@ -84,6 +91,17 @@ export function GuideCard({
   const held = status.kind !== "dictation" || heldIn === status.session;
   const target = t(`home.guide.target.${state.engines.inject === "paste" ? "paste" : "clipboard"}`);
   const label = takePhaseLabel(status, now, locale);
+  // A take whose words were here ends with the text that went in. One that did not arrive has its
+  // text on the overlay's card, which may stay for as long as nobody closes it.
+  const worded =
+    phase.phase === "listening"
+      ? phase.live !== undefined && livePreviewText(phase.live) !== ""
+      : phase.phase === "processing" && (phase.preview ?? "") !== "";
+  const [wordedIn, setWordedIn] = useState<number | undefined>(undefined);
+  if (worded && wordedIn !== status.session) setWordedIn(status.session);
+  const covered =
+    busy ||
+    (phase.phase === "done" && resultCardFor(status) === undefined && wordedIn === status.session);
   // The end of a take (`已写入 12 字`) takes the explanation's place for as long as it stands.
   const ended = !busy && phase.phase !== "idle";
   const how =
@@ -125,8 +143,8 @@ export function GuideCard({
         <div className="relative flex min-h-[10.75rem] min-w-0 flex-1 flex-col">
           {/* It keeps its room while a take covers it. */}
           <div
-            inert={busy}
-            className={cx("flex flex-1 flex-col gap-3", busy && "invisible")}
+            inert={covered}
+            className={cx("flex flex-1 flex-col gap-3", covered && "invisible")}
             data-testid="home-guide">
             <h2 className="flex min-h-[1.5em] flex-wrap items-center gap-x-[0.4em] gap-y-1 pt-1 text-title leading-tight font-bold text-fg">
               {problem !== undefined ? (
@@ -174,7 +192,7 @@ export function GuideCard({
                   </Button>
                 )}
               </div>
-              {ended && (
+              {ended && !covered && (
                 <p
                   className={cx(
                     "absolute inset-x-0 top-0 line-clamp-2",
@@ -198,7 +216,7 @@ export function GuideCard({
               />
             </div>
           </div>
-          {busy && (
+          {covered && (
             <LiveTake
               status={status}
               now={now}

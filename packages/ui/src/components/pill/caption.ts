@@ -5,8 +5,10 @@ export interface PillLiveCaption {
   committed: string;
   current: string;
   injected?: string;
+  /** All of it is a preview: the take's text is recognised once the recording is over. */
+  provisional?: boolean;
   /** The preview tag naming whose words these are (`预览 豆包语音`, docs/dictation.md §11.10); plain
-   *  `预览` when absent, and none when empty: the service that recognises writes them. */
+   *  `预览` when absent, and none when empty: they are the take's text. */
   tag?: string;
 }
 
@@ -48,6 +50,7 @@ export function clipLiveCaption(
     ...(live.injected === undefined ? {} : { injected: shownInjected }),
     committed: shownCommitted,
     current: shownCurrent,
+    ...(live.provisional === undefined ? {} : { provisional: live.provisional }),
     // The tag names whose words these are (§11.10); clipping the words does not change that.
     ...(live.tag === undefined ? {} : { tag: live.tag }),
     clipped: true,

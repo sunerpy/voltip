@@ -178,6 +178,9 @@ export const zhTW: Messages = {
       livePreview: "預覽",
       /** docs/dictation.md §11.10: whose words the pill shows, after 預覽. */
       livePreviewFrom: "預覽 {source}",
+      /** docs/dictation.md §39.6: what the pill shows in place of the preview. */
+      recognised: "辨識結果",
+      finalText: "最終文字",
       /** The short names the preview tag uses. */
       sourceName: {
         builtin: "內建服務",
@@ -2210,7 +2213,7 @@ export const zhTW: Messages = {
       realtimeHiddenHelp:
         "邊說邊辨識：說話時就開始辨識，錄音結束後只等最後一句；「服務商的即時文字」已關閉，懸浮窗不顯示服務商的文字。",
       previewHelp:
-        "說話時由內建服務顯示預覽，通常每秒更新一到兩次，已顯示的文字會隨後面的內容修正；錄音結束後辨識整段錄音。",
+        "說話時由內建服務顯示預覽，通常每秒更新兩到四次，已顯示的文字會隨後面的內容修正；錄音結束後辨識整段錄音。",
       wholeHelp: "錄音結束後辨識整段錄音。",
       wholePreviewHelp:
         "錄音結束後辨識整段錄音；想在說話時看到文字，可在「設定 › 說話」中開啟「本機模型預覽」並下載它的模型。",
@@ -2219,7 +2222,7 @@ export const zhTW: Messages = {
        *  each sentence whatever 服務商的即時文字 says; the switch decides what the pill shows: its
        *  preview, the Live preview model's words, or none. */
       streamingPreviewHelp:
-        "使用「邊說邊辨識」或「邊說邊輸入」時，每句話說完由內建服務辨識，錄音結束後只辨識最後一句；說話時由內建服務顯示預覽，通常每秒更新一到兩次。",
+        "使用「邊說邊辨識」或「邊說邊輸入」時，每句話說完由內建服務辨識，錄音結束後只辨識最後一句；說話時由內建服務顯示預覽，通常每秒更新兩到四次。",
       streamingLocalHelp:
         "使用「邊說邊辨識」或「邊說邊輸入」時，每句話說完由內建服務辨識，錄音結束後只辨識最後一句；說話時由本機的「即時預覽」模型顯示預覽。",
       streamingHiddenHelp:

@@ -66,7 +66,8 @@ export function Words({
   );
 }
 
-/** The words being spoken, in their three tones, and the cursor after them. */
+/** The words being spoken, in their three tones, and the cursor after them. A preview has one tone:
+ *  none of it is the take's text yet. */
 export function LiveWords({
   live,
   size,
@@ -95,7 +96,9 @@ export function LiveWords({
             {injected}
           </span>
         )}
-        <span data-testid="pill-live-committed">
+        <span
+          className={cx(live.provisional === true && "text-pill-muted")}
+          data-testid="pill-live-committed">
           {liveTextGap(injected, committed)}
           {committed}
         </span>

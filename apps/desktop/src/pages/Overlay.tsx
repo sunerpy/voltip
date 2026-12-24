@@ -300,18 +300,22 @@ export function takeLanguage(
  *  preview keeps showing what it had; `pillLiveNotice` says what that means for the take). Under
  *  `live_inject` (docs/dictation.md §12) the first `injected` committed sentences are already in
  *  the front app and come back as the fainter `injected` part. The tag names whose words they are
- *  (§11.10), and is empty where it is the service that recognises (`recognition`), named beside it. */
+ *  (§11.10); without `streaming` they are all a preview. */
 export function pillLiveCaption(
   live:
-    | Pick<LiveText, "committed" | "current" | "degraded" | "injected" | "source" | "provider">
+    | (Pick<LiveText, "committed" | "current" | "degraded" | "injected" | "source" | "provider"> &
+        Partial<Pick<LiveText, "streaming">>)
     | undefined,
   { recognition, locale = DEFAULT_LOCALE }: { recognition?: ProviderId; locale?: Locale } = {},
 ): PillLiveCaption | undefined {
   if (live === undefined) return undefined;
   const parts = liveCaptionParts(live);
   if (parts.committed.length === 0 && parts.current.length === 0) return undefined;
-  const tag =
-    live.source === undefined ? {} : { tag: livePreviewTag(live, { recognition, locale }) };
+  const tag = {
+    // What was pasted already is no preview.
+    ...(live.streaming === false && live.injected <= 0 ? { provisional: true } : {}),
+    ...(live.source === undefined ? {} : { tag: livePreviewTag(live, { recognition, locale }) }),
+  };
   if (live.injected <= 0) return { ...parts, ...tag };
   return {
     injected: joinLiveText(live.committed.slice(0, live.injected).map((s) => s.text)),
@@ -937,6 +941,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
               ? phase.text
               : undefined
         }
+        final={phase.phase === "processing" && phase.stage === "inserting"}
         label={
           phase.phase === "processing"
             ? label.text

@@ -907,11 +907,21 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       expect(
         pillLiveCaption({ committed: [], current: "", degraded: "x", injected: 0 }),
       ).toBeUndefined();
-      expect(pillLiveCaption(last)).toEqual({ committed, current: last.current });
+      expect(pillLiveCaption(last)).toEqual({
+        committed,
+        current: last.current,
+        provisional: true,
+      });
+      // The words of a streaming model are the take's own text, not a preview.
+      expect(pillLiveCaption({ ...last, streaming: true })).toEqual({
+        committed,
+        current: last.current,
+      });
       // A preview that says where it comes from gets the tag naming that source.
       expect(pillLiveCaption({ ...last, source: "local" })).toEqual({
         committed,
         current: last.current,
+        provisional: true,
         tag: "预览 本机",
       });
       expect(
@@ -919,7 +929,12 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
           { ...last, source: "stream", provider: "volcengine_speech" },
           { recognition: "builtin", locale: "en" },
         ),
-      ).toEqual({ committed, current: last.current, tag: "Preview: Doubao Speech" });
+      ).toEqual({
+        committed,
+        current: last.current,
+        provisional: true,
+        tag: "Preview: Doubao Speech",
+      });
       expect(
         pillLiveCaption(
           { ...last, injected: 1, source: "cloud", provider: "builtin" },
@@ -1088,7 +1103,8 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
             builtIn: { asr: { model: MOCK_ENGINE_BUILTIN.asr_model, key: true, preview: true } },
             models,
           },
-          names: "麦克风内置服务",
+          // The same service recognises the whole take once more: these words are a preview.
+          names: "麦克风内置服务预览",
           source: "cloud",
         },
         { options: realtime({}), names: "麦克风百炼", source: "stream" },
@@ -1235,6 +1251,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       expect(pillLiveCaption({ ...live, injected: 0 })).toEqual({
         committed,
         current: live.current,
+        provisional: true,
       });
       // A locked take without a live preview still shows the lock (no streaming model needed).
       await act(async () => {

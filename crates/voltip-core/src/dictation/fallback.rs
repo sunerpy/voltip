@@ -240,17 +240,20 @@ pub struct ChainPolicy {
     /// Count timeouts as outages. A long generation may still finish and be billed on the
     /// first service, so a timeout there ends the request without marking the model.
     pub retry_timeouts: bool,
+    /// Count a refusal for asking too often as an outage. One of a preview says nothing about the
+    /// take: it is a preview less, and the take is still asked of the selected model.
+    pub rate_limits: bool,
 }
 
 impl ChainPolicy {
     /// A recognition chain ([`ASR_DEADLINE`]).
     pub const fn asr(on_outage: bool) -> Self {
-        Self { on_outage, deadline: ASR_DEADLINE, retry_timeouts: true }
+        Self { on_outage, deadline: ASR_DEADLINE, retry_timeouts: true, rate_limits: true }
     }
 
     /// A clean-up and edit chain ([`REFINE_DEADLINE`]).
     pub const fn refine(on_outage: bool) -> Self {
-        Self { on_outage, deadline: REFINE_DEADLINE, retry_timeouts: true }
+        Self { on_outage, deadline: REFINE_DEADLINE, retry_timeouts: true, rate_limits: true }
     }
 }
 
@@ -336,6 +339,7 @@ where
                 refused = Some(e);
             }
             Err(e @ DictationError::Unreachable { cause: Outage::Timeout | Outage::Server(504), .. }) if !policy.retry_timeouts => return Err(e),
+            Err(e @ DictationError::RateLimited { .. }) if !policy.rate_limits => return Err(e),
             Err(e) if policy.on_outage && e.is_outage() => {
                 tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, failure = %logged::failure(&e), "the model failed; trying the next model");
                 // A service that said how long to wait is left alone that long (at most a day).
@@ -410,8 +414,8 @@ impl Transcriber for FallbackTranscriber {
     }
 
     async fn transcribe_as(&self, wav: &[u8], language: Option<&str>, glossary: &[String], call: &crate::usage::AsrCall) -> Result<Transcript, DictationError> {
-        let (mut transcript, served) =
-            first_available(&self.links, &self.ledger, self.policy, |port| port.transcribe_as(wav, language, glossary, call)).await?;
+        let policy = ChainPolicy { rate_limits: call.purpose != crate::usage::UsagePurpose::Preview, ..self.policy };
+        let (mut transcript, served) = first_available(&self.links, &self.ledger, policy, |port| port.transcribe_as(wav, language, glossary, call)).await?;
         if transcript.model.is_none() {
             transcript.model = Some(served.model);
         }
@@ -459,6 +463,10 @@ impl StreamingTranscriber for LinkStream {
 
     fn warm(&self) {
         self.inner.warm();
+    }
+
+    fn chunk_samples(&self) -> usize {
+        self.inner.chunk_samples()
     }
 }
 
@@ -1020,6 +1028,25 @@ mod tests {
             assert_eq!(second.calls(), 0, "{refusal:?}");
             assert_eq!(ledger.retry_at(&asr("m0")), None, "{refusal:?}");
         }
+    }
+
+    /// A preview is asked for several times a second. Refused for that, it is a preview less: it
+    /// used to mark the service, and the take went to a fallback model the user may pay for.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_preview_refused_for_asking_too_often_does_not_move_the_take() {
+        use crate::usage::AsrCall;
+        let busy = DictationError::RateLimited { service: ServiceKind::Asr, detail: "ASR rate limited".into(), retry_after_ms: None };
+        let (ledger, _) = fresh();
+        let (first, second) = (Arc::new(FakeTranscriber::failing(busy.clone())), Arc::new(FakeTranscriber::ok("候补")));
+        let t = chain(&[&first, &second], &ledger, true);
+        assert_eq!(t.transcribe_as(&wav(), None, &[], &AsrCall::preview(None)).await.unwrap_err(), busy);
+        assert_eq!((second.calls(), ledger.retry_at(&asr("m0"))), (0, None));
+        // The take's own request still moves on.
+        assert_eq!(t.transcribe_as(&wav(), None, &[], &AsrCall::take(None)).await.unwrap().text, "候补");
+        // An outage a preview runs into is one for the take too.
+        let (ledger, _) = fresh();
+        let down = Arc::new(FakeTranscriber::failing(unreachable(Outage::Network, "ASR network error: connection reset")));
+        assert_eq!(chain(&[&down, &second], &ledger, true).transcribe_as(&wav(), None, &[], &AsrCall::preview(None)).await.unwrap().text, "候补");
     }
 
     /// A model that failed is skipped for a minute, or as long as a 429 asked; the next requests

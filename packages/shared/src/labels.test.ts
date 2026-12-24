@@ -655,14 +655,21 @@ describe("whose words the live preview shows (docs/dictation.md §11.10)", () =>
     expect(livePreviewTag({ source: "cloud", provider: "local" }, { recognition: "builtin" })).toBe(
       "预览 本机",
     );
-    // The same service writes both: it is named once.
+    // The same service writes both: it is named once, and the words are still a preview.
     expect(
       livePreviewTag({ source: "cloud", provider: "builtin" }, { recognition: "builtin" }),
-    ).toBe("");
-    expect(livePreviewTag({ source: "local" }, { recognition: "local" })).toBe("");
+    ).toBe("预览");
+    expect(livePreviewTag({ source: "local" }, { recognition: "local" })).toBe("预览");
+    // The selected service's words are none where they are the take's text; another one is named.
     expect(
-      livePreviewTag({ source: "stream", provider: "aliyun" }, { recognition: "aliyun" }),
+      livePreviewTag(
+        { source: "stream", provider: "aliyun", streaming: true },
+        { recognition: "aliyun" },
+      ),
     ).toBe("");
+    expect(livePreviewTag({ source: "local", streaming: true }, { recognition: "builtin" })).toBe(
+      "预览 本机",
+    );
     // Whose text it is, by itself, and a core that does not say it.
     expect(livePreviewTag({ source: "cloud", provider: "builtin" })).toBe("预览 内置服务");
     expect(livePreviewTag({}, { recognition: "builtin" })).toBe("预览");

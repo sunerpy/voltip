@@ -5,8 +5,8 @@ import {
   defaultOverlayStyle,
   zhT,
 } from "@voltip/shared";
-import { MockBackend } from "@voltip/shared/mock";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MOCK_ENGINE_BUILTIN, MockBackend } from "@voltip/shared/mock";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../test/render";
 import { ownColor } from "./OverlayPart";
@@ -55,6 +55,34 @@ describe("Settings · 悬浮窗", () => {
       expect(pill().queryByTestId("pill-box")).toBeNull();
     });
     expect(pill().getByTestId("pill-capsule")).toBeInTheDocument();
+  });
+
+  // The picture said 预览 of words that are the take's text, and drew a preview in their colour.
+  it("regression: the words of the picture have the tag and the colour the pill would give them", async () => {
+    const builtIn = {
+      asr: { model: MOCK_ENGINE_BUILTIN.asr_model, key: true, preview: true },
+      llm: { model: MOCK_ENGINE_BUILTIN.refine_model, key: true },
+    };
+    const backend = new MockBackend({ builtIn });
+    renderApp({ path: "/settings/appearance", backend });
+    await screen.findByTestId("overlay-preview");
+    expect(backend.peek().engines).toMatchObject({ preview_source: "cloud" });
+    const words = () => pill().getByTestId("pill-live-committed");
+    expect(pill().getByTestId("pill-live-tag")).toHaveTextContent(/^预览$/);
+    expect(words()).toHaveClass("text-pill-muted");
+    // 边说边识别: each sentence is the take's text once it is said. A translation runs whole.
+    await act(async () => {
+      await backend.invoke("settings_set_engines", {
+        engines: { ...backend.peek().settings.engines, output_mode: "streaming_final" },
+      });
+    });
+    await waitFor(() => {
+      expect(pill().queryByTestId("pill-live-tag")).toBeNull();
+    });
+    expect(words()).not.toHaveClass("text-pill-muted");
+    await userEvent.setup().click(await radio("预览内容", "翻译"));
+    expect(pill().getByTestId("pill-live-tag")).toHaveTextContent(/^预览$/);
+    expect(words()).toHaveClass("text-pill-muted");
   });
 
   it("the preview hangs from the top when the pill does", async () => {

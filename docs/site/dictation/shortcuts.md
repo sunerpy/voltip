@@ -85,7 +85,7 @@ These can still cover the overlay:
 
 ### Live text while you speak
 
-The words the overlay shows while you record come from the provider's real-time recognition or from the local model on this computer, and the overlay says where they come from: a service that both recognises and previews is named once, as in **Mic · Built-in**; another source of the preview is named beside it, as in **Mic · Built-in · Preview: This computer**. They are a preview only; the final text follows the [output mode](/dictation/output#output-modes) and takes the place of the preview when it is inserted.
+The words the overlay shows while you record come from the provider's real-time recognition or from the local model on this computer, and the overlay says where they come from: a service that both recognises and previews is named once, as in **Mic · Built-in · Preview**; another source of the preview is named beside it, as in **Mic · Built-in · Preview: This computer**. With the **All at once** output mode they are a preview only, shown in grey. The final text follows the [output mode](/dictation/output#output-modes): once the speech is recognised, the overlay shows the recognised text, marked **Recognised text**, and when it is inserted, the inserted text, marked **Final text**.
 
 Two notices can appear above the waveform while you record:
 
@@ -93,8 +93,8 @@ Two notices can appear above the waveform while you record:
 - **Window changed · the rest will be copied**: with **Type as you speak**, another window came to the front, so the next sentences are not typed; they are copied when the recording ends. See [Switching windows while it processes](/dictation/output#switching-windows-while-it-processes).
 
 <ScreenFigure src="/screens/overlay-live-en-light.webp" dark="/screens/overlay-live-en-dark.webp" width="1376" height="328"
-  alt="The overlay while recording: the first line of the text box shows Mic · Built-in and the timer, with the words being spoken, Pull this logic out into a helper, under it; the capsule has the waveform and two buttons."
-  caption="With the built-in service, the overlay reads Mic · Built-in." />
+  alt="The overlay while recording: the first line of the text box shows Mic · Built-in · Preview and the timer, with the words being spoken, Pull this logic out into a helper, under it; the capsule has the waveform and two buttons."
+  caption="With the built-in service, the overlay reads Mic · Built-in · Preview." />
 
 **Live preview** under **Settings → Speaking → Language and text → More options** has two switches, both on by default:
 
