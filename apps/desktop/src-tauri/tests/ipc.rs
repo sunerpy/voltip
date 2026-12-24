@@ -1914,12 +1914,13 @@ fn live_preview_events_carry_partials_and_the_processing_preview() {
             assert_eq!(ev["phase"]["live"]["committed"][0]["text"], "你好，世界。");
             assert_eq!(ev["phase"]["live"]["committed"][0]["start_ms"], 0);
             assert_eq!(ev["phase"]["live"]["committed"][0]["end_ms"], 400);
-            let st = wait_state(&webview, |s| matches!(&s.dictation.phase, DictationPhase::Listening { live: Some(l), .. } if l.current == "今天"));
+            // The script's last word: held back at first, it goes out once its time comes, and nothing follows it.
+            let st = wait_state(&webview, |s| matches!(&s.dictation.phase, DictationPhase::Listening { live: Some(l), .. } if l.current == "今天天气"));
             assert!(matches!(&st.dictation.phase, DictationPhase::Listening { ready: true, .. }));
             assert_eq!(invoke(&webview, "dictation_stop", json!({})), Ok(Value::Null));
             let ev = wait_event(&rx, "dictation/processing", |e| e["type"] == "dictation" && e["phase"]["phase"] == "processing");
             assert_eq!(ev["phase"]["stage"], "transcribing");
-            assert_eq!(ev["phase"]["preview"], "你好，世界。今天", "committed + current carried into processing: {ev}");
+            assert_eq!(ev["phase"]["preview"], "你好，世界。今天天气", "committed + current carried into processing: {ev}");
             let st = wait_state(&webview, |s| s.dictation.phase.is_terminal());
             assert!(matches!(&st.dictation.phase, DictationPhase::Done { text, .. } if text == fakes::FAKE_TRANSCRIPT), "{:?}", st.dictation.phase);
             assert_eq!(streaming.opens(), 1);
