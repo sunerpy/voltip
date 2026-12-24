@@ -24,10 +24,10 @@
 //! (docs/dictation.md §39.3, [`shown_at`]).
 //!
 //! Height (docs/dictation.md §39.10): the window has the pill's own height until the page asks for
-//! more ([`resize`], through `overlay_resize`); it then grows away from the pill, which stays where
-//! it is. Place and height are set in one step ([`put_window`]), and hiding gives the window its own
-//! height back. Only the pill in it takes clicks ([`take_clicks`]): what is around and between its
-//! parts leaves them to the application behind.
+//! more ([`resize`], through `overlay_resize`), hidden or not; it then grows away from the pill,
+//! which stays where it is. Place and height are set in one step ([`put_window`]), and hiding gives
+//! the window its own height back. Only the pill in it takes clicks ([`take_clicks`]): what is
+//! around and between its parts leaves them to the application behind.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -111,6 +111,8 @@ pub struct OverlaySlot {
     dropped: Mutex<Option<Dropped>>,
     /// The height the page asked for and where the window goes for it (docs/dictation.md §39.10).
     extent: Mutex<Extent>,
+    /// The rectangle the window was given last ([`settle`]), in physical pixels.
+    placed: Mutex<Option<Rect>>,
     /// The place the pill was shown at last.
     place: Mutex<PillPlace>,
     /// The take (`DictationStatus.session`) whose hint was shown last ([`hint_wanted`]).
@@ -133,6 +135,7 @@ impl Default for OverlaySlot {
             pending_hide: AtomicBool::new(false),
             dropped: Mutex::new(None),
             extent: Mutex::new(Extent::default()),
+            placed: Mutex::new(None),
             place: Mutex::new(PillPlace::default()),
             hinted: Mutex::new(None),
             clicks: Mutex::new(None),
@@ -181,6 +184,11 @@ impl OverlaySlot {
     /// The window was hidden: the next [`reveal`] shows it anew.
     pub fn hidden(&self) {
         *self.revealed.lock() = None;
+    }
+
+    /// The rectangle the window was given last, on screen or not; a drag moves it from there.
+    pub fn placed(&self) -> Option<Rect> {
+        *self.placed.lock()
     }
 
     /// Whether the pill can be dragged in this session (docs/dictation.md §38): the session's
@@ -244,6 +252,13 @@ impl PillPlace {
     pub fn of(settings: &Settings) -> Self {
         Self { placement: settings.overlay, position: settings.overlay_position.clone() }
     }
+
+    /// Where the pill comes up, if it does: with the pill off, what shows all the same ([`shown_at`])
+    /// has the spot of a pill at the bottom, or the one the user drags it to.
+    fn in_force(&self) -> Self {
+        let placement = if self.placement == OverlayPlacement::Off { OverlayPlacement::Bottom } else { self.placement };
+        Self { placement, position: self.position.clone() }
+    }
 }
 
 /// The pill window as the show path sees it ([`reveal`]); a fake in the tests.
@@ -280,8 +295,8 @@ impl<R: Runtime> PillSurface for tauri::WebviewWindow<R> {
 /// the debug opaque one, [`DEV_OPAQUE_OVERLAY_ENV`]) gets its transparency again first, on a show
 /// and when the state changes on screen: a restart of dwm.exe took it, and the transparent area
 /// was black from then on (docs/dictation.md §37, issue #287). The live preview's updates of one
-/// state (every 80 ms at most) leave it alone.
-pub fn reveal<S: PillSurface>(surface: &S, slot: &OverlaySlot, kind: &str, transparent: bool) -> tauri::Result<()> {
+/// state (every 80 ms at most) leave it alone. `true` when the window was hidden until now.
+pub fn reveal<S: PillSurface>(surface: &S, slot: &OverlaySlot, kind: &str, transparent: bool) -> tauri::Result<bool> {
     let visible = surface.is_visible();
     let fresh = {
         let mut revealed = slot.revealed.lock();
@@ -297,7 +312,7 @@ pub fn reveal<S: PillSurface>(surface: &S, slot: &OverlaySlot, kind: &str, trans
     if !visible {
         surface.show()?;
     }
-    Ok(())
+    Ok(!visible)
 }
 
 /// Whether the pill window is made transparent: always, but for the debug opaque one.
@@ -307,10 +322,14 @@ fn transparent_window() -> bool {
 
 /// [`reveal`] the managed pill window.
 fn reveal_window<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>, kind: &str) -> tauri::Result<()> {
-    match app.try_state::<OverlaySlot>() {
-        Some(slot) => reveal(window, &slot, kind, transparent_window()),
+    let slot = app.try_state::<OverlaySlot>();
+    let shown = match &slot {
+        Some(slot) => reveal(window, slot, kind, transparent_window()),
         None => reveal(window, &OverlaySlot::default(), kind, transparent_window()),
     }?;
+    if shown {
+        tracing::debug!(kind, rect = ?slot.and_then(|slot| slot.placed()), "overlay window shown");
+    }
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     watch_pointer(app);
     Ok(())
@@ -500,7 +519,8 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
         }
         if let Some(slot) = app.try_state::<OverlaySlot>() {
             slot.hidden();
-            // The next show starts with the pill alone; a page that needs more asks again.
+            // The next show starts with the pill alone. A page that needs more asks again as soon as
+            // it hears of it, and the hidden window has that height before the next take ([`resize`]).
             slot.extent.lock().ask(OVERLAY_HEIGHT);
             let place = slot.place.lock().clone();
             if let Some(spot) = spot(&app, &place) {
@@ -530,15 +550,11 @@ pub fn pill_for(phase: &DictationPhase) -> Option<&'static str> {
 /// Where the pill shows for a take of `kind` in `phase` with `place` in the settings; `None` when it
 /// does not. With the pill off that is nowhere, but for a question's answer (docs/dictation.md
 /// §39.3), which goes into no application, and for the hint that a question or a translation came to
-/// nothing ([`hint_wanted`]): without them nothing would say so. They have the spot of a pill at the
-/// bottom, or the one the user drags it to.
+/// nothing ([`hint_wanted`]): without them nothing would say so.
 pub fn shown_at(phase: &DictationPhase, kind: TakeKind, place: &PillPlace) -> Option<PillPlace> {
     pill_for(phase)?;
-    if place.placement != OverlayPlacement::Off {
-        return Some(place.clone());
-    }
-    (matches!(phase, DictationPhase::Replied { .. }) || hint_wanted(phase, kind, place.placement))
-        .then(|| PillPlace { placement: OverlayPlacement::Bottom, position: place.position.clone() })
+    let shows = place.placement != OverlayPlacement::Off || matches!(phase, DictationPhase::Replied { .. }) || hint_wanted(phase, kind, place.placement);
+    shows.then(|| place.in_force())
 }
 
 /// Whether the pill, which is off, says in one line that a question or a translation failed
@@ -879,11 +895,17 @@ fn settle<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>, spot
     let news = slot.extent.lock().settle(spot);
     let (handle, target) = (app.clone(), window.clone());
     if let Err(e) = window.run_on_main_thread(move || {
-        let to = handle.try_state::<OverlaySlot>().and_then(|slot| slot.extent.lock().target());
-        if let Some((rect, scale)) = to
-            && let Err(e) = put_window(&target, rect, scale)
-        {
+        let Some(slot) = handle.try_state::<OverlaySlot>() else { return };
+        let to = slot.extent.lock().target();
+        let Some((rect, scale)) = to else { return };
+        if let Err(e) = put_window(&target, rect, scale) {
             tracing::warn!(error = %e, ?rect, "overlay window not placed");
+            return;
+        }
+        // Every status of a take comes through here; only a new rectangle is written down.
+        let before = slot.placed.lock().replace(rect);
+        if before != Some(rect) {
+            tracing::debug!(?rect, scale, visible = PillSurface::is_visible(&target), "overlay window placed");
         }
     }) {
         tracing::warn!(error = %e, "overlay placement not scheduled");
@@ -956,18 +978,18 @@ fn put_window<R: Runtime>(window: &tauri::WebviewWindow<R>, rect: Rect, _scale: 
         .map_err(|e| e.to_string())
 }
 
-/// The place in force: the settings', or the one the pill was shown at last while they show none.
+/// The place where the pill comes up next, by the settings; the one it was shown at last while there
+/// are none.
 fn place_in_force<R: Runtime>(app: &AppHandle<R>, slot: &OverlaySlot) -> PillPlace {
-    match app.try_state::<Bridge>().map(|bridge| PillPlace::of(&bridge.state().settings)) {
-        Some(place) if place.placement != OverlayPlacement::Off => place,
-        _ => slot.place.lock().clone(),
-    }
+    app.try_state::<Bridge>().map_or_else(|| slot.place.lock().clone(), |bridge| PillPlace::of(&bridge.state().settings).in_force())
 }
 
 /// The page needs a window of `height` logical pixels (docs/dictation.md §39.10): the pill stays
-/// where it is and the window grows away from it. The answer is what the window has from now on;
-/// before the pill is on screen, what it will have there. A pill in the user's hand keeps its
-/// window, and the page hears of the new one once it is let go ([`OVERLAY_EXTENT_EVENT`]).
+/// where it is and the window grows away from it. The answer is what the window has from now on, on
+/// screen or not: a show that changed its height would come up with what the page had drawn for the
+/// old one, at the top of a window that grew upwards, and the pill would drop to its place a moment
+/// later. A pill in the user's hand keeps its window, and the page hears of the new one once it is
+/// let go ([`OVERLAY_EXTENT_EVENT`]).
 pub fn resize<R: Runtime>(app: &AppHandle<R>, height: f64) -> PillExtent {
     let Some(slot) = app.try_state::<OverlaySlot>() else { return Extent::default().told() };
     slot.extent.lock().ask(height);
@@ -975,16 +997,11 @@ pub fn resize<R: Runtime>(app: &AppHandle<R>, height: f64) -> PillExtent {
         return slot.extent.lock().told();
     }
     let Some(window) = app.get_webview_window(OVERLAY_LABEL) else { return slot.extent.lock().expect(None) };
-    let spot = spot(app, &place_in_force(app, &slot));
-    match spot {
-        Some(spot) if window.is_visible().unwrap_or(false) => {
-            // The answer tells the page; no event has to.
-            let told = slot.extent.lock().expect(Some(&spot));
-            settle(app, &window, &spot);
-            told
-        }
-        spot => slot.extent.lock().expect(spot.as_ref()),
-    }
+    let Some(spot) = spot(app, &place_in_force(app, &slot)) else { return slot.extent.lock().expect(None) };
+    // The answer tells the page; no event has to.
+    let told = slot.extent.lock().expect(Some(&spot));
+    settle(app, &window, &spot);
+    told
 }
 
 /// The size of the pill's window in physical pixels on a monitor of `scale`, with the pill alone.
@@ -1481,6 +1498,21 @@ mod tests {
                 for phase in phases.iter().skip(1).chain([&replied]) {
                     assert_eq!(shown_at(phase, TakeKind::Dictation, &on), Some(on.clone()), "{phase:?}");
                 }
+            }
+        }
+    }
+
+    /// docs/dictation.md §39.10: with the pill off only an answer and a hint come up, at the bottom or
+    /// where the user dragged the pill. The hidden window waited at the place of the last pill, for
+    /// one at the top at the wrong end: the first answer was drawn there and then jumped.
+    #[test]
+    fn regression_a_pill_that_is_off_waits_where_an_answer_comes_up() {
+        let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
+        for position in [None, Some(OverlayPosition { monitor: None, x: 3, y: 4 })] {
+            let at = |placement| PillPlace { placement, position: position.clone() };
+            assert_eq!(at(OverlayPlacement::Off).in_force(), at(OverlayPlacement::Bottom));
+            for placement in [OverlayPlacement::Off, OverlayPlacement::Bottom, OverlayPlacement::Top] {
+                assert_eq!(shown_at(&replied, TakeKind::Ask, &at(placement)), Some(at(placement).in_force()), "{placement:?}");
             }
         }
     }

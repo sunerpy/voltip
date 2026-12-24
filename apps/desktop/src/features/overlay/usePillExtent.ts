@@ -6,13 +6,21 @@ import {
   type OverlayArea,
   type OverlayExtent,
   type OverlayPlacement,
+  type OverlayPosition,
   type OverlaySize,
   overlayExtentSchema,
 } from "@voltip/shared";
 import { PILL_METRICS } from "@voltip/ui";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 /** The shell tells the pill's page the height of its window and the side it grew on, when that is
  *  not what the page was answered (`voltip_desktop_lib::overlay::OVERLAY_EXTENT_EVENT`). */
@@ -25,6 +33,8 @@ export const BOXED_HEIGHT = 280;
 const SPARE = 12;
 /** The least a scrolling text keeps in a window that has no more room, in px. */
 const LEAST_TEXT = 48;
+/** How long a pill waits for its window's height before it shows as it is, in ms. */
+const LONGEST_WAIT = 300;
 
 export interface ExtentSource {
   available: () => boolean;
@@ -65,19 +75,30 @@ function windowPixels(source: ExtentSource): number {
   return Math.max(1, OVERLAY_WIDTH / window.innerWidth);
 }
 
+/** Whether the page has the height its window was given. The shell's word comes before the window's
+ *  new size does; a pixel or two go in the rounding of a scale. */
+function hasHeight(source: ExtentSource, extent: OverlayExtent): boolean {
+  return !source.available() || window.innerHeight * windowPixels(source) + 2 >= extent.height;
+}
+
 /** Keeps the pill's window as tall as what it shows, and tells the shell which parts of it are the
  *  pill, so that everything around them stays with the application behind it (docs/dictation.md
  *  §39.10). The window grows on one side of the capsule, which stays where it is; within one take it
  *  only grows. While it is hidden it already has the height the next take needs, so a take starts
- *  with its box in place. */
+ *  with its box in place. A take that comes sooner is painted once the page has that height: what
+ *  was drawn for a lower window is seen at the top of the taller one, away from the capsule's
+ *  place, until it is drawn again. */
 export function usePillExtent(
   backend: Backend,
   {
     placement,
+    position,
     size,
     boxed,
   }: {
     placement: OverlayPlacement;
+    /** Where the user dragged the pill. */
+    position: OverlayPosition | undefined;
     size: OverlaySize;
     /** A take in this look has a box. */
     boxed: boolean;
@@ -91,12 +112,53 @@ export function usePillExtent(
   });
   const unit = windowPixels(source);
   const edge = Math.max(0, OVERLAY_HEIGHT / 2 / unit - PILL_METRICS[size].height / 2);
-  // What the shell was asked for last, and the areas it was told.
-  const asked = useRef<{ height: number; areas: string } | undefined>(undefined);
+  const place = JSON.stringify([placement, position]);
+  // What the shell was asked for last, the areas it was told, where the pill went then, and whether
+  // it has answered.
+  const asked = useRef<
+    { height: number; areas: string; place: string; answered: boolean } | undefined
+  >(undefined);
+  // The pill in the window was painted, or how long it still waits.
+  const painted = useRef(false);
+  const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const hear = (extent: OverlayExtent): void => {
-    setTold((now) => (now.height === extent.height && now.grows === extent.grows ? now : extent));
+    // A pill that waits is looked at again, also when the answer is what the page knew.
+    const waits = wait.current !== undefined;
+    setTold((now) =>
+      !waits && now.height === extent.height && now.grows === extent.grows ? now : extent,
+    );
   };
+
+  /** Paints the first pill of a show only in a page that has its window's height, or after
+   *  `LONGEST_WAIT`. One that was painted stays, however its window changes. */
+  const reveal = useEffectEvent((extent: OverlayExtent) => {
+    const host = frame.current;
+    if (!host) return;
+    const show = (): void => {
+      clearTimeout(wait.current);
+      wait.current = undefined;
+      host.style.visibility = "";
+    };
+    if (host.firstElementChild === null) {
+      painted.current = false;
+      show();
+      return;
+    }
+    if (painted.current) return;
+    const request = asked.current;
+    const grows = request !== undefined && !request.answered && request.height > extent.height;
+    if (!grows && hasHeight(source, extent)) {
+      painted.current = true;
+      show();
+      return;
+    }
+    host.style.visibility = "hidden";
+    wait.current ??= setTimeout(() => {
+      painted.current = true;
+      show();
+    }, LONGEST_WAIT);
+  });
 
   /** Measures what is shown, gives a scrolling text the room there is, and asks for a window that
    *  has it all. */
@@ -120,23 +182,41 @@ export function usePillExtent(
     }
     height = Math.min(OVERLAY_MAX_HEIGHT, height);
     const key = JSON.stringify(areas ?? []);
-    // A page that shows nothing has no areas to correct.
-    if (asked.current?.height === height && (areas === undefined || asked.current.areas === key))
+    // A page that shows nothing has no areas to correct, but its window goes where the next take
+    // will be; one that shows a pill goes there with the take's next step.
+    if (
+      asked.current?.height === height &&
+      (areas === undefined ? asked.current.place === place : asked.current.areas === key)
+    )
       return;
-    asked.current = { height, areas: key };
-    backend.overlayResize(height, areas).then(hear, () => {
+    const request = { height, areas: key, place, answered: false };
+    asked.current = request;
+    const answer = (has: OverlayExtent): void => {
+      request.answered = true;
+      hear(has);
+    };
+    backend.overlayResize(height, areas).then(answer, () => {
       // A shell without this window: what is shown has the page it is on.
-      hear({ height, grows: extent.grows });
+      answer({ height, grows: extent.grows });
     });
   });
 
-  // After every render: what is shown is what decides, and it is told only what changed.
-  useEffect(() => {
+  // After every render, before it is painted: what is shown is what decides, and the shell is told
+  // only what changed.
+  useLayoutEffect(() => {
     fit(told);
+    reveal(told);
   });
+  useEffect(
+    () => () => {
+      clearTimeout(wait.current);
+    },
+    [],
+  );
 
   const refit = useEffectEvent(() => {
     fit(told);
+    reveal(told);
   });
   // The window got its new size, or text in the pill took another line without a render here.
   const watcher = useRef<ResizeObserver | undefined>(undefined);
@@ -160,8 +240,12 @@ export function usePillExtent(
   });
 
   const changed = useEffectEvent((extent: OverlayExtent) => {
-    // Hidden, the window went back to the capsule's height: the next take starts anew.
-    if (extent.height < (asked.current?.height ?? 0)) asked.current = undefined;
+    // Hidden, the window went back to the capsule's height: the next take starts anew, also one that
+    // the page heard of first.
+    if (extent.height < (asked.current?.height ?? 0)) {
+      asked.current = undefined;
+      if (extent.height <= OVERLAY_HEIGHT) painted.current = false;
+    }
     hear(extent);
     fit(extent);
   });

@@ -196,8 +196,12 @@ fn check(app: AppHandle<Wry>, loads: Loads) {
     overlay::hide(&pill.app);
     pill.expect_shown(false);
     assert_eq!(pill.news().as_deref(), Some(r#"{"height":64,"grows":"down"}"#));
-    // The page asks before the pill shows: answered at once, seen when it shows.
+    // The page asks before the pill shows, for the place in force: answered at once, and the hidden
+    // window has it from then on. A window that got it with the show came up with what the page had
+    // drawn for 64 px at the top of it, and the capsule dropped to its place a moment later.
     assert_eq!(pill.resize(150.0).height, 150);
+    let given = pill.app.state::<OverlaySlot>().placed().expect("the window was placed");
+    assert_eq!((given.x, given.y, given.width, given.height), (left, 24, 480, 150), "given to the hidden window");
     assert!(!pill.on_screen(), "a request shows nothing");
     pill.show(&bottom);
     pill.expect_shown(true);

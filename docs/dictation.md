@@ -4592,14 +4592,15 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 悬浮窗只有胶囊时是 480 × 64（逻辑像素），胶囊在这 64 的正中。胶囊上方或下方要显示文字框时，页面（`usePillExtent.ts`）量出内容的高度，调用 `overlay_resize { height, areas }`，窗口从胶囊向外变高，胶囊自己不动。规则在 `apps/desktop/src-tauri/src/pill_extent.rs`，窗口在 `overlay.rs`。
 
-- **高度**：限制在 64–460，向上取整；不是有限数时按 64。工作区放不下时更矮，但不低于 64。有文字框的样式从 280 起，放得下四行文字，说话时窗口不会一行一行变高；窗口隐藏时页面也按这个高度请求，下一次录音开始时文字框已经有位置。同一段录音里只变高，不变矮；要的高度超过 460 或工作区放不下时，文字在框内滚动。
+- **高度**：限制在 64–460，向上取整；不是有限数时按 64。工作区放不下时更矮，但不低于 64。有文字框的样式从 280 起，放得下四行文字，说话时窗口不会一行一行变高；窗口隐藏时页面也按这个高度请求，下一次录音开始时文字框已经有位置。不从 460 起：X11 上没有合成器时，透明的部分画成黑色；Windows 上判断悬浮窗是否被别的窗口盖住（§32.2），用的是整个窗口的矩形。窗口越高，这两处影响的范围越大。所以向上长时，很长的回答和 `minimal` 的卡片是在显示期间让窗口变高的。同一段录音里只变高，不变矮；要的高度超过 460 或工作区放不下时，文字在框内滚动。
 - **宽度**：窗口总是 480，胶囊、文字框和面板最宽到窗口两侧各留 8。Windows 的「文字大小」调大时页面变窄（125 % 时是 384，150 % 时是 320），它们随之变窄，文字换行，波形先收缩，按钮不收缩。
 - **方向**：在底部时底边不动，向上长；在顶部时顶边不动，向下长；拖动过的胶囊按设置里的「顶部」「底部」取首选方向。首选的一侧放不下最高的面板（460）就用另一侧，两侧都放不下用空间大的一侧。判断用的是最高的面板，不是这一次要的高度，所以面板变高时不会从胶囊的一侧跳到另一侧。
-- **回答**：`{ height, grows }`，窗口此后的高度，以及它长在胶囊的哪一侧（`up` 时胶囊在窗口底部，`down` 时在顶部）。悬浮窗还没显示时，回答的是显示时会有的尺寸。
-- **事件**：壳自己改变了尺寸或方向时（换了显示位置、松手、隐藏），向悬浮窗发 `voltip://overlay-extent { height, grows }`。页面自己的请求只有回答，没有事件。页面需要的高度与收到的不同时，再请求一次。
+- **回答**：`{ height, grows }`，窗口此后的高度，以及它长在胶囊的哪一侧（`up` 时胶囊在窗口底部，`down` 时在顶部）。悬浮窗隐藏时也立即改到这个尺寸，不等到显示：显示时才变高的话，网页还没有按新的高度重新排版，胶囊先出现在窗口顶部，再跳到底部。
+- **第一帧**：页面收到的高度可能比它自己的视口先到，录音紧跟着上一次隐藏开始时就是这样。所以每次显示的第一个画面，在视口达到回答的高度之前不画（`visibility: hidden`），视口每次变化时再看一次，最多等 300 ms。已经画出来的不再藏起来：窗口在显示期间变高、上一次的结果还在时开始下一次录音，都不经过这一步。
+- **事件**：壳自己改变了尺寸或方向时（换了显示位置、松手、隐藏），向悬浮窗发 `voltip://overlay-extent { height, grows }`。页面自己的请求只有回答，没有事件。页面需要的高度与收到的不同时，再请求一次；没有内容时改了显示位置，也再请求一次，窗口先到下一次录音要在的地方。悬浮窗关闭时只有 AI 助手的回答和失败提示会出现，窗口就在它们要出现的底部或拖动过的位置等着，不留在关闭前的位置（`PillPlace::in_force`）。
 - **拖动**（§38）：按住时不改窗口尺寸，请求只记下来，回答是现在的尺寸；松手后按胶囊落下的位置重新决定方向，再改到最后请求的高度。
 - **保存的位置**总是胶囊的，与窗口当时多高无关。
-- **隐藏**后恢复 480 × 64，再按页面的请求回到下一次录音要的高度；页面重新加载时也是（在它的脚本运行之前）。同一段录音从收音到处理、再到结果，高度保持不变。
+- **隐藏**后恢复 480 × 64，再按页面的请求回到下一次录音要的高度，这时窗口仍然隐藏；页面重新加载时也是（在它的脚本运行之前）。同一段录音从收音到处理、再到结果，高度保持不变。
 - 位置和尺寸在一步里改完，不激活窗口，不改变前台窗口和窗口的层级。
 - **点击**：窗口里只有胶囊和文字框接收点击，两者之间、四周和还没用到的高度都属于后面的应用。`areas` 是这几块的位置（设备像素，从页面左上角算）；没有带 `areas` 的请求沿用上一次的，页面重新加载后、说明之前整个窗口都接收点击。规则在 `pill_clicks.rs`。
   - **Linux**：窗口的输入区域（`input_shape_combine_region`），X11 和 Wayland 相同，只在变化时设置。
@@ -4612,6 +4613,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - **X11**：窗口的最小和最大尺寸总是等于当前尺寸，用户不能拉伸，平铺窗口管理器也让它浮动。内容容器要写明尺寸：GTK 3 的内容没有自己的尺寸时，固定大小的窗口按 200 高建，悬浮窗显示出来是 480 × 200，下半截伸到屏幕外（`tests/pill_window.rs` 在 Xvfb 上量到）。
 - **纯 Wayland**：窗口由合成器摆放，壳不知道它在哪里，尺寸从左上角向下长，`grows` 总是 `down`。
 
+- **日志**（`debug`）：窗口得到新的矩形时写 `overlay window placed`（矩形、缩放比例、当时是否显示着），从隐藏变为显示时写 `overlay window shown`（矩形），没有变化时不写。
 **画不出来时**：悬浮窗的内容各有一层错误边界（`ErrorBoundary`）。文字框画不出来时只去掉文字框，胶囊照常；整个悬浮窗画不出来时换成一个写着「悬浮窗显示出错」的胶囊，× 取消正在进行的录音或关闭结果。原因经 `page_error` 写进日志，下一次录音重新画。
 
-测试：`pill_extent.rs` 的单元测试（方向、放不下时换侧、工作区限制、150 % 缩放、位置未知、高度范围、何时通知页面）；桌面 `tests/ipc.rs@overlay_resize_answers_with_a_height_inside_the_limits`；真窗口 `tests/pill_window.rs@the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place`（X11，`#[ignore]`，CI 的 `smoke-desktop` 在 Xvfb 下运行，包括输入区域和指针落在哪个窗口）；点击 `pill_clicks.rs` 的单元测试与 `crates/voltip-overlay/tests/app_windows.rs@a_click_beside_the_real_pill_goes_to_the_window_behind`（`#[ignore]`，CI 的 Windows）；页面 `usePillExtent.test.tsx`；`crates/voltip-overlay/tests/stacking_windows.rs@the_pills_window_changes_size_without_taking_the_focus_or_another_place_in_the_order`、`crates/voltip-overlay/tests/stacking_macos.rs@the_pills_window_changes_size_over_the_pill_without_activating_anything`（`#[ignore]`，CI 的 Windows 与 macOS）；`crates/voltip-overlay/src/macos.rs@a_frame_counts_from_the_bottom_of_the_primary_screen`；`mock-backend.test.ts`、`tauri-backend.test.ts` 的 §39.10 两条。
+测试：`pill_extent.rs` 的单元测试（方向、放不下时换侧、工作区限制、150 % 缩放、位置未知、高度范围、何时通知页面）；桌面 `tests/ipc.rs@overlay_resize_answers_with_a_height_inside_the_limits`；真窗口 `tests/pill_window.rs@the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place`（X11，`#[ignore]`，CI 的 `smoke-desktop` 在 Xvfb 下运行，包括输入区域和指针落在哪个窗口）；点击 `pill_clicks.rs` 的单元测试与 `crates/voltip-overlay/tests/app_windows.rs@a_click_beside_the_real_pill_goes_to_the_window_behind`（`#[ignore]`，CI 的 Windows）；隐藏的窗口先有高度再显示，由 `pill_window.rs` 的同一个测试（X11）和 `crates/voltip-overlay/tests/app_windows.rs@regression_the_real_pill_has_its_height_before_it_shows`（`#[ignore]`，CI 的 Windows）检查；页面 `usePillExtent.test.tsx`，包括视口达到高度之前不画、最多等多久、显示期间不再藏起来；`crates/voltip-overlay/tests/stacking_windows.rs@the_pills_window_changes_size_without_taking_the_focus_or_another_place_in_the_order`、`crates/voltip-overlay/tests/stacking_macos.rs@the_pills_window_changes_size_over_the_pill_without_activating_anything`（`#[ignore]`，CI 的 Windows 与 macOS）；`crates/voltip-overlay/src/macos.rs@a_frame_counts_from_the_bottom_of_the_primary_screen`；`mock-backend.test.ts`、`tauri-backend.test.ts` 的 §39.10 两条。

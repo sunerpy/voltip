@@ -117,6 +117,46 @@ fn the_real_pill_shows_above_ordinary_and_full_screen_windows_in_front() {
     take_in_front_of(&app, &full_screen, "an ordinary full-screen window in front");
 }
 
+/// Left, top, width and height of the pill's window, on screen or not.
+fn placed(app: &App) -> (i32, i32, i32, i32) {
+    let rect = rect_of(app.pill);
+    (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+}
+
+/// Wait until the hidden window has the height of a take with a text box, 480 × 280 in the scale of
+/// its monitor, for a moment on end: hiding gives it the capsule's height, and the page asks again at
+/// once.
+fn waits_for_the_next_take(app: &App) -> bool {
+    let tall = |(.., width, height): (i32, i32, i32, i32)| (height * 480 - width * 280).abs() <= 480;
+    let mut since: Option<Instant> = None;
+    wait_until(PILL, || {
+        since = tall(placed(app)).then(|| since.unwrap_or_else(Instant::now));
+        since.is_some_and(|since| since.elapsed() > Duration::from_millis(300))
+    })
+}
+
+/// The hidden window was 64 px high, and a show made it 280 in the same moment: WebView2 still had
+/// the capsule drawn for 64 px, at the top of the taller window, and the pill dropped to its place
+/// once the page was laid out again. The window has the take's height before the take
+/// (docs/dictation.md §39.10), so that a show changes nothing.
+#[test]
+#[ignore = "starts the app and clicks windows: CI's windows-2025 desktop only"]
+fn regression_the_real_pill_has_its_height_before_it_shows() {
+    let app = App::start("regression_the_real_pill_has_its_height_before_it_shows");
+    for take in 1..=2 {
+        assert!(!visible(app.pill), "take {take}: the pill is hidden before it");
+        assert!(waits_for_the_next_take(&app), "take {take}: the hidden window is {:?}, not a take's 480 × 280", placed(&app));
+        let before = placed(&app);
+        app.take();
+        let shown = Instant::now();
+        while shown.elapsed() < Duration::from_millis(500) {
+            assert_eq!(placed(&app), before, "take {take}: the window changed {} ms after it came up", shown.elapsed().as_millis());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        app.end();
+    }
+}
+
 #[test]
 #[ignore = "starts the app and clicks windows: CI's windows-2025 desktop only"]
 fn a_click_beside_the_real_pill_goes_to_the_window_behind() {
@@ -195,6 +235,8 @@ fn the_real_pill_can_be_dragged_and_stays_where_it_was_let_go() {
     assert_eq!(foreground(), front.hwnd, "the drag took the window in front's place");
     assert!(wait_until(PILL, || !visible(app.pill)), "the pill stayed after it was let go, its take over");
     assert!(wait_until(Duration::from_secs(10), || settings.current().contains("overlay_position")), "the place was not saved: {}", settings.current());
+    // Its top depends on its height, which changes twice as it goes.
+    assert!(waits_for_the_next_take(&app), "the hidden window is {:?}, not a take's 480 × 280", placed(&app));
     let dropped = rect_of(app.pill);
     app.take();
     let shown = rect_of(app.pill);

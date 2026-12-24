@@ -143,8 +143,9 @@ impl AudioHub {
     /// between takes. No device is opened for it, so there is nothing that can fail.
     pub fn subscribe_takes(&self, owner: Option<String>, sink: Sink) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let window = owner.clone();
         self.inner.lock().subscribers.insert(id, Subscriber { sink, takes_only: true, owner });
-        tracing::info!(id, subscribers = self.subscriber_count(), "level subscriber of the takes added");
+        tracing::info!(id, window, subscribers = self.subscriber_count(), "level subscriber of the takes added");
         id
     }
 
@@ -171,10 +172,8 @@ impl AudioHub {
     pub fn unsubscribe(self: &Arc<Self>, id: u64) {
         let retired = {
             let mut inner = self.inner.lock();
-            if inner.subscribers.remove(&id).is_none() {
-                return;
-            }
-            tracing::info!(id, subscribers = inner.subscribers.len(), "level meter subscriber removed");
+            let Some(gone) = inner.subscribers.remove(&id) else { return };
+            tracing::info!(id, window = gone.owner, subscribers = inner.subscribers.len(), "level meter subscriber removed");
             self.reconcile(&mut inner).1
         };
         drop(retired);

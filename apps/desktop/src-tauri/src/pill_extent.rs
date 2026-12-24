@@ -184,8 +184,8 @@ impl Extent {
         (std::mem::replace(&mut self.told, extent) != extent).then_some(extent)
     }
 
-    /// The page asks before the pill is on screen: what it will get at `spot`, or as much as is
-    /// known without one.
+    /// The page's request is answered: what it gets at `spot`, where the window goes next
+    /// ([`Extent::settle`]), or as much as is known without one.
     pub fn expect(&mut self, spot: Option<&Spot>) -> PillExtent {
         self.told = spot.map_or(PillExtent { height: self.wanted, grows: self.told.grows }, |spot| spot.extent(self.wanted));
         self.told
@@ -313,11 +313,12 @@ mod tests {
         // Dragged to the top: the pill's other side.
         assert_eq!(extent.settle(&spot(0, Grows::Up)), Some(PillExtent { height: 200, grows: Grows::Down }));
         assert_eq!(extent.target(), Some((Rect { x: 720, y: 0, width: 480, height: 200 }, 1.0)));
-        // Asked for while the pill is hidden: answered, and nothing moves yet.
+        // The page's own request: the answer comes first, and the window that follows it is no news.
         extent.ask(300.0);
         assert_eq!(extent.expect(Some(&spot(952, Grows::Up))), PillExtent { height: 300, grows: Grows::Up });
         assert_eq!(extent.target(), Some((Rect { x: 720, y: 0, width: 480, height: 200 }, 1.0)));
         assert_eq!(extent.settle(&spot(952, Grows::Up)), None, "the page knows");
+        assert_eq!(extent.target(), Some((Rect { x: 720, y: 716, width: 480, height: 300 }, 1.0)));
         extent.ask(80.0);
         assert_eq!(extent.expect(None), PillExtent { height: 80, grows: Grows::Up });
         assert_eq!(serde_json::to_string(&extent.told()).unwrap(), r#"{"height":80,"grows":"up"}"#);

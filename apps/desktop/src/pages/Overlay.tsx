@@ -599,6 +599,7 @@ function BrokenPill({ state }: OverlayProps) {
     <PillFrame extent={extent} theme={resolvedTheme} session={dictation.session}>
       <div
         role="status"
+    position: settings.overlay_position,
         className="pill-tokens pill-glass flex max-w-full items-center gap-2 rounded-pill py-1.5 pr-2 pl-4 text-[14px] text-pill-fg shadow-pill [--pill-hue:var(--fn-warn)]"
         data-pill-surface=""
         data-testid="pill-broken">
@@ -643,6 +644,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
     current: useOverlayWindowState(state),
     dictation: uiState.dictation,
     notice: uiState.learn_notice,
+    position: uiState.settings.overlay_position,
     off: uiState.settings.overlay === "off",
   };
   // docs/dictation.md §38: while the user holds the pill, a view that paints nothing (the take went
