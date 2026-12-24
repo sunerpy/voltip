@@ -1,13 +1,12 @@
 export { LevelHistory, HISTORY_MS } from "./history";
 export { type LevelPoint, intensity, levelFraction } from "./loudness";
 export {
-  DONE_MARK,
-  POLISH_TINT,
   WAVE_COLORS,
   type WaveColor,
   type WaveMode,
   type WaveTheme,
   isOwnColor,
+  polishTint,
   waveAccent,
 } from "./palette";
 export {

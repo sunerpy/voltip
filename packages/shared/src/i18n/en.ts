@@ -3660,7 +3660,7 @@ export const en: Messages = {
         waveHelp:
           "Point at a waveform to preview how it follows the voice. The ones with colours of their own do not use the colour below.",
         colorHelp:
-          "“Same as the mode”: blue for dictation, purple for translation, green for the assistant and voice edit.",
+          "“Same as the mode”: dictation, translation and the assistant each have a colour from the theme; voice edit has the assistant’s.",
         /** A colour of the user's own. */
         own: {
           open: "Custom colour",

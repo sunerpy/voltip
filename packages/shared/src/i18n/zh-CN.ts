@@ -3700,7 +3700,8 @@ export const zhCN = {
         text: "文字",
         texts: { full: "完整显示", line: "只显示一行", off: "不显示" },
         waveHelp: "指向一种波形，可以预览它随音量变化的效果。自带配色的波形不使用下面的「颜色」。",
-        colorHelp: "「跟随模式」下，说话用蓝色，翻译用紫色，AI 助手和语音编辑用绿色。",
+        colorHelp:
+          "「跟随模式」下，说话、翻译和 AI 助手各用一种颜色，由主题决定；语音编辑与 AI 助手相同。",
         /** A colour of the user's own. */
         own: {
           open: "自定义颜色",

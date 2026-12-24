@@ -31,12 +31,6 @@ const CARD: Readonly<Record<TakeMode, string>> = {
   translate: "mode-translate",
   ask: "mode-ask",
 };
-/** The line over a card's second row, in the card's colour. */
-const RULE: Readonly<Record<TakeMode, string>> = {
-  talk: "border-fn-talk/25",
-  translate: "border-fn-translate/25",
-  ask: "border-fn-ask/25",
-};
 /** What stands on the left and on the right of a card's row. Three cards side by side that are too
  *  narrow for both put the right one under the left, all of them at once. */
 const SIDES = cx(
@@ -299,7 +293,7 @@ export function ModeCards({
               {note(mode)}
             </div>
             <div
-              className={cx(ROW, "mt-2.5 border-t pt-2.5 text-aux text-fg-muted", RULE[mode])}
+              className={cx(ROW, "mode-rule mt-2.5 border-t pt-2.5 text-aux text-fg-muted")}
               data-testid={`home-mode-more-${mode}`}>
               {/* As tall as the language menu, so that the three labels stand on one line. */}
               <span className="inline-flex min-h-[1.9em] items-center gap-1.5">{label}</span>

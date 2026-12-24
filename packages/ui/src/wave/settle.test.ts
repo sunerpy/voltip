@@ -1,5 +1,5 @@
 import type { LevelPoint } from "./loudness";
-import { DONE_MARK, POLISH_TINT } from "./palette";
+import { doneMark, polishTint } from "./palette";
 import { SETTLE, settleWave } from "./settle";
 import { WAVE_HEIGHT, WAVE_STYLES, WAVE_WIDTH, type WaveBar, sampleWave } from "./styles";
 
@@ -135,8 +135,8 @@ describe("settleWave", () => {
   it("regression: the line has the clean-up's colour while the text is polished, the voice's own before that, and the check mark's after it", () => {
     // The pill's icon and edge were purple by then, and the line between them still blue.
     for (const theme of THEMES) {
-      const tint = { color: POLISH_TINT[theme], at: 800 };
-      const check = DONE_MARK[theme].ok;
+      const tint = { color: polishTint(theme), at: 800 };
+      const check = doneMark(theme, "ok");
       const bars = talking("mode", { theme });
       const colour = (t: number, more: Parameters<typeof settleWave>[2] = {}) =>
         settleWave(bars, t, { theme, tint, check, ...more })[0]?.color;
@@ -160,7 +160,7 @@ describe("settleWave", () => {
     "$id: the check mark takes the colour given for it as it folds, whatever the voice was drawn in",
     ({ id }) => {
       for (const theme of THEMES) {
-        const check = DONE_MARK[theme].ok;
+        const check = doneMark(theme, "ok");
         const bars = talking(id, { theme });
         const colours = (t: number, more: Parameters<typeof settleWave>[2] = {}) =>
           new Set(
@@ -173,7 +173,7 @@ describe("settleWave", () => {
         expect(colours(899)).not.toContain(check);
         expect(colours(900 + SETTLE.check)).toEqual(new Set([check]));
         // From the clean-up's colour too, and at once with less motion.
-        const tint = { color: POLISH_TINT[theme], at: 400 };
+        const tint = { color: polishTint(theme), at: 400 };
         expect(colours(900 + SETTLE.check, { tint })).toEqual(new Set([check]));
         expect(colours(900, { still: true })).toEqual(new Set([check]));
       }

@@ -1,5 +1,6 @@
 import type { DictationStatus, HomeAnswer, Settings } from "@voltip/shared";
 import { act, screen, waitFor } from "@testing-library/react";
+import { filledColours, hueOf } from "../../test/canvas";
 import { MockBackend } from "../../test/mock";
 import { renderApp } from "../../test/render";
 
@@ -59,6 +60,25 @@ describe("where the home page says a take goes", () => {
     });
     take({ context: { app: CODE } });
     expect(screen.getByTestId("home-live-app")).toHaveTextContent(/^复制到剪贴板$/);
+  });
+});
+
+describe("the waveform on the home page", () => {
+  it.each([
+    ["dawn", "#e8653a"],
+    ["mint", "#0a8fb8"],
+    ["dusk", "#ff9a7e"],
+    ["light", "#2583ff"],
+  ] as const)("in %s has the colour talking has there", async (theme, talk) => {
+    const { take } = await home({ theme, follow_system_theme: false });
+    const colours = filledColours();
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(680);
+    take({});
+    await waitFor(() => {
+      expect(colours.size).toBeGreaterThan(0);
+    });
+    for (const colour of colours)
+      expect(Math.abs(hueOf(colour) - hueOf(talk)), `${colour} beside ${talk}`).toBeLessThan(15);
   });
 });
 

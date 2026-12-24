@@ -54,9 +54,9 @@
   --fn-translate-text: #6d36d4;
   --fn-translate-icon: #8758f5;
   --fn-ask: #0dab92;
-  --fn-ask-soft: #dcf1f0;
-  --fn-ask-text: #056959;
-  --fn-ask-icon: #056959;
+  --fn-ask-soft: #ddf5ef;
+  --fn-ask-text: #047664;
+  --fn-ask-icon: #049680;
   --fn-polish: #6366f1;
   --fn-polish-soft: #e7e9fc;
   --fn-polish-text: #4c48d1;
@@ -121,6 +121,18 @@
   --shadow-pill: 0 12px 32px 0 rgb(58 76 140 / 0.24), 0 2px 6px 0 rgb(58 76 140 / 0.14);
   --shadow-win: 0 24px 64px -20px rgb(58 76 140 / 0.3), 0 0 0 1px rgb(93 107 168 / 0.14);
   --glass-blur: blur(24px) saturate(1.4);
+  --card-ground: rgb(255 255 255 / 0.66);
+  --card-angle: 135deg;
+  --card-from: 20%;
+  --card-to: 80%;
+  --card-light: 10%;
+  --card-light-size: 75% 120%;
+  --card-light-at: 100% 110%;
+  --card-edge: #ffffff;
+  --card-rim: 0%;
+  --card-bleed: 16%;
+  --card-drop: 0 8px 20px -6px;
+  --card-cast: 32%;
 }
 
 /* 夜空, the dark one of its pair: white glass at a few per cent over a night canvas. */
@@ -198,13 +210,13 @@
   --mic-top: 42%;
   --mic-mid: 55%;
   --mic-bottom: 72%;
-  --mic-shine: 0.22;
+  --mic-shine: 0.12;
   --mic-on: #ffffff;
   --mic-solid: 58%;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #212636;
-  --tile-tint: 22%;
+  --tile-tint: 26%;
   --icon-ground: var(--fg);
   --icon-inset: 1;
   --line: rgb(196 208 255 / 0.12);
@@ -223,6 +235,22 @@
   --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
   --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(196 208 255 / 0.12);
   --glass-blur: blur(24px) saturate(1.4);
+  --card-ground: rgb(255 255 255 / 0.03);
+  --card-angle: 135deg;
+  --card-from: 35%;
+  --card-to: 60%;
+  --card-light: 16%;
+  --card-light-size: 70% 120%;
+  --card-light-at: 100% 0%;
+  --card-edge: rgb(196 208 255 / 0.16);
+  --card-rim: 24%;
+  --card-bleed: 12%;
+  --card-relief: inset 0 1px 0 0 rgb(226 234 255 / 0.12);
+  --card-drop: 0 10px 26px -10px;
+  --card-cast: 26%;
+  --card-live-tile: 34%;
+  --key-main-shade: 10%;
+  --key-main-rim: 34%;
 }
 
 /* 晨曦 */
@@ -249,22 +277,22 @@
   --accent-text: #b43800;
   --accent-text-hover: #982e00;
   --thumb: #ffffff;
-  --fn-talk: #2583ff;
-  --fn-talk-soft: #e2ecfc;
-  --fn-talk-text: #015fca;
-  --fn-talk-icon: #2583ff;
-  --fn-translate: #8758f5;
-  --fn-translate-soft: #efe7fa;
-  --fn-translate-text: #733fdc;
-  --fn-translate-icon: #8758f5;
-  --fn-ask: #0dab92;
-  --fn-ask-soft: #dff1ed;
-  --fn-ask-text: #05705f;
-  --fn-ask-icon: #05705f;
-  --fn-polish: #6366f1;
-  --fn-polish-soft: #eae9fa;
-  --fn-polish-text: #5250d9;
-  --fn-polish-icon: #6366f1;
+  --fn-talk: #e8653a;
+  --fn-talk-soft: #ffeae2;
+  --fn-talk-text: #be3e08;
+  --fn-talk-icon: #db592e;
+  --fn-translate: #c14cae;
+  --fn-translate-soft: #fce9f7;
+  --fn-translate-text: #ae3a9c;
+  --fn-translate-icon: #c14cae;
+  --fn-ask: #6876e0;
+  --fn-ask-soft: #eaeefe;
+  --fn-ask-text: #5560c8;
+  --fn-ask-icon: #6876e0;
+  --fn-polish: #8f55d0;
+  --fn-polish-soft: #f2ebfe;
+  --fn-polish-text: #874cc7;
+  --fn-polish-icon: #8f55d0;
   --fn-ok: #22c55e;
   --fn-ok-soft: #e1f5e7;
   --fn-ok-text: #067232;
@@ -325,6 +353,20 @@
   --shadow-pill: 0 12px 32px 0 rgb(140 74 58 / 0.24), 0 2px 6px 0 rgb(140 74 58 / 0.14);
   --shadow-win: 0 24px 64px -20px rgb(140 74 58 / 0.3), 0 0 0 1px rgb(168 112 93 / 0.16);
   --glass-blur: blur(24px) saturate(1.4);
+  --fn-talk-deep: #b83a06;
+  --fn-translate-deep: #8f1f7e;
+  --fn-ask-deep: #3b46a8;
+  --card-ground: rgb(255 255 255 / 0.7);
+  --card-from: 15%;
+  --card-to: 100%;
+  --card-light: 15%;
+  --card-light-size: 90% 80%;
+  --card-light-at: 50% 112%;
+  --card-edge: #ffffff;
+  --card-rim: 24%;
+  --card-relief: inset 0 1px 0 0 #ffffff;
+  --card-drop: 0 8px 20px -6px;
+  --card-cast: 26%;
 }
 
 /* 暮霞 */
@@ -351,22 +393,22 @@
   --accent-text: #feb19c;
   --accent-text-hover: #ffdbd1;
   --thumb: #ffffff;
-  --fn-talk: #69a6fe;
-  --fn-talk-soft: #333a5b;
-  --fn-talk-text: #9ec6ff;
-  --fn-talk-icon: #69a6fe;
-  --fn-translate: #ab95fe;
-  --fn-translate-soft: #41375b;
-  --fn-translate-text: #c6bbfe;
-  --fn-translate-icon: #ab95fe;
-  --fn-ask: #2ab89e;
-  --fn-ask-soft: #273e48;
-  --fn-ask-text: #56d8be;
-  --fn-ask-icon: #2ab89e;
-  --fn-polish: #929efe;
-  --fn-polish-soft: #3c385b;
-  --fn-polish-text: #b7c0ff;
-  --fn-polish-icon: #929efe;
+  --fn-talk: #ff9a7e;
+  --fn-talk-soft: #5e3b38;
+  --fn-talk-text: #feb39d;
+  --fn-talk-icon: #ff9a7e;
+  --fn-translate: #d98fe6;
+  --fn-translate-soft: #4f3862;
+  --fn-translate-text: #f0b2fb;
+  --fn-translate-icon: #d98fe6;
+  --fn-ask: #9aa8fb;
+  --fn-ask-soft: #384065;
+  --fn-ask-text: #b7c2fe;
+  --fn-ask-icon: #9aa8fb;
+  --fn-polish: #b995ed;
+  --fn-polish-soft: #493853;
+  --fn-polish-text: #d2b7fc;
+  --fn-polish-icon: #b995ed;
   --fn-ok: #22c55e;
   --fn-ok-soft: #25403b;
   --fn-ok-text: #48de76;
@@ -375,10 +417,10 @@
   --fn-warn-soft: #4f382a;
   --fn-warn-text: #feb559;
   --fn-warn-icon: #f59e0b;
-  --fn-danger: #fd807d;
-  --fn-danger-soft: #513241;
-  --fn-danger-text: #feafab;
-  --fn-danger-icon: #fd807d;
+  --fn-danger: #fa7090;
+  --fn-danger-soft: #562940;
+  --fn-danger-text: #feb4c6;
+  --fn-danger-icon: #fa7090;
   --nav: #1e172b;
   --nav-active: #563a43;
   --switch-off: #615569;
@@ -402,13 +444,13 @@
   --mic-top: 42%;
   --mic-mid: 55%;
   --mic-bottom: 72%;
-  --mic-shine: 0.22;
+  --mic-shine: 0.12;
   --mic-on: #ffffff;
   --mic-solid: 58%;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #2c2538;
-  --tile-tint: 22%;
+  --tile-tint: 24%;
   --icon-ground: var(--fg);
   --icon-inset: 1;
   --line: rgb(255 214 230 / 0.12);
@@ -427,6 +469,24 @@
   --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
   --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 214 230 / 0.12);
   --glass-blur: blur(24px) saturate(1.4);
+  --fn-talk-deep: #8a2a10;
+  --fn-translate-deep: #62207a;
+  --fn-ask-deep: #30409a;
+  --card-ground: rgb(255 255 255 / 0.03);
+  --card-from: 15%;
+  --card-to: 60%;
+  --card-light: 24%;
+  --card-light-size: 90% 85%;
+  --card-light-at: 50% 118%;
+  --card-edge: rgb(255 214 230 / 0.14);
+  --card-rim: 18%;
+  --card-relief: inset 0 1px 0 0 rgb(255 226 232 / 0.1);
+  --card-drop: 0 10px 26px -10px;
+  --card-cast: 22%;
+  --card-live: 90%;
+  --card-live-tile: 34%;
+  --key-main-shade: 10%;
+  --key-main-rim: 34%;
 }
 
 /* 青岚 */
@@ -453,18 +513,18 @@
   --accent-text: #006c8c;
   --accent-text-hover: #005a75;
   --thumb: #ffffff;
-  --fn-talk: #2583ff;
-  --fn-talk-soft: #dfedfd;
-  --fn-talk-text: #0360cc;
-  --fn-talk-icon: #2583ff;
-  --fn-translate: #8758f5;
-  --fn-translate-soft: #ece8fc;
-  --fn-translate-text: #7441dd;
-  --fn-translate-icon: #8758f5;
-  --fn-ask: #0dab92;
-  --fn-ask-soft: #dcf2ef;
-  --fn-ask-text: #087160;
-  --fn-ask-icon: #087160;
+  --fn-talk: #0a8fb8;
+  --fn-talk-soft: #daf2f9;
+  --fn-talk-text: #067496;
+  --fn-talk-icon: #0a8fb8;
+  --fn-translate: #8069e4;
+  --fn-translate-soft: #edecfe;
+  --fn-translate-text: #6f56d0;
+  --fn-translate-icon: #8069e4;
+  --fn-ask: #4b9840;
+  --fn-ask-soft: #e4f6df;
+  --fn-ask-text: #2d7b21;
+  --fn-ask-icon: #47943c;
   --fn-polish: #6366f1;
   --fn-polish-soft: #e7e9fb;
   --fn-polish-text: #5351db;
@@ -529,6 +589,22 @@
   --shadow-pill: 0 12px 32px 0 rgb(31 102 112 / 0.24), 0 2px 6px 0 rgb(31 102 112 / 0.14);
   --shadow-win: 0 24px 64px -20px rgb(31 102 112 / 0.3), 0 0 0 1px rgb(60 135 144 / 0.16);
   --glass-blur: blur(24px) saturate(1.4);
+  --fn-talk-deep: #036989;
+  --fn-translate-deep: #5138b0;
+  --fn-ask-deep: #25730b;
+  --card-ground: rgb(255 255 255 / 0.66);
+  --card-angle: 150deg;
+  --card-from: 100%;
+  --card-to: 30%;
+  --card-light: 6%;
+  --card-light-size: 60% 130%;
+  --card-light-at: 0% 0%;
+  --card-edge: #ffffff;
+  --card-rim: 14%;
+  --card-bleed: 8%;
+  --card-relief: inset 0 1px 0 0 rgb(255 255 255 / 0.9);
+  --card-drop: 0 6px 16px -6px;
+  --card-cast: 28%;
 }
 
 /* 深海 */
@@ -555,22 +631,22 @@
   --accent-text: #57daf2;
   --accent-text-hover: #bbf3ff;
   --thumb: #ffffff;
-  --fn-talk: #75adfd;
-  --fn-talk-soft: #294056;
-  --fn-talk-text: #a9ccff;
-  --fn-talk-icon: #75adfd;
-  --fn-translate: #b19dfe;
-  --fn-translate-soft: #353d56;
-  --fn-translate-text: #ccc2fe;
-  --fn-translate-icon: #b19dfe;
-  --fn-ask: #36bfa6;
-  --fn-ask-soft: #1c4444;
-  --fn-ask-text: #5edfc4;
-  --fn-ask-icon: #36bfa6;
-  --fn-polish: #98a4ff;
+  --fn-talk: #3fc6de;
+  --fn-talk-soft: #1d4752;
+  --fn-talk-text: #5adcf5;
+  --fn-talk-icon: #3fc6de;
+  --fn-translate: #a79fff;
+  --fn-translate-soft: #363f5c;
+  --fn-translate-text: #c8c6ff;
+  --fn-translate-icon: #a79fff;
+  --fn-ask: #7bd68a;
+  --fn-ask-soft: #27483b;
+  --fn-ask-text: #84df93;
+  --fn-ask-icon: #7bd68a;
+  --fn-polish: #84a8fd;
   --fn-polish-soft: #303e56;
-  --fn-polish-text: #bdc7fd;
-  --fn-polish-icon: #98a4ff;
+  --fn-polish-text: #b0c9fe;
+  --fn-polish-icon: #84a8fd;
   --fn-ok: #22c55e;
   --fn-ok-soft: #184536;
   --fn-ok-text: #4fe47b;
@@ -606,13 +682,13 @@
   --mic-top: 42%;
   --mic-mid: 55%;
   --mic-bottom: 72%;
-  --mic-shine: 0.22;
+  --mic-shine: 0.12;
   --mic-on: #ffffff;
-  --mic-solid: 58%;
+  --mic-solid: 50%;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #1d2b32;
-  --tile-tint: 22%;
+  --tile-tint: 24%;
   --icon-ground: var(--fg);
   --icon-inset: 1;
   --line: rgb(191 240 245 / 0.12);
@@ -631,6 +707,21 @@
   --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
   --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(191 240 245 / 0.12);
   --glass-blur: blur(24px) saturate(1.4);
+  --fn-talk-deep: #00505f;
+  --fn-translate-deep: #3f33a0;
+  --fn-ask-deep: #0b5422;
+  --card-ground: rgb(2 14 20 / 0.42);
+  --card-from: 76%;
+  --card-to: 0%;
+  --card-light: 14%;
+  --card-light-size: 80% 70%;
+  --card-light-at: 50% -10%;
+  --card-edge: rgb(191 240 245 / 0.1);
+  --card-rim: 20%;
+  --card-relief: inset 0 1px 0 0 rgb(214 250 250 / 0.16);
+  --card-live-tile: 34%;
+  --key-main-shade: 10%;
+  --key-main-rim: 34%;
 }
 
 /* 明亮: flat white and ink. No light, no shadow under a card, a thin edge and tighter corners, so that it
@@ -702,21 +793,21 @@
   --key-ground: #ffffff;
   --key-hue: #5d6ba8;
   --key-lit: 0%;
-  --key-shade: 6%;
-  --key-base: 40%;
-  --key-rim: 26%;
-  --key-cast: rgb(11 13 20 / 0.1);
+  --key-shade: 0%;
+  --key-base: 34%;
+  --key-rim: 30%;
+  --key-cast: transparent;
   --mic-base: #ffffff;
   --mic-top: 0%;
-  --mic-mid: 6%;
-  --mic-bottom: 24%;
-  --mic-shine: 0.9;
+  --mic-mid: 0%;
+  --mic-bottom: 0%;
+  --mic-shine: 0;
   --mic-on: initial;
   --mic-solid: 82%;
   --scrim: #0b0d14;
   --mark: #ffefb0;
   --float: #ffffff;
-  --tile-tint: 0%;
+  --tile-tint: 14%;
   --icon-ground: transparent;
   --icon-inset: 0;
   --line: #e4e7ef;
@@ -739,6 +830,25 @@
   --r-control: 8px;
   --r-key: 6px;
   --bar-rest: #b7c6f2;
+  --card-from: 0%;
+  --card-to: 0%;
+  --card-edge: #ffffff;
+  --card-rim: 46%;
+  --card-rim-pointed: 76%;
+  --card-rule: 34%;
+  --card-live-cast: 0%;
+  --key-rise: 0.14em;
+  --key-main-shade: 0%;
+  --key-main-rim: 100%;
+  --key-main-base: 100%;
+  --mic-rim: 100%;
+  --mic-cast: 0%;
+  --mic-inner: 0%;
+  --mic-halo: 0%;
+  --mic-halo-rim: 18%;
+  --mic-gloss: 0%;
+  --mic-dim: 0%;
+  --segment-cast: 0 0 #0000;
 }
 
 /* 暗黑, the dark one of its pair: charcoal without a hue, as deep as 石墨, which is a blue slate. */
@@ -769,7 +879,7 @@
   --fn-talk: #2583ff;
   --fn-talk-soft: #273a56;
   --fn-talk-text: #6ea9fd;
-  --fn-talk-icon: #2583ff;
+  --fn-talk-icon: #5b9eff;
   --fn-translate: #9064fe;
   --fn-translate-soft: #3c3456;
   --fn-translate-text: #ad98fd;
@@ -777,7 +887,7 @@
   --fn-ask: #0dab92;
   --fn-ask-soft: #224240;
   --fn-ask-text: #34bea4;
-  --fn-ask-icon: #0dab92;
+  --fn-ask-icon: #2cb79d;
   --fn-polish: #6c70fc;
   --fn-polish-soft: #353656;
   --fn-polish-text: #919cfe;
@@ -808,22 +918,22 @@
   --key-face: #303136;
   --key-ground: #1c1d20;
   --key-hue: #dfe2ee;
-  --key-lit: 14%;
-  --key-shade: 7%;
+  --key-lit: 6%;
+  --key-shade: 6%;
   --key-base: 30%;
   --key-rim: 20%;
-  --key-cast: rgb(0 0 0 / 0.4);
+  --key-cast: transparent;
   --mic-base: var(--surface);
-  --mic-top: 42%;
-  --mic-mid: 55%;
-  --mic-bottom: 72%;
-  --mic-shine: 0.22;
+  --mic-top: 6%;
+  --mic-mid: 6%;
+  --mic-bottom: 6%;
+  --mic-shine: 0;
   --mic-on: #ffffff;
   --mic-solid: 82%;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #303136;
-  --tile-tint: 12%;
+  --tile-tint: 18%;
   --icon-ground: var(--fg);
   --icon-inset: 1;
   --line: #3a3b41;
@@ -845,6 +955,26 @@
   --r-row: 8px;
   --r-control: 8px;
   --r-key: 6px;
+  --card-from: 0%;
+  --card-to: 0%;
+  --card-ground: #2b2c31;
+  --card-edge: #2b2c31;
+  --card-rim: 50%;
+  --card-rim-pointed: 80%;
+  --card-rule: 32%;
+  --card-live-tile: 34%;
+  --card-live-cast: 0%;
+  --key-rise: 0.14em;
+  --key-main-shade: 4%;
+  --key-main-rim: 72%;
+  --key-main-base: 82%;
+  --mic-rim: 72%;
+  --mic-cast: 0%;
+  --mic-inner: 0%;
+  --mic-halo: 0%;
+  --mic-gloss: 0%;
+  --mic-dim: 0%;
+  --segment-cast: 0 0 #0000;
 }
 
 /* 暖纸 */
@@ -871,22 +1001,22 @@
   --accent-text: #a34924;
   --accent-text-hover: #90370e;
   --thumb: #ffffff;
-  --fn-talk: #2583ff;
-  --fn-talk-soft: #e3ecf7;
-  --fn-talk-text: #0360cc;
-  --fn-talk-icon: #2583ff;
-  --fn-translate: #8758f5;
-  --fn-translate-soft: #efe7f6;
-  --fn-translate-text: #7441dd;
-  --fn-translate-icon: #8758f5;
-  --fn-ask: #0dab92;
-  --fn-ask-soft: #e0f1e9;
-  --fn-ask-text: #087160;
-  --fn-ask-icon: #087160;
-  --fn-polish: #6366f1;
-  --fn-polish-soft: #ebe9f5;
-  --fn-polish-text: #5351db;
-  --fn-polish-icon: #6366f1;
+  --fn-talk: #b85c38;
+  --fn-talk-soft: #fce3d4;
+  --fn-talk-text: #a54b27;
+  --fn-talk-icon: #b85c38;
+  --fn-translate: #8e4882;
+  --fn-translate-soft: #f9e0ea;
+  --fn-translate-text: #8e4882;
+  --fn-translate-icon: #8e4882;
+  --fn-ask: #668a3a;
+  --fn-ask-soft: #e5f0d2;
+  --fn-ask-text: #517322;
+  --fn-ask-icon: #668a3a;
+  --fn-polish: #6e519d;
+  --fn-polish-soft: #ece6f6;
+  --fn-polish-text: #6e519d;
+  --fn-polish-icon: #6e519d;
   --fn-ok: #22c55e;
   --fn-ok-soft: #e2f5e2;
   --fn-ok-text: #007431;
@@ -910,7 +1040,7 @@
   --pill-fg: #2c231c;
   --pill-muted: #706153;
   --desktop: #e9ddcd;
-  --key-face: #ffffff;
+  --key-face: #fffdf8;
   --key-ground: #ffffff;
   --key-hue: #9a7350;
   --key-lit: 0%;
@@ -918,11 +1048,11 @@
   --key-base: 40%;
   --key-rim: 26%;
   --key-cast: rgb(122 85 52 / 0.16);
-  --mic-base: #ffffff;
+  --mic-base: #fffdf8;
   --mic-top: 0%;
-  --mic-mid: 6%;
-  --mic-bottom: 24%;
-  --mic-shine: 0.9;
+  --mic-mid: 4%;
+  --mic-bottom: 12%;
+  --mic-shine: 0;
   --mic-on: initial;
   --mic-solid: 82%;
   --scrim: #2c231c;
@@ -946,6 +1076,20 @@
   --shadow-pill: 0 12px 32px 0 rgb(122 85 52 / 0.216), 0 2px 6px 0 rgb(122 85 52 / 0.126);
   --shadow-win: 0 24px 64px -20px rgb(122 85 52 / 0.27), 0 0 0 1px rgb(154 115 80 / 0.18);
   --glass-blur: none;
+  --fn-talk-deep: #933607;
+  --fn-translate-deep: #6a245f;
+  --fn-ask-deep: #3f6212;
+  --card-ground: #fdf7ec;
+  --card-from: 58%;
+  --card-to: 58%;
+  --card-rim: 26%;
+  --card-relief: inset 0 1px 0 0 #fffdf8, 0 3px 0 -1px #f8eedd, 0 4px 0 -1px rgb(154 115 80 / 0.3);
+  --card-rule: 36%;
+  --mic-cast: 18%;
+  --mic-inner: 6%;
+  --mic-gloss: 10%;
+  --mic-dim: 8%;
+  --segment-cast: 0 1px 2px 0 rgb(122 85 52 / 0.16);
 }
 
 /* 石墨 */
@@ -972,22 +1116,22 @@
   --accent-text: #79b6fe;
   --accent-text-hover: #abd1fd;
   --thumb: #ffffff;
-  --fn-talk: #2a85fe;
-  --fn-talk-soft: #253d66;
-  --fn-talk-text: #73acff;
-  --fn-talk-icon: #2a85fe;
-  --fn-translate: #946cfe;
-  --fn-translate-soft: #3a3866;
-  --fn-translate-text: #b09dfe;
-  --fn-translate-icon: #946cfe;
-  --fn-ask: #0dab92;
-  --fn-ask-soft: #1f4550;
-  --fn-ask-text: #38c1a7;
-  --fn-ask-icon: #0dab92;
+  --fn-talk: #5aa8ff;
+  --fn-talk-soft: #2c4465;
+  --fn-talk-text: #8bc1ff;
+  --fn-talk-icon: #5aa8ff;
+  --fn-translate: #a48dff;
+  --fn-translate-soft: #433f6c;
+  --fn-translate-text: #bab0ff;
+  --fn-translate-icon: #a48dff;
+  --fn-ask: #4cc0a6;
+  --fn-ask-soft: #21464e;
+  --fn-ask-text: #5dd2bd;
+  --fn-ask-icon: #4cc0a6;
   --fn-polish: #7278ff;
   --fn-polish-soft: #343a66;
   --fn-polish-text: #98a4ff;
-  --fn-polish-icon: #7278ff;
+  --fn-polish-icon: #8b96fe;
   --fn-ok: #22c55e;
   --fn-ok-soft: #244a46;
   --fn-ok-text: #2ecc64;
@@ -1020,16 +1164,16 @@
   --key-rim: 20%;
   --key-cast: rgb(0 0 0 / 0.4);
   --mic-base: var(--surface);
-  --mic-top: 42%;
-  --mic-mid: 55%;
-  --mic-bottom: 72%;
-  --mic-shine: 0.22;
-  --mic-on: #ffffff;
-  --mic-solid: 82%;
+  --mic-top: 26%;
+  --mic-mid: 20%;
+  --mic-bottom: 12%;
+  --mic-shine: 0;
+  --mic-on: initial;
+  --mic-solid: 66%;
   --scrim: #000000;
   --mark: #4a3f16;
   --float: #2d3344;
-  --tile-tint: 12%;
+  --tile-tint: 20%;
   --icon-ground: var(--fg);
   --icon-inset: 1;
   --line: rgb(196 208 255 / 0.14);
@@ -1047,6 +1191,26 @@
   --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.392);
   --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(196 208 255 / 0.14);
   --glass-blur: none;
+  --fn-talk-deep: #0c4a94;
+  --card-ground: #1c2134;
+  --card-from: 56%;
+  --card-to: 56%;
+  --card-edge: #161b2b;
+  --card-rim: 10%;
+  --card-relief: inset 0 2px 5px 0 rgb(5 8 18 / 0.46), 0 1px 0 0 rgb(196 208 255 / 0.13);
+  --card-rule: 28%;
+  --card-live: 80%;
+  --card-live-tile: 26%;
+  --key-main-shade: 8%;
+  --key-main-rim: 30%;
+  --mic-rim: 40%;
+  --mic-cast: 0%;
+  --mic-inner: 0%;
+  --mic-halo: 0%;
+  --mic-halo-rim: 0%;
+  --mic-well: inset 0 2px 5px 0 rgb(5 8 18 / 0.5), 0 1px 0 0 rgb(196 208 255 / 0.14);
+  --mic-gloss: 14%;
+  --mic-dim: 12%;
 }
 
 /* What every theme derives from its own values. Declared where a theme is set rather than on :root
@@ -1063,8 +1227,8 @@
   /* A bar or a ring filled near its limit (the usage card, docs/dictation.md §27): brighter than
    * the text colour on the light themes. */
   --warning-fill: var(--fn-warn);
-  --info: var(--fn-talk-text);
-  --info-soft: var(--fn-talk-soft);
+  --info: var(--fn-polish-text);
+  --info-soft: var(--fn-polish-soft);
   --diff-add: var(--fn-ok-soft);
   --diff-del: var(--fn-danger-soft);
   --led-on: var(--fg);
@@ -1834,6 +1998,9 @@
   --accent-text-hover: #4f5e74;
   --primary: #181d36;
   --primary-fg: #ffffff;
+  --mic-idle-top: 0%;
+  --mic-idle-mid: 2%;
+  --mic-idle-bottom: 8%;
 }
 [data-accent="ink"][data-theme="glass_dark"],
 [data-accent="ink"] [data-theme="glass_dark"]:not([data-accent]) {
@@ -1847,6 +2014,9 @@
   --primary: #eef1fa;
   --primary-fg: #0b1022;
   --nav-active: #393d4c;
+  --mic-idle-top: 10%;
+  --mic-idle-mid: 14%;
+  --mic-idle-bottom: 20%;
 }
 [data-accent="ink"][data-theme="dawn"],
 [data-accent="ink"] [data-theme="dawn"]:not([data-accent]) {
@@ -1858,6 +2028,9 @@
   --accent-text-hover: #715d69;
   --primary: #2b1d2a;
   --primary-fg: #ffffff;
+  --mic-idle-top: 0%;
+  --mic-idle-mid: 2%;
+  --mic-idle-bottom: 8%;
 }
 [data-accent="ink"][data-theme="dusk"],
 [data-accent="ink"] [data-theme="dusk"]:not([data-accent]) {
@@ -1871,6 +2044,9 @@
   --primary: #f9eff5;
   --primary-fg: #0b1022;
   --nav-active: #443c4d;
+  --mic-idle-top: 10%;
+  --mic-idle-mid: 14%;
+  --mic-idle-bottom: 20%;
 }
 [data-accent="ink"][data-theme="mint"],
 [data-accent="ink"] [data-theme="mint"]:not([data-accent]) {
@@ -1882,6 +2058,9 @@
   --accent-text-hover: #4d6872;
   --primary: #10282f;
   --primary-fg: #ffffff;
+  --mic-idle-top: 0%;
+  --mic-idle-mid: 2%;
+  --mic-idle-bottom: 8%;
 }
 [data-accent="ink"][data-theme="deepsea"],
 [data-accent="ink"] [data-theme="deepsea"]:not([data-accent]) {
@@ -1895,6 +2074,9 @@
   --primary: #effcfe;
   --primary-fg: #0b1022;
   --nav-active: #344349;
+  --mic-idle-top: 10%;
+  --mic-idle-mid: 14%;
+  --mic-idle-bottom: 20%;
 }
 [data-accent="ink"][data-theme="light"],
 [data-accent="ink"] [data-theme="light"]:not([data-accent]) {
@@ -2096,9 +2278,9 @@
   --shadow-primary: var(--primary-glow);
   --shadow-field: var(--field-shadow);
   --shadow-row: var(--row-active-shadow);
-  /* The thumb of a switch or a slider and the selected segment, the same in every theme. */
+  /* The thumb of a switch or a slider is the same in every theme, the selected segment's is its own. */
   --shadow-thumb: 0 1px 3px 0 rgb(11 16 34 / 0.22);
-  --shadow-segment: 0 2px 6px 0 rgb(11 16 34 / 0.12);
+  --shadow-segment: var(--segment-cast);
 }
 
 /* The knobs 设置 › 通用与外观 writes (density, type size, glass) and the measures every theme shares. */
@@ -2111,8 +2293,56 @@
   --card-pad: 22px;
   --card-gap: 16px;
 }
-/* The corners, unless a theme has its own. */
+/* What a theme has unless it names its own: the material of the three cards of the home page's guide,
+   of its big key and of its microphone, and the corners. */
 :where(:root, [data-theme]) {
+  /* A card's ground, and how much of its function's soft colour lies on it from one end to the other
+     along `--card-angle`. */
+  --card-ground: var(--surface);
+  --card-angle: 180deg;
+  --card-from: 100%;
+  --card-to: 100%;
+  /* A light in the function's colour: how strong, how large, and where it stands. */
+  --card-light: 0%;
+  --card-light-size: 80% 100%;
+  --card-light-at: 50% 100%;
+  /* The edge: how much of the function's colour is in it, over what, and how far it shines inwards. */
+  --card-edge: transparent;
+  --card-rim: 26%;
+  --card-rim-pointed: 50%;
+  --card-bleed: 0%;
+  /* What lifts it: lines and sheets at its edge, and a shadow in the function's colour. */
+  --card-relief: 0 0 #0000;
+  --card-drop: 0 0 0 0;
+  --card-cast: 0%;
+  /* The line between a card's two rows. */
+  --card-rule: 26%;
+  /* The card of the running take: its ground, the block of its icon, and its glow. */
+  --card-live: 100%;
+  --card-live-tile: 0%;
+  --card-live-cast: 20%;
+  /* How far a key stands over its base. */
+  --key-rise: 0.18em;
+  /* The key in the guide's sentence, in the theme's accent. */
+  --key-main-shade: 7%;
+  --key-main-rim: 30%;
+  --key-main-base: 46%;
+  /* The microphone: its rim, its shadow, the shade inside it, the ring around it, and the well a
+     ring is cut into. */
+  --mic-rim: 62%;
+  --mic-cast: 28%;
+  --mic-inner: 16%;
+  --mic-halo: 8%;
+  --mic-halo-rim: 20%;
+  --mic-well: 0 0 #0000;
+  /* While recording: white on its upper half, and black on its lower one. */
+  --mic-gloss: 32%;
+  --mic-dim: 22%;
+  --segment-cast: 0 2px 6px 0 rgb(11 16 34 / 0.12);
+  /* The dark shade of each function that the recording microphone is mixed with. */
+  --fn-talk-deep: #0a3fb0;
+  --fn-translate-deep: #4a1fa8;
+  --fn-ask-deep: #034a40;
   --r-panel: 22px;
   --r-float: 18px;
   --r-inner: 14px;
@@ -2219,10 +2449,14 @@
   background-color: var(--accent-soft);
 }
 
-/* The block of a function's icon on a card of the same colour: white on a light theme, and on a dark
-   one enough of the glyph's colour to stand out from the card. */
+/* The block of a function's icon on a card of the same colour: white on a tinted card, and on a white
+   or a dark one with enough of the function's colour to stand out from it. */
 @utility tile-tinted {
-  background-color: color-mix(in srgb, currentColor var(--tile-tint), var(--float));
+  background-color: color-mix(
+    in srgb,
+    var(--mode-hue, currentColor) var(--tile-tint),
+    var(--float)
+  );
 }
 
 /* Another application's icon on a card of ours, with a hair of the text's colour around it: a white
@@ -2375,19 +2609,21 @@
   );
   border: 1px solid color-mix(in srgb, var(--key-hue) var(--key-rim), transparent);
   box-shadow:
-    0 0.18em 0 0 color-mix(in srgb, var(--key-hue) var(--key-base), var(--key-ground)),
+    0 var(--key-rise) 0 0 color-mix(in srgb, var(--key-hue) var(--key-base), var(--key-ground)),
     0 0.3em 0.5em 0 var(--key-cast);
-  margin-bottom: 0.18em;
+  margin-bottom: var(--key-rise);
 }
 /* The key held down: it has gone down onto its base, and its colour lights up around it. */
 @utility keycap-pressed {
-  transform: translateY(0.14em);
+  transform: translateY(calc(var(--key-rise) - 0.04em));
   box-shadow:
     0 0.04em 0 0 color-mix(in srgb, var(--key-hue) var(--key-base), var(--key-ground)),
     0 0 0 0.16em color-mix(in srgb, var(--key-hue) 26%, transparent);
 }
-/* The card of one thing a take can be for: its colour runs in from the corner, and while the take is
-   that one it has an edge of the full colour and a glow. */
+/* The card of one thing a take can be for, in that function's colour. What it is made of is the theme's
+   (`--card-*`): a line drawing, glass, paper or slate. While the take is that one it has an edge of the
+   full colour and a glow; `mode-card-live` only sets what `mode-card` is drawn with, because Tailwind
+   sorts the two as it likes. */
 @utility mode-talk {
   --mode-hue: var(--fn-talk);
   --mode-soft: var(--fn-talk-soft);
@@ -2401,24 +2637,42 @@
   --mode-soft: var(--fn-ask-soft);
 }
 @utility mode-card {
-  border: 1px solid color-mix(in srgb, var(--mode-hue) 24%, transparent);
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--mode-soft) 35%, var(--surface)),
-    var(--mode-soft)
-  );
+  border: 1px solid color-mix(in srgb, var(--mode-hue) var(--card-rim), var(--card-edge));
+  background:
+    radial-gradient(
+        var(--card-light-size) at var(--card-light-at),
+        color-mix(in srgb, var(--mode-hue) var(--card-light), transparent),
+        transparent 100%
+      )
+      border-box,
+    linear-gradient(
+        var(--card-angle),
+        color-mix(in srgb, var(--mode-soft) var(--card-from), var(--card-ground)),
+        color-mix(in srgb, var(--mode-soft) var(--card-to), var(--card-ground))
+      )
+      border-box;
+  box-shadow:
+    var(--card-relief),
+    inset 0 0 16px 0 color-mix(in srgb, var(--mode-hue) var(--card-bleed), transparent),
+    var(--card-drop) color-mix(in srgb, var(--mode-hue) var(--card-cast), transparent);
   &:hover {
-    border-color: color-mix(in srgb, var(--mode-hue) 45%, transparent);
+    border-color: color-mix(in srgb, var(--mode-hue) var(--card-rim-pointed), var(--card-edge));
   }
 }
 @utility mode-card-live {
-  border-color: var(--mode-hue);
-  box-shadow:
-    inset 0 0 0 1px var(--mode-hue),
-    0 8px 24px color-mix(in srgb, var(--mode-hue) 18%, transparent);
-  &:hover {
-    border-color: var(--mode-hue);
-  }
+  --card-from: var(--card-live);
+  --card-to: var(--card-live);
+  --card-light: 0%;
+  --card-edge: var(--mode-hue);
+  --card-bleed: 0%;
+  --card-relief: inset 0 0 0 1px var(--mode-hue);
+  --card-drop: 0 8px 24px;
+  --card-cast: var(--card-live-cast);
+  --tile-tint: var(--card-live-tile);
+}
+/* The line between its two rows. */
+@utility mode-rule {
+  border-color: color-mix(in srgb, var(--mode-hue) var(--card-rule), transparent);
 }
 /* A starred entry's star: gold with an edge that is seen on the light themes too. */
 @utility star-on {
@@ -2429,21 +2683,29 @@
   }
 }
 /* The microphone button (`MicButton`): `--mic` is its diameter. A state or what the take is for sets
-   the hue; the glyph takes the shade of that hue that reads on the ball, white on the dark themes.
+   the hue; at rest it is the theme's own, the accent. The glyph takes the shade of that hue that reads
+   on the ball, or white on the glass of the dark themes.
    `--mic-deep` is the dark shade the recording ball is mixed with. */
 @utility mic-talk {
   --mic-hue: var(--fn-talk);
-  --mic-deep: #0a3fb0;
+  --mic-deep: var(--fn-talk-deep);
   --mic-glyph: var(--mic-on, var(--fn-talk-icon));
+  &[data-state="idle"] {
+    --mic-hue: var(--accent-fill);
+    --mic-glyph: var(--mic-on, var(--accent-text));
+    --mic-rest-top: var(--mic-idle-top);
+    --mic-rest-mid: var(--mic-idle-mid);
+    --mic-rest-bottom: var(--mic-idle-bottom);
+  }
 }
 @utility mic-translate {
   --mic-hue: var(--fn-translate);
-  --mic-deep: #4a1fa8;
+  --mic-deep: var(--fn-translate-deep);
   --mic-glyph: var(--mic-on, var(--fn-translate-icon));
 }
 @utility mic-ask {
   --mic-hue: var(--fn-ask);
-  --mic-deep: #034a40;
+  --mic-deep: var(--fn-ask-deep);
   --mic-glyph: var(--mic-on, var(--fn-ask-icon));
 }
 @utility mic-polish {
@@ -2463,7 +2725,7 @@
 }
 @utility mic-ball {
   border: max(1px, calc(var(--mic) * 0.0133)) solid
-    color-mix(in srgb, var(--mic-hue) 62%, transparent);
+    color-mix(in srgb, var(--mic-hue) var(--mic-rim), transparent);
   border-radius: 50%;
   background:
     radial-gradient(
@@ -2473,15 +2735,15 @@
     ),
     linear-gradient(
       180deg,
-      color-mix(in srgb, var(--mic-hue) var(--mic-top), var(--mic-base)),
-      color-mix(in srgb, var(--mic-hue) var(--mic-mid), var(--mic-base)) 45%,
-      color-mix(in srgb, var(--mic-hue) var(--mic-bottom), var(--mic-base))
+      color-mix(in srgb, var(--mic-hue) var(--mic-rest-top, var(--mic-top)), var(--mic-base)),
+      color-mix(in srgb, var(--mic-hue) var(--mic-rest-mid, var(--mic-mid)), var(--mic-base)) 45%,
+      color-mix(in srgb, var(--mic-hue) var(--mic-rest-bottom, var(--mic-bottom)), var(--mic-base))
     );
   box-shadow:
     0 calc(var(--mic) * 0.1) calc(var(--mic) * 0.217) 0
-      color-mix(in srgb, var(--mic-hue) 28%, transparent),
+      color-mix(in srgb, var(--mic-hue) var(--mic-cast), transparent),
     inset 0 calc(var(--mic) * -0.066) calc(var(--mic) * 0.133) 0
-      color-mix(in srgb, var(--mic-hue) 16%, transparent);
+      color-mix(in srgb, var(--mic-hue) var(--mic-inner), transparent);
 }
 /* Recording: solid, the one place the colour of a take fills a control, and deep enough for the white
    glyph in every theme: `--mic-solid` takes more of the dark shade where the hue is a pale one. */
@@ -2491,21 +2753,22 @@
   border-radius: 50%;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--mic-hue) 68%, #ffffff),
+    color-mix(in srgb, #ffffff var(--mic-gloss), var(--mic-live)),
     var(--mic-live) 42%,
-    color-mix(in srgb, var(--mic-live) 78%, #000000)
+    color-mix(in srgb, #000000 var(--mic-dim), var(--mic-live))
   );
   box-shadow: 0 calc(var(--mic) * 0.1) calc(var(--mic) * 0.25) 0
-    color-mix(in srgb, var(--mic-hue) 42%, transparent);
+    color-mix(in srgb, var(--mic-hue) var(--mic-cast), transparent);
 }
 @utility mic-glyph-live {
   color: #ffffff;
 }
 @utility mic-halo {
   inset: calc(var(--mic) * -0.108);
-  border: 1px solid color-mix(in srgb, var(--mic-hue) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--mic-hue) var(--mic-halo-rim), transparent);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--mic-hue) 8%, transparent);
+  background: color-mix(in srgb, var(--mic-hue) var(--mic-halo), transparent);
+  box-shadow: var(--mic-well);
 }
 @utility mic-ring {
   border-radius: 50%;
@@ -2523,7 +2786,7 @@
   border-radius: 50%;
   background: conic-gradient(
     var(--mic-hue),
-    var(--fn-translate),
+    color-mix(in srgb, var(--mic-hue) 40%, var(--fn-polish)),
     color-mix(in srgb, var(--mic-hue) 60%, #ffffff),
     var(--mic-hue)
   );

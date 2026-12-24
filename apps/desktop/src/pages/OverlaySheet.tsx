@@ -8,7 +8,6 @@ import {
   type PillState,
   Toast,
   floatingTheme,
-  isDarkTheme,
   overlayTheme,
   pillCaption,
   useBackend,
@@ -150,7 +149,7 @@ export default function OverlaySheet({ state }: OverlaySheetProps) {
   const toastTheme = floatingTheme(resolvedTheme);
   const style = useUiState().settings.overlay_style ?? defaultOverlayStyle();
   const pillTheme = overlayTheme(resolvedTheme, style.surface);
-  const look = { look: style, dark: isDarkTheme(pillTheme) };
+  const look = { look: style, theme: pillTheme };
 
   const fallbackText = t("overlay.fallbackText");
   // While AI polish runs the pill names the preset in use (docs/dictation.md §21), the default one here.

@@ -25,17 +25,21 @@ export function lab(colour: string): Lab {
   ];
 }
 
-/** OKLab → `#rrggbb`, cut to what a screen can show. */
-export function hex([L, a, b]: Lab): string {
+/** OKLab → linear red, green and blue; what a screen can show is within 0–1. */
+function linear([L, a, b]: Lab): [number, number, number] {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const rgb = [
+  return [
     4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
   ];
-  return `#${rgb
+}
+
+/** OKLab → `#rrggbb`, cut to what a screen can show. */
+export function hex(colour: Lab): `#${string}` {
+  return `#${linear(colour)
     .map((c) =>
       Math.round(clamp01(toGamma(clamp01(c))) * 255)
         .toString(16)
@@ -62,6 +66,17 @@ export function lch([L, a, b]: Lab): [number, number, number] {
 export function fromLch(L: number, chroma: number, hue: number): Lab {
   const rad = (hue * Math.PI) / 180;
   return [L, chroma * Math.cos(rad), chroma * Math.sin(rad)];
+}
+
+/** The same, less vivid where a screen cannot show it: cut to what it can, a deep coral turns red. */
+export function shownLch(L: number, chroma: number, hue: number): Lab {
+  let vivid = chroma;
+  let colour = fromLch(L, vivid, hue);
+  while (vivid > 0 && linear(colour).some((c) => c < 0 || c > 1)) {
+    vivid -= 0.004;
+    colour = fromLch(L, Math.max(0, vivid), hue);
+  }
+  return colour;
 }
 
 /** WCAG relative luminance of `#rrggbb`. */

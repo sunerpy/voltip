@@ -145,6 +145,27 @@ describe("Settings · 悬浮窗", () => {
     });
   });
 
+  // In 晨曦 with an ink ground it showed coral, orchid and blue-violet beside waveforms in blue,
+  // violet and green.
+  it("the colour of each mode is shown as the overlay's own theme has it", async () => {
+    const user = userEvent.setup();
+    renderApp({
+      path: "/settings/appearance",
+      mock: { settings: { theme: "dawn", follow_system_theme: false } },
+    });
+    const modes = (await radio("颜色", "跟随模式")).querySelector("[data-theme]");
+    expect(modes).toHaveAttribute("data-theme", "dawn");
+    const grounds = await group("明暗");
+    await user.click(within(grounds).getByRole("radio", { name: "墨色" }));
+    await waitFor(() => {
+      expect(modes).toHaveAttribute("data-theme", "glass_dark");
+    });
+    await user.click(within(grounds).getByRole("radio", { name: "深色" }));
+    await waitFor(() => {
+      expect(modes).toHaveAttribute("data-theme", "dusk");
+    });
+  });
+
   it("only the chosen waveform and the one pointed at move", async () => {
     const drawn = new Map<Element, number>();
     const nothing = () => undefined;

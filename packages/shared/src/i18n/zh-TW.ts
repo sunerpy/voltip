@@ -3647,7 +3647,8 @@ export const zhTW: Messages = {
         text: "文字",
         texts: { full: "完整顯示", line: "只顯示一行", off: "不顯示" },
         waveHelp: "指向一種波形，可以預覽它隨音量變化的效果。自帶配色的波形不使用下面的「顏色」。",
-        colorHelp: "「跟隨模式」下，說話用藍色，翻譯用紫色，AI 助理和語音編輯用綠色。",
+        colorHelp:
+          "「跟隨模式」下，說話、翻譯和 AI 助理各用一種顏色，由主題決定；語音編輯與 AI 助理相同。",
         /** A colour of the user's own. */
         own: {
           open: "自訂顏色",

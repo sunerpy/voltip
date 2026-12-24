@@ -5,11 +5,14 @@ import { BackendProvider } from "../backend/BackendProvider";
 import { I18nProvider } from "../i18n/I18nProvider";
 import { LevelHistory } from "./history";
 import { LevelWave } from "./LevelWave";
+import { lab, lch } from "./colour";
 import { exampleMoment, useExampleLevels, useLevels } from "./useLevels";
 import { EXAMPLE_LOUD_MS } from "./voice";
 
 /** What the canvases drew: one entry for each time a canvas was cleared, with its bars. */
 let frames: { width: number; bars: number }[] = [];
+/** The colours it was drawn in. */
+let colours = new Set<string>();
 
 function fakeContext(canvas: HTMLCanvasElement) {
   return {
@@ -24,7 +27,9 @@ function fakeContext(canvas: HTMLCanvasElement) {
     },
     beginPath: () => undefined,
     rect: () => undefined,
-    fill: () => undefined,
+    fill(this: { fillStyle: unknown }) {
+      if (typeof this.fillStyle === "string") colours.add(this.fillStyle);
+    },
     roundRect: () => {
       const last = frames.at(-1);
       if (last !== undefined) last.bars += 1;
@@ -44,6 +49,7 @@ let visibility: DocumentVisibilityState = "visible";
 
 beforeEach(() => {
   frames = [];
+  colours = new Set();
   visibility = "visible";
   vi.useFakeTimers({
     toFake: [
@@ -104,6 +110,36 @@ describe("LevelWave", () => {
     tick(500);
     expect(frames).toHaveLength(rested);
     expect(renders).toBe(1);
+  });
+
+  // The card, the microphone and the waveform of a take have one colour in every theme.
+  it("is drawn in the colour the theme gives what the take is for, also after another theme", () => {
+    for (const [theme, mode, own] of [
+      ["dawn", "talk", "#e8653a"],
+      ["dawn", "ask", "#6876e0"],
+      ["mint", "ask", "#4b9840"],
+      ["warm", "translate", "#8e4882"],
+      ["dusk", "talk", "#ff9a7e"],
+      ["deepsea", "talk", "#3fc6de"],
+      ["light", "ask", "#0dab92"],
+    ] as const) {
+      const history = new LevelHistory();
+      // The theme changes while it is on screen.
+      const { rerender, unmount } = render(
+        <LevelWave history={history} width={102} theme="graphite" mode={mode} />,
+      );
+      colours = new Set();
+      rerender(<LevelWave history={history} width={102} theme={theme} mode={mode} />);
+      expect(colours.size, `${theme} ${mode}`).toBeGreaterThan(0);
+      for (const colour of colours) {
+        const turned = lch(lab(colour))[2] - lch(lab(own))[2];
+        expect(
+          Math.abs(((turned + 540) % 360) - 180),
+          `${theme} ${mode}: ${colour} beside ${own}`,
+        ).toBeLessThan(12);
+      }
+      unmount();
+    }
   });
 
   it("draws nothing outside a recording, in a hidden window or out of sight", () => {

@@ -1,6 +1,14 @@
+import type { ThemeId } from "@voltip/shared";
 import { type RefObject, useLayoutEffect } from "react";
 import { useReducedMotion } from "../hooks/useReducedMotion";
-import { DONE_MARK, POLISH_TINT, type WaveColor, type WaveMode } from "./palette";
+import {
+  type WaveColor,
+  type WaveMode,
+  doneMark,
+  polishTint,
+  waveColorIn,
+  waveTheme,
+} from "./palette";
 import type { WaveBar } from "./row";
 import { SETTLE, settleWave } from "./settle";
 import { sampleWave } from "./styles";
@@ -42,7 +50,10 @@ export interface SettledWaveInput {
   wave: string;
   mode: WaveMode;
   color: WaveColor;
-  dark: boolean;
+  /** The theme it is drawn in. */
+  theme: ThemeId;
+  /** What the check mark says: that a text went in, or that this is an answer, in its own colour. */
+  check?: "ok" | "ask";
   /** The text is being polished: the line has the clean-up's colour. */
   polishing?: boolean;
   /** The waveform it comes from, in px; without a width it is as wide as its place. */
@@ -65,7 +76,8 @@ export function useSettledWave({
   wave,
   mode,
   color,
-  dark,
+  theme,
+  check = "ok",
   polishing = false,
   width,
   height,
@@ -80,7 +92,7 @@ export function useSettledWave({
     }
     const surface = surfaceRef.current;
     if (surface === null) return undefined;
-    const theme = dark ? "dark" : "light";
+    const ground = waveTheme(theme);
     const bounds = boxOf(surface);
     const middle = bounds.left + bounds.width / 2;
     const place = slotRef.current?.getBoundingClientRect();
@@ -94,7 +106,13 @@ export function useSettledWave({
         return { bars: shift(drawn.bars, drawn.left), started: now, centre: at, tick: at };
       }
       // Nothing was drawn before it, as when the window comes up now: the line is there already.
-      const rest = sampleWave(wave, { mode, color, theme, width: wide, height });
+      const rest = sampleWave(wave, {
+        mode,
+        color: waveColorIn(theme, color, mode),
+        theme: ground,
+        width: wide,
+        height,
+      });
       return { bars: shift(rest, at - wide / 2), started: now - SETTLE.fall, centre: at, tick: at };
     };
     const kept = trailRef.current.run;
@@ -129,14 +147,14 @@ export function useSettledWave({
         settleWave(run.bars, t, {
           done: run.done,
           cancel: run.cancel,
-          theme,
+          theme: ground,
           still,
           width: wide,
           height,
           centre: run.centre,
           tick: run.tick,
-          tint: run.tint === undefined ? undefined : { color: POLISH_TINT[theme], at: run.tint },
-          check: DONE_MARK[theme][mode === "ask" ? "ask" : "ok"],
+          tint: run.tint === undefined ? undefined : { color: polishTint(theme), at: run.tint },
+          check: doneMark(theme, check),
         }),
       );
       if (still) return false;

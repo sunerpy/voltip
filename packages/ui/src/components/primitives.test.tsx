@@ -349,6 +349,16 @@ describe("Input / Textarea / Keycap", () => {
     expect(screen.getByText("Space").className).not.toMatch(/\btext-(?:caption|aux|body)\b/);
   });
 
+  it("regression: the key that starts a take has the accent, not the blue of talking", () => {
+    // 明亮 has a black accent and 晨曦 a coral one; the key in the home page's sentence was blue in both.
+    render(<Keycap tone="accent">Alt</Keycap>);
+    expect(screen.getByText("Alt")).toHaveClass(
+      "text-accent-text",
+      "[--key-hue:var(--accent-fill)]",
+      "[--key-rim:var(--key-main-rim)]",
+    );
+  });
+
   it("a key that is held down sinks onto its base, with the ring of its colour", () => {
     const { rerender } = render(<Keycap tone="talk">Alt</Keycap>);
     expect(screen.getByText("Alt")).not.toHaveAttribute("data-pressed");

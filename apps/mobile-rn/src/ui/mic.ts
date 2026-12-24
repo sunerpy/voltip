@@ -1,6 +1,6 @@
 // The talk button's colours, as the desktop's `mic-*` utilities mix them (packages/ui/src/tokens.css):
 // a glass ball in the hue of its state, and a solid one while it records.
-import type { FunctionHue } from "../theme/functions";
+import { type FunctionHue, LIVE_TALK } from "../theme/functions";
 import type { AppTheme } from "../theme/themes";
 import { alpha, mix } from "./statTile";
 
@@ -35,13 +35,14 @@ export function micBall(theme: AppTheme, hue: FunctionHue): MicBall {
   };
 }
 
-/** The ball while it records: solid, the one place the talking blue fills a control. */
+/** The ball while it records: solid, the one place the colour of talking fills a control. */
 export function liveBall(theme: AppTheme): MicBall {
   const { mark } = theme.voltip.fn.talk;
-  // The night themes' blue is a pale one: more of the deep shade under it keeps the glyph's contrast.
-  const live = mix("#0a3fb0", mark, theme.dark && theme.voltip.glass ? 0.58 : 0.82);
+  // Where the colour is a pale one, more of the deep shade under it keeps the glyph's contrast.
+  const { deep, share } = LIVE_TALK[theme.id];
+  const live = mix(deep, mark, share);
   return {
-    top: mix("#ffffff", mark, 0.68),
+    top: mix(live, "#ffffff", 0.32),
     mid: live,
     bottom: mix("#000000", live, 0.78),
     shine: 0,

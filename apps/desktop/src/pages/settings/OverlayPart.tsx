@@ -113,7 +113,7 @@ function WavePicture({
           wave={wave}
           mode={mode}
           color={waveColorOf(look.color)}
-          dark={isDarkTheme(theme)}
+          theme={theme}
           width={92}
           height={30}
           label={null}
@@ -125,8 +125,8 @@ function WavePicture({
 }
 
 /** What stands for a colour: the colour the waveform takes in it, or the three modes'. */
-function swatchStyle(color: string, dark: boolean): CSSProperties {
-  const accent = waveAccent(waveColorOf(color), dark ? "dark" : "light");
+function swatchStyle(color: string, theme: ThemeId): CSSProperties {
+  const accent = waveAccent(waveColorOf(color), isDarkTheme(theme) ? "dark" : "light");
   return {
     background:
       accent ??
@@ -198,12 +198,13 @@ function OwnColor({ from, onUse }: { from: string; onUse: (color: string) => voi
 function ColorSwatches({
   row,
   color,
-  dark,
+  theme,
   onColor,
 }: {
   row: OverlayStyleRow;
   color: string;
-  dark: boolean;
+  /** The overlay's own, which the page's may not be. */
+  theme: ThemeId;
   onColor: (color: string) => void;
 }) {
   const { t } = useI18n();
@@ -211,7 +212,7 @@ function ColorSwatches({
   // The last one of the user's own stays at hand while the page is open.
   const [last, setLast] = useState(own);
   if (own !== undefined && own !== last) setLast(own);
-  const accent = waveAccent(waveColorOf("blue"), dark ? "dark" : "light") ?? "";
+  const accent = waveAccent(waveColorOf("blue"), isDarkTheme(theme) ? "dark" : "light") ?? "";
   return (
     <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
       <div
@@ -236,8 +237,9 @@ function ColorSwatches({
                 className={`flex size-9 items-center justify-center rounded-full border-2 transition-colors ${chosen ? "border-accent-text" : "border-transparent group-hover:border-line"}`}>
                 <span
                   aria-hidden
+                  data-theme={theme}
                   className="size-6 rounded-full"
-                  style={swatchStyle(value, dark)}
+                  style={swatchStyle(value, theme)}
                 />
               </span>
               <span
@@ -380,7 +382,7 @@ export function OverlayPart() {
           <ColorSwatches
             row={color}
             color={style.color}
-            dark={isDarkTheme(theme)}
+            theme={theme}
             onColor={(value) => {
               setStyle("color", value);
             }}

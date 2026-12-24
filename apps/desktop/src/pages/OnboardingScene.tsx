@@ -3,7 +3,6 @@ import {
   Pill,
   type PillState,
   cx,
-  isDarkTheme,
   overlayTheme,
   useExampleLevels,
   useI18n,
@@ -95,7 +94,7 @@ export function OnboardingScene() {
         <Pill
           state={phase}
           look={{ ...style, layout: "minimal", size: "medium" }}
-          dark={isDarkTheme(theme)}
+          theme={theme}
           readout={phase === "listening" ? `00:0${beat + 1}` : undefined}
           history={history}
           onStop={nothing}

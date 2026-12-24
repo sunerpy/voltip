@@ -48,7 +48,7 @@ export const Wave = memo(function Wave({
   const still = useReducedMotion();
   const now = useFrame(still ? STILL_MS : FRAME_MS, paused);
   const history = samples();
-  const bars = still ? stillBars(theme.dark) : waveBars(history, now, theme.dark);
+  const bars = still ? stillBars(theme.id) : waveBars(history, now, theme.id);
   return (
     <View
       testID={testID}

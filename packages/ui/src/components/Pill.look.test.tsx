@@ -5,6 +5,7 @@ import {
   OVERLAY_SIZES,
   OVERLAY_WAVES,
   type OverlayStyle,
+  type ThemeId,
   defaultOverlayStyle,
 } from "@voltip/shared";
 import { LevelHistory } from "../wave/history";
@@ -426,10 +427,10 @@ describe("what the pill says of a take", () => {
 });
 
 describe("the pill's colours", () => {
-  const hue = (style: Partial<OverlayStyle>, kind: PillKind, dark = false) =>
-    takeHues(looks(style), kind, dark)["--pill-hue"];
+  const hue = (style: Partial<OverlayStyle>, kind: PillKind, theme: ThemeId = "light") =>
+    takeHues(looks(style), kind, theme)["--pill-hue"];
 
-  it("follow what the take is for: blue, purple for a translation, green for a question and a voice edit", () => {
+  it("follow what the take is for: dictation, a translation, or a question and a voice edit", () => {
     const wave = { wave: "mode" } as const;
     const talking = ["dictation", "home", "phone"] as const;
     expect(talking.map((kind) => hue(wave, kind))).toEqual(talking.map(() => "var(--fn-talk)"));
@@ -504,7 +505,9 @@ describe("the pill on ink", () => {
     for (const layout of OVERLAY_LAYOUTS)
       for (const wave of OVERLAY_WAVES) {
         const look = looks({ layout, wave, surface: "ink" });
-        const { unmount } = render(<Pill state="listening" live={live} look={look} dark />);
+        const { unmount } = render(
+          <Pill state="listening" live={live} look={look} theme="glass_dark" />,
+        );
         expect(screen.getByRole("status")).toHaveClass("pill-ink-tokens");
         expect(screen.getByRole("status")).not.toHaveClass("pill-tokens");
         const found = surfaces();
@@ -523,7 +526,9 @@ describe("the pill on ink", () => {
   });
 
   it("a card on ink, and the theme's own ground otherwise", () => {
-    const { rerender } = render(<Pill {...card} look={looks({ surface: "ink" })} dark />);
+    const { rerender } = render(
+      <Pill {...card} look={looks({ surface: "ink" })} theme="glass_dark" />,
+    );
     expect(screen.getByTestId("pill-box")).toHaveClass("pill-ink-box");
     for (const surface of ["auto", "light", "dark"] as const) {
       rerender(<Pill {...card} look={looks({ surface, wave: "prism" })} />);

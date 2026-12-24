@@ -3,7 +3,6 @@ import {
   type DictationStatus,
   cancelKeyWorks,
   defaultOverlayStyle,
-  isDarkTheme,
   liveCaptionParts,
   liveTextGap,
   takePhaseLabel,
@@ -15,9 +14,9 @@ import {
   Lamp,
   type LevelHistory,
   LevelWave,
-  POLISH_TINT,
   type WaveMode,
   cx,
+  polishTint,
   useI18n,
   useUiState,
   waveColorOf,
@@ -51,7 +50,6 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
   const mode: WaveMode = takeMode(kind) ?? "talk";
   // A translation and a question keep their colour to the end; a dictation is polished in another.
   const polishing = phase.phase === "processing" && phase.stage === "refining" && mode === "talk";
-  const dark = isDarkTheme(resolvedTheme);
   const label = takePhaseLabel(status, now, locale);
   const live = listening ? phase.live : undefined;
   const caption = live === undefined ? undefined : liveCaptionParts(live);
@@ -138,8 +136,8 @@ export function LiveTake({ status, now, history, finishKey, onCancel, onFinish }
           history={history}
           wave={style.wave}
           mode={mode}
-          color={polishing ? POLISH_TINT[dark ? "dark" : "light"] : waveColorOf(style.color)}
-          dark={dark}
+          color={polishing ? polishTint(resolvedTheme) : waveColorOf(style.color)}
+          theme={resolvedTheme}
           active={listening}
           height={36}
           label={null}

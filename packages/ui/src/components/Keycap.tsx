@@ -3,9 +3,10 @@ import { cx } from "../cx";
 /** `sm` for a hint inside a button, a field or a menu; `md` beside text; `lg` takes the size of the
  *  text it is given. */
 export type KeycapSize = "sm" | "md" | "lg";
-/** `danger`: the key that throws something away (the pill's Esc). A function's name: the key that
- *  starts it, in that function's colour. */
-export type KeycapTone = "default" | "danger" | "talk" | "translate" | "ask";
+/** `danger`: the key that throws something away (the pill's Esc). `accent`: the one key a page is
+ *  about, in the theme's accent. A function's name: the key that starts it, in that function's
+ *  colour. */
+export type KeycapTone = "default" | "danger" | "accent" | "talk" | "translate" | "ask";
 
 export interface KeycapProps {
   children: string;
@@ -25,6 +26,8 @@ const SIZE_CLASS: Record<KeycapSize, string> = {
 const TONE_CLASS: Record<KeycapTone, string> = {
   default: "text-fg",
   danger: "text-danger [--key-base:46%] [--key-hue:var(--fn-danger)]",
+  accent:
+    "text-accent-text [--key-base:var(--key-main-base)] [--key-hue:var(--accent-fill)] [--key-rim:var(--key-main-rim)] [--key-shade:var(--key-main-shade)]",
   talk: "text-fn-talk-text [--key-base:46%] [--key-hue:var(--fn-talk)]",
   translate: "text-fn-translate-text [--key-base:46%] [--key-hue:var(--fn-translate)]",
   ask: "text-fn-ask-text [--key-base:46%] [--key-hue:var(--fn-ask)]",

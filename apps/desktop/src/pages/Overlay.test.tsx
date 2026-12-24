@@ -30,6 +30,7 @@ import {
   MOCK_REFINE_MS,
   MOCK_STREAMING_MODEL_ID,
 } from "@voltip/shared/mock";
+import { filledColours, hueOf } from "../test/canvas";
 import { MockBackend } from "../test/mock";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -557,6 +558,36 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       vi.useRealTimers();
     }
   });
+
+  // Talking is coral in 晨曦, and blue on the ink ground, from where a loud voice goes to rose.
+  it.each([
+    ["auto", 0, 40],
+    ["ink", 200, 350],
+  ] as const)(
+    "the live pill on a ground of %s has the waveform of the theme it is drawn in",
+    async (surface, least, most) => {
+      const colours = filledColours();
+      const backend = new MockBackend({
+        settings: {
+          theme: "dawn",
+          follow_system_theme: false,
+          overlay_style: { ...defaultOverlayStyle(), surface },
+        },
+      });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      await act(async () => {
+        await backend.invoke("dictation_start");
+      });
+      await waitFor(() => {
+        expect(colours.size).toBeGreaterThan(0);
+      });
+      for (const colour of colours) {
+        expect(hueOf(colour), `the hue of ${colour}`).toBeGreaterThanOrEqual(least);
+        expect(hueOf(colour), `the hue of ${colour}`).toBeLessThanOrEqual(most);
+      }
+    },
+  );
 
   it("regression: the live pill paints nothing while idle, then listening with the real meter, the processing stage, and the inserted count", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

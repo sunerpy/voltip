@@ -1,9 +1,10 @@
+import type { ThemeId } from "@voltip/shared";
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import { cx } from "../cx";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { useT } from "../i18n/I18nProvider";
 import type { LevelHistory } from "./history";
-import type { WaveColor, WaveMode } from "./palette";
+import { type WaveColor, type WaveMode, waveColorIn, waveTheme } from "./palette";
 import { DEFAULT_WAVE, WAVE_HEIGHT, type WaveBar, sampleWave } from "./styles";
 import { type Area, BLED, boxOf, drawBars, snapped } from "./surface";
 import type { WaveTrail } from "./useSettledWave";
@@ -17,8 +18,8 @@ export interface LevelWaveProps {
   wave?: string;
   mode?: WaveMode;
   color?: WaveColor;
-  /** Whether it stands on a dark ground. */
-  dark?: boolean;
+  /** The theme it stands in: its ground, and the colours of what a take is for. */
+  theme?: ThemeId;
   /** Recording: otherwise the bars rest, and nothing runs. */
   active?: boolean;
   /** Draws `history` as it stood at this time, and nothing runs: a picture of the style. */
@@ -53,7 +54,7 @@ export function LevelWave({
   wave = DEFAULT_WAVE,
   mode = "talk",
   color = "mode",
-  dark = false,
+  theme = "light",
   active = true,
   moment,
   width,
@@ -96,8 +97,8 @@ export function LevelWave({
         history: active ? history.points : [],
         now: moment ?? performance.now(),
         mode,
-        color,
-        theme: dark ? "dark" : "light",
+        color: waveColorIn(theme, color, mode),
+        theme: waveTheme(theme),
         width: wide,
         height,
         still,
@@ -169,7 +170,7 @@ export function LevelWave({
     wave,
     mode,
     color,
-    dark,
+    theme,
     active,
     moment,
     width,

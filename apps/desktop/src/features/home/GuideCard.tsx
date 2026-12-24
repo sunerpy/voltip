@@ -139,7 +139,7 @@ export function GuideCard({
                     className="inline-flex text-[0.8em]"
                     data-testid="home-hotkey"
                     aria-label={talk.join(" ")}>
-                    <KeyCaps caps={talk} size="lg" tone="talk" />
+                    <KeyCaps caps={talk} size="lg" tone="accent" />
                   </span>
                 </Sentence>
               )}

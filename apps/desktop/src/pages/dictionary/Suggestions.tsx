@@ -456,10 +456,10 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
               <Badge>{t("dictionary.suggestions.source.polish")}</Badge>
             )}
             {s.from_edits > 0 && (
-              <Badge tone="info">{t("dictionary.suggestions.source.edit")}</Badge>
+              <Badge tone="accent">{t("dictionary.suggestions.source.edit")}</Badge>
             )}
             {s.from_follow > 0 && (
-              <Badge tone="info">{t("dictionary.suggestions.source.follow")}</Badge>
+              <Badge tone="accent">{t("dictionary.suggestions.source.follow")}</Badge>
             )}
           </span>
         </span>

@@ -2,18 +2,21 @@ import {
   type OverlaySize,
   type OverlayStyle,
   type TakeKind,
+  type ThemeId,
+  isDarkTheme,
   overlayStyleUses,
 } from "@voltip/shared";
 import type { CSSProperties } from "react";
 import { hex, lab, readable } from "../../wave/colour";
 import {
-  DONE_MARK,
   WAVE_COLORS,
   WAVE_GROUND,
   type WaveColor,
   type WaveMode,
+  doneMark,
   isOwnColor,
   waveAccent,
+  waveTheme,
 } from "../../wave/palette";
 import type { FunctionKind } from "../FunctionIcon";
 
@@ -128,8 +131,8 @@ export function toneHues(tone: PillTone): Hues {
 
 /** The colours of a text that went in: the edge, the lines and the check mark between them are of one
  *  green. */
-export function doneHues(dark: boolean): Hues {
-  return { ...toneHues("ok"), "--pill-hue": DONE_MARK[dark ? "dark" : "light"].ok };
+export function doneHues(theme: ThemeId): Hues {
+  return { ...toneHues("ok"), "--pill-hue": doneMark(theme, "ok") };
 }
 
 /** The colour the waveform is drawn in; one this build does not know is the kind's own. */
@@ -143,17 +146,17 @@ function isNamed(color: string): color is (typeof WAVE_COLORS)[number] {
 
 /** The colours of a take of `kind`: its own, or the one chosen for every kind. A waveform in
  *  colours of its own leaves the rest of the pill in the kind's. */
-export function takeHues(style: OverlayStyle, kind: PillKind, dark: boolean): Hues {
-  const theme = dark ? "dark" : "light";
+export function takeHues(style: OverlayStyle, kind: PillKind, theme: ThemeId): Hues {
+  const ground = waveTheme(theme);
   const chosen = overlayStyleUses(style, "color")
-    ? waveAccent(waveColorOf(style.color), theme)
+    ? waveAccent(waveColorOf(style.color), ground)
     : undefined;
   if (chosen === undefined) return toneHues(waveModeOf(kind));
   // Dark enough (or light enough) to read on its own soft tint too.
-  const ink = hex(readable(lab(chosen), WAVE_GROUND[theme], 5.6));
+  const ink = hex(readable(lab(chosen), WAVE_GROUND[ground], 5.6));
   return {
     "--pill-hue": chosen,
-    "--pill-soft": `color-mix(in srgb, ${chosen} ${dark ? "22%" : "12%"}, var(--float))`,
+    "--pill-soft": `color-mix(in srgb, ${chosen} ${isDarkTheme(theme) ? "22%" : "12%"}, var(--float))`,
     "--pill-ink": ink,
     "--pill-icon": ink,
   };

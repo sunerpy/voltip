@@ -47,6 +47,25 @@ describe("the guide card", () => {
     expect(screen.getByTestId("home-mode-keys-ask")).toHaveTextContent("未设置按键");
   });
 
+  it("regression: the key of the sentence, the microphone and the three cards take the theme's colours", async () => {
+    // 明亮 and 澄空 showed the same cards, and every theme a blue key: their colours stood in the
+    // classes. Now each part names a role, and the theme says what it looks like (tokens.css).
+    renderApp({ mock: { settings: LONE_KEY } });
+    await ready();
+    const [key] = screen.getByTestId("home-hotkey").getElementsByTagName("kbd");
+    expect(key).toHaveClass("text-accent-text");
+    expect(key?.className).not.toContain("fn-talk");
+    // `mic-talk` takes the accent while it rests.
+    expect(screen.getByTestId("home-start")).toHaveClass("mic-talk");
+    expect(screen.getByTestId("home-start")).toHaveAttribute("data-state", "idle");
+    for (const mode of ["talk", "translate", "ask"]) {
+      expect(screen.getByTestId(`home-mode-${mode}`)).toHaveClass("mode-card", `mode-${mode}`);
+      const second = screen.getByTestId(`home-mode-more-${mode}`);
+      expect(second).toHaveClass("mode-rule");
+      expect(second.className).not.toMatch(/border-fn-/);
+    }
+  });
+
   it("without a key that works it says to click, and leads to the keys", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp();
@@ -162,7 +181,7 @@ describe("the guide card", () => {
     expect(screen.getByTestId("home-mode-translate")).toHaveTextContent("说完后写成另一种语言");
     // The line over each is in the function's own colour.
     for (const mode of ["talk", "translate", "ask"])
-      expect(more(mode)).toHaveClass("border-t", `border-fn-${mode}/25`);
+      expect(more(mode)).toHaveClass("border-t", "mode-rule");
   });
 
   it("the assistant's card names both of its uses, a question and a voice edit, under the one key they share", async () => {

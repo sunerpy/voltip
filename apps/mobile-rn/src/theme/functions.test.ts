@@ -4,7 +4,7 @@ import { THEME_IDS } from "@voltip/shared";
 
 import { tileColours } from "../ui/IconTile";
 import { contrast } from "../test/contrast";
-import { FUNCTION_COLOURS, FUNCTION_HUES, type FunctionHue } from "./functions";
+import { FUNCTION_COLOURS, FUNCTION_HUES, type FunctionHue, LIVE_TALK } from "./functions";
 import { appTheme } from "./themes";
 
 const fs = jest.requireActual<{ readFileSync(path: string, encoding: "utf8"): string }>("node:fs");
@@ -32,6 +32,17 @@ describe("the function colours", () => {
         soft: value(`${hue}-soft`),
         icon: value(`${hue}-icon`),
       });
+  });
+
+  it.each(THEME_IDS)("%s: and so are those of the recording talk button", (id) => {
+    // What a theme does not name itself, all of them share.
+    const shared = /\n:where\(:root, \[data-theme\]\) \{([^}]*)\}/.exec(tokens)?.[1] ?? "";
+    const value = (name: string) => {
+      const set = new RegExp(`\\s--${name}: ([^;]+);`);
+      return (set.exec(block(id)) ?? set.exec(shared))?.[1];
+    };
+    expect(LIVE_TALK[id].deep).toBe(value("fn-talk-deep"));
+    expect(`${Math.round(LIVE_TALK[id].share * 100)}%`).toBe(value("mic-solid"));
   });
 
   it.each(THEME_IDS)(

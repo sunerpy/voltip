@@ -2,6 +2,7 @@ import {
   type HomeOutcome,
   type OverlayStyle,
   type TFunction,
+  type ThemeId,
   defaultOverlayStyle,
   zhT,
 } from "@voltip/shared";
@@ -88,8 +89,8 @@ export interface PillProps {
   state: PillState;
   /** `Settings.overlay_style` (docs/dictation.md §39.6). */
   look?: OverlayStyle;
-  /** It is drawn in a dark theme. */
-  dark?: boolean;
+  /** The theme it is drawn in. */
+  theme?: ThemeId;
   /** Where the box is: over the capsule (`up`, a pill at the bottom of the screen) or under it. */
   grows?: "up" | "down";
   /** What the take is for, or that a phone sends it: the capsule's icon and the pill's colour. */
@@ -214,7 +215,7 @@ export function Pill(props: PillProps) {
   const {
     state,
     look = defaultOverlayStyle(),
-    dark = false,
+    theme = "light",
     grows = "up",
     kind = "dictation",
     polishing = false,
@@ -253,15 +254,15 @@ export function Pill(props: PillProps) {
               : undefined;
   const hues =
     tone === undefined
-      ? takeHues(look, kind, dark)
+      ? takeHues(look, kind, theme)
       : tone === "ok"
-        ? doneHues(dark)
+        ? doneHues(theme)
         : toneHues(tone);
   const plain = (
     <Capsule
       {...props}
       look={look}
-      dark={dark}
+      theme={theme}
       kind={kind}
       size={size}
       wide={joined && boxed}
@@ -609,7 +610,7 @@ function markOf(state: PillState, outcome: HomeOutcome | undefined): Mark {
 /** What became of the take, as a mark. */
 function CardMark({ mark, kind, size }: { mark: Mark; kind: PillKind; size: PillMetrics }) {
   return mark === "check" ? (
-    <CheckMark size={size.button - 10} kind={kind} />
+    <CheckMark size={size.button - 10} answers={kind === "ask"} />
   ) : (
     <Icon
       name={mark === "ask" ? FUNCTION_ICONS.ask : "alert"}
@@ -620,13 +621,13 @@ function CardMark({ mark, kind, size }: { mark: Mark; kind: PillKind; size: Pill
   );
 }
 
-/** In the green of what went well; an answer's in a question's own. */
-function CheckMark({ size, kind }: { size: number; kind: PillKind }) {
+/** In the green of what went well; an answer's in a question's own colour. */
+function CheckMark({ size, answers }: { size: number; answers: boolean }) {
   return (
     <span
       className={cx(
         "flex shrink-0 items-center justify-center rounded-full",
-        kind === "ask" ? "bg-fn-ask-soft text-fn-ask-icon" : "bg-fn-ok-soft text-fn-ok-icon",
+        answers ? "bg-fn-ask-soft text-fn-ask-icon" : "bg-fn-ok-soft text-fn-ok-icon",
       )}
       style={{ width: size, height: size }}>
       <Icon name="check" size={Math.round(size * 0.62)} strokeWidth={2.6} />
@@ -663,7 +664,7 @@ function settledPhase(state: PillState, mark: Mark): SettledPhase | undefined {
 function Capsule({
   state,
   look,
-  dark,
+  theme,
   kind,
   size,
   wide,
@@ -694,7 +695,7 @@ function Capsule({
   taken,
 }: Sized & {
   look: OverlayStyle;
-  dark: boolean;
+  theme: ThemeId;
   kind: PillKind;
   wide: boolean;
   trail: RefObject<WaveTrail>;
@@ -709,6 +710,7 @@ function Capsule({
     (state === "inserted" || state === "error") &&
     (answer !== undefined || actions !== undefined || onDismiss !== undefined);
   const mark = markOf(state, card ? answer?.outcome : undefined);
+  const answers = card && kind === "ask";
   const settled = taken ? settledPhase(state, mark) : undefined;
   // What there is to add about a text that went in is read in full, on a second line if it must be.
   const noted = state === "inserted" && !card && hasText(note);
@@ -732,7 +734,8 @@ function Capsule({
     wave: look.wave,
     mode: waveModeOf(kind),
     color: waveColorOf(look.color),
-    dark,
+    theme,
+    check: answers ? "ask" : "ok",
     polishing,
     width: wide ? undefined : waveWidth,
     height: waveHeight,
@@ -747,7 +750,7 @@ function Capsule({
         data-testid="pill-check"
       />
     ) : (
-      <CheckMark size={side} kind={kind} />
+      <CheckMark size={side} answers={answers} />
     );
   // What the box says is in the capsule's tooltip when there is no box.
   const about =
@@ -826,7 +829,7 @@ function Capsule({
                 wave={look.wave}
                 mode={waveModeOf(kind)}
                 color={waveColorOf(look.color)}
-                dark={dark}
+                theme={theme}
                 active={history !== undefined}
                 width={wide ? undefined : waveWidth}
                 height={waveHeight}

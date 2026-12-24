@@ -12,7 +12,6 @@ import {
   Pill,
   type PillProps,
   Segmented,
-  isDarkTheme,
   useI18n,
   useUiState,
 } from "@voltip/ui";
@@ -134,7 +133,7 @@ export function OverlayPreview({
           {...take}
           state="listening"
           look={look}
-          dark={isDarkTheme(theme)}
+          theme={theme}
           grows={top ? "down" : "up"}
           readout="00:12"
           history={history}

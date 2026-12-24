@@ -22,6 +22,9 @@ import {
   systemPrefersDark,
   systemPrefersReducedMotion,
 } from "./theme";
+import { lab, lch } from "./wave/colour";
+import { lerp } from "./wave/loudness";
+import { THEME_HUES, paletteFor } from "./wave/palette";
 
 const tokens = readFileSync(resolve(__dirname, "tokens.css"), "utf8");
 
@@ -102,8 +105,11 @@ const themeBlock = (theme: string): string => rule(`[data-theme="${theme}"]`);
 /** What every theme derives from its own values. */
 const DERIVED = rule("\n:root,\n[data-theme]");
 
-/** `--name` as `theme` shows it with `accent` chosen: the accent's own block, the theme's, then
- *  what is derived, following `var()` to a value. */
+/** What a theme has unless it names its own. */
+const SHARED = rule("\n:where(:root, [data-theme])");
+
+/** `--name` as `theme` shows it with `accent` chosen: the accent's own block, the theme's, what is
+ *  derived, then what all share, following `var()` to a value. */
 function value(theme: ThemeId, name: string, accent: string = "default"): string {
   const chosen =
     accent === "default"
@@ -112,7 +118,11 @@ function value(theme: ThemeId, name: string, accent: string = "default"): string
           rule(`[data-accent="${accent}"] [data-theme="${theme}"]:not([data-accent])`),
           name,
         );
-  const found = chosen ?? declaration(themeBlock(theme), name) ?? declaration(DERIVED, name);
+  const found =
+    chosen ??
+    declaration(themeBlock(theme), name) ??
+    declaration(DERIVED, name) ??
+    declaration(SHARED, name);
   if (found === undefined) throw new Error(`${accent} × ${theme} lacks --${name}`);
   const followed = /^var\(--([a-z0-9-]+)\)$/.exec(found)?.[1];
   return followed === undefined ? found.toLowerCase() : value(theme, followed, accent);
@@ -217,6 +227,69 @@ function grounds(theme: ThemeId): { canvases: string[]; panels: string[]; inners
   );
   const inners = panels.map((panel) => layered(theme, "inner", panel, GLASS_TRANSPARENCY_DEFAULT));
   return { canvases, panels, inners };
+}
+
+/** `text` cut at the commas that stand in no brackets. */
+function split(text: string): string[] {
+  const parts = [""];
+  let depth = 0;
+  for (const char of text) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (char === "," && depth === 0) parts.push("");
+    else parts[parts.length - 1] += char;
+  }
+  return parts.map((part) => part.trim());
+}
+
+/** What stands in the brackets of the first `name(…)` in `text`. */
+function argumentsOf(text: string, name: string): string {
+  const start = text.indexOf(`${name}(`) + name.length + 1;
+  let depth = 1;
+  let end = start;
+  while (depth > 0 && end < text.length) {
+    if (text[end] === "(") depth += 1;
+    if (text[end] === ")") depth -= 1;
+    end += 1;
+  }
+  return text.slice(start, end - 1).trim();
+}
+
+/** What an element sets for itself, before the theme. */
+type Local = Readonly<Record<string, string>>;
+
+/** A colour as a rule writes it, in `theme`: red, green, blue (0 to 255) and opacity. It follows
+ *  `var()` and mixes what `color-mix(in srgb, …)` mixes. */
+function painted(theme: ThemeId, text: string, local: Local): [number, number, number, number] {
+  const name = /^var\(--([a-z0-9-]+)\)$/.exec(text)?.[1];
+  if (name !== undefined) return painted(theme, local[name] ?? value(theme, name), local);
+  if (text === "transparent") return [0, 0, 0, 0];
+  if (text.startsWith("color-mix(")) {
+    const [, one = "", other = ""] = split(argumentsOf(text, "color-mix"));
+    const [, colour = "", amount = ""] = /^(.*) (\S+)$/s.exec(one) ?? [];
+    const percent = /^var\(--([a-z0-9-]+)\)$/.exec(amount)?.[1];
+    const share =
+      Number.parseFloat(
+        percent === undefined ? amount : (local[percent] ?? value(theme, percent)),
+      ) / 100;
+    const [a, b] = [painted(theme, colour, local), painted(theme, other, local)];
+    const alpha = a[3] * share + b[3] * (1 - share);
+    const mixed = (i: 0 | 1 | 2) =>
+      alpha === 0 ? 0 : (a[i] * a[3] * share + b[i] * b[3] * (1 - share)) / alpha;
+    return [mixed(0), mixed(1), mixed(2), alpha];
+  }
+  const layer = layers(text)[0];
+  if (layer !== undefined)
+    return [layer.rgb[0] ?? 0, layer.rgb[1] ?? 0, layer.rgb[2] ?? 0, layer.alpha];
+  if (!HEX.test(text)) throw new Error(`${theme}: not a colour: ${text}`);
+  const [r = 0, g = 0, b = 0] = rgbOf(text);
+  return [r, g, b, 1];
+}
+
+/** The same colour as it is seen over the opaque `base`. */
+function seen(theme: ThemeId, text: string, local: Local, base: string): string {
+  const [r, g, b, alpha] = painted(theme, text, local);
+  return over([r, g, b], alpha, base);
 }
 
 const SOLID = ["surface", "inset", "inset2", "canvas"] as const;
@@ -530,6 +603,163 @@ describe("accent colours", () => {
   });
 });
 
+describe("the home page's guide", () => {
+  const MODES = ["talk", "translate", "ask"] as const;
+  const CARD = rule("@utility mode-card");
+
+  /** The colours of a function's card in `theme`, on the panel it lies on: its ground from end to end,
+   *  its edge, and the block of its icon. */
+  function card(theme: ThemeId, mode: (typeof MODES)[number]): string[] {
+    const local = { "mode-hue": `var(--fn-${mode})`, "mode-soft": `var(--fn-${mode}-soft)` };
+    const panel = layered(theme, "panel", color(theme, "canvas"), GLASS_TRANSPARENCY_DEFAULT);
+    const [, from = "", to = ""] = split(argumentsOf(CARD, "linear-gradient"));
+    const ground = [from, to].map((stop) => seen(theme, stop, local, panel));
+    const edge = /border: 1px solid ([^;]+);/.exec(CARD)?.[1] ?? "";
+    const block = over(
+      rgbOf(color(theme, `fn-${mode}`)),
+      Number.parseFloat(value(theme, "tile-tint")) / 100,
+      color(theme, "float"),
+    );
+    return [...ground, seen(theme, edge, local, ground[0] ?? panel), block];
+  }
+
+  /** How far apart two colours are to the eye: about 0.02 is the least that is noticed. */
+  const apart = (a: string, b: string): number => {
+    const [one, other] = [lab(a), lab(b)];
+    return Math.hypot(one[0] - other[0], one[1] - other[1], one[2] - other[2]);
+  };
+
+  // The five light themes had one blue, one violet and one green, and soft grounds of them 2 to 4 of
+  // 255 apart: 明亮 and 澄空 showed the same three cards.
+  it("regression: no two themes of a kind show the same three cards", () => {
+    const pairs = THEME_IDS.flatMap((a, i) => THEME_IDS.slice(i + 1).map((b) => [a, b] as const));
+    for (const [a, b] of pairs.filter(([one, other]) => isDarkTheme(one) === isDarkTheme(other))) {
+      const most = MODES.map((mode) => {
+        const other = card(b, mode);
+        return Math.max(...card(a, mode).map((colour, i) => apart(colour, other[i] ?? colour)));
+      });
+      expect(Math.min(...most), `${a} and ${b}`).toBeGreaterThan(0.03);
+    }
+  });
+
+  // In 暮霞 the words of a take that failed looked like those of one that runs, and in 深海 the
+  // clean-up like a translation.
+  it.each(THEME_IDS)(
+    "what failed does not look like talking in %s, nor the clean-up like a translation",
+    (theme) => {
+      for (const part of ["", "-text", "-icon"]) {
+        const seenAs = (name: string) => color(theme, `fn-${name}${part}`);
+        expect(apart(seenAs("talk"), seenAs("danger")), `danger${part}`).toBeGreaterThan(0.05);
+        expect(apart(seenAs("translate"), seenAs("polish")), `polish${part}`).toBeGreaterThan(
+          part === "-text" ? 0.028 : 0.038,
+        );
+      }
+    },
+  );
+
+  // In 暗黑 the edge of a card was the same at rest and under the pointer, in 明亮 nearly so.
+  it.each(THEME_IDS)("the edge of a card shows the pointer in %s", (theme) => {
+    const panel = grounds(theme).panels[0] ?? "";
+    const edges = [...CARD.matchAll(/border(?:-color)?: (?:1px solid )?([^;]+);/g)];
+    expect(edges).toHaveLength(2);
+    for (const mode of MODES) {
+      const local = { "mode-hue": `var(--fn-${mode})`, "mode-soft": `var(--fn-${mode}-soft)` };
+      const [rest = "", pointed = ""] = edges.map(([, edge = ""]) =>
+        seen(theme, edge, local, panel),
+      );
+      expect(apart(rest, pointed), `${theme} ${mode}: ${rest} to ${pointed}`).toBeGreaterThan(0.05);
+    }
+  });
+
+  it("a key goes down onto its own base, however high it stands", () => {
+    const [down, base] = [
+      /translateY\(calc\(var\(--key-rise\) - ([\d.]+)em\)\)/,
+      /0 ([\d.]+)em 0 0 color-mix/,
+    ].map((what) => what.exec(rule("@utility keycap-pressed"))?.[1]);
+    expect(down).toBeDefined();
+    expect(down).toBe(base);
+  });
+
+  it("the waveform, which reads no tokens, has the colours the theme gives the functions", () => {
+    const names = ["talk", "translate", "ask", "polish"] as const;
+    const own = Object.entries(THEME_HUES).flatMap(([theme, hues]) =>
+      names.map((name) => ({ theme: theme as ThemeId, name, drawn: hues[name] })),
+    );
+    expect(own.length).toBeGreaterThan(0);
+    for (const { theme, name, drawn } of own)
+      expect(drawn, `${theme} ${name}`).toBe(color(theme, `fn-${name}`));
+    // The other themes share one blue, violet and green, in a shade that reads on the pill.
+    for (const theme of THEME_IDS.filter((id) => THEME_HUES[id] === undefined))
+      for (const mode of MODES) {
+        const bar = paletteFor("mode", mode, isDarkTheme(theme) ? "dark" : "light").base;
+        const turn = lch(bar)[2] - lch(lab(color(theme, `fn-${mode}`)))[2];
+        expect(Math.abs(turn), `${theme} ${mode}`).toBeLessThan(6);
+      }
+  });
+
+  // Tailwind sorts the utilities, and put this one before `mode-card`, whose thin edge and shadow then
+  // hid the edge of the running take's card.
+  it("regression: the card of the running take only sets what the card is drawn with", () => {
+    const live = rule("@utility mode-card-live").replace(/\/\*[\s\S]*?\*\//g, "");
+    const set = [...live.slice(live.indexOf("{") + 1).matchAll(/^\s+([\w-]+):/gm)].map((m) => m[1]);
+    expect(set.length).toBeGreaterThan(4);
+    expect(set.filter((name) => !name?.startsWith("--"))).toEqual([]);
+    for (const name of set) expect(CARD + rule("@utility tile-tinted")).toContain(`var(${name})`);
+  });
+
+  // A blue key and a blue microphone stood in the coral, the teal and the brown themes, and in the
+  // black and white of 明亮.
+  it.each(THEME_IDS)(
+    "regression: the key of the sentence and the resting microphone are the accent's in %s, and read in each",
+    (theme) => {
+      const idle = /&\[data-state="idle"\] \{([^}]*)\}/.exec(rule("@utility mic-talk"))?.[1] ?? "";
+      expect(declaration(idle, "mic-hue")).toBe("var(--accent-fill)");
+      expect(declaration(idle, "mic-glyph")).toBe("var(--mic-on, var(--accent-text))");
+      for (const accent of ACCENT_IDS) {
+        const share = (name: string) => Number.parseFloat(value(theme, name, accent)) / 100;
+        // An accent close to white is mixed in less, at rest only: the states have hues of their own.
+        const own =
+          accent === "default"
+            ? ""
+            : rule(`[data-accent="${accent}"] [data-theme="${theme}"]:not([data-accent])`);
+        const atRest = (part: string) => {
+          expect(declaration(own, `mic-${part}`), `${accent} × ${theme}`).toBeUndefined();
+          expect(declaration(idle, `mic-rest-${part}`)).toBe(`var(--mic-idle-${part})`);
+          expect(rule("@utility mic-ball")).toContain(
+            `var(--mic-rest-${part}, var(--mic-${part}))`,
+          );
+          return (
+            Number.parseFloat(
+              declaration(own, `mic-idle-${part}`) ?? value(theme, `mic-${part}`, accent),
+            ) / 100
+          );
+        };
+        const hue = rgbOf(color(theme, "accent-fill", accent));
+        const words = color(theme, "accent-text", accent);
+        const on = value(theme, "mic-on");
+        // The glyph spans the middle of the ball.
+        const middle = [atRest("mid"), (atRest("mid") + atRest("bottom")) / 2];
+        expect(
+          lowest(
+            on === "initial" ? words : on,
+            middle.map((part) => over(hue, part, color(theme, "mic-base"))),
+          ),
+          `${accent} × ${theme} microphone`,
+        ).toBeGreaterThanOrEqual(3);
+        expect(
+          lowest(
+            words,
+            [share("key-lit"), share("key-main-shade")].map((part) =>
+              over(hue, part, color(theme, "key-face")),
+            ),
+          ),
+          `${accent} × ${theme} key`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+});
+
 describe("text over the lights", () => {
   it.each(THEME_IDS)(
     "words keep 4.5:1 on the canvas, on the panels and inside them, in %s at every transparency",
@@ -609,7 +839,7 @@ describe("text over the lights", () => {
       const tint = Number.parseFloat(value(theme, "tile-tint")) / 100;
       for (const name of ["talk", "translate", "ask"]) {
         const glyph = color(theme, `fn-${name}-icon`);
-        const block = over(rgbOf(glyph), tint, value(theme, "float"));
+        const block = over(rgbOf(color(theme, `fn-${name}`)), tint, value(theme, "float"));
         expect(contrast(glyph, block), `${theme} ${name} glyph`).toBeGreaterThanOrEqual(3);
         const card = color(theme, `fn-${name}-soft`);
         // Lighter than the card, or as light as it to the eye.
@@ -634,12 +864,16 @@ describe("text over the lights", () => {
   it.each(THEME_IDS)("the microphone's glyph reads on its ball in every state in %s", (theme) => {
     const share = (name: string) => Number.parseFloat(value(theme, name)) / 100;
     const ball = value(theme, "mic-base");
-    for (const name of ["talk", "polish", "ok", "warn"]) {
+    for (const name of ["talk", "translate", "ask", "polish", "ok", "warn"]) {
       const on = value(theme, "mic-on");
       const glyph = on === "initial" ? color(theme, `fn-${name}-icon`) : on;
       const hue = rgbOf(color(theme, `fn-${name}`));
-      // The glyph spans the middle of the ball: from 45 % of its height to about 70 %.
-      const middle = [share("mic-mid"), (share("mic-mid") + share("mic-bottom")) / 2];
+      // The glyph is 38 % of the ball's height, in its middle; the ground changes at 45 %.
+      const middle = [
+        lerp(share("mic-mid"), share("mic-top"), 0.31),
+        share("mic-mid"),
+        lerp(share("mic-mid"), share("mic-bottom"), 0.44),
+      ];
       expect(
         lowest(
           glyph,
@@ -654,18 +888,24 @@ describe("text over the lights", () => {
     "regression: the white glyph reads on the ball while recording in %s",
     (theme) => {
       const css = rule("@utility mic-ball-live");
-      const lit = Number(/var\(--mic-hue\) (\d+)%, #ffffff\),/.exec(css)?.[1]) / 100;
+      const gloss = Number.parseFloat(value(theme, "mic-gloss")) / 100;
       const solidAt = Number(/var\(--mic-live\) (\d+)%,/.exec(css)?.[1]) / 100;
       expect(css).toContain(
         "--mic-live: color-mix(in srgb, var(--mic-hue) var(--mic-solid), var(--mic-deep));",
       );
       for (const mode of ["talk", "translate", "ask"]) {
         const hue = rgbOf(color(theme, `fn-${mode}`));
-        const deep = declaration(rule(`@utility mic-${mode}`), "mic-deep");
-        if (deep === undefined) throw new Error(`mic-${mode} names no --mic-deep`);
-        const solid = over(hue, Number.parseFloat(value(theme, "mic-solid")) / 100, deep);
+        expect(declaration(rule(`@utility mic-${mode}`), "mic-deep")).toBe(
+          `var(--fn-${mode}-deep)`,
+        );
+        const share = Number.parseFloat(value(theme, "mic-solid")) / 100;
+        const solid = over(hue, share, color(theme, `fn-${mode}-deep`));
         // The glyph is 38 % of the ball's height, in its middle: its top is on the lightest ground.
-        const top = over(rgbOf(solid), Math.min(1, 0.31 / solidAt), over(hue, lit, "#ffffff"));
+        const top = over(
+          rgbOf(solid),
+          Math.min(1, 0.31 / solidAt),
+          over([255, 255, 255], gloss, solid),
+        );
         expect(
           lowest("#ffffff", [top, solid]),
           `${theme} recording, ${mode}`,
@@ -673,6 +913,15 @@ describe("text over the lights", () => {
       }
     },
   );
+
+  it.each(THEME_IDS)("the words on a card read while its take runs in %s", (theme) => {
+    for (const name of ["talk", "translate", "ask"])
+      for (const words of ["fg", "fg-muted"])
+        expect(
+          contrast(color(theme, words), color(theme, `fn-${name}-soft`)),
+          `${theme} ${name} ${words}`,
+        ).toBeGreaterThanOrEqual(4.5);
+  });
 
   it.each(THEME_IDS)("a keycap's letters read on its face in every tone in %s", (theme) => {
     const share = (name: string) => Number.parseFloat(value(theme, name)) / 100;

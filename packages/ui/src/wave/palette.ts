@@ -1,4 +1,5 @@
-import { type Lab, fromLch, hex, lab, lch, readable } from "./colour";
+import { type ThemeId, isDarkTheme } from "@voltip/shared";
+import { type Lab, fromLch, hex, lab, lch, readable, shownLch } from "./colour";
 import { lerp } from "./loudness";
 
 /** What the take does; each has a colour of its own. */
@@ -24,24 +25,48 @@ export interface Palette {
   near: Lab;
   /** What a dot turns into as it grows. */
   grow: Lab;
-  /** From quiet to loud. It never passes through orange, which is the warnings' colour. */
+  /** From quiet to loud. A blue, a violet or a green never passes through orange, which is the
+   *  warnings' colour. */
   heat: readonly Lab[];
 }
 
-/** The colour of the clean-up (the tokens' `--fn-polish`), which the line takes while the text is
- *  polished, as the pill around it does. */
-export const POLISH_TINT: Readonly<Record<WaveTheme, `#${string}`>> = {
-  light: "#6366f1",
-  dark: "#8b96fe",
+/** What a theme gives what a take is for and the clean-up, as in the tokens (`--fn-*`), which a canvas
+ *  does not read. A theme that is not here has the blue, the violet and the green of `MODES`. */
+export const THEME_HUES: Readonly<
+  Partial<Record<ThemeId, Readonly<Record<WaveMode | "polish", `#${string}`>>>>
+> = {
+  dawn: { talk: "#e8653a", translate: "#c14cae", ask: "#6876e0", polish: "#8f55d0" },
+  mint: { talk: "#0a8fb8", translate: "#8069e4", ask: "#4b9840", polish: "#6366f1" },
+  warm: { talk: "#b85c38", translate: "#8e4882", ask: "#668a3a", polish: "#6e519d" },
+  dusk: { talk: "#ff9a7e", translate: "#d98fe6", ask: "#9aa8fb", polish: "#b995ed" },
+  deepsea: { talk: "#3fc6de", translate: "#a79fff", ask: "#7bd68a", polish: "#84a8fd" },
 };
 
-/** The colour of the check mark a take ends in: the green of what went well (the tokens' `--fn-ok`),
- *  and a question's own green (`--fn-ask`), each readable as a graphic on its ground. */
-export const DONE_MARK: Readonly<Record<WaveTheme, Readonly<Record<"ok" | "ask", `#${string}`>>>> =
-  {
-    light: { ok: "#00a842", ask: "#0b9781" },
-    dark: { ok: "#22c55e", ask: "#21b399" },
-  };
+/** Whether `theme` is a dark ground for a waveform. */
+export function waveTheme(theme: ThemeId): WaveTheme {
+  return isDarkTheme(theme) ? "dark" : "light";
+}
+
+/** `color` as `theme` has it: the mode's own is that of the theme. */
+export function waveColorIn(theme: ThemeId, color: WaveColor, mode: WaveMode): WaveColor {
+  return color === "mode" ? (THEME_HUES[theme]?.[mode] ?? color) : color;
+}
+
+/** The colour of the clean-up (`--fn-polish`), which the line takes while the text is polished, as
+ *  the pill around it does. */
+export function polishTint(theme: ThemeId): `#${string}` {
+  const ground = waveTheme(theme);
+  const own = THEME_HUES[theme]?.polish ?? (ground === "dark" ? "#8b96fe" : "#6366f1");
+  return hex(readable(lab(own), WAVE_GROUND[ground], 3.3));
+}
+
+/** The colour of the check mark a take ends in, readable as a graphic on its ground: the green of
+ *  what went well (`--fn-ok`), or an answer's own colour (`--fn-ask`). */
+export function doneMark(theme: ThemeId, kind: "ok" | "ask"): `#${string}` {
+  const ground = waveTheme(theme);
+  if (kind === "ok") return ground === "dark" ? "#22c55e" : "#00a842";
+  return hex(paletteFor(waveColorIn(theme, "mode", "ask"), "ask", ground).base);
+}
 
 /** The grounds a waveform has to stand out from: the lightest of each kind. */
 export const WAVE_GROUND: Readonly<Record<WaveTheme, string>> = {
@@ -123,11 +148,24 @@ export const FIXED = {
   },
 } as const satisfies Record<WaveTheme, Record<string, readonly Lab[]>>;
 
+/** The colours of `THEME_HUES`. A loud voice turns them this little (in degrees), or it would have the
+ *  colour of something else the take can be for: it is seen in how deep they get instead. */
+const THEMED: ReadonlySet<string> = new Set(
+  Object.values(THEME_HUES).flatMap((hues) => Object.values(hues)),
+);
+const THEMED_TURN = 16;
+
 /** Where a loud voice takes a colour of one's own: a green goes on to yellow-green and every other
  *  colour to rose, as the modes' own do; one that is rose already goes to violet. */
-function loudHue(hue: number): number {
-  if (hue >= 100 && hue <= 200) return 118;
+function loudHue(hue: number, most: number): number {
+  const green = hue >= 100 && hue <= 200;
   const toRose = ((5 - hue + 540) % 360) - 180;
+  if (most < 45) {
+    // Between a coral and rose lies the red of what failed: it only gets deeper.
+    const goal = green ? 118 - hue : toRose < 0 && toRose > -45 ? 0 : toRose;
+    return hue + Math.max(-most, Math.min(most, goal));
+  }
+  if (green) return 118;
   return Math.abs(toRose) < 45 ? hue - 45 : hue + toRose;
 }
 
@@ -138,21 +176,29 @@ function derived(colour: string, theme: WaveTheme): Palette {
   const base = readable(lab(colour), ground, 3.6);
   const [L, chroma, hue] = lch(base);
   const turned = (by: number): Lab => readable(fromLch(L, chroma, hue + by), ground, 3.6);
-  const last = loudHue(hue);
   // A grey stays grey: it has no hue to turn.
   const vivid = chroma < 0.03 ? chroma : Math.max(chroma, 0.19);
+  const dark = theme === "dark";
+  const themed = THEMED.has(colour);
+  const last = loudHue(hue, themed ? THEMED_TURN : 180);
+  // The lightness and the chroma of a quiet and of a loud bar.
+  const [quiet, loud] = themed
+    ? [
+        lch(shownLch(L + (dark ? -0.1 : 0.08), chroma * 0.86, hue)),
+        lch(shownLch(L + (dark ? 0.03 : -0.1), vivid, last)),
+      ]
+    : [
+        [L, chroma],
+        [dark ? Math.max(L, 0.76) : Math.min(L, 0.58), vivid],
+      ];
+  const [pale = L, faint = chroma] = quiet;
+  const [strong = L, rich = vivid] = loud;
   const heat = [0, 0.25, 0.5, 0.75, 1].map((t) =>
-    readable(
-      fromLch(
-        lerp(L, theme === "dark" ? Math.max(L, 0.76) : Math.min(L, 0.58), t),
-        lerp(chroma, vivid, t),
-        lerp(hue, last, t),
-      ),
-      ground,
-      3.3,
-    ),
+    readable(fromLch(lerp(pale, strong, t), lerp(faint, rich, t), lerp(hue, last, t)), ground, 3.3),
   );
-  return { base, near: turned(40), grow: turned(-35), heat };
+  // Coral turned the other way is red: there a neighbour is on the side of the browns.
+  const [near, grow] = themed ? [THEMED_TURN, THEMED_TURN / 2] : [40, -35];
+  return { base, near: turned(near), grow: turned(grow), heat };
 }
 
 const cache = new Map<string, Palette>();
@@ -169,7 +215,7 @@ export function paletteFor(color: WaveColor, mode: WaveMode, theme: WaveTheme): 
   const known = cache.get(key);
   if (known !== undefined) return known;
   if (cache.size >= CACHED) cache.clear();
-  const made = derived(own, theme);
+  const made = derived(own.toLowerCase(), theme);
   cache.set(key, made);
   return made;
 }

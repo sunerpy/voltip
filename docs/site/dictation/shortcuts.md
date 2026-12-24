@@ -76,7 +76,7 @@ These can still cover the overlay:
 
 - **Style**: **Separate** (the default) keeps the waveform in a capsule and the text in a box next to it; **One panel** shows both together; **Waveform only** leaves out the recognised text.
 - **Waveform**: 14 shapes, all of which follow the loudness of the recording. Seven take the colour you choose, among them the default **Voice tint**, whose colour changes with the volume; the other seven, such as **Aurora** and **Prism**, have colours of their own. Point at one to see it move.
-- **Colour**: **Same as the mode** is blue for Talk, purple for Translate and green for the assistant and voice edit. You can also choose one colour for all three, including a **Custom colour**.
+- **Colour**: **Same as the mode** gives Talk, Translate and the assistant a colour each, from the theme; voice edit has the assistant's. In the default theme they are blue, purple and green. You can also choose one colour for all three, including a **Custom colour**.
 - **Light or dark**: like the theme, always light, always dark, or **Ink**, a near-black surface that looks the same in every theme.
 - **Size** and **Text**: three sizes, and the text **In full**, on **One line** or not at all (**None**).
 

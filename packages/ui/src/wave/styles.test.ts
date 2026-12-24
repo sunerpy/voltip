@@ -2,11 +2,24 @@ import {
   OVERLAY_COLORS,
   OVERLAY_FIXED_WAVES,
   OVERLAY_WAVES,
+  THEME_IDS,
+  type ThemeId,
   defaultOverlayStyle,
 } from "@voltip/shared";
 import { contrast, hex, lab, lch } from "./colour";
 import { type LevelPoint, levelFraction } from "./loudness";
-import { FIXED, WAVE_COLORS, type WaveColor, type WaveMode, waveAccent } from "./palette";
+import {
+  FIXED,
+  THEME_HUES,
+  WAVE_COLORS,
+  type WaveColor,
+  type WaveMode,
+  type WaveTheme,
+  paletteFor,
+  waveAccent,
+  waveColorIn,
+  waveTheme,
+} from "./palette";
 import {
   DEFAULT_WAVE,
   WAVE_STYLES,
@@ -179,6 +192,11 @@ describe("the waveform's colours", () => {
     dark: ["#212636", "#2c2538", "#1d2b32", "#1e202a", "#2d3344", "#10142a", "#090b15"],
   } as const;
   const OWN: readonly WaveColor[] = ["#ffff00", "#000000", "#ffffff", "#e65a00", "#8d8d8d"];
+  /** What the themes give a take, by the ground they are. */
+  const THEMED = (ground: WaveTheme): WaveColor[] =>
+    THEME_IDS.filter((theme) => waveTheme(theme) === ground).flatMap((theme) =>
+      Object.values(THEME_HUES[theme] ?? {}),
+    );
 
   /** The colours of what is drawn in full; a bar that fades out at an end is not one of them. */
   function colours(bars: readonly WaveBar[]): string[] {
@@ -198,7 +216,7 @@ describe("the waveform's colours", () => {
   it.each(WAVE_STYLES)("$id stands out from light and dark panels by 3:1", ({ id }) => {
     for (const theme of THEMES)
       for (const mode of MODES)
-        for (const color of [...WAVE_COLORS, ...OWN])
+        for (const color of [...WAVE_COLORS, ...OWN, ...THEMED(theme)])
           for (const dbfs of VOLUMES) {
             const bars = sampleWave(id, {
               history: talking(dbfs),
@@ -293,6 +311,53 @@ describe("the waveform's colours", () => {
     expect(at("mode", "blue")).toEqual(
       sampleWave("mode", { history: talking(-25), now: 12_900, mode: "talk" }),
     );
+  });
+
+  // The colours of a theme are close to each other: a loud voice only turns them a little.
+  it.each(["heat", "dots", "echo"])("%s stays with the colour of what the take is for", (style) => {
+    const hue = (colour: string): number => lch(lab(colour))[2];
+    const between = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
+    for (const [theme, own] of Object.entries(THEME_HUES))
+      for (const mode of MODES)
+        for (const dbfs of VOLUMES) {
+          const bars = sampleWave(style, {
+            history: talking(dbfs),
+            now: 12_900,
+            theme: waveTheme(theme as ThemeId),
+            mode,
+            color: own[mode],
+          });
+          for (const colour of new Set(colours(bars))) {
+            const away = MODES.map((other) => between(hue(colour), hue(own[other])));
+            const least = MODES[away.indexOf(Math.min(...away))];
+            expect(least, `${theme} ${mode} at ${dbfs}: ${colour}`).toBe(mode);
+            // Nor with the red of what failed, which lies between a coral and rose.
+            expect(
+              between(hue(colour), hue("#e5484d")),
+              `${theme} ${mode} at ${dbfs}: ${colour} beside red`,
+            ).toBeGreaterThan(between(hue(colour), hue(own[mode])));
+          }
+        }
+  });
+
+  it("a colour of one's own goes to rose by the short way", () => {
+    const { heat } = paletteFor("#2060d0", "talk", "light");
+    // From blue (about 262°) through violet to rose (5°), never through green.
+    const turned = heat.map((colour) => (lch(colour)[2] + 270) % 360);
+    expect(turned.filter((at, i) => i > 0 && at <= (turned[i - 1] ?? 0))).toEqual([]);
+    expect(turned[0]).toBeGreaterThan(160);
+    expect(turned.at(-1)).toBeLessThan(290);
+  });
+
+  // 随声变色 looked like 单色圆条 in the themes with colours of their own.
+  it("a loud voice is seen in the colour of 随声变色 in every theme", () => {
+    for (const theme of THEME_IDS)
+      for (const mode of MODES) {
+        const { heat } = paletteFor(waveColorIn(theme, "mode", mode), mode, waveTheme(theme));
+        const [quiet = [0, 0, 0], loud = quiet] = [heat[0], heat.at(-1)];
+        const apart = Math.hypot(...quiet.map((v, i) => v - (loud[i] ?? 0)));
+        expect(apart, `${theme} ${mode}`).toBeGreaterThan(0.12);
+      }
   });
 
   it("gives what stands beside the waveform its colour, readable there", () => {

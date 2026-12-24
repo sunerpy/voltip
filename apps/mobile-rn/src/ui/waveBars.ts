@@ -3,6 +3,8 @@
 // the loudness to draw, no spectrum: the bars differ by where they are, by a fixed grain, and by
 // when the sound reaches them, the middle first. The same samples always give the same bars.
 
+import type { ThemeId } from "@voltip/shared";
+
 /** How loud the microphone was, 0 to 1 (`levelFraction`), and when (ms). */
 export interface LevelSample {
   t: number;
@@ -82,16 +84,36 @@ function srgb([L, a, b]: Lab): string {
 }
 
 /** From the talking blue over violet and magenta to rose, the loudest. */
-export const WAVE_COLOURS = {
-  light: ["#2583ff", "#5b6bf3", "#8758f5", "#c04bb4", "#dc3a78"],
-  dark: ["#5d9ffe", "#8b96fe", "#ae8bfb", "#e07bd0", "#ff75a8"],
-} as const;
-const STOPS = { light: WAVE_COLOURS.light.map(lab), dark: WAVE_COLOURS.dark.map(lab) };
+const DAY = ["#2583ff", "#5b6bf3", "#8758f5", "#c04bb4", "#dc3a78"] as const;
+const NIGHT = ["#5d9ffe", "#8b96fe", "#ae8bfb", "#e07bd0", "#ff75a8"] as const;
+/** From quiet to loud, in each theme's colour of talking. Where that is not the blue it turns only a
+ *  little, or it would be the colour of a translation (the desktop's `paletteFor`). */
+export const WAVE_COLOURS: Readonly<Record<ThemeId, readonly string[]>> = {
+  glass: DAY,
+  glass_dark: NIGHT,
+  dawn: ["#da6b47", "#de6b46", "#d45e37", "#c74d23", "#b93c07"],
+  dusk: ["#d48069", "#df8a73", "#e9957d", "#f49f88", "#feaa92"],
+  mint: ["#3c97ba", "#3995be", "#2b89b8", "#1a7aae", "#046ba5"],
+  deepsea: ["#35a4b8", "#38aec8", "#3db8da", "#44c2eb", "#4dccfe"],
+  light: DAY,
+  dark: NIGHT,
+  warm: ["#c87658", "#c06948", "#b45935", "#a94920", "#9d3701"],
+  graphite: NIGHT,
+};
+const stops = new Map<ThemeId, readonly Lab[]>();
 
-function warmth(stops: readonly Lab[], t: number): string {
-  const at = clamp01(t) * (stops.length - 1);
-  const i = Math.min(stops.length - 2, Math.floor(at));
-  const [from = BLACK, to = from] = stops.slice(i, i + 2);
+function stopsOf(theme: ThemeId): readonly Lab[] {
+  const known = stops.get(theme);
+  if (known !== undefined) return known;
+  const made = WAVE_COLOURS[theme].map(lab);
+  stops.set(theme, made);
+  return made;
+}
+
+function warmth(along: readonly Lab[], t: number): string {
+  const at = clamp01(t) * (along.length - 1);
+  const i = Math.min(along.length - 2, Math.floor(at));
+  const [from = BLACK, to = from] = along.slice(i, i + 2);
   return srgb([
     lerp(from[0], to[0], at - i),
     lerp(from[1], to[1], at - i),
@@ -109,19 +131,19 @@ function shape(d: number): number {
   return dome * (1 - (1 - (GRAIN[d] ?? 1)) * 0.85);
 }
 
-function draw(loud: (d: number) => number, warm: (d: number) => number, dark: boolean): WaveBar[] {
-  const stops = dark ? STOPS.dark : STOPS.light;
+function draw(loud: (d: number) => number, warm: (d: number) => number, theme: ThemeId): WaveBar[] {
+  const colours = stopsOf(theme);
   return Array.from({ length: WAVE.bars }, (_, i) => {
     const d = Math.abs(i - MIDDLE);
     return {
       height: lerp(WAVE.min, WAVE.max, clamp01(loud(d) * shape(d))),
-      color: warmth(stops, (warm(d) * (0.72 + 0.28 * shape(d))) ** 1.2),
+      color: warmth(colours, (warm(d) * (0.72 + 0.28 * shape(d))) ** 1.2),
     };
   });
 }
 
 /** The bars at `now`. */
-export function waveBars(samples: readonly LevelSample[], now: number, dark: boolean): WaveBar[] {
+export function waveBars(samples: readonly LevelSample[], now: number, theme: ThemeId): WaveBar[] {
   const loud = follow(samples, 50, 180);
   // The colour goes with the last few words, the height with each: it does not flicker in speech.
   const warm = follow(samples, 90, 480);
@@ -130,15 +152,15 @@ export function waveBars(samples: readonly LevelSample[], now: number, dark: boo
   return draw(
     (d) => loud(now - d * 20) * sway(d),
     (d) => warm(now - d * 20),
-    dark,
+    theme,
   );
 }
 
-/** The bars with reduced motion: they stand at speech, in the talking blue. */
-export function stillBars(dark: boolean): WaveBar[] {
+/** The bars with reduced motion: they stand at speech, in the colour of talking. */
+export function stillBars(theme: ThemeId): WaveBar[] {
   return draw(
     () => 0.6,
     () => 0,
-    dark,
+    theme,
   );
 }

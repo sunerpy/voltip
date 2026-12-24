@@ -44,7 +44,6 @@ import {
   type PillLiveCaption,
   type PillProps,
   type PillState,
-  isDarkTheme,
   overlayTheme,
   useBackend,
   useI18n,
@@ -406,7 +405,7 @@ export function learnCard(
 }
 
 /** What every pill in the window is drawn with (`Settings.overlay_style`). */
-type PillLook = Pick<PillProps, "look" | "dark" | "grows">;
+type PillLook = Pick<PillProps, "look" | "theme" | "grows">;
 
 /** The pill window's learn notice: the card, its buttons and ×, all through the core. */
 function LearnedCard({ notice, look }: { notice: LearnNotice; look: PillLook }) {
@@ -634,7 +633,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
     size: style.size,
     boxed: style.layout !== "minimal",
   });
-  const look: PillLook = { look: style, dark: isDarkTheme(theme), grows: extent.grows };
+  const look: PillLook = { look: style, theme, grows: extent.grows };
   // docs/dictation.md §28: what the card's last button did, for the take it was pressed on.
   const [feedback, setFeedback] = useState<{ session: number; text: string } | undefined>();
   // The shell drives the pill window through `voltip://overlay` events; the route's `state` is only

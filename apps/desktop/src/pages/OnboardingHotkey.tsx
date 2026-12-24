@@ -203,7 +203,7 @@ export function HotkeyStage({ check }: { check: HotkeyCheck }) {
           <KeyCaps
             caps={talk}
             size="lg"
-            tone="talk"
+            tone="accent"
             wrap
             pressed={check.pressed}
             className="justify-center"

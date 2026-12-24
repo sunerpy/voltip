@@ -6,7 +6,6 @@ import {
   cancelKeyWorks,
   defaultOverlayStyle,
   dictationPhaseLabel,
-  isDarkTheme,
   takeKeys,
   viaLabel,
 } from "@voltip/shared";
@@ -17,9 +16,9 @@ import {
   Keycap,
   Lamp,
   LevelWave,
-  POLISH_TINT,
   Textarea,
   cx,
+  polishTint,
   useBackend,
   useI18n,
   useLevels,
@@ -100,7 +99,6 @@ export function TrialStage({
   const { phase, listening, processing } = dictation;
   const now = useTickingNow(listening);
   const history = useLevels(listening);
-  const dark = isDarkTheme(resolvedTheme);
   const style = state.settings.overlay_style ?? defaultOverlayStyle();
   const polishing = phase.phase === "processing" && phase.stage === "refining";
   const look = phaseLook(phase);
@@ -147,8 +145,8 @@ export function TrialStage({
           <LevelWave
             history={history}
             wave={style.wave}
-            color={polishing ? POLISH_TINT[dark ? "dark" : "light"] : waveColorOf(style.color)}
-            dark={dark}
+            color={polishing ? polishTint(resolvedTheme) : waveColorOf(style.color)}
+            theme={resolvedTheme}
             active={listening}
             height={36}
             label={null}

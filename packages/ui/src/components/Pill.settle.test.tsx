@@ -6,8 +6,9 @@ import {
   type OverlayStyle,
   defaultOverlayStyle,
 } from "@voltip/shared";
+import { lab, lch } from "../wave/colour";
 import { LevelHistory } from "../wave/history";
-import { DONE_MARK } from "../wave/palette";
+import { doneMark } from "../wave/palette";
 import { SETTLE } from "../wave/settle";
 import { WAVE_BLEED } from "../wave/surface";
 import { Pill, type PillProps } from "./Pill";
@@ -206,17 +207,17 @@ describe("the waveform after a recording", () => {
     "%s ends as a check mark in the green of what went well, the colour of the lines beside it and of the edge, in every form and on every ground",
     (wave) => {
       for (const layout of OVERLAY_LAYOUTS)
-        for (const [surface, dark] of [
-          ["light", false],
-          ["dark", true],
-          ["ink", true],
+        for (const [surface, theme] of [
+          ["light", "light"],
+          ["dark", "dark"],
+          ["ink", "glass_dark"],
         ] as const) {
-          const { next, unmount } = take({ look: look({ wave, layout, surface }), dark });
+          const { next, unmount } = take({ look: look({ wave, layout, surface }), theme });
           next({ state: "processing", polishing: true });
           pass(600);
           next({ state: "inserted", label: "已写入 128 字" });
           pass(SETTLE.check + 40);
-          const green = DONE_MARK[dark ? "dark" : "light"].ok;
+          const green = doneMark(theme, "ok");
           expect([...now().colours], `${layout} ${surface}`).toEqual([green]);
           expect(screen.getByRole("status").style.getPropertyValue("--pill-hue")).toBe(green);
           unmount();
@@ -224,7 +225,32 @@ describe("the waveform after a recording", () => {
     },
   );
 
-  it("an answer ends in a question's own green, also as a card in a panel", () => {
+  // In 晨曦 the mark of a text the assistant had changed was blue-violet, between green lines.
+  it("regression: a text that went in ends in the same green whatever wrote it", () => {
+    for (const [theme, green] of [
+      ["light", "#00a842"],
+      ["dawn", "#00a842"],
+      ["dusk", "#22c55e"],
+    ] as const)
+      for (const kind of ["ask", "edit", "translate"] as const) {
+        const { next, unmount } = take({ kind, theme });
+        next({ state: "processing" });
+        pass(600);
+        next({ state: "inserted", label: "已写入 128 字" });
+        pass(SETTLE.check + 40);
+        expect([...now().colours], `${theme} ${kind}`).toEqual([green]);
+        expect(screen.getByRole("status").style.getPropertyValue("--pill-hue")).toBe(green);
+        unmount();
+        // Without a take before it the mark is a picture of its own.
+        const still = render(
+          <Pill state="inserted" kind={kind} theme={theme} label="已写入 128 字" look={look()} />,
+        );
+        expect(still.container.querySelector(".bg-fn-ok-soft"), `${theme} ${kind}`).not.toBeNull();
+        still.unmount();
+      }
+  });
+
+  it("an answer ends in a question's own colour, also as a card in a panel", () => {
     const answered: PillProps = {
       state: "inserted",
       kind: "ask",
@@ -238,12 +264,50 @@ describe("the waveform after a recording", () => {
     pass(600);
     next(answered);
     pass(SETTLE.check + 40);
-    expect([...now().colours]).toEqual([DONE_MARK.light.ask]);
+    expect([...now().colours]).toEqual([doneMark("light", "ask")]);
     next({ ...answered, look: look({ layout: "panel" }) });
     expect(screen.getByTestId("pill-head").firstElementChild).toHaveClass(
       "bg-fn-ask-soft",
       "text-fn-ask-icon",
     );
+  });
+
+  it("a take ends in the colours of its theme: the line, the clean-up and an answer's mark", () => {
+    const hue = (colour: string): number => lch(lab(colour))[2];
+    const beside = (own: string): void => {
+      const { colours } = now();
+      expect(colours.size, `beside ${own}`).toBeGreaterThan(0);
+      for (const colour of colours)
+        expect(
+          Math.abs(((hue(colour) - hue(own) + 540) % 360) - 180),
+          `${colour} beside ${own}`,
+        ).toBeLessThan(12);
+    };
+    for (const [theme, talk, ask, polish] of [
+      ["dawn", "#e8653a", "#6876e0", "#8f55d0"],
+      ["warm", "#b85c38", "#668a3a", "#6e519d"],
+      ["mint", "#0a8fb8", "#4b9840", "#6366f1"],
+    ] as const) {
+      // The window comes up while the text is recognised: nothing was drawn before.
+      const working = render(<Pill state="processing" look={look()} theme={theme} />);
+      pass(600);
+      beside(talk);
+      working.unmount();
+
+      const spokenTake = take({ theme });
+      spokenTake.next({ state: "processing", polishing: true });
+      pass(SETTLE.fall + 1200);
+      beside(polish);
+      spokenTake.unmount();
+
+      const question = take({ theme, kind: "ask" });
+      question.next({ state: "processing" });
+      pass(600);
+      question.next({ state: "inserted", label: "12 月 24 日。", onDismiss: () => undefined });
+      pass(SETTLE.check + 40);
+      beside(ask);
+      question.unmount();
+    }
   });
 
   // In the real window on Linux (Xvfb, software rendering) the capsule was empty for one whole frame
