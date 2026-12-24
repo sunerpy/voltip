@@ -10,24 +10,7 @@ import { cx, Icon, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { polishSetupRoute, useRouter } from "../app/router";
 import { PresetMenu } from "../features/presets/PresetMenu";
 import { PolishModelMenu } from "../features/switchers/SwitcherMenus";
-
-type Size = "regular" | "compact";
-
-const SIZE = {
-  regular: {
-    chip: "h-12 px-3",
-    button: "h-9",
-    icon: 18,
-    text: "text-body",
-  },
-  // Its margins make home's strip as high as it takes with a little air (`TitleBar slim`).
-  compact: {
-    chip: "my-2 h-[calc(34px*var(--type-scale))] px-1.5",
-    button: "h-[calc(28px*var(--type-scale))]",
-    icon: 16,
-    text: "text-control",
-  },
-} as const;
+import { CHIP, CHIP_RULE, CHIP_SIZE, type ChipSize } from "./title-chip";
 
 /** The width of the header, inside its margins and in rem of the 字号 setting, up to which the
  *  preset's name is left out: the header needs the room for its title and for what the chip says
@@ -85,7 +68,7 @@ function SwitchPicture({ state }: { state: keyof typeof SWITCH }) {
  *  still gets something else (docs/dictation.md §3.19), the switch is amber and the state stands
  *  after the name: with nothing to run the polish 「需要设置」, a button that leads to the services,
  *  otherwise the words of `polishStatusText`, a part of the switch's button. */
-export function PolishToggle({ size = "regular" }: { size?: Size }) {
+export function PolishToggle({ size = "regular" }: { size?: ChipSize }) {
   const { backend } = useBackend();
   const i18n = useI18n();
   const { t, locale } = i18n;
@@ -105,16 +88,10 @@ export function PolishToggle({ size = "regular" }: { size?: Size }) {
       : t("shell.polish.tooltipOff");
   const preset = state.settings.engines.refine_preset;
   const presetName = presetLabel(preset, state.presets, locale);
-  const look = SIZE[size];
+  const look = CHIP_SIZE[size];
   const ink = on ? "text-fg" : "text-fg-muted";
   return (
-    <div
-      data-testid="polish-chip"
-      data-size={size}
-      className={cx(
-        "inline-flex items-center gap-1 rounded-pill border border-field-edge bg-field shadow-field",
-        look.chip,
-      )}>
+    <div data-testid="polish-chip" data-size={size} className={cx(CHIP, look.chip)}>
       <span className="relative inline-flex items-center">
         <button
           type="button"
@@ -181,7 +158,7 @@ export function PolishToggle({ size = "regular" }: { size?: Size }) {
           </button>
         )}
       </span>
-      <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
+      <span aria-hidden="true" className={CHIP_RULE} />
       {/* The first to give way, down to its arrow. */}
       <span
         data-testid="polish-preset-slot"
@@ -212,10 +189,16 @@ export function PolishToggle({ size = "regular" }: { size?: Size }) {
           }
         />
       </span>
-      {/* Only where the window is wide enough (xl): the menu's own `inline-flex` would win over a
-          `hidden` beside it, so a wrapper hides it. */}
+      {/* Only where the header is wide enough: the menu's own `inline-flex` would win over a `hidden`
+          beside it, so a wrapper hides it. */}
       {size === "regular" && (
-        <span className="hidden xl:contents">
+        <span
+          className={cx(
+            "hidden",
+            other
+              ? "[@container_titlebar_(min-width:78rem)]:contents"
+              : "[@container_titlebar_(min-width:70rem)]:contents",
+          )}>
           <PolishModelMenu
             align="end"
             data-testid="polish-model"

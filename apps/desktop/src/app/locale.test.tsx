@@ -249,7 +249,8 @@ describe("locale", () => {
       expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeInTheDocument();
       // The microphone resolves asynchronously (the title bar's short name, the home card's full
       // one); wait so its text is part of the sweep. The setup guide shows no menus in the header.
-      if (!path.startsWith("/onboarding")) await screen.findAllByText(/^Fifine K669/);
+      if (!path.startsWith("/onboarding"))
+        await screen.findByTitle(/（Fifine K669）$|\(Fifine K669\)$/);
       await waitFor(() => expect(document.documentElement.lang).toBe("en-US"));
       const shell = document.body;
       const text = uiText(shell);
@@ -284,7 +285,8 @@ describe("locale", () => {
       const { unmount } = renderApp({ path, systemLanguage: "zh-CN" });
       expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeInTheDocument();
       if (path === "/overlay") await screen.findByTestId("page-overlay");
-      else if (!path.startsWith("/onboarding")) await screen.findAllByText(/^Fifine K669/);
+      else if (!path.startsWith("/onboarding"))
+        await screen.findByTitle(/（Fifine K669）$|\(Fifine K669\)$/);
       await waitFor(() => expect(document.documentElement.lang).toBe("zh-CN"));
       const labels = eyebrowTexts(document.body);
       if (labels.length === 0) bare.push(path);

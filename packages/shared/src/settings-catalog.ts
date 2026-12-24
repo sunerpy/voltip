@@ -697,7 +697,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     label: "settings.appearance.accent",
     platforms: DESKTOP,
   },
-  // ---- 通用与外观 › 字号与密度 ----
+  // ---- 通用与外观 › 窗口显示 ----
   {
     id: "density",
     part: "display",
@@ -710,6 +710,13 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "display",
     anchor: "font_size",
     label: "settings.appearance.fontSize",
+    platforms: DESKTOP,
+  },
+  {
+    id: "title_bar_switches",
+    part: "display",
+    anchor: "title_bar_switches",
+    label: "settings.appearance.titleBarSwitches",
     platforms: DESKTOP,
   },
   {

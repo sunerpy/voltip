@@ -213,7 +213,7 @@ export function ThemeRows() {
   );
 }
 
-/** 字号与密度, kept on this computer; 更多选项 holds 减少动效. */
+/** 窗口显示, kept on this computer; 更多选项 holds 减少动效. */
 export function DisplayPart() {
   const appearance = useAppearance();
   const { t } = useI18n();
@@ -262,6 +262,18 @@ export function DisplayPart() {
               { value: "compact", label: t("settings.appearance.compact") },
               { value: "default", label: t("settings.appearance.default") },
             ]}
+          />
+        </StatusRow>
+        <StatusRow
+          anchor="title_bar_switches"
+          label={t("settings.appearance.titleBarSwitches")}
+          help={t("settings.appearance.titleBarSwitchesHelp")}>
+          <Toggle
+            checked={appearance.local.titleBarSwitches}
+            ariaLabel={t("settings.appearance.titleBarSwitches")}
+            onChange={(titleBarSwitches) => {
+              appearance.setLocal({ titleBarSwitches });
+            }}
           />
         </StatusRow>
       </SettingsRows>

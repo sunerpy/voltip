@@ -20,7 +20,7 @@ import {
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useAppearance } from "../app/appearance";
 import { SPEECH_ROUTE, speechSetupRoute, useRouter } from "../app/router";
-import { useRecordingSource } from "../features/audio/RecordingSource";
+import { useRecordingSource, useTakeSource } from "../features/audio/RecordingSource";
 import { useAudioMeter } from "../features/audio/useAudioMeter";
 import { useChosenMicrophone } from "../features/audio/useMicrophoneTest";
 import { useDictation, useTickingNow } from "../features/dictation/useDictation";
@@ -83,9 +83,7 @@ export function Home() {
       window.removeEventListener("keydown", onKey);
     };
   }, [busy, cancel]);
-  const input = busy
-    ? (dictation.status.source ?? source.recording.source)
-    : source.recording.source;
+  const { source: input } = useTakeSource();
   const usesMicrophone = input !== "system";
   // What the take hears comes from its recorder, whichever source it records. The page opens no
   // microphone: only the test in the services' panel does.

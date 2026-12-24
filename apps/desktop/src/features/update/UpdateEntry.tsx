@@ -82,14 +82,16 @@ export function UpdateBadge() {
     <button
       type="button"
       data-testid="update-badge"
+      aria-label={entry.label}
       title={entry.title}
       onClick={entry.run}
       className={cx(
-        "inline-flex h-control-sm items-center gap-1.5 rounded-control px-2.5 text-aux whitespace-nowrap",
+        "inline-flex h-control-sm shrink-0 items-center gap-1.5 rounded-control px-2.5 text-aux whitespace-nowrap",
         TINT,
       )}>
       <Icon name="download" size={14} className="shrink-0" />
-      {entry.label}
+      {/* The title bar needs the room for its title and the switches: the picture stays. */}
+      <span className="[@container_titlebar_(max-width:82rem)]:hidden">{entry.label}</span>
     </button>
   );
 }

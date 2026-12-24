@@ -8,7 +8,7 @@ import {
   systemAudioNote,
 } from "@voltip/shared";
 import { type IconName, Segmented, useBackend, useI18n, useUiState } from "@voltip/ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 /** What a take records (docs/dictation.md §22): the settings, whether the computer's sound can be
  *  recorded here (and why not), the output device a take would record from, and setters that
@@ -24,6 +24,8 @@ export interface RecordingSourceState {
   output: AudioDevice | undefined;
   /** The system's default output. */
   defaultOutput: AudioDevice | undefined;
+  /** Asks for `outputs` again. */
+  reload: () => void;
   /** The chosen output device is not connected (a take records the default instead). */
   outputMissing: boolean;
   setSource: (source: RecordingSource) => void;
@@ -39,22 +41,18 @@ export function useRecordingSource(loadOutputs = true): RecordingSourceState {
   const { locale } = useI18n();
   const { recording } = useUiState().settings;
   const [outputs, setOutputs] = useState<AudioOutputs | undefined>(undefined);
-  useEffect(() => {
-    if (!loadOutputs) return;
-    let alive = true;
+  const reload = useCallback(() => {
     backend
       .audioOutputs()
-      .then((answer) => {
-        if (alive) setOutputs(answer);
-      })
+      .then(setOutputs)
       .catch(() => {
         // No answer: the computer's sound is offered as not supported.
-        if (alive) setOutputs({ system_audio: { state: "unsupported" }, devices: [] });
+        setOutputs({ system_audio: { state: "unsupported" }, devices: [] });
       });
-    return () => {
-      alive = false;
-    };
-  }, [backend, loadOutputs]);
+  }, [backend]);
+  useEffect(() => {
+    if (loadOutputs) reload();
+  }, [loadOutputs, reload]);
   const set = (next: Partial<RecordingSettings>) => {
     void backend.invoke("settings_set_recording", { recording: { ...recording, ...next } });
   };
@@ -68,6 +66,7 @@ export function useRecordingSource(loadOutputs = true): RecordingSourceState {
     unavailable: outputs === undefined ? undefined : systemAudioNote(outputs.system_audio, locale),
     output: found ?? defaultOutput,
     defaultOutput,
+    reload,
     outputMissing: chosen !== undefined && outputs !== undefined && found === undefined,
     setSource: (source) => {
       set({ source });
@@ -82,6 +81,16 @@ export function useRecordingSource(loadOutputs = true): RecordingSourceState {
       set({ ready_sound: on });
     },
   };
+}
+
+/** What is recorded: the saved source, and while a take is recorded or processed the one it records,
+ *  which cannot be switched then. */
+export function useTakeSource(): { source: RecordingSource; busy: boolean } {
+  const { dictation, settings } = useUiState();
+  const { phase } = dictation.phase;
+  const busy = phase === "listening" || phase === "processing";
+  const saved = settings.recording.source;
+  return { source: busy ? (dictation.source ?? saved) : saved, busy };
 }
 
 /** What each source is drawn with: a take of both shows both. */

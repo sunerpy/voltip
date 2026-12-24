@@ -85,7 +85,6 @@ export const en: Messages = {
       maximize: "Maximize",
       restore: "Restore",
       close: "Close",
-      readout: "Speech model and microphone",
     },
     toolbar: { searchPlaceholder: "Search or type a command…" },
     sidebar: {
@@ -765,6 +764,7 @@ export const en: Messages = {
       feedback: "Feedback",
       models: "AI and models",
     },
+    quickSwitches: "Recording source and speech model",
     polish: {
       label: "AI Polish",
       aria: "AI polish · on/off",
@@ -3182,14 +3182,18 @@ export const en: Messages = {
       manage: "Manage polish and answer models…",
     },
     microphone: {
-      label: "Microphone",
-      trigger: "Microphone: {name}",
       devices: "Input devices",
       default: "System default",
       defaultNamed: "System default ({name})",
       missing: "Not connected",
-      source: "Recording source",
       manage: "Recording source settings…",
+    },
+    source: {
+      label: "Recording source",
+      trigger: "Recording source: {name}",
+      triggerDevice: "Recording source: {name} ({device})",
+      unavailable: "Unavailable",
+      busy: "Cannot be changed while Voltip records or processes a dictation",
     },
   },
   overlay: {
@@ -3464,7 +3468,7 @@ export const en: Messages = {
       scenes: "Scenes",
       words: "Dictionary and rules",
       interface: "Language and theme",
-      display: "Text size and density",
+      display: "Window display",
       overlay: "Overlay",
       start: "Setup guide",
       history: "History",
@@ -3705,6 +3709,9 @@ export const en: Messages = {
         purple: "Purple",
         ink: "Ink",
       },
+      titleBarSwitches: "Quick switches in the title bar",
+      titleBarSwitchesHelp:
+        "Shows the recording source and the speech model in the title bar, where a click switches them.",
       reduceMotion: "Reduce motion",
       reduceMotionHelp:
         "Turns off meter fades, panel slides, lamp breathing and other motion. With “reduce motion” on in the system, moving and scaling already stop and only the microphone still brightens and dims; turn this on to stop that too. The waveform always shows the current level.",
@@ -3713,7 +3720,7 @@ export const en: Messages = {
       restore: "Restore defaults",
       restoreTitle: "Restore appearance defaults",
       restoreHelp:
-        "The theme, accent colour, font size, density, glass transparency, motion and overlay all go back to their defaults.",
+        "The theme, accent colour, font size, density, title bar, glass transparency, motion and overlay all go back to their defaults.",
       restored: "Appearance settings restored",
     },
     hotkey: {
@@ -5593,6 +5600,8 @@ export const en: Messages = {
       accent: "appearance theme colour color",
       density: "appearance compact row height spacing",
       font_size: "appearance text size larger zoom",
+      title_bar_switches:
+        "appearance title bar recording source microphone system audio speech model switch",
       reduce_motion: "appearance animation motion",
       overlay: "appearance overlay pill hide overlay bottom top of screen position",
       overlay_layout: "appearance overlay pill look layout panel split capsule minimal style",

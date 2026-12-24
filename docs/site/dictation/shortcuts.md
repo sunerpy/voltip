@@ -123,23 +123,23 @@ Under **Settings → Speaking → Keys → More options**, **Learn from selectio
 
 ## Recording source
 
-Choose what to record under **Settings → Speaking → Microphone and recording** or on the home page. On other pages, you can also change the source from the microphone menu under the page title.
+Choose what to record on the home page, in the title bar, or under **Settings → Speaking → Microphone and recording**. The title bar shows the recording source and the speech model on every page; to hide them, turn off **Quick switches in the title bar** under **Settings → General and appearance → Window display**.
 
 | Source | Records |
 | --- | --- |
-| **Microphone** (default) | The chosen microphone, or the system's default input. Choose it in the **Mic** row of the **In use** card on the home page, in the menu under the page title, or in Settings. |
+| **Microphone** (default) | The chosen microphone, or the system's default input. Choose it in the **Mic** row of the **In use** card on the home page, in the recording source menu of the title bar, or in Settings. |
 | **System audio** | The sound your computer plays, such as a meeting, a call or a video, from the chosen output device or the system's default output. |
 | **Microphone + system audio** | Both together, such as your own voice and the other participants in a meeting. |
 
 When recording both, Voltip removes the sound of the speakers from what the microphone records, so the computer's sound is not recorded twice. This is **Cancel speaker echo** under **Microphone and recording**, on by default. At high speaker volume, headphones are still recommended. The assistant and voice edits always record the microphone.
 
-Recording system audio needs macOS 14.6 or later on a Mac, and a PulseAudio or PipeWire sound server on Linux; see [Platform notes](/reference/platforms). Where it is not available, the two options are dimmed and the reason is shown.
+Recording system audio needs macOS 14.6 or later on a Mac, and a PulseAudio or PipeWire sound server on Linux; see [Platform notes](/reference/platforms). Where it is not available, the two options are dimmed in Settings and on the home page, and the reason is shown.
 
 **“Ready to speak” sound**, under **Settings → Speaking → Microphone and recording → More options**, is off by default. When it is on, a short sound of about 0.1 seconds plays when the microphone starts recording, so you know you can speak. The sound is not transcribed: Voltip silences the short stretch of the recording while it plays, which silences anything said during it too, so start speaking after the sound. It plays only when the recording source is **Microphone**, since a recording of the computer's sound would contain it. With Bluetooth headphones, the system may switch to its call mode when the sound plays.
 
 ### Switch the recording source on the home page
 
-The **Source** switch in the guide card at the top of the home page has the same three options. Your choice is saved at once and applies from the next dictation; the switch is disabled while Voltip records or processes a dictation.
+The **Source** switch in the guide card at the top of the home page has the same three options. Your choice is saved at once and applies from the next dictation; the switch, like the recording source menu of the title bar, is disabled while Voltip records or processes a dictation.
 
 Recording only system audio needs no microphone and no microphone permission. To check the microphone, open the **Mic** row in the **In use** card, click **Test microphone** and say a few words; the strength bar should follow your voice. The test stops by itself after 15 seconds.
 

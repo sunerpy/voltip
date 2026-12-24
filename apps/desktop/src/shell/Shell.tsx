@@ -23,7 +23,6 @@ import { useWindowSeen } from "../app/window-seen";
 import { microphoneReadoutValue, useMicrophoneReadout } from "../features/audio/mic-store";
 import { useDictation } from "../features/dictation/useDictation";
 import { useMcpWriteToasts } from "../features/mcp/useMcpWriteToasts";
-import { MicrophoneMenu, SpeechModelMenu } from "../features/switchers/SwitcherMenus";
 import { UpdateBadge } from "../features/update/UpdateEntry";
 import { useUpdateAction } from "../features/update/useUpdateAction";
 import { errorText } from "../features/vocabulary/vocabulary";
@@ -31,6 +30,7 @@ import { pageMeta } from "./page-meta";
 import { GuideBrand, LanguageMenu } from "./GuideBar";
 import { PolishClosing } from "./PolishClosing";
 import { PolishToggle } from "./PolishToggle";
+import { QuickSwitches } from "./QuickSwitches";
 import { ShellOverlays } from "./ShellOverlays";
 import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
 import { narrowWindowWidth, useNarrowWindow, useSidebarLayout } from "./sidebar-layout";
@@ -53,11 +53,10 @@ function Starting() {
  *  palette, confirm dialog and toasts. The main window is frameless (tauri.conf.json
  *  `decorations: false`; macOS keeps its traffic lights via tauri.macos.conf.json), so the
  *  sidebar's brand row and the page header *are* the window title bar: drag regions, with the
- *  window controls in the top-right corner on Windows / Linux. The header carries the title over
- *  the speech model and microphone menus, and the AI 润色 chip with its preset and model. Home names
- *  the speech model and the microphone on its own cards, so there the header is a strip with the
- *  chip alone, smaller and without the model. In a narrow window the sidebar
- *  gives way before the page does (`sidebar-layout.ts`). Until the core has said whether the setup
+ *  window controls in the top-right corner on Windows / Linux. The header carries the title,
+ *  the quick switches (the recording source, the speech model; `titleBarSwitches`) and the AI 润色
+ *  chip with its preset and model. On home it is a strip with both pills, smaller and without the
+ *  polish model. In a narrow window the sidebar gives way before the page does (`sidebar-layout.ts`). Until the core has said whether the setup
  *  guide opens, the window is the canvas under an empty strip (`useSetupGuide`). */
 export function Shell({
   children,
@@ -343,17 +342,6 @@ export function Shell({
           <TitleBar
             title={meta.title}
             slim={home}
-            subtitle={
-              home ? undefined : (
-                // The speech model (with its lamp) and the microphone, each a menu that switches it.
-                <span className="mono flex min-w-0 items-center gap-1.5 text-caption">
-                  <SpeechModelMenu data-testid="title-bar-speech" />
-                  <span aria-hidden>·</span>
-                  <MicrophoneMenu withSource data-testid="title-bar-mic" />
-                </span>
-              )
-            }
-            subtitleLabel={home ? undefined : t("ui.titleBar.readout")}
             left={
               sidebar.layout.hidden ? <RevealSidebarButton onReveal={sidebar.reveal} /> : undefined
             }
@@ -366,6 +354,9 @@ export function Shell({
             right={
               <>
                 {updateBadge}
+                {appearance.local.titleBarSwitches && (
+                  <QuickSwitches size={home ? "compact" : "regular"} />
+                )}
                 <PolishToggle size={home ? "compact" : "regular"} />
               </>
             }

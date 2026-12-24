@@ -177,12 +177,40 @@ describe("the 麦克风 menu", () => {
     const offered = rows(
       microphoneMenuSections(DEVICES, null, undefined, { current: "mixed", available: true }),
     );
-    expect(offered.map((s) => s.label)).toEqual(["输入设备", "录音来源", undefined]);
-    expect(offered[1]?.items).toEqual(["麦克风", "系统音频", "✓ 麦克风 + 系统音频"]);
+    expect(offered.map((s) => s.label)).toEqual(["录音来源", "输入设备", undefined]);
+    expect(offered[0]?.items).toEqual(["麦克风", "系统音频", "✓ 麦克风 + 系统音频"]);
     const without = rows(
       microphoneMenuSections(DEVICES, null, undefined, { current: "microphone", available: false }),
     );
     expect(without.map((s) => s.label)).toEqual(["输入设备", undefined]);
+  });
+
+  it("regression: a source that this computer cannot record can be left for the microphone, and a take's source is only shown", () => {
+    const gone = microphoneMenuSections(DEVICES, null, undefined, {
+      current: "system",
+      available: false,
+      reason: "没有音频服务",
+    });
+    expect(rows(gone)[0]).toEqual({
+      label: "录音来源",
+      items: ["麦克风", "✓ 系统音频 · 不可用 (off)", "麦克风 + 系统音频 · 不可用 (off)"],
+    });
+    expect(gone[0]?.items.map((item) => (item.kind === "radio" ? item.title : ""))).toEqual([
+      undefined,
+      "没有音频服务",
+      "没有音频服务",
+    ]);
+    const busy = microphoneMenuSections(DEVICES, null, undefined, {
+      current: "microphone",
+      available: true,
+      busy: true,
+    });
+    expect(rows(busy)[0]?.items).toEqual([
+      "✓ 麦克风 (off)",
+      "系统音频 (off)",
+      "麦克风 + 系统音频 (off)",
+    ]);
+    expect(rows(busy)[1]?.items.some((item) => item.includes("(off)"))).toBe(false);
   });
 
   it("shows a chosen microphone that is not connected, checked and not choosable", () => {

@@ -131,8 +131,7 @@ export interface PageMetaExtras {
 }
 
 /** Title and human-readable readouts for each route. The settings and feedback dialogs float over
- *  `background`, so a dialog route describes that page, not itself. The title bar's subtitle shows
- *  only the speech model and the microphone (home: today's summary instead). */
+ *  `background`, so a dialog route describes that page, not itself. The title bar shows the title. */
 export function pageMeta(
   route: Route,
   state: UiState,

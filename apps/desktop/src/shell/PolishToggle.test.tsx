@@ -70,7 +70,9 @@ describe("the AI 润色 chip on the home page", () => {
     });
     await user.keyboard("{Control>}b{/Control}");
     const badge = bar().getByTestId("update-badge");
-    expect(badge.nextElementSibling).toBe(chip());
+    const quick = bar().getByTestId("quick-switches");
+    expect(badge.nextElementSibling).toBe(quick);
+    expect(quick.nextElementSibling).toBe(chip());
     expect(bar().getByRole("button", { name: /^显示侧栏/ })).toBeInTheDocument();
     await user.keyboard("{Control>},{/Control}");
     await screen.findByRole("dialog", { name: "设置" });

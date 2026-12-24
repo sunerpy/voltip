@@ -178,16 +178,19 @@ export function polishMenuSections(status: EngineStatus, t: TFunction = zhT.t): 
   return sections;
 }
 
-/** What a take records, for the title bar's 麦克风 menu: offered only where the computer's sound
- *  can be recorded (the home card has its own switch). */
+/** What a take records, for the title bar's 录音来源 menu: offered where the computer's sound can be
+ *  recorded, and where a source that needs it is chosen, to leave it. */
 export interface SourceChoice {
   current: RecordingSource;
   available: boolean;
+  /** Why the computer's sound cannot be recorded, once that is known. */
+  reason?: string | undefined;
+  /** A take is recorded or processed: the source is shown, not switched. */
+  busy?: boolean;
 }
 
-/** The 麦克风 menu: 系统默认（名称）, every input device by its short name, a chosen device that
- *  is not connected (shown, not choosable), the 录音来源 choice when `source` is given and the
- *  computer's sound can be recorded, then 录音来源设置…. */
+/** The 麦克风 menu: the 录音来源 choice when `source` is given and offers one, 系统默认（名称）, every input device by its short name, a chosen device that is not
+ *  connected (shown, not choosable), then 录音来源设置…. */
 export function microphoneMenuSections(
   devices: readonly AudioDevice[],
   chosen: string | null | undefined,
@@ -224,15 +227,24 @@ export function microphoneMenuSections(
     });
   }
   const sections: MenuSection[] = [{ label: t("switchers.microphone.devices"), items }];
-  if (source?.available === true) {
-    sections.push({
-      label: t("switchers.microphone.source"),
-      items: RECORDING_SOURCES.map((s) => ({
-        kind: "radio" as const,
-        id: choiceId({ kind: "source", source: s }),
-        label: recordingSourceLabel(s, locale),
-        checked: source.current === s,
-      })),
+  if (source !== undefined && (source.available || source.current !== "microphone")) {
+    sections.unshift({
+      label: t("switchers.source.label"),
+      items: RECORDING_SOURCES.map((s) => {
+        const off = s !== "microphone" && !source.available;
+        const title = off ? source.reason : source.busy ? t("switchers.source.busy") : undefined;
+        return {
+          kind: "radio" as const,
+          id: choiceId({ kind: "source", source: s }),
+          label: recordingSourceLabel(s, locale),
+          checked: source.current === s,
+          ...(off || source.busy === true ? { disabled: true } : {}),
+          ...(off && source.reason !== undefined
+            ? { detail: t("switchers.source.unavailable") }
+            : {}),
+          ...(title === undefined ? {} : { title }),
+        };
+      }),
     });
   }
   return [

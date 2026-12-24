@@ -146,7 +146,7 @@ An invalid key or a malformed request does not switch models and is reported as 
 
 ## Switching models
 
-The **In use** card on the home page shows the speech model, the AI polish model and the microphone in use. Select a row to switch there. On the other pages, the speech model is under the page title and the polish model next to the **AI Polish** switch; click either name for a menu:
+The **In use** card on the home page shows the speech model, the AI polish model and the microphone in use. Select a row to switch there. The title bar has the speech model on every page and, on every page but home when the window is wide enough, the polish model next to the **AI Polish** switch. Click either name for a menu:
 
 - The speech model menu lists the built-in service, each provider you have set up, and the local models you have downloaded.
 - The AI polish model menu, to the right of the **AI Polish** switch, lists the models of the built-in service (until January 15, 2027) and of each provider you have set up.

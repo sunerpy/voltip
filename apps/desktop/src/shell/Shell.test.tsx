@@ -34,12 +34,10 @@ describe("Shell", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "首页", level: 1 })).toBeInTheDocument();
     });
-    // Home's cards say what the header says on the other pages (the speech model and the
-    // microphone, below): its header is a strip. The shortcut footer is gone; the buttons a page
-    // key presses show their keycaps.
+    // Home's header is a strip with the smaller pills. The shortcut footer is gone; the buttons a
+    // page key presses show their keycaps.
     expect(screen.getByTestId("title-bar")).toHaveAttribute("data-slim", "true");
-    expect(screen.queryByTestId("title-bar-subtitle")).toBeNull();
-    expect(screen.queryByTestId("title-bar-speech")).toBeNull();
+    expect(screen.getByTestId("quick-switches")).toHaveAttribute("data-size", "compact");
     expect(document.querySelector("footer")).toBeNull();
     expect(screen.queryByText(/精确 · SenseVoice/)).toBeNull();
     // regression (2026-09-25): Bridge & MCP was removed — no nav item, no readout, no shortcut.
@@ -55,13 +53,16 @@ describe("Shell", () => {
     await user.click(screen.getByRole("button", { name: /^AI 与模型$/ }));
     expect(await screen.findByTestId("page-speech")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
-    // The subtitle names the core's engine and the device the native meter enumerated (async),
-    // never a fixture.
-    const readout = screen.getByTestId("title-bar-subtitle");
-    expect(readout).toHaveAccessibleName("语音模型与麦克风");
+    // The header names the core's engine and the device the native meter enumerated (async), never
+    // a fixture.
+    const readout = screen.getByTestId("quick-switches");
+    expect(readout).toHaveAttribute("data-size", "regular");
+    expect(readout).toHaveAccessibleName("录音来源与语音模型");
     expect(within(readout).getByText("Qwen3-ASR-1.7B")).toBeInTheDocument();
     expect(within(readout).getByTitle("内置服务 · Qwen/Qwen3-ASR-1.7B · 就绪")).toBeInTheDocument();
-    expect(await within(readout).findByText("Fifine K669")).toBeInTheDocument();
+    expect(
+      await within(readout).findByTitle("录音来源：麦克风（Fifine K669）"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "语音模型", selected: true })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^AI 与模型$/ })).toHaveAttribute(
@@ -755,7 +756,7 @@ describe("Shell", () => {
     ]);
   });
 
-  it("regression: the page header is the title bar (the title over its subtitle, the AI 润色 chip) and there is no second header row", async () => {
+  it("regression: the page header is the title bar (the title, the quick switches, the AI 润色 chip) and there is no second header row", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/history" });
     await screen.findByRole("heading", { name: "历史记录", level: 1 });
@@ -767,16 +768,16 @@ describe("Shell", () => {
       "text-title",
       "font-semibold",
     );
-    // The speech model, with its lamp, and the microphone, each a menu, as a named group under the
-    // title; then the chip's switch, preset and model (the model the clean-up runs on follows the
-    // preset). The command menu's field is in the sidebar.
+    // The recording source and the speech model, with its lamp, each a menu, as a named group; then
+    // the chip's switch, preset and model (the model the clean-up runs on follows the preset). The
+    // command menu's field is in the sidebar.
     expect(
       within(bar)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
     ).toEqual([
+      expect.stringMatching(/^录音来源：麦克风（/),
       "语音模型：Qwen3-ASR-1.7B",
-      expect.stringMatching(/^麦克风：/),
       "AI 润色 · 开/关",
       "润色预设：校对",
       "AI 润色模型：qwen3.8-27b",
@@ -786,14 +787,11 @@ describe("Shell", () => {
         name: TITLE_BAR_SEARCH_LABEL,
       }),
     ).toBeInTheDocument();
-    // Regression (1152 px window, 2026-10-11): the polish model menu leaves the header below xl. A
+    // Regression (1152 px window, 2026-10-11): the polish model menu leaves a narrow header. A
     // `hidden` on the menu itself lost to its own `inline-flex`, so a wrapper does the hiding.
-    const modelSlot = within(bar)
-      .getByTestId("polish-model")
-      .closest(String.raw`.xl\:contents`);
+    const modelSlot = within(bar).getByTestId("polish-model").closest(".hidden");
     expect(modelSlot?.tagName).toBe("SPAN");
-    expect(modelSlot).toHaveClass("hidden");
-    expect(within(bar).getByTestId("polish-model").closest(".hidden")).toBe(modelSlot);
+    expect(modelSlot).toHaveClass("[@container_titlebar_(min-width:70rem)]:contents");
     expect(within(bar).queryByText(/SenseVoice|示例/)).toBeNull();
     expect(screen.queryByTestId("sample-data-notice")).toBeNull();
     // No second header row: the content follows the header directly.
@@ -801,13 +799,14 @@ describe("Shell", () => {
     expect(bar.nextElementSibling?.tagName).toBe("MAIN");
     const brand = screen.getByTestId("sidebar-brand");
     expect(brand).toHaveAttribute("data-tauri-drag-region", "deep");
-    const readout = within(bar).getByTestId("title-bar-subtitle");
+    const readout = within(bar).getByTestId("quick-switches");
     expect(readout).toHaveAttribute("role", "group");
-    expect(within(readout).getByText("Qwen3-ASR-1.7B")).toBeInTheDocument();
-    expect(await within(readout).findByText("Fifine K669")).toBeInTheDocument();
-    expect(readout).toHaveTextContent("Qwen3-ASR-1.7B·Fifine K669");
-    expect(within(readout).queryByText("语音模型")).toBeNull();
-    expect(within(readout).queryByText("麦克风")).toBeNull();
+    expect(readout.nextElementSibling).toBe(within(bar).getByTestId("polish-chip"));
+    expect(readout).toHaveTextContent("麦克风Qwen3-ASR-1.7B");
+    // The model's name is cut before the title is: its button may get as narrow as a few letters.
+    const speech = within(readout).getByTestId("quick-model-slot");
+    expect(speech).toHaveClass("shrink-[999]", "grid-cols-[minmax(calc(3em+1.75rem+18px),auto)]");
+    expect(within(speech).getByTestId("quick-model-name")).toHaveClass("min-w-0", "truncate");
     expect(bar.querySelectorAll("[data-tone]")).toHaveLength(1); // the engine's lamp
     // jsdom is a plain browser (no Tauri window handle) whose UA says linux: no window controls,
     // no macOS traffic-light inset, and the identity hint ("windows") does not override the UA.
@@ -843,9 +842,9 @@ describe("Shell", () => {
     for (const path of ["/", "/history", "/settings/hotkey", "/onboarding?step=4"]) {
       const { unmount } = renderApp({ path });
       await screen.findByTestId("title-bar");
-      // Home's header, also under a dialog, and the setup guide's have no readouts.
+      // The setup guide's header has no readouts.
       if (path === "/onboarding?step=4") await screen.findByTestId("trial-status");
-      if (path === "/history") await screen.findByTestId("title-bar-subtitle");
+      else await screen.findByTestId("quick-switches");
       expect(screen.queryByTestId("sample-data-notice")).toBeNull();
       expect(screen.queryByTestId("deferred-badge")).toBeNull();
       expect(screen.queryByTestId("sample-footnote")).toBeNull();
@@ -930,12 +929,20 @@ describe("Shell", () => {
     expect(within(dialog).getByTestId("presets-section")).toBeInTheDocument();
   });
 
-  it("regression: the speech model and microphone menus stay on every page but home, and the 听写 card shows the core's chord", async () => {
+  it("regression: the recording source and speech model menus are on every page until 标题栏快捷切换 is off, and the 听写 card shows the core's chord", async () => {
     const { backend, unmount } = renderApp({ path: "/nowhere" });
     await screen.findByText("没有这个页面");
-    const readout = screen.getByTestId("title-bar-subtitle");
+    const readout = screen.getByTestId("quick-switches");
     expect(within(readout).getByTestId("title-bar-speech")).toBeInTheDocument();
     expect(within(readout).getByTestId("title-bar-mic")).toBeInTheDocument();
+    // 设置 in its own window turns them off here as well.
+    localStorage.setItem("voltip.appearance", JSON.stringify({ titleBarSwitches: false }));
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "voltip.appearance" }));
+    });
+    expect(screen.queryByTestId("quick-switches")).toBeNull();
+    expect(screen.getByTestId("polish-chip")).toBeInTheDocument();
+    localStorage.removeItem("voltip.appearance");
     expect(screen.queryByTestId("page-header")).toBeNull();
     expect(backend.peek().settings.hotkey).toBe("Ctrl+Alt+Space");
     unmount();

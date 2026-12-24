@@ -84,7 +84,6 @@ export const zhTW: Messages = {
       maximize: "最大化",
       restore: "還原",
       close: "關閉",
-      readout: "語音模型與麥克風",
     },
     toolbar: { searchPlaceholder: "搜尋或輸入命令…" },
     sidebar: {
@@ -814,6 +813,7 @@ export const zhTW: Messages = {
       feedback: "意見回饋",
       models: "AI 與模型",
     },
+    quickSwitches: "錄音來源與語音模型",
     polish: {
       label: "AI 潤飾",
       aria: "AI 潤飾 · 開/關",
@@ -3182,14 +3182,18 @@ export const zhTW: Messages = {
       manage: "管理潤飾與問答模型…",
     },
     microphone: {
-      label: "麥克風",
-      trigger: "麥克風：{name}",
       devices: "輸入裝置",
       default: "系統預設",
       defaultNamed: "系統預設（{name}）",
       missing: "未連線",
-      source: "錄音來源",
       manage: "錄音來源設定…",
+    },
+    source: {
+      label: "錄音來源",
+      trigger: "錄音來源：{name}",
+      triggerDevice: "錄音來源：{name}（{device}）",
+      unavailable: "無法使用",
+      busy: "錄音或處理聽寫時無法切換",
     },
   },
   overlay: {
@@ -3463,7 +3467,7 @@ export const zhTW: Messages = {
       scenes: "情境",
       words: "詞典與規則",
       interface: "介面語言與主題",
-      display: "字級與密度",
+      display: "視窗顯示",
       overlay: "懸浮窗",
       start: "啟動與引導",
       history: "歷史",
@@ -3691,6 +3695,8 @@ export const zhTW: Messages = {
         purple: "紫色",
         ink: "墨色",
       },
+      titleBarSwitches: "標題列快速切換",
+      titleBarSwitchesHelp: "在標題列顯示錄音來源和語音模型，點按即可切換。",
       reduceMotion: "減少動效",
       reduceMotionHelp:
         "關閉強度條漸變、面板滑入、狀態燈呼吸等動效。系統已開啟「減少動態效果」時，移動和縮放自動停止，只有麥克風保留明暗變化；打開此開關後，麥克風也靜止。錄音波形始終顯示目前音量。",
@@ -3698,7 +3704,7 @@ export const zhTW: Messages = {
       scheme: { dark: "深色", light: "淺色" },
       restore: "還原預設",
       restoreTitle: "還原外觀預設設定",
-      restoreHelp: "主題、強調色、字型大小、密度、玻璃通透度、動效和懸浮窗都會還原為預設。",
+      restoreHelp: "主題、強調色、字型大小、密度、標題列、玻璃通透度、動效和懸浮窗都會還原為預設。",
       restored: "已還原外觀預設設定",
     },
     hotkey: {
@@ -5508,6 +5514,7 @@ export const zhTW: Messages = {
       accent: "外觀 主題色 顏色",
       density: "外觀 緊湊 行高 間距",
       font_size: "外觀 字型 文字大小 放大 縮放",
+      title_bar_switches: "外觀 標題列 錄音來源 麥克風 系統音訊 語音模型 切換 快速",
       reduce_motion: "外觀 動畫 動效 閃爍",
       overlay: "外觀 懸浮窗 膠囊 隱藏懸浮窗 螢幕底部 螢幕頂部 懸浮窗位置",
       overlay_layout: "外觀 懸浮窗 膠囊 面板 形式 版面 分離 一體 極簡 懸浮窗樣式",

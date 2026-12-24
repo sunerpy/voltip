@@ -45,6 +45,7 @@ describe("readLocalAppearance", () => {
       fontSizePx: 14,
       glassTransparency: 50,
       reduceMotion: false,
+      titleBarSwitches: true,
     });
     expect(readLocalAppearance({ getItem: () => "{oops" }).density).toBe("default");
     expect(readLocalAppearance({ getItem: () => "42" }).density).toBe("default");
@@ -57,6 +58,7 @@ describe("readLocalAppearance", () => {
             fontSizePx: 99,
             glassTransparency: 130,
             reduceMotion: true,
+            titleBarSwitches: false,
           }),
       }),
     ).toEqual({
@@ -65,7 +67,10 @@ describe("readLocalAppearance", () => {
       fontSizePx: 18,
       glassTransparency: 100,
       reduceMotion: true,
+      titleBarSwitches: false,
     });
+    // Saved before the switches were there: they are shown.
+    expect(readLocalAppearance({ getItem: () => "{}" }).titleBarSwitches).toBe(true);
   });
 });
 

@@ -187,8 +187,7 @@ describe("Settings · 外观", () => {
     expect(screen.getByRole("button", { name: "增大字号" })).toBeDisabled();
     await user.click(screen.getByRole("radio", { name: "顶部" }));
     expect(screen.getByRole("radio", { name: "顶部" })).toHaveAttribute("aria-checked", "true");
-    const switches = screen.getAllByRole("switch");
-    await user.click(switches[1] as HTMLElement);
+    await user.click(screen.getByRole("switch", { name: "减少动效" }));
     expect(document.documentElement.dataset.reduceMotion).toBe("true");
     await user.click(screen.getByRole("button", { name: "恢复默认" }));
     expect(screen.getByTestId("font-size")).toHaveTextContent("14 px");
@@ -226,6 +225,25 @@ describe("Settings · 外观", () => {
     }
   });
 
+  it("标题栏快捷切换 takes the recording source and the speech model off the title bar, and brings them back", async () => {
+    window.localStorage.removeItem("voltip.appearance");
+    const user = userEvent.setup();
+    renderApp({ path: "/settings/appearance" });
+    const row = await screen.findByRole("switch", { name: "标题栏快捷切换" });
+    expect(row).toBeChecked();
+    expect(screen.getByTestId("quick-switches")).toBeInTheDocument();
+    await user.click(row);
+    expect(row).not.toBeChecked();
+    expect(screen.queryByTestId("quick-switches")).toBeNull();
+    expect(screen.getByTestId("polish-chip")).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem("voltip.appearance") ?? "{}")).toMatchObject({
+      titleBarSwitches: false,
+    });
+    await user.click(row);
+    expect(screen.getByTestId("quick-switches")).toBeInTheDocument();
+    window.localStorage.removeItem("voltip.appearance");
+  });
+
   // The button sat in the strip under 减少动效, cleared the theme and the pill's look without a word,
   // and left the accent as it was.
   it("regression: 恢复外观默认设置 is a row at the end of the page, includes the accent, says so, and 撤销 brings everything back", async () => {
@@ -236,6 +254,7 @@ describe("Settings · 外观", () => {
       fontSizePx: 16,
       glassTransparency: 80,
       reduceMotion: true,
+      titleBarSwitches: false,
     };
     window.localStorage.setItem("voltip.appearance", JSON.stringify(local));
     const style = {
@@ -262,7 +281,7 @@ describe("Settings · 外观", () => {
     expect(pane.lastElementChild).toContainElement(row);
     expect(row).toHaveTextContent("恢复外观默认设置");
     expect(row).toHaveTextContent(
-      "主题、强调色、字号、密度、玻璃通透度、动效和悬浮窗都会恢复默认。",
+      "主题、强调色、字号、密度、标题栏、玻璃通透度、动效和悬浮窗都会恢复默认。",
     );
     expect(document.documentElement.dataset.accent).toBe("pink");
 
@@ -286,6 +305,7 @@ describe("Settings · 外观", () => {
       fontSizePx: 14,
       glassTransparency: 50,
       reduceMotion: false,
+      titleBarSwitches: true,
     });
 
     expect(await screen.findByText("已恢复外观默认设置")).toBeInTheDocument();

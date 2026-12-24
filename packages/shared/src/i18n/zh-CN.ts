@@ -83,7 +83,6 @@ export const zhCN = {
       maximize: "最大化",
       restore: "还原",
       close: "关闭",
-      readout: "语音模型与麦克风",
     },
     toolbar: { searchPlaceholder: "搜索或输入命令…" },
     sidebar: {
@@ -824,6 +823,8 @@ export const zhCN = {
       feedback: "反馈",
       models: "AI 与模型",
     },
+    /** The title bar's pill of the two menus. */
+    quickSwitches: "录音来源与语音模型",
     polish: {
       label: "AI 润色",
       aria: "AI 润色 · 开/关",
@@ -3225,14 +3226,18 @@ export const zhCN = {
       manage: "管理润色与问答模型…",
     },
     microphone: {
-      label: "麦克风",
-      trigger: "麦克风：{name}",
       devices: "输入设备",
       default: "系统默认",
       defaultNamed: "系统默认（{name}）",
       missing: "未连接",
-      source: "录音来源",
       manage: "录音来源设置…",
+    },
+    source: {
+      label: "录音来源",
+      trigger: "录音来源：{name}",
+      triggerDevice: "录音来源：{name}（{device}）",
+      unavailable: "不可用",
+      busy: "录音或处理听写时不能切换",
     },
   },
   overlay: {
@@ -3513,7 +3518,7 @@ export const zhCN = {
       scenes: "场景",
       words: "词典与规则",
       interface: "界面语言与主题",
-      display: "字号与密度",
+      display: "窗口显示",
       overlay: "悬浮窗",
       start: "启动与引导",
       history: "历史",
@@ -3746,6 +3751,8 @@ export const zhCN = {
         purple: "紫色",
         ink: "墨色",
       },
+      titleBarSwitches: "标题栏快捷切换",
+      titleBarSwitchesHelp: "在标题栏显示录音来源和语音模型，点击即可切换。",
       reduceMotion: "减少动效",
       reduceMotionHelp:
         "关闭强度条渐变、面板滑入、状态灯呼吸等动效。系统已开启「减少动态效果」时，移动和缩放自动停止，只有麦克风保留明暗变化；打开此开关后，麦克风也静止。录音波形始终显示当前音量。",
@@ -3753,7 +3760,7 @@ export const zhCN = {
       scheme: { dark: "深色", light: "浅色" },
       restore: "恢复默认",
       restoreTitle: "恢复外观默认设置",
-      restoreHelp: "主题、强调色、字号、密度、玻璃通透度、动效和悬浮窗都会恢复默认。",
+      restoreHelp: "主题、强调色、字号、密度、标题栏、玻璃通透度、动效和悬浮窗都会恢复默认。",
       restored: "已恢复外观默认设置",
     },
     hotkey: {
@@ -5567,6 +5574,7 @@ export const zhCN = {
       accent: "外观 主题色 颜色",
       density: "外观 紧凑 行高 间距",
       font_size: "外观 字体 文字大小 放大 缩放",
+      title_bar_switches: "外观 标题栏 录音来源 麦克风 系统音频 语音模型 切换 快捷",
       reduce_motion: "外观 动画 动效 闪烁",
       overlay: "外观 悬浮窗 胶囊 隐藏悬浮窗 屏幕底部 屏幕顶部 悬浮窗位置",
       overlay_layout: "外观 悬浮窗 胶囊 面板 形式 布局 分离 一体 极简 悬浮窗样式",

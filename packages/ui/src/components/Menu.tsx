@@ -27,6 +27,8 @@ export type MenuItem =
       mark?: ReactNode;
       /** Short secondary text at the row's end (a model's tier, why a choice cannot be made). */
       detail?: string;
+      /** The row's tooltip: why a choice cannot be made, in full. */
+      title?: string;
       /** Shown but not choosable: the arrow keys skip it and a click does nothing. */
       disabled?: boolean;
     }
@@ -279,6 +281,7 @@ export function Menu({
                     }
                     aria-disabled={off ? true : undefined}
                     disabled={off}
+                    title={item.kind === "radio" ? item.title : undefined}
                     tabIndex={-1}
                     onClick={() => {
                       close(true);

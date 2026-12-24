@@ -17,13 +17,12 @@ function controls(): TitleBarControls & {
 }
 
 describe("TitleBar", () => {
-  it("is the page header: the title over its subtitle, the command menu's button, the right slot and the window controls", async () => {
+  it("is the page header: the title, the command menu's button, the right slot and the window controls", async () => {
     const user = userEvent.setup();
     const onSearch = vi.fn();
     render(
       <TitleBar
         title="首页"
-        subtitle="今天听写 6 次 · 节省 3 分 16 秒 · 历史记录 1,286 条"
         onSearch={onSearch}
         right={<button type="button" aria-label="AI 润色 · 开/关" />}
         platform="windows"
@@ -36,11 +35,6 @@ describe("TitleBar", () => {
     expect(bar.tagName).toBe("HEADER");
     const heading = screen.getByRole("heading", { name: "首页", level: 1 });
     expect(heading).toHaveClass("text-title", "font-semibold");
-    expect(screen.getByTestId("title-bar-subtitle")).toHaveTextContent(
-      "今天听写 6 次 · 节省 3 分 16 秒 · 历史记录 1,286 条",
-    );
-    // The subtitle is text here, so it is no group.
-    expect(screen.getByTestId("title-bar-subtitle")).not.toHaveAttribute("role");
     // The command menu's button stands in for the sidebar's search field; its name says the
     // shortcut.
     const search = screen.getByTestId("title-bar-search");
@@ -123,7 +117,7 @@ describe("TitleBar", () => {
     expect(slot()).toHaveClass("shrink-[999]");
     // Down to the least that is in it, which then keeps clear of everything: the title is cut.
     expect(slot()).not.toHaveClass("min-w-0");
-    expect(screen.getByRole("heading", { name: "历史记录" }).parentElement).toHaveClass("min-w-0");
+    expect(screen.getByRole("heading", { name: "历史记录" })).toHaveClass("min-w-0", "truncate");
     rerender(
       <TitleBar
         title="首页"
@@ -145,9 +139,8 @@ describe("TitleBar", () => {
     expect(bar.querySelectorAll("[data-tauri-drag-region]")).toHaveLength(0);
     // Tauri's injected script toggles maximize on double-click; a second handler would undo it.
     expect(bar).not.toHaveAttribute("ondblclick");
-    // No search, no right slot, no controls: nothing clickable, and no subtitle line.
+    // No search, no right slot, no controls: nothing clickable.
     expect(screen.queryAllByRole("button")).toHaveLength(0);
-    expect(screen.queryByTestId("title-bar-subtitle")).toBeNull();
   });
 
   it("hides the window controls without a Tauri window (plain browser) and on macOS", () => {
@@ -230,34 +223,31 @@ describe("TitleBar", () => {
     expect(c.startDragging).toHaveBeenCalledTimes(2);
   });
 
-  it("regression: the speech model and microphone menus sit on the subtitle line, a named group that does not clip the menus they open", () => {
-    // They are switched in place, under the title, in the same header.
+  it("regression: the menus at the right end sit in the one header, which does not clip what they open", () => {
     render(
       <TitleBar
         title="历史记录"
-        subtitle={
+        right={
           <>
+            <button type="button">麦克风</button>
             <button type="button">Qwen3-ASR-1.7B</button>
-            <button type="button">Fifine K669</button>
           </>
         }
-        subtitleLabel="语音模型与麦克风"
         platform="windows"
       />,
     );
     const bar = screen.getByTestId("title-bar");
-    const line = screen.getByTestId("title-bar-subtitle");
-    expect(bar).toContainElement(line);
-    expect(line).toHaveAttribute("role", "group");
-    expect(line).toHaveAttribute("aria-label", "语音模型与麦克风");
-    // A menu opens below its button: the box must not hide what overflows it.
-    expect(line).not.toHaveClass("truncate");
-    expect(line).not.toHaveClass("overflow-hidden");
-    expect(
-      within(line)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Qwen3-ASR-1.7B", "Fifine K669"]);
+    const buttons = within(bar).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["麦克风", "Qwen3-ASR-1.7B"]);
+    // A menu opens below its button: no box around it must hide what overflows it.
+    for (
+      let box = buttons[0]?.parentElement;
+      box && box !== bar.parentElement;
+      box = box.parentElement
+    ) {
+      expect(box).not.toHaveClass("truncate");
+      expect(box).not.toHaveClass("overflow-hidden");
+    }
     expect(bar.nextElementSibling).toBeNull();
   });
 

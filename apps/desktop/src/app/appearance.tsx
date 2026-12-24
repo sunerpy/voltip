@@ -33,6 +33,8 @@ export interface LocalAppearance {
   /** 玻璃通透度, 0 (solid) to 100 (clear); only the glass themes show it. */
   glassTransparency: number;
   reduceMotion: boolean;
+  /** The recording source and the speech model on the title bar. */
+  titleBarSwitches: boolean;
 }
 
 export const APPEARANCE_STORAGE_KEY = "voltip.appearance";
@@ -43,6 +45,7 @@ export const DEFAULT_LOCAL_APPEARANCE: LocalAppearance = {
   fontSizePx: FONT_SIZE_DEFAULT,
   glassTransparency: GLASS_TRANSPARENCY_DEFAULT,
   reduceMotion: false,
+  titleBarSwitches: true,
 };
 
 export function readLocalAppearance(
@@ -63,6 +66,7 @@ export function readLocalAppearance(
           : FONT_SIZE_DEFAULT,
       glassTransparency: clampGlassTransparency(p.glassTransparency),
       reduceMotion: p.reduceMotion === true,
+      titleBarSwitches: p.titleBarSwitches !== false,
     };
   } catch (_error) {
     return DEFAULT_LOCAL_APPEARANCE;
@@ -82,7 +86,7 @@ export interface AppearanceValue {
 
 const AppearanceContext = createContext<AppearanceValue | undefined>(undefined);
 
-/** Owns the local knobs (accent, density, font size, glass, motion) and paints theme + knobs on <html>. */
+/** Owns the local knobs (accent, density, font size, glass, motion, title bar) and paints theme + knobs on <html>. */
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const { settings } = useUiState();
   const [local, setLocalState] = useState<LocalAppearance>(() => readLocalAppearance());

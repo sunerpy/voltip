@@ -24,16 +24,10 @@ export interface TitleBarProps {
   /** A strip just high enough for what is in it: the page says what it is by itself (home), and
    *  the title is there for assistive technology alone. */
   slim?: boolean;
-  /** The line under the title: a summary of the page, or the speech model and microphone menus.
-   *  The box does not clip, so a menu that opens from it is not cut off; the buttons truncate
-   *  their own text. */
-  subtitle?: ReactNode;
-  /** Names the subtitle as a group when it holds controls (the switch menus). */
-  subtitleLabel?: string;
   /** Opens the command menu, from a button before the title: for a window whose sidebar, and the
    *  search field in it, is hidden. */
   onSearch?: () => void;
-  /** At the right end (the update badge, the AI 润色 chip); left of the window controls. It gives
+  /** At the right end (the update badge, the quick switches, the AI 润色 chip); left of the window controls. It gives
    *  way before the title does, down to the least that is in it: that says what to leave out, by
    *  itself or by the width of the header (the size container `titlebar`). */
   right?: ReactNode;
@@ -61,11 +55,11 @@ const CONTROLS_ROOM = "pr-[max(132px,8rem)]";
 const CONTROL =
   "inline-flex h-full w-10 items-center justify-center text-fg-subtle outline-none transition-colors hover:bg-field hover:text-fg focus-visible:bg-field focus-visible:text-fg";
 
-/** The page header that *is* the window title bar: the page title over a one-line subtitle, the
- *  right slot (AI 润色) and, on Windows / Linux under Tauri, the window controls in the top-right
+/** The page header that *is* the window title bar: the page title, the right slot (the quick
+ *  switches, AI 润色) and, on Windows / Linux under Tauri, the window controls in the top-right
  *  corner; or, `slim`, a strip without the title.
  *
- *  `data-tauri-drag-region="deep"` on the root makes the whole header draggable, title and subtitle
+ *  `data-tauri-drag-region="deep"` on the root makes the whole header draggable, the title
  *  included; Tauri's injected script already excludes buttons and inputs and toggles maximize on
  *  double-click by itself, so there is deliberately no `onDoubleClick` here (a second handler
  *  would flip the window straight back). macOS keeps its native traffic lights
@@ -73,8 +67,6 @@ const CONTROL =
 export function TitleBar({
   title,
   slim = false,
-  subtitle,
-  subtitleLabel,
   onSearch,
   right,
   left,
@@ -96,7 +88,7 @@ export function TitleBar({
 
   const lead =
     left === undefined && onSearch === undefined ? null : (
-      <div className={cx("flex shrink-0 items-center gap-1", !slim && "mt-1")}>
+      <div className="flex shrink-0 items-center gap-1">
         {left}
         {onSearch !== undefined && (
           <IconButton
@@ -134,7 +126,7 @@ export function TitleBar({
                   : "h-4",
               showControls ? CONTROLS_ROOM : "pr-6",
             )
-          : "items-start gap-4 pt-[38px] pr-6",
+          : "items-center gap-4 pt-[38px] pr-6",
         trafficLights ? "pl-[100px]" : lead === null ? "pl-6" : "pl-3",
         className,
       )}>
@@ -142,27 +134,14 @@ export function TitleBar({
       {slim ? (
         <h1 className="sr-only">{title}</h1>
       ) : (
-        // The title is the last to give way: the subtitle, which truncates by itself, asks for no
-        // width of its own. (The pixel of padding takes the title's share of the narrowing, a few
-        // hundredths, which would already cut it.)
-        <div className="min-w-0 flex-auto">
-          <h1 className="truncate pr-px text-title leading-[1.25] font-semibold text-fg">
-            {title}
-          </h1>
-          {subtitle !== undefined && (
-            <div
-              data-testid="title-bar-subtitle"
-              role={subtitleLabel === undefined ? undefined : "group"}
-              aria-label={subtitleLabel}
-              className="mt-1 flex w-0 min-w-full items-center gap-1.5 text-body whitespace-nowrap text-fg-muted">
-              {subtitle}
-            </div>
-          )}
-        </div>
+        // The title is the last to give way. (The pixel of padding takes its share of the narrowing,
+        // a few hundredths, which would already cut it.)
+        <h1 className="min-w-0 flex-auto truncate pr-px text-title leading-[1.25] font-semibold text-fg">
+          {title}
+        </h1>
       )}
       {right !== undefined && (
-        <div
-          className={cx("flex shrink-[999] items-center gap-3", slim ? "ml-auto" : "mt-0.5 h-12")}>
+        <div className={cx("flex shrink-[999] items-center gap-3", slim ? "ml-auto" : "h-12")}>
           {right}
         </div>
       )}

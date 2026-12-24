@@ -4,7 +4,7 @@ description: The speech models that run on your computer, how to download them, 
 
 # Local recognition
 
-With a local model, your recordings are recognised on your computer and no audio leaves it. Open **AI and models** in the sidebar, choose **This computer** on the **Speech models** page, and download a model. Once it is downloaded, you can also switch to it under **Speech** in the **In use** card on the home page, or from the speech model name under the title of the other pages.
+With a local model, your recordings are recognised on your computer and no audio leaves it. Open **AI and models** in the sidebar, choose **This computer** on the **Speech models** page, and download a model. Once it is downloaded, you can also switch to it under **Speech** in the **In use** card on the home page, or from the speech model name in the title bar.
 
 <ScreenFigure src="/screens/local-en-light.webp" width="1440" height="900"
   alt="The This computer settings on the Speech models page: where the models are saved at the top, then the model in use, Balanced, and the ones to download: Accurate, Light, Light · Chinese and Medical dictation."
