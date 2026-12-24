@@ -50,7 +50,7 @@ export function createWindowControls(): WindowControls | null {
  * promise; both are contained here because this runs from an effect cleanup, and React turns an
  * exception out of cleanup into a render error that unmounts the whole tree.
  */
-function unsubscribeQuietly(unlisten: UnlistenFn): void {
+export function unsubscribeQuietly(unlisten: UnlistenFn): void {
   try {
     void Promise.resolve(unlisten()).catch(() => undefined);
   } catch (_error) {

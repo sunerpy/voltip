@@ -124,8 +124,8 @@ describe("MicButton", () => {
     expect(document.querySelector(".mic-halo")?.className).toContain("vt-halo");
     for (const state of MIC_BUTTON_STATES.filter((id) => id !== "idle")) {
       rerender(<MicButton state={state} />);
-      expect(breathing(), state).toHaveLength(0);
-      expect(document.querySelector('[class*="vt-halo"]'), state).toBeNull();
+      expect(breathing(), `breathing while ${state}`).toHaveLength(0);
+      expect(document.querySelector('[class*="vt-halo"]'), `halo while ${state}`).toBeNull();
     }
     // One that cannot be pressed invites nobody.
     rerender(<MicButton state="idle" disabled />);
@@ -139,13 +139,14 @@ describe("MicButton", () => {
       const start = css.indexOf(`@keyframes ${name} {`);
       const frames = css.slice(start, css.indexOf("\n}", start));
       const sizes = [...frames.matchAll(/scale\(([\d.]+)\)/g)].map((m) => Number(m[1]));
-      expect(sizes.length, name).toBeGreaterThan(1);
+      expect(sizes.length, `sizes of ${name}`).toBeGreaterThan(1);
       // As far as the loudest ring of a recording (`RINGS`).
-      expect(Math.max(...sizes), name).toBeLessThanOrEqual(1.4);
+      expect(Math.max(...sizes), `${name} at its widest`).toBeLessThanOrEqual(1.4);
       // The compositor's own work: nothing is laid out or painted for it.
-      expect(new Set([...frames.matchAll(/([\w-]+):/g)].map((m) => m[1])), name).toEqual(
-        new Set(["transform", "opacity"]),
-      );
+      expect(
+        new Set([...frames.matchAll(/([\w-]+):/g)].map((m) => m[1])),
+        `what ${name} moves`,
+      ).toEqual(new Set(["transform", "opacity"]));
     }
   });
 

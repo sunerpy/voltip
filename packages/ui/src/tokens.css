@@ -841,7 +841,7 @@
   /* The hue `--accent-soft` is a light shade of, so the key stands in the colour of a selected item. */
   --key-main-hue: #4a74e6;
   --key-main-rise: 0.08em;
-  --key-main-cast: rgb(74 116 230 / 0.18);
+  --key-main-cast: color-mix(in srgb, var(--key-main-hue) 18%, transparent);
   --key-main-shade: 12%;
   --key-main-rim: 36%;
   --key-main-base: 38%;
@@ -2895,7 +2895,10 @@
   }
 }
 /* The resting microphone waits for a click: rings leave the ball, and the halo breathes with them.
-   Only what the compositor draws by itself, for it goes on as long as the page is seen. */
+   Only what the compositor draws by itself, for it goes on as long as the window is seen. */
+:root[data-unseen] :is(.mic-halo, .mic-ripple) {
+  animation-play-state: paused;
+}
 @keyframes vt-ripple {
   0% {
     transform: scale(1);

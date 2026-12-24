@@ -350,7 +350,7 @@ describe("Input / Textarea / Keycap", () => {
   });
 
   it("regression: the key that starts a take has the accent, not the blue of talking", () => {
-    // 明亮 has a black accent and 晨曦 a coral one; the key in the home page's sentence was blue in both.
+    // The key in the home page's sentence had the blue of talking in every theme, the coral one too.
     render(<Keycap tone="accent">Alt</Keycap>);
     expect(screen.getByText("Alt")).toHaveClass(
       "text-accent-text",

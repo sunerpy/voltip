@@ -19,6 +19,7 @@ import { useSetupGuide } from "../app/setup-guide";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { type TrayRequest, type TrayRequestSource, useTrayRequests } from "../app/tray-requests";
 import { useWindowChrome } from "../app/window";
+import { useWindowSeen } from "../app/window-seen";
 import { microphoneReadoutValue, useMicrophoneReadout } from "../features/audio/mic-store";
 import { useDictation } from "../features/dictation/useDictation";
 import { useMcpWriteToasts } from "../features/mcp/useMcpWriteToasts";
@@ -79,6 +80,7 @@ export function Shell({
   const appearance = useAppearance();
   const microphone = useMicrophoneReadout();
   const chrome = useWindowChrome(state.identity?.platform);
+  useWindowSeen();
   const dictation = useDictation();
   const sidebar = useSidebarLayout(useNarrowWindow(narrowWindowWidth(appearance.local.fontSizePx)));
 
