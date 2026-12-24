@@ -6,7 +6,7 @@ description: Sign up for GroqCloud with your GitHub account, create a free API k
 
 This page shows how to sign up for Groq with your GitHub account, create a free API key and use it for AI polish in Voltip. It takes about 3 minutes.
 
-The built-in AI polish needs no key, but it closes on January 15, 2027; from then on, AI polish and, on the computer, translation, questions and voice edit need an AI service of your own (see [Built-in AI polish closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027)). With a Groq key, the text to polish goes only to Groq and uses only your own quota. Speech recognition is not affected: it can stay on the built-in service, which needs no setup.
+The built-in AI polish needs no key, but it closes on January 15, 2027; from then on, AI polish and, on the computer, translation and the assistant need an AI service of your own (see [Built-in AI polish closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027)). With a Groq key, the text to polish goes only to Groq and uses only your own quota. Speech recognition is not affected: it can stay on the built-in service, which needs no setup.
 
 ## Before you start
 
@@ -25,7 +25,7 @@ Groq's Free Plan limits requests per model. The three polish models Voltip sugge
 
 These numbers come from Groq's [rate limits](https://console.groq.com/docs/rate-limits) page as of 21 December 2026. The [Limits](https://console.groq.com/settings/limits) page of your account has the numbers that apply to you.
 
-Polishing one dictation is one request, and so is one translation, question or voice edit. One model polishes at most about 100 dictations a day, and with a long preset or a lot of text the token limits can run out first; with the other two models as fallbacks ([step 4](#step-4-three-models-take-over-from-one-another)), at most about 300.
+Polishing one dictation is one request, and so is one translation or one use of the assistant. One model polishes at most about 100 dictations a day, and with a long preset or a lot of text the token limits can run out first; with the other two models as fallbacks ([step 4](#step-4-three-models-take-over-from-one-another)), at most about 300.
 
 ## Step 1: Sign in to GroqCloud with GitHub
 

@@ -81,7 +81,7 @@ home:
     labels:
       said: 识别出的原话
       inserted: 写入的文字
-      edit: 选中文字后，按 Ctrl+Alt+E 说
+      edit: 选中文字后，对 AI 助手说
       selection: 选中的文字
       replaced: 替换为
       actual: 实际输出
@@ -104,7 +104,7 @@ home:
 
   presets:
     title: 选一个预设，决定文字怎样整理
-    intro: 内置 8 个预设，每个预设的提示词都可以查看，也可以复制为自定义预设后修改。
+    intro: 内置 4 个预设，每个预设的提示词都可以查看，也可以复制为自定义预设后修改。
     points:
       - 默认使用「校对」，可以在首页、托盘或「AI 润色」开关旁切换
       - 开启场景后，按正在使用的应用自动选择预设
@@ -114,16 +114,16 @@ home:
       - name: 校对
         desc: 修正错字和标点，删去口头禅
         text: 周四的发布先推迟到下周一吧，然后测试那边还有两个问题没修完，修完了我再通知大家。
-      - name: 意图整理
-        desc: 采纳改口，把多个要点整理成列表
-        text: "- 周四的发布推迟到下周一；\n- 测试那边还有两个问题待修复，修复后通知大家。"
+      - name: 要点整理
+        desc: 几件事整理成列表，会议分为要点和待办
+        text: "- 周四的发布先推迟到下周一；\n- 测试那边还有两个问题没修完，修完后通知大家。"
       - name: 书面语
         desc: 改写为完整、规范的书面语
         text: 周四的发布推迟至下周一。测试方面尚有两个问题待修复，修复完成后我会通知大家。
-      - name: 中英互译
-        desc: 先修正识别错误，再中英互译
-        text: Let's push Thursday's release to next Monday. Testing still has two open issues, and I'll let everyone know once they're fixed.
-    note: 示例输出，实际结果取决于所选的 AI 模型。另有提示词优化、口语聊天、要点纪要和只加标点。
+      - name: 书面语 · English
+        desc: 「输出语言」选 English 时，整理后译成英文
+        text: Thursday's release has been postponed to next Monday. Testing still has two open issues, and I will notify everyone once they have been resolved.
+    note: 示例输出，实际结果取决于所选的 AI 模型。另有「提示词优化」，把口述的需求整理成发给 AI 的提示词。
     scenes:
       title: 场景：按应用切换预设和补充要求
       note: 内置场景开启后才生效；也可以为任意应用新建场景。
@@ -236,7 +236,7 @@ home:
           - { name: OpenAI 兼容接口, icon: plug }
     polish:
       title: AI 润色
-      body: 识别之后由大模型整理文字，也用于翻译和回答问题。内置 AI 润色无需密钥，将于 2027 年 1 月 15 日关闭；此后需要你自己的 AI 服务：你选择的服务商，或在本机运行的 Ollama。申请 Groq 密钥约需 3 分钟，免费方案通常足够日常使用。
+      body: 识别之后由大模型整理文字，也用于翻译和 AI 助手。内置 AI 润色无需密钥，将于 2027 年 1 月 15 日关闭；此后需要你自己的 AI 服务：你选择的服务商，或在本机运行的 Ollama。申请 Groq 密钥约需 3 分钟，免费方案通常足够日常使用。
       marks:
         - { name: OpenAI, mark: openai }
         - { name: Groq, mark: groq }
@@ -264,8 +264,8 @@ home:
         body: 把识别器容易听错的词登记一次，以后都按正确写法写入；正确写法还会交给 AI 润色，以及支持术语表的识别服务。替换规则在最后改写文字，可以使用正则表达式。在历史记录中选中听错的词，就能直接加入词典或新建规则。
         swap: { from: 酷伯 control, to: kubectl }
         guide: "[词典与替换规则](/zh/recognition/dictionary)"
-      - title: 说话、翻译与提问
-        body: 按住听写按键再按右 Shift，写入的是译文；再按空格则是提问，也可以就选中的文字提问。Linux 上两者各有快捷键。听写按键也可以换成右 Ctrl、Mac 上的 Fn 键或鼠标键。
+      - title: 说话、翻译与 AI 助手
+        body: 按住听写按键再按右 Shift，写入的是译文；再按空格则使用 AI 助手，可以提问，也可以修改选中的文字。Linux 上两者各有快捷键。听写按键也可以换成右 Ctrl、Mac 上的 Fn 键或鼠标键。
         keys: [右 Alt, 右 Shift, 空格]
         guide: "[三种说话方式](/zh/dictation/shortcuts#三种说话方式)"
       - title: 系统音频与长录音
@@ -358,11 +358,11 @@ home:
       - q: Voltip 会一直监听吗？
         a: 不会。麦克风在你按下按键时打开，录音结束后关闭。
       - q: 录音和文字会发送到哪里？
-        a: 取决于你选择的服务。本地识别不发送任何内容；云端识别把录音发送给内置服务或你配置的服务商；AI 润色、翻译和提问只发送文字，不发送音频，并且只发给当前使用的 AI 服务。详见[隐私](/zh/privacy)。
+        a: 取决于你选择的服务。本地识别不发送任何内容；云端识别把录音发送给内置服务或你配置的服务商；AI 润色、翻译和 AI 助手只发送文字，不发送音频，并且只发给当前使用的 AI 服务。详见[隐私](/zh/privacy)。
       - q: 内置服务需要付费或填写密钥吗？
         a: 不需要。内置语音识别免费，不需要密钥。它由 Voltip 项目运营，所有用户共用，因此每台设备[每天限量](/zh/recognition/cloud#内置服务的用量)。内置 AI 润色同样不需要密钥，将于 [2027 年 1 月 15 日关闭](/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-15-日关闭)。
       - q: 使用 AI 润色需要什么？
-        a: 2027 年 1 月 15 日之前不需要准备，内置 AI 润色无需密钥。[此后](/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-15-日关闭)，润色、翻译、提问和语音编辑需要你自己的 AI 服务；没有设置时，写入的是识别结果。推荐使用 Groq 密钥，约 3 分钟即可完成设置，见[免费使用 Groq 进行 AI 润色](/zh/recognition/groq)。
+        a: 2027 年 1 月 15 日之前不需要准备，内置 AI 润色无需密钥。[此后](/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-15-日关闭)，润色、翻译和 AI 助手需要你自己的 AI 服务；没有设置时，写入的是识别结果。推荐使用 Groq 密钥，约 3 分钟即可完成设置，见[免费使用 Groq 进行 AI 润色](/zh/recognition/groq)。
       - q: 网络需要经过代理怎么办？
         a: 在「设置 → 连接 → 网络代理」中选择代理方式：默认跟随系统的代理设置，也可以手动填写代理服务器。识别、润色、模型下载、更新和与手机的连接都按这个设置连接。
       - q: 必须一直按住快捷键吗？

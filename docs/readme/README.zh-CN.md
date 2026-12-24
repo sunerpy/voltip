@@ -19,11 +19,11 @@
 
 ---
 
-Voltip 是 Windows、Linux、macOS 和 Android 上的语音输入工具。在电脑上，按一下开始录音，再按一下结束，由云端或本机模型识别，可选用 LLM 润色，再粘贴到当前有焦点的应用里；也可以翻译说的话，或回答提问。Android 应用可以单独使用，也可以当电脑的麦克风和键盘；iOS 版计划在后续发布。
+Voltip 是 Windows、Linux、macOS 和 Android 上的语音输入工具。在电脑上，按一下开始录音，再按一下结束，由云端或本机模型识别，可选用 LLM 润色，再粘贴到当前有焦点的应用里，也可以翻译说的话。AI 助手可以回答问题，或按你说的修改选中的文字。Android 应用可以单独使用，也可以当电脑的麦克风和键盘；iOS 版计划在后续发布。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../site/public/screens/home-zh-dark.webp">
-  <img src="../site/public/screens/home-zh-light.webp" alt="Voltip 首页：开始说话的按键，麦克风、系统音频或两者同时的录音来源，以及「说话」「翻译」「提问」；下面是最近记录、每月节省的时间和正在使用的服务。侧栏显示手机的连接状态和内置服务的今日用量。">
+  <img src="../site/public/screens/home-zh-light.webp" alt="Voltip 首页：开始说话的按键，麦克风、系统音频或两者同时的录音来源，以及「说话」「翻译」「AI 助手」；下面是最近记录、每月节省的时间和正在使用的服务。侧栏显示手机的连接状态和内置服务的今日用量。">
 </picture>
 
 ## 视频
@@ -35,13 +35,12 @@ https://github.com/user-attachments/assets/e5262be3-e140-43eb-bfc1-edf38dc53fff
 ## 功能
 
 - 任意应用中只用一个键：新安装默认是右 Alt，Mac 上是右 Option（`Ctrl+Alt+Space` 同样可用）。按一下开始，再按一下结束，也可以改为按住说话；按键可以换成其他单键、鼠标侧键或组合键。录音时屏幕上的悬浮胶囊显示输入强度、实时文字和结果。详见[快捷键与录音方式](https://voltip.firlab.app/zh/dictation/shortcuts)。
-- 翻译与提问：按住听写按键再按右 Shift，说的话译成另一种语言，只写入译文；再按空格则是提问，回答显示在悬浮窗中（Linux 上用 `Ctrl+Alt+Y` 和 `Ctrl+Alt+Q`）。详见[三种说话方式](https://voltip.firlab.app/zh/dictation/shortcuts#三种说话方式)。
+- 翻译与 AI 助手：按住听写按键再按右 Shift，说的话译成另一种语言，只写入译文；再按空格则使用 AI 助手，回答显示在悬浮窗中（Linux 上用 `Ctrl+Alt+Y` 和 `Ctrl+Alt+Q`）。先选中一段文字，对 AI 助手说「改得正式一点」或「翻译成英文」，改写结果直接替换选区；也可以就这段文字提问。详见[三种说话方式](https://voltip.firlab.app/zh/dictation/shortcuts#三种说话方式)。
 - 识别可以走云端服务商，也可以在本机跑。云端：OpenAI、Groq、xAI Grok、Mistral AI、硅基流动、阿里云百炼、火山引擎豆包语音、腾讯云、讯飞、百度智能云、阶跃星辰、智谱 GLM、小米 MiMo，或任意 OpenAI 兼容接口，其中阿里云百炼、豆包语音、腾讯云、讯飞、百度和阶跃星辰还能边说边识别。本机：Qwen3-ASR 0.6B / 1.7B 和 Google 用于英文医学口述的 MedASR（transcribe.cpp），SenseVoice、Paraformer（sherpa-onnx）。Qwen3-ASR 有 GPU 时在 GPU 上跑（Windows 和 Linux 用 Vulkan，在 NVIDIA 显卡上实测过；macOS 用 Metal），没有 GPU 时用 CPU。MedASR 要先同意 Google 的 HAI-DEF 使用条款才能下载，只用于你自己的听写。
 - 边说边出字的实时预览（流式 Zipformer 模型）；输出方式可以是整段输出、流式定稿或逐句实时插入。
 - 可选的 LLM 润色（2027 年 1 月 15 日之前可用内置服务，也可以用你自己的 AI 服务：OpenAI、Groq、Google AI Studio、xAI Grok、Mistral AI、硅基流动、阿里云百炼、DeepSeek、Kimi、智谱 GLM、火山方舟、腾讯混元、小米 MiMo、OpenRouter、本机的 Ollama，或任意 OpenAI 兼容接口）；个人词典专门纠正识别器总听错的词；字面和正则两种替换规则；中文统一成简体或繁体。
-- 语音编辑：选中一段文字，按一下 `Ctrl+Alt+E`，说「改得正式一点」或「翻译成英文」，再按一下，改写结果直接替换选区。
 - 场景：开始录音时哪个应用在前台，就按它决定这一次的润色风格、输出方式、语言和给 AI 的补充要求。
-- 长录音：可以录麦克风、电脑播放的声音，或两者混合，单次最长 2 小时。录音时就分段识别，停止后很快出全文。在历史记录里可以用 AI 预设分段处理长文（「中英互译」得到译文，「要点纪要」得到要点），也可以导出 SRT 字幕素材或纯文本。
+- 长录音：可以录麦克风、电脑播放的声音，或两者混合，单次最长 2 小时。录音时就分段识别，停止后很快出全文。在历史记录里可以用 AI 预设分段处理长文（例如用「要点整理」得到要点），也可以导出 SRT 字幕素材或纯文本。
 - 手机当麦克风和键盘：Android 手机扫二维码或输入 6 位码完成配对。之后在手机上按住说话（音频经端到端加密、用 Opus 压缩传输），或输入文字、发送剪贴板，文字出现在电脑的光标处。电脑可以一直开着配对，等下一部手机。
 - 手机单独使用：没有电脑在线时，手机自己识别，用手机上选择的 AI 服务润色，并把文字复制到剪贴板。手机有自己的语音和 AI 服务商、预设、词典、规则、场景和历史记录，除本地模型外功能齐全。已配对电脑的历史记录和设置会同步到手机供查看，手机单独识别的记录会把副本上传到电脑。
 
@@ -96,14 +95,14 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 ## 快速开始
 
 1. 启动 Voltip。全新安装第一次启动时会打开设置向导，依次设置权限、按键、语音模型和可选的 AI 润色，最后试说一句；点「稍后设置」可以跳过，默认的识别服务直接就能用。以后可以在「设置 → 通用与外观 → 设置向导」再次打开。之后缺少的权限（麦克风，macOS 上还有辅助功能）会显示在首页，点一下就能去授权。
-2. 把光标放进任意输入框，按一下右 Alt（Mac 上为右 Option）说话，再按一下结束。首页显示当前的按键；更新已有的安装后，按键保持不变。
-3. 纯 Wayland 会话里没有全局热键：在合成器里给 `voltip-desktop --toggle` 绑一个快捷键（翻译、提问和语音编辑分别用 `--translate-toggle`、`--ask-toggle` 和 `--edit-toggle`）。
+2. 把光标放进任意输入框，按一下右 Alt（Mac 上为右 Option）说话，再按一下结束。首页显示当前的按键；从之前的版本更新后，原有的快捷键保持不变，缺少的按键会补上一次。
+3. 纯 Wayland 会话里没有全局热键：在合成器里给 `voltip-desktop --toggle` 绑一个快捷键（翻译和 AI 助手分别用 `--translate-toggle` 和 `--ask-toggle`）。
 
 <p align="center">
   <img src="./media/voltip-dictation-zh.webp" width="720" alt="光标位于笔记应用中：按住 Ctrl+Alt+Space 后，Voltip 的悬浮窗依次显示录音、识别和润色，说出的句子出现在光标处" />
 </p>
 
-从 2027 年 1 月 15 日起，AI 润色、翻译、提问和语音编辑需要你自己的 AI 服务，文字只发送给你选择的服务。推荐使用 Groq：用 GitHub 账号注册，申请一个免费的 API 密钥，填到侧栏「AI 与模型」的「润色与问答模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
+从 2027 年 1 月 15 日起，AI 润色、翻译和 AI 助手需要你自己的 AI 服务，文字只发送给你选择的服务。推荐使用 Groq：用 GitHub 账号注册，申请一个免费的 API 密钥，填到侧栏「AI 与模型」的「润色与问答模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
 
 想完全在本机识别，打开侧栏的「AI 与模型」，在「语音模型」页选「本机」，下载一个模型：推荐 Qwen3-ASR 0.6B（690 MB），最轻的是 SenseVoice-small（240 MB）。下载完之后，音频不再离开这台电脑。
 

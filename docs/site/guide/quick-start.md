@@ -16,11 +16,11 @@ These steps take you from a fresh install to text at your cursor, and then to re
    - **Try it**: say a sentence and see the result.
 3. **Put the cursor in any text field**, press the dictation key, speak, and press it again. The key is also shown at the top of the home page.
 
-The text appears at the cursor, and the result is listed under **Recent** on the home page. With the same key you can also [translate what you say or ask a question](/dictation/shortcuts#three-ways-to-speak).
+The text appears at the cursor, and the result is listed under **Recent** on the home page. With the same key you can also [translate what you say or use the assistant](/dictation/shortcuts#three-ways-to-speak).
 
 If no text appears, check the **Source** at the top of the home page: to record your voice, choose **Mic**. Then open the **Mic** row in the **In use** card, click **Test microphone** and say a few words; the strength bar should follow your voice. You can switch to another microphone in the same place. For other causes, see [Questions and troubleshooting](/reference/faq).
 
-**Set up later** or <kbd>Esc</kbd> leaves the setup guide; if you close Voltip in the middle of it, it opens again at the next start. To open it later, go to **Settings → General and appearance → Setup guide** and click **Open the guide**. After an update the guide does not open by itself, and your keys and settings stay as they were.
+**Set up later** or <kbd>Esc</kbd> leaves the setup guide; if you close Voltip in the middle of it, it opens again at the next start. To open it later, go to **Settings → General and appearance → Setup guide** and click **Open the guide**. After an update the guide does not open by itself, and your shortcuts and settings stay as they were; keys that were added are shown on the home page, see [Shortcuts and recording modes](/dictation/shortcuts).
 
 To find a setting, type its name into the search box on the left of **Settings** and choose a result to go straight to it. The search at the top of the sidebar (<kbd>Ctrl</kbd> <kbd>K</kbd>, or <kbd>⌘</kbd> <kbd>K</kbd> on a Mac) lists settings too.
 
@@ -42,7 +42,7 @@ From then on, no audio leaves the computer. To switch between the downloaded mod
 
 ## On Linux with Wayland
 
-A pure Wayland session does not let apps register global shortcuts. Bind a shortcut in your desktop's keyboard settings to the command `voltip-desktop --toggle`, to `--translate-toggle` and `--ask-toggle` for translations and questions, and to `--edit-toggle` for voice edit. **Settings → Speaking → Keys → More options** shows the exact commands for your installation, including the path of an AppImage.
+A pure Wayland session does not let apps register global shortcuts. Bind a shortcut in your desktop's keyboard settings to the command `voltip-desktop --toggle`, and to `--translate-toggle` and `--ask-toggle` for translations and the assistant. **Settings → Speaking → Keys → More options** shows the exact commands for your installation, including the path of an AppImage.
 
 ## Next steps
 

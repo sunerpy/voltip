@@ -14,8 +14,8 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 | --- | --- |
 | `--toggle` | 开始听写，或结束听写并写入文字 |
 | `--translate-toggle` | 开始或结束一次[翻译](/zh/dictation/shortcuts#三种说话方式) |
-| `--ask-toggle` | 开始或结束一次[提问](/zh/dictation/shortcuts#三种说话方式)，也可以就选中的文字提问 |
-| `--edit-toggle` | 开始或结束一次对选中文字的[语音编辑](/zh/dictation/voice-edit) |
+| `--ask-toggle` | 开始使用 [AI 助手](/zh/dictation/voice-edit)提问或修改选中的文字，或结束录音 |
+| `--edit-toggle` | 开始或结束一次[语音编辑](/zh/dictation/voice-edit#单独的语音编辑快捷键)，只修改选中的文字 |
 | `--cancel` | 取消当前的录音或结果 |
 | `--start-hidden` | 启动时不显示主窗口，只保留托盘和快捷键 |
 | `--quit` | 退出正在运行的 Voltip，与托盘菜单中的「退出 Voltip」相同 |
@@ -79,7 +79,7 @@ voltip-desktop --transcribe-file talk.mp4 --srt talk.srt
 | `--token-file <路径>` | 访问令牌的文件，第一次运行时生成。默认为 `~/.local/share/voltip/serve/token` |
 | `--scene <场景>` | 每个 `voltip` 请求使用的场景：内置场景（`coding`、`office`、`chat`、`legal`、`medical`、`finance`、`academic`）或场景的名称 |
 | `--app <应用标识>` | 代替 `--scene`：使用列出了这个应用的场景，如同它是前台应用 |
-| `--preset <预设>` | AI 润色使用的预设：内置预设（`proofread`、`prompt`、`intent`、`chat`、`translate`、`notes`、`punctuation`、`formal`）或预设的名称 |
+| `--preset <预设>` | AI 润色使用的预设：内置预设（`proofread`、`prompt`、`notes`、`formal`，也可以用 `chat`、`translate`、`punctuation`；`intent` 等同于 `notes`）或预设的名称 |
 | `--refine on\|off` | 每个 `voltip` 请求是否进行 AI 润色。默认使用设置或场景中的选择 |
 | `--language <代码>` | 每个请求使用的识别语言（`zh`、`en` 等；`auto` 表示由模型判断） |
 | `--script simplified\|traditional\|as_is` | 中文字形 |

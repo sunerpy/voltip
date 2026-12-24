@@ -21,36 +21,36 @@ With **Use other models when the quota runs out** turned on, the recording goes 
 
 With a local model, the only network use is downloading the model file, which is verified against a SHA-256 hash.
 
-## AI polish, translation, questions and voice edit
+## AI polish, translation and the assistant
 
 When AI polish is on, the recognised text is sent to the AI service in use: the built-in service [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027), or the one you set up; with fallback models turned on, it can also go to the providers in your list. Audio is never sent to it. The other features that use the AI service send it only what they need, when you start them:
 
 - a [translation](/dictation/shortcuts#three-ways-to-speak): the recognised text;
-- a question: your question and the text you have selected, if any;
-- a [voice edit](/dictation/voice-edit): the selected text and your instruction.
+- the [assistant](/dictation/voice-edit): your question or instruction, and the text you have selected, if any;
+- the [voice edit shortcut](/dictation/voice-edit#a-separate-voice-edit-shortcut): the selected text and your instruction.
 
 The request can also include:
 
 - the name of the app you are dictating into — on by default, can be turned off;
 - the window title — off by default;
 - the extra instructions of the scene that applies, for AI polish and translations only;
-- your dictionary's correct spellings, except for questions.
+- your dictionary's correct spellings, except with the assistant.
 
-The switches are under **Settings → Privacy and data**, in **Context sent to AI**. With AI polish off, or in the **Type as you speak** output mode, no text is sent for polishing; translations, questions and voice edits are sent when you start one.
+The switches are under **Settings → Privacy and data**, in **Context sent to AI**. With AI polish off, or in the **Type as you speak** output mode, no text is sent for polishing; translations, voice edits and what you ask the assistant are sent when you start one.
 
-Your own AI service receives the full transcript or selection even when it exceeds 2,000 characters; the built-in service receives at most 2,000 characters in one request. With history on, the original selection of a long voice edit is kept in local history only. Copies synced to your phone and new backups include the instruction and rewrite, which may contain parts of the original.
+Your own AI service receives the full transcript or selection even when it exceeds 2,000 characters; the built-in service receives at most 2,000 characters in one request. With history on, a long selection that was replaced is kept in local history only. Copies synced to your phone and new backups include the instruction and rewrite, which may contain parts of the original.
 
 With Google AI Studio and a key on its free tier, Google may use the text it receives to improve its products, as its terms for unpaid services say; a key from a Google Cloud project with billing turned on is not used that way.
 
 ## The built-in service
 
-The apps use the built-in service for speech recognition and, [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027), for AI polish, translation, questions and voice edit. After that, AI polish requests reach it only from the [try page](#try-it-online).
+The apps use the built-in service for speech recognition and, [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027), for AI polish, translation, and the assistant's answers and voice edits. After that, AI polish requests reach it only from the [try page](#try-it-online).
 
 The built-in service's server keeps a record of each request: the time, your IP address, whether it was recognition or an AI polish request (for these, which of its models the text was sent to), whether it succeeded, how large it was and how long it took, and the app name and version the app sends with it. It does not keep the recording or the text.
 
 The records are kept for 30 days. They are used to limit how many requests one address can make, so that no single address uses up the shared service, and to count how much the service is used; after that only daily totals without IP addresses are kept. Over the limit, the built-in service answers that it is busy. People who share one internet connection, for example in an office, share the limit.
 
-The built-in service also counts each device's use by day (see [Built-in usage](/recognition/cloud#built-in-usage)). For that, Voltip generates a device number at random when a device first uses the service and sends it with its requests to the built-in service, never to other providers. The device number has nothing to do with the device identity used for pairing; it is not included in backups and not synced to other devices. The built-in service keeps, by device number and day, how long the device's recognition ran that day and how many AI polishes it made (translations, questions and voice edits count as one each), for the daily limits and for counting usage; its statistics use one number per device, without the device number or the IP address. Versions 0.1.9 and earlier send no device number and are counted by IP address. Voltip keeps its own record of the last 35 days on the device (how long each provider recognised and how many polishes it made, without recordings or text) for the **Usage** page.
+The built-in service also counts each device's use by day (see [Built-in usage](/recognition/cloud#built-in-usage)). For that, Voltip generates a device number at random when a device first uses the service and sends it with its requests to the built-in service, never to other providers. The device number has nothing to do with the device identity used for pairing; it is not included in backups and not synced to other devices. The built-in service keeps, by device number and day, how long the device's recognition ran that day and how many AI polishes it made (a translation, a use of the assistant and a voice edit count as one each), for the daily limits and for counting usage; its statistics use one number per device, without the device number or the IP address. Versions 0.1.9 and earlier send no device number and are counted by IP address. Voltip keeps its own record of the last 35 days on the device (how long each provider recognised and how many polishes it made, without recordings or text) for the **Usage** page.
 
 From the official Voltip packages on, the app also tells the built-in service's verification service which version of an official build it is, and receives a device credential valid for one hour. It sends the credential when it connects to the built-in relay and with its requests to the built-in service, never to a relay you set up yourself or to other providers. The verification service records the device number above, the app version and platform it proved, and when the device first registered and last renewed its credential. To limit how many new devices one address registers a day, it counts them by a salted hash of the IP address, kept for 2 days; the IP address itself is not stored. No account is needed. The device keeps a device secret in the system keychain to renew its credential.
 
@@ -102,7 +102,7 @@ With [smart home](/dictation/smart-home) set up, the smart home shortcut records
 
 ## What stays on your computer
 
-- **History**: every dictation, translation, question and voice edit, and the corrected text noted with **Learn from selection** or **Track your edits in the input field**, stored in Voltip's data folder. It can be limited, turned off or cleared under **Settings → Privacy and data**.
+- **History**: every dictation, translation, use of the assistant and voice edit, and the corrected text noted with **Learn from selection** or **Track your edits in the input field**, stored in Voltip's data folder. It can be limited, turned off or cleared under **Settings → Privacy and data**.
 - **Recordings**: with **Keep recordings on this computer** on, the recordings of your latest dictations and translations, in the same folder; see [The microphone and system audio](#the-microphone-and-system-audio).
 - **Dictionary, rules, scenes and settings**: in the same folder.
 - **Backup files**: a backup exported under **Settings → Privacy and data** is saved where you choose. It holds the history, the dictionary, the rules, the scenes and your own polish presets, but no settings or keys, and it is not encrypted; see [Backup and moving to another computer](/dictation/history#backup-and-moving-to-another-computer). The automatic backups, made every week, before an update and before an import replaces data, hold the same and are saved in the `backups` folder of Voltip's data folder or in the folder you choose, each computer keeping its own latest 5; in a synced folder they are uploaded with it, and Voltip does not sync data between computers, see [Automatic backups](/dictation/history#automatic-backups).

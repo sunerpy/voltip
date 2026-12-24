@@ -22,12 +22,13 @@
 Voltip is a dictation app for Windows, Linux, macOS and Android. On the computer, press a key to
 start and again to stop: Voltip recognises the speech in the cloud or on your own machine,
 optionally cleans the text up with an LLM, and pastes it into whatever app has the focus. It also
-translates what you say and answers questions. The Android app works on its own, or as the
-computer's microphone and keyboard; an iOS app is planned for a later release.
+translates what you say, and its assistant answers questions or edits selected text for you.
+The Android app works on its own, or as the computer's microphone and keyboard; an iOS app is
+planned for a later release.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/site/public/screens/home-en-dark.webp">
-  <img src="./docs/site/public/screens/home-en-light.webp" alt="Voltip's home page: the key that starts a dictation, the choice of microphone, system audio or both, and Talk, Translate and Ask; below them the recent results, the time saved per month and the services in use. The sidebar shows the paired phone's connection and today's use of the built-in service.">
+  <img src="./docs/site/public/screens/home-en-light.webp" alt="Voltip's home page: the key that starts a dictation, the choice of microphone, system audio or both, and Talk, Translate and Assistant; below them the recent results, the time saved per month and the services in use. The sidebar shows the paired phone's connection and today's use of the built-in service.">
 </picture>
 
 ## Video
@@ -44,9 +45,11 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
   too). Press to start and again to stop, or hold to talk; another key, a mouse side button or a
   shortcut of your own does as well. A floating pill shows the input strength, the live transcript
   and the result. See [Shortcuts and recording modes](https://voltip.firlab.app/dictation/shortcuts).
-- Translate and ask: with the dictation key held, Right Shift has what you say translated and
-  inserts only the translation, and Space asks a question and shows the answer in the pill (on
-  Linux, `Ctrl+Alt+Y` and `Ctrl+Alt+Q`). See
+- Translation and assistant: with the dictation key held, Right Shift has what you say translated
+  and inserts only the translation, and Space starts the assistant, whose answer shows in the pill
+  (on Linux, `Ctrl+Alt+Y` and `Ctrl+Alt+Q`). Select text first and tell the assistant "make it more
+  formal" or "translate it into English", and the rewrite replaces the selection; you can also ask
+  about the text. See
   [Three ways to speak](https://voltip.firlab.app/dictation/shortcuts#three-ways-to-speak).
 - Recognition from a cloud provider or on-device. Cloud: OpenAI, Groq, xAI Grok, Mistral AI,
   SiliconFlow, Alibaba Cloud Model Studio, Volcengine Doubao Speech, Tencent Cloud, iFlytek, Baidu
@@ -65,15 +68,12 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
   Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes words the recogniser
   keeps getting wrong, literal and regex replacement rules, and Simplified / Traditional Chinese
   normalisation.
-- Voice edit: select text, press `Ctrl+Alt+E`, say "make it more formal" or "translate to English",
-  press it again, and the rewrite replaces the selection.
 - Scenes: the app in focus when you start picks the polish style, output mode, language and extra
   instructions for that take.
 - Long recordings: record the microphone, the sound your computer plays, or both mixed, for up to
   two hours in one take. A take is transcribed in segments while you speak, so the text is ready
-  soon after you stop. In the history, an AI preset processes a long text in parts (Chinese ⇄
-  English gives a translation, Key points a summary), and a take exports as SRT subtitles or as
-  plain text.
+  soon after you stop. In the history, an AI preset processes a long text in parts (Key
+  points gives a summary, for example), and a take exports as SRT subtitles or as plain text.
 - Phone as microphone and keyboard: pair an Android phone by QR code or a 6-digit code. Hold to
   talk on the phone (the audio goes end-to-end encrypted, compressed with Opus), or type or send
   the clipboard, and the text appears at the computer's cursor. The computer can keep pairing open
@@ -164,17 +164,18 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
    Settings → General and appearance → Setup guide opens it again. A permission that is missing later
    (the microphone, and Accessibility on macOS) shows on the home page with a button to grant it.
 2. Put the cursor in any text field, press Right Alt (Right Option on a Mac), speak, press it again.
-   The home page shows the key; an updated install keeps the one it had.
+   The home page shows the key. After an update, your shortcuts stay as they were, and keys that
+   were missing are added once.
 3. On a pure Wayland session there is no global hotkey. Bind compositor shortcuts to
-   `voltip-desktop --toggle`, and to `--translate-toggle`, `--ask-toggle` and `--edit-toggle` for
-   translations, questions and voice edit.
+   `voltip-desktop --toggle`, and to `--translate-toggle` and `--ask-toggle` for translations and
+   the assistant.
 
 <p align="center">
   <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="A note editor with the cursor in it: holding Ctrl+Alt+Space brings up Voltip's overlay, which listens, transcribes and polishes, and the spoken sentence appears at the cursor" />
 </p>
 
-From January 15, 2027 on, AI polish, translation, questions and voice edit need an AI service of your
-own; your text goes only to the service you choose. Groq is recommended: sign up with your GitHub
+From January 15, 2027 on, AI polish, translation and the assistant need an AI service of your own;
+your text goes only to the service you choose. Groq is recommended: sign up with your GitHub
 account and enter a free API key under Groq on the Polish and answer models page, in AI and models.
 It takes about 3 minutes; see [Free AI polish with Groq](https://voltip.firlab.app/recognition/groq)
 for the steps with screenshots.

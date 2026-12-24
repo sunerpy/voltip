@@ -14,8 +14,8 @@ These options are passed to the Voltip that is already running. Without a runnin
 | --- | --- |
 | `--toggle` | Starts dictation, or stops it and inserts the text |
 | `--translate-toggle` | Starts a dictation that is [translated](/dictation/shortcuts#three-ways-to-speak), or finishes it |
-| `--ask-toggle` | Starts a [question](/dictation/shortcuts#three-ways-to-speak), also about the selected text, or finishes it |
-| `--edit-toggle` | Starts a [voice edit](/dictation/voice-edit) of the selected text, or finishes it |
+| `--ask-toggle` | Starts the [assistant](/dictation/voice-edit) to ask a question or change the selected text, or ends the recording |
+| `--edit-toggle` | Starts or finishes a [voice edit](/dictation/voice-edit#a-separate-voice-edit-shortcut), which only changes the selected text |
 | `--cancel` | Cancels the current recording or result |
 | `--start-hidden` | Starts without showing the main window, with the tray and the shortcut only |
 | `--quit` | Quits the running Voltip, as **Quit Voltip** in the tray menu does |
@@ -79,7 +79,7 @@ On Windows the program is built as a desktop app, so PowerShell does not show it
 | `--token-file <path>` | The access token's file, created the first time. Default: `~/.local/share/voltip/serve/token` |
 | `--scene <scene>` | The scene of every `voltip` request: a built-in one (`coding`, `office`, `chat`, `legal`, `medical`, `finance`, `academic`) or a scene's name |
 | `--app <app id>` | Instead of `--scene`: the scene that lists this app, as if it were the app in front |
-| `--preset <preset>` | The preset for AI polish: a built-in one (`proofread`, `prompt`, `intent`, `chat`, `translate`, `notes`, `punctuation`, `formal`) or a preset's name |
+| `--preset <preset>` | The preset for AI polish: a built-in one (`proofread`, `prompt`, `notes`, `formal`; `chat`, `translate` and `punctuation` work too, and `intent` means `notes`) or a preset's name |
 | `--refine on\|off` | AI polish for every `voltip` request. Default: the settings, or the scene's |
 | `--language <code>` | The recognition language of every request (`zh`, `en`, …; `auto` leaves it to the model) |
 | `--script simplified\|traditional\|as_is` | The Chinese script |

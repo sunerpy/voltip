@@ -13,8 +13,8 @@ Voltip is the same app on every desktop system. This page lists what differs bet
 - **SmartScreen**: the packages are not code-signed yet, so SmartScreen warns on the first start. Choose **More info**, then **Run anyway**.
 - **Windows that run as administrator**: Windows does not let an ordinary app type into them. Voltip notices this before pasting and leaves the text on the clipboard instead.
 - **Secure desktop**: the sign-in screen and elevation prompts refuse typed input from apps.
-- **AltGr**: where the keyboard layout uses Right Alt as AltGr, a new installation takes <kbd>Right Ctrl</kbd> as the dictation key instead of <kbd>Right Alt</kbd>.
-- **Voice edit** copies the selection with <kbd>Ctrl</kbd> <kbd>Insert</kbd>. On keyboard layouts where AltGr types characters, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> can clash with AltGr+E; choose another shortcut there.
+- **AltGr**: where the keyboard layout uses Right Alt as AltGr, the default dictation key is <kbd>Right Ctrl</kbd> instead of <kbd>Right Alt</kbd>.
+- **The assistant** copies the selection with <kbd>Ctrl</kbd> <kbd>Insert</kbd>. If you set <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> as [a separate voice edit shortcut](/dictation/voice-edit#a-separate-voice-edit-shortcut), it can clash with AltGr+E on keyboard layouts where AltGr types characters; choose another shortcut there.
 - **Tray**: a click or a double click opens Voltip, a right click opens the menu. Closing the window keeps Voltip running in the tray.
 - **GPU**: Vulkan, with the graphics driver's Vulkan support. The Vulkan loader ships with Voltip.
 - **System audio** is recorded from the output device you choose, with nothing to set up.
@@ -36,7 +36,7 @@ Voltip is the same app on every desktop system. This page lists what differs bet
 
 - **Packages**: `.deb` and AppImage, for x64. They are built on Ubuntu 22.04 and need glibc 2.34 or newer.
 - **Sessions**: X11 and Wayland. Closing the window quits Voltip, because there is no tray icon on Linux.
-- **Translate and Ask** have shortcuts of their own, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd> and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd> on X11; a second key pressed while the dictation key is held is not available. See [Three ways to speak](/dictation/shortcuts#three-ways-to-speak).
+- **Translate and the assistant** have shortcuts of their own, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd> and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd> on X11; a second key pressed while the dictation key is held is not available. See [Three ways to speak](/dictation/shortcuts#three-ways-to-speak).
 - **GPU**: Vulkan, with a driver that supports it (`libvulkan1`).
 - **System audio** is recorded from the default output's monitor through PulseAudio; PipeWire's PulseAudio service (`pipewire-pulse`) works too. Without a sound server the option is dimmed. The microphone is recorded as before, whatever the sound server.
 

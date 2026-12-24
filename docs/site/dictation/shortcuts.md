@@ -1,10 +1,12 @@
 ---
-description: The dictation keys, the three ways to speak (talk, translate, ask), the recording modes, the overlay and its style, cancelling with Esc, the shortcuts that copy the last result and learn from a selection, and what and how long a dictation records.
+description: The dictation keys, the three ways to speak (talk, translate, assistant), the recording modes, the overlay and its style, cancelling with Esc, the shortcuts that copy the last result and learn from a selection, and what and how long a dictation records.
 ---
 
 # Shortcuts and recording modes
 
-Dictation starts with a key that works in any app. On a new installation this is a single key: <kbd>Right Alt</kbd> on Windows and Linux, <kbd>Right Option</kbd> on a Mac. Press it once to start and once more to stop. Where the keyboard layout uses Right Alt as AltGr, the key is <kbd>Right Ctrl</kbd>. The shortcut <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> works as well. After an update, an existing installation keeps its keys and its recording mode; if it has no keys for Translate and Ask yet, they are added once, except in a pure Wayland session. On Windows they are not added either when you dictate with a shortcut and one of your keyboard layouts uses AltGr; choose them on the home page.
+Dictation starts with a key that works in any app. On a new installation this is a single key: <kbd>Right Alt</kbd> on Windows and Linux, <kbd>Right Option</kbd> on a Mac. Press it once to start and once more to stop. Where the keyboard layout uses Right Alt as AltGr, the key is <kbd>Right Ctrl</kbd>. The shortcut <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> works as well.
+
+After an update from an earlier version, Voltip adds the keys that are missing, the same ones as on a new installation: the single key if you had none, and the keys for Translate and the assistant (except in a pure Wayland session). If you already dictate with <kbd>Right Shift</kbd>, the second key for Translate is <kbd>Left Shift</kbd>. Your existing shortcuts and the recording mode stay as they were. The **New keys** notice on the home page lists them, and its **Change keys** button opens the settings. The keys are added only once: a key you change or clear later is not added again.
 
 To change the keys, open **Settings → Speaking → Keys**. The page shows whether the key you chose works, and why not if another app holds it. On a pure Wayland session, [bind system shortcuts](#linux-with-wayland) instead.
 
@@ -14,16 +16,15 @@ To change the keys, open **Settings → Speaking → Keys**. The page shows whet
 | --- | --- | --- |
 | **Talk** | What you said is inserted where the cursor is. | The dictation key |
 | **Translate** | What you said is translated, and only the translation is inserted. | Hold the dictation key and press <kbd>Right Shift</kbd> |
-| **Ask** | The AI service answers, and the answer shows in the overlay. | Hold the dictation key and press <kbd>Space</kbd> |
+| **Assistant** | Your question is answered, or the text you selected is changed. | Hold the dictation key and press <kbd>Space</kbd> |
 
-Press the second key while the dictation key is still down, then speak and end the recording as usual. What you said before pressing it is kept. Once a recording is longer than 2 minutes, or **Type as you speak** has already typed a sentence, it can no longer be changed, and the overlay says so. On Linux (X11) a second key is not available: <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd> translates and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd> asks.
+Press the second key while the dictation key is still down, then speak and end the recording as usual. What you said before pressing it is kept. Once a recording is longer than 2 minutes, or **Type as you speak** has already typed a sentence, it can no longer be changed, and the overlay says so. On Linux (X11) a second key is not available: <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd> translates and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd> starts the assistant.
 
 - **Translate** writes in the language chosen on the **Translate** card on the home page; during the recording, you can also click the language in the overlay. **Manage languages…** opens the list, which holds up to eight. If no translation comes back, nothing is inserted: what was recognised stays on a [result card](/dictation/output#result-cards) and in the history.
-- **Ask** also works on selected text. Select it first, then ask about it ("What does this error mean?") or have it changed ("Make this shorter"): a changed text replaces the selection, and an answer stays in the overlay with **Paste** and **Copy** until you close it. The AI service answers without looking anything up on the internet. Text selected in a terminal is not read, and a question always records the microphone.
-- **Voice edit** is a part of Ask with a shortcut of its own, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> by default. It needs selected text, and it only edits and never answers. See [Voice edit](/dictation/voice-edit).
-- **Translate and Ask both need an AI service**, even with **AI polish** off. The built-in one works [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027); you can set up your own at any time, see [Services](/recognition/polish#services). Without one, the microphone stays closed, and the overlay offers **Set up**.
+- **The assistant** has two uses. Ask a question, on its own or about text you selected first ("What does this error mean?"): the answer stays in the overlay with **Paste** and **Copy** until you close it. Voice edit: select text, then say how to change it ("Make this shorter"), and the new text replaces the selection. See [Assistant](/dictation/voice-edit).
+- **Translate and the assistant both need an AI service**, even with **AI polish** off. The built-in one works [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027); you can set up your own at any time, see [Services](/recognition/polish#services). Without one, the microphone stays closed, and the overlay offers **Set up**.
 
-The three cards on the home page show the current keys; click a key to change it. The second row of the cards shows the other dictation key, the language to translate into and the shortcut of voice edit. Under **Settings → Speaking → Keys → Translate, ask and edit** you can choose other second keys, give Translate and Ask a shortcut each, and change or turn off the shortcut of voice edit. **Use the recommended keys** in the same place sets the keys and the recording mode of a new installation.
+The three cards on the home page show the current keys; click a key to change it. The **Talk** card also shows the dictation shortcut, the **Translate** card the language to translate into, and the **Assistant** card its two uses, **Ask** and **Voice edit**. Under **Settings → Speaking → Keys → Translation and assistant** you can choose other second keys and give Translate and the assistant a shortcut each; [a separate shortcut for voice edit](/dictation/voice-edit#a-separate-voice-edit-shortcut) is set there too. **Use the recommended keys** in the same place sets the keys and the recording mode of a new installation.
 
 ## Recording modes
 
@@ -43,7 +44,7 @@ When you hold to talk and the release never reaches Voltip (for example because 
 
 **Single-key trigger** lets a single key start dictation on its own, in addition to the shortcut: Right Ctrl, Right Alt, Right Shift, the right Windows, Command or Super key, the Fn key on a Mac, or the middle, back or forward mouse button. It follows the same recording mode as the shortcut.
 
-- Pressing another key or clicking while you hold it cancels the recording that the press started, so shortcuts such as Right Ctrl + C keep working. The second keys for Translate and Ask are the exception.
+- Pressing another key or clicking while you hold it cancels the recording that the press started, so shortcuts such as Right Ctrl + C keep working. The second keys for Translate and the assistant are the exception.
 - On many European keyboard layouts Right Alt is AltGr, and Right Shift is used for capital letters; the setting warns when you choose one of these.
 - On a Mac, set **When pressing the 🌐 key** to **Do Nothing** under System Settings → Keyboard before using Fn.
 - On a Mac the single key needs the Accessibility permission, which Voltip already asks for to paste.
@@ -59,7 +60,7 @@ While you dictate, a small overlay shows what is happening. It sits at the botto
 - **Processing**: the step in progress — recognition, then AI polish or translation — with the time it has taken. For a long recording, recognition shows how many of its segments are done.
 - **Done**: how many characters were inserted, or why the text stayed on the clipboard. When the text was not inserted, the window changed or recognition failed, the overlay keeps a [result card](/dictation/output#result-cards) with buttons to paste or copy the text.
 
-If the overlay covers the text you are writing, move it: on Windows and Linux (X11), press anywhere on the overlay except its buttons and drag it to another place on any screen. Voltip remembers the place, also after a restart, and **Position** under **Settings → General and appearance → Overlay** then reads **Custom**. To centre it again, choose **Top** or **Bottom** there; **Off** and **Restore appearance defaults** also forget the place. With **Off**, only the answers to questions and the reason why a question or a translation failed still appear. On a Mac and on a pure Wayland session the overlay cannot be dragged; choose **Top** or **Bottom** instead. To have the notice go sooner after the text is inserted, shorten **Notice after inserting** under **Settings → Speaking → Inserting text → More options**.
+If the overlay covers the text you are writing, move it: on Windows and Linux (X11), press anywhere on the overlay except its buttons and drag it to another place on any screen. Voltip remembers the place, also after a restart, and **Position** under **Settings → General and appearance → Overlay** then reads **Custom**. To centre it again, choose **Top** or **Bottom** there; **Off** and **Restore appearance defaults** also forget the place. With **Off**, only the assistant's answers and the reason why the assistant or a translation failed still appear. On a Mac and on a pure Wayland session the overlay cannot be dragged; choose **Top** or **Bottom** instead. To have the notice go sooner after the text is inserted, shorten **Notice after inserting** under **Settings → Speaking → Inserting text → More options**.
 
 The overlay stays above other windows, including windows set to stay on top and programs in full screen. It comes back to the top whenever it appears or changes state, and on Windows and Mac it also stays on top while it shows, when another window comes to the front or is set to stay on top. The overlay never takes the keyboard focus, so the text still goes to the app you were using.
 
@@ -75,7 +76,7 @@ These can still cover the overlay:
 
 - **Style**: **Separate** (the default) keeps the waveform in a capsule and the text in a box next to it; **One panel** shows both together; **Waveform only** leaves out the recognised text.
 - **Waveform**: 14 shapes, all of which follow the loudness of the recording. Seven take the colour you choose, among them the default **Voice tint**, whose colour changes with the volume; the other seven, such as **Aurora** and **Prism**, have colours of their own. Point at one to see it move.
-- **Colour**: **Same as the mode** is blue for Talk, purple for Translate and green for Ask and voice edit. You can also choose one colour for all three, including a **Custom colour**.
+- **Colour**: **Same as the mode** is blue for Talk, purple for Translate and green for the assistant and voice edit. You can also choose one colour for all three, including a **Custom colour**.
 - **Light or dark**: like the theme, always light, always dark, or **Ink**, a near-black surface that looks the same in every theme.
 - **Size** and **Text**: three sizes, and the text **In full**, on **One line** or not at all (**None**).
 
@@ -127,7 +128,7 @@ Choose what to record under **Settings → Speaking → Microphone and recording
 | **System audio** | The sound your computer plays, such as a meeting, a call or a video, from the chosen output device or the system's default output. |
 | **Microphone + system audio** | Both together, such as your own voice and the other participants in a meeting. |
 
-When recording both, Voltip removes the sound of the speakers from what the microphone records, so the computer's sound is not recorded twice. This is **Cancel speaker echo** under **Microphone and recording**, on by default. At high speaker volume, headphones are still recommended. Voice edits and questions always record the microphone.
+When recording both, Voltip removes the sound of the speakers from what the microphone records, so the computer's sound is not recorded twice. This is **Cancel speaker echo** under **Microphone and recording**, on by default. At high speaker volume, headphones are still recommended. The assistant and voice edits always record the microphone.
 
 Recording system audio needs macOS 14.6 or later on a Mac, and a PulseAudio or PipeWire sound server on Linux; see [Platform notes](/reference/platforms). Where it is not available, the two options are dimmed and the reason is shown.
 
@@ -157,8 +158,8 @@ A pure Wayland session does not let apps register global shortcuts or watch sing
 | --- | --- |
 | `voltip-desktop --toggle` | Starts dictation, or stops it and inserts the text |
 | `voltip-desktop --translate-toggle` | Starts or finishes a [translation](#three-ways-to-speak) |
-| `voltip-desktop --ask-toggle` | Starts or finishes a [question](#three-ways-to-speak) |
-| `voltip-desktop --edit-toggle` | Starts or finishes a [voice edit](/dictation/voice-edit) |
+| `voltip-desktop --ask-toggle` | Starts the [assistant](/dictation/voice-edit), or ends the recording |
+| `voltip-desktop --edit-toggle` | Starts or finishes a [voice edit](/dictation/voice-edit#a-separate-voice-edit-shortcut), which only changes selected text |
 | `voltip-desktop --cancel` | Cancels the current dictation |
 | `voltip-desktop --copy-last` | Puts the latest result on the clipboard |
 | `voltip-desktop --learn-selection` | [Learns from the selected text](/recognition/dictionary#learn-from-selection) |

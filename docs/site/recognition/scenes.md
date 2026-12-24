@@ -51,6 +51,8 @@ Voltip comes with ready-made scenes for common kinds of writing. Each has a [pol
 | Chat | Messaging apps such as WeChat, QQ, Slack, Teams, DingTalk, Feishu, Telegram and Discord | Casual chat |
 | Legal, Medical, Finance, Academic | Strict proofreading that keeps specialist terms as they are and writes numbers, units and dates correctly. They apply once you add the apps you use | Proofread |
 
+**Casual chat**, the preset of the Chat scene, writes short, conversational sentences without a closing full stop. It is not in the [list of presets](/recognition/polish#presets).
+
 Built-in scenes are off until you turn them on. They are listed after your own scenes and marked **Built-in**, so your own scenes take precedence. You can change a built-in scene's apps, preset and instructions, but not its name, and it cannot be deleted. **Restore default** puts back its apps, preset and instructions and leaves it on or off.
 
 When a built-in scene applies, its terms go to AI polish, and to recognition services that take a glossary, together with your dictionary (see [Dictionary](/recognition/dictionary#dictionary)), and they do not count towards the dictionary's limits. The scene shows how many terms it has; Chat has none.

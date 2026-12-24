@@ -4,7 +4,7 @@ description: What Voltip is, how a dictation works from the shortcut to the curs
 
 # What is Voltip
 
-Voltip is a dictation app for Windows, macOS and Linux. You press a key and speak, and when the recording ends the text appears at your cursor in whatever app you are using. It can also translate what you say, or answer a question, including one about text you have selected.
+Voltip is a dictation app for Windows, macOS and Linux. You press a key and speak, and when the recording ends the text appears at your cursor in whatever app you are using. It can also translate what you say, and its assistant answers your questions or changes selected text the way you ask.
 
 ## Watch the tutorial
 
@@ -37,14 +37,14 @@ Press Esc at any point during a dictation to cancel it.
 ## What you can adjust
 
 - **How recording starts and stops**: press to start and again to stop, hold to talk, or lock a long recording with a short press; with a single key, a key combination or a mouse button. See [Shortcuts and recording modes](/dictation/shortcuts).
-- **What happens to what you say**: insert it, translate it or ask a question. See [Three ways to speak](/dictation/shortcuts#three-ways-to-speak).
+- **What happens to what you say**: insert it, translate it or hand it to the assistant. See [Three ways to speak](/dictation/shortcuts#three-ways-to-speak).
 - **Where recognition happens**: on this computer with a local model, with the built-in service, or with a cloud provider you choose. See [Local recognition](/recognition/local) and [Cloud services](/recognition/cloud).
 - **How the text is written**: AI polish, a personal dictionary, replacement rules and scenes for particular apps. See [AI polish](/recognition/polish), [Dictionary and rules](/recognition/dictionary) and [Scenes](/recognition/scenes).
 - **How the text is inserted**: pasted at the cursor or only copied to the clipboard, all at once or while you speak. See [Where the text goes](/dictation/output).
 
 ## What Voltip does not do
 
-Voltip writes text and does not control your computer: there is no wake word, and it opens no apps and carries out no commands. It answers a question, or rewrites selected text, only when you start [Ask](/dictation/shortcuts#three-ways-to-speak) or [Voice edit](/dictation/voice-edit). The microphone is open only while you record, or while you test it.
+Voltip writes text and does not control your computer: there is no wake word, and it opens no apps and carries out no commands. It answers a question, or rewrites selected text, only when you start the [assistant](/dictation/voice-edit) or voice edit. The microphone is open only while you record, or while you test it.
 
 Your keyboard and input method keep working as before, because Voltip inserts text by pasting it, as any app can. A few places refuse pasted text; [Where the text goes](/dictation/output#when-the-text-cannot-be-pasted) explains them.
 

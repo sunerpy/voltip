@@ -14,7 +14,7 @@ Turn it on or off with the **AI Polish** switch at the top right of the window. 
 
 If you have no AI service of your own yet, Groq is recommended: a free API key takes about 3 minutes to set up, and the free plan is usually enough for everyday use; see [Free AI polish with Groq](/recognition/groq). The recognised text goes only to the service you choose. Speech recognition is set separately.
 
-AI polish uses the service and model chosen on the **Polish and answer models** page under **AI and models**, in the **In use** card on the home page, or from the model menu next to the **AI Polish** switch: the built-in service (until January 15, 2027), OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local Ollama, or any OpenAI-compatible endpoint. See [Cloud services](/recognition/cloud) and [Provider setup](/recognition/providers) for setting one up. In the provider's settings, **Save and set as current** switches to it; while AI polish is off, **Set as current and turn on polish** also turns AI polish on. **Try the polish** runs a sample text on the service in use and shows the text before and after. The same service translates, answers questions and edits text in [Translate, Ask](/dictation/shortcuts#three-ways-to-speak) and [voice edit](/dictation/voice-edit), even while AI polish is off.
+AI polish uses the service and model chosen on the **Polish and answer models** page under **AI and models**, in the **In use** card on the home page, or from the model menu next to the **AI Polish** switch: the built-in service (until January 15, 2027), OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local Ollama, or any OpenAI-compatible endpoint. See [Cloud services](/recognition/cloud) and [Provider setup](/recognition/providers) for setting one up. In the provider's settings, **Save and set as current** switches to it; while AI polish is off, **Set as current and turn on polish** also turns AI polish on. **Try the polish** runs a sample text on the service in use and shows the text before and after. [Translate](/dictation/shortcuts#three-ways-to-speak), the [assistant](/dictation/voice-edit) and voice edit use the same service, even while AI polish is off.
 
 If the service does not answer, is busy, or its answer is cut off at the length limit, the recognised text is inserted without polish, and the dictation is not lost; once it is in, the overlay says it was not polished and why, for example **service busy**. The history's details say why too, including what the service answered, and let you [polish it again](/dictation/history#recognise-or-polish-again). When the selected model's quota is used up, AI polish can move on to other models in order: see **When a model's quota runs out** in [Cloud services](/recognition/cloud).
 
@@ -35,17 +35,17 @@ A preset tells AI polish what to do with the recognised text. Choose the one in 
 | Preset | What it does |
 | --- | --- |
 | **Proofread** (default) | Fixes typos, homophones and punctuation, splits paragraphs, removes filler words and stutters. When you correct yourself ("no, I mean…"), only the corrected wording is kept. Symbols you say in file names, paths and commands are written as symbols, for example "dash dash" as "--" |
-| **Prompt optimizer** | Rewrites a spoken request into a clear prompt for another AI: one precise instruction for a simple request, a numbered list when there are several points, with the background, requirements, conditions, limits and exceptions all included. A question stays a question and is rewritten, never answered; a statement is only proofread; English stays English |
-| **Clarify intent** | Keeps the corrections, removes repetition and turns several points into a list; the conditions and exceptions of each point stay |
-| **Casual chat** | Short, conversational sentences without a closing full stop; every time, number and name you mention stays |
-| **Chinese ⇄ English** | Fixes recognition errors and keeps only the corrected wording, then translates between Chinese and English, leaving nothing out |
-| **Key points** | Key points and to-dos as two lists, without adding facts; no owner is named unless you named one, and numbers are written as you said them |
-| **Punctuation only** | Adds punctuation and sentence breaks and changes no words |
+| **Prompt optimizer** | Turns a spoken request into a prompt for another AI: the background first, in a sentence or two, if you gave one, then the task, starting with "Please", then a numbered list with each requirement once; a single matter is one sentence. A question stays a question and is not answered; a statement is only proofread; English stays English |
+| **Key points** | One matter stays one or two sentences, and several become a list. A meeting with both decisions and things to do becomes two lists, key points and to-dos, with each matter in one of them only. Conditions, exceptions and numbers stay, and no owner or date is added that you did not mention |
 | **Formal** | Rewrites spoken phrasing into complete, formal written language, keeping every listed item, condition and exception |
 
 <ScreenFigure src="/screens/ai-en-light.webp" width="1440" height="900"
   alt="Settings → AI and models: AI polish is on, the output language is Same as spoken, and below them are the built-in presets with Proofread in use."
   caption="The presets under Settings › AI and models." />
+
+**Casual chat** (short, conversational sentences without a closing full stop) is not in the list; the built-in [Chat scene](/recognition/scenes#built-in-scenes) uses it. For a translation, use the [Translate](/dictation/shortcuts#three-ways-to-speak) key or the [output language](#output-language).
+
+If your settings or a scene already use **Casual chat**, **Chinese ⇄ English** or **Punctuation only**, that preset keeps working and stays in the list until you choose another one. To keep it for good, use **Copy to custom**. The former **Clarify intent** preset is now part of **Key points**; settings and scenes that used it switch to **Key points** by themselves.
 
 ### Your own presets
 
@@ -59,8 +59,8 @@ When you delete a preset, the settings and scenes that used it switch to **Proof
 
 **Output language**, under **Settings → AI and models → AI polish**, chooses the language your dictation comes out in: **Same as spoken** (the default), or 中文, English, 日本語, 한국어, Français, Deutsch or Español. With a language chosen, AI polish translates whatever you said into it while it tidies the text; text already in that language is not translated. Names, product names, code, paths, commands and web addresses stay as they are.
 
-- The output language works together with the preset in use: **Formal** with English turns what you said into formal English. Used with **Chinese ⇄ English**, the output language decides the direction.
-- With 中文, and when **Chinese ⇄ English** translates into Chinese, the result follows **Chinese script** under **Settings → Speaking → Language and text** and comes out in Simplified or Traditional characters; dictionary spellings stay as you wrote them.
+- The output language works together with the preset in use: **Formal** with English turns what you said into formal English.
+- With 中文, the result follows **Chinese script** under **Settings → Speaking → Language and text** and comes out in Simplified or Traditional characters; dictionary spellings stay as you wrote them.
 - The output language is part of AI polish: with AI polish off, with **Type as you speak**, or when polishing fails, the text is inserted in the language you spoke. Voice edits, **Process with a polish preset** in the history and imported files are not affected. To translate a single recording instead, use [Translate](/dictation/shortcuts#three-ways-to-speak).
 - A [scene](/recognition/scenes#output-language) can set its own output language, for example the spoken language in a chat app and English in a mail app.
 - A translated entry's details show the output language. Such an entry is a translation, so it is not used for the dictionary's suggestions; an entry already in the chosen language still is.
@@ -74,6 +74,6 @@ When you delete a preset, the settings and scenes that used it switch to **Proof
 - The extra instructions of the scene that applies, if any.
 - The correct spellings from your dictionary, and the specialist terms of a [built-in scene](/recognition/scenes#built-in-scenes) that applies, so that the service keeps them as written.
 
-The two switches are under **Settings → Privacy and data**, in **Context sent to AI**. They apply to every request to the AI service: AI polish, translations, questions and voice edits. The recognition service never receives this context.
+The two switches are under **Settings → Privacy and data**, in **Context sent to AI**. They apply to every request to the AI service: AI polish, translations, the assistant and voice edits. The recognition service never receives this context.
 
 With the **Type as you speak** output mode, sentences are inserted as they are recognised, so AI polish does not run.

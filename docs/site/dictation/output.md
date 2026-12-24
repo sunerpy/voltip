@@ -30,11 +30,11 @@ A few kinds of content cannot be put back in full: on Windows, formats such as m
 
 Voltip inserts the text into the window you started in. If you switch to another window while it recognises or polishes, Voltip does not paste by default: it only copies the text, so that it does not land in the wrong place. The overlay shows **Window changed · text copied** as a [result card](#result-cards): click into the field you want and press **Paste**, or paste with <kbd>Ctrl</kbd> <kbd>V</kbd> (<kbd>⌘</kbd> <kbd>V</kbd> on a Mac). With **Type as you speak**, the sentences already typed stay where they are, and the next ones are no longer typed: while you speak, the overlay says **Window changed · the rest will be copied**, and when it ends, the rest is copied in one piece. The card then says **Window changed · remaining N chars copied**, and **Paste** and **Copy** use only the text that was not typed. If the window changed before the first sentence, the whole text is copied, as in the other modes.
 
-To paste into the window that is in front instead, set **If the window changes while processing**, under **Settings → Speaking → Inserting text → More options**, to **Paste into current window**. Voice edit does not follow this setting: after a switch it always copies the rewrite only. Where Voltip cannot tell which window is in front when you start (on a pure Wayland session on Linux, for example), it pastes as usual. With **Copy to clipboard only**, the text is only copied anyway: switching windows changes nothing, and the overlay does not show this notice.
+To paste into the window that is in front instead, set **If the window changes while processing**, under **Settings → Speaking → Inserting text → More options**, to **Paste into current window**. Changes the assistant or voice edit makes to selected text do not follow this setting: after a switch, the rewrite is always copied only. Where Voltip cannot tell which window is in front when you start (on a pure Wayland session on Linux, for example), it pastes as usual. With **Copy to clipboard only**, the text is only copied anyway: switching windows changes nothing, and the overlay does not show this notice.
 
 ## Output modes
 
-**Settings → Speaking → Inserting text** has three output modes for dictation; [translations and questions](/dictation/shortcuts#three-ways-to-speak) are always recognised as a whole.
+**Settings → Speaking → Inserting text** has three output modes for dictation; [translations and the assistant](/dictation/shortcuts#three-ways-to-speak) are always recognised as a whole.
 
 | Mode | What happens |
 | --- | --- |
@@ -95,14 +95,15 @@ When the text was not inserted, the window changed while it processed, remote in
 | GNOME's remote interaction is not available right now | **Remote interaction unavailable · text copied** | **Paste**, **Copy** |
 | A failure after the text was recognised, or no translation came back | The reason | **Paste**, **Copy** |
 | A failure before any text, with the recording kept | The reason · **Recording kept to try again** | **Recognise again**, **Open history** |
-| A voice edit, translation or question without an AI service | **No AI service is set up yet** | **Set up** |
+| The assistant rewrote the selected text although you asked a question, or for a summary or new text, see [When the original is not replaced](/dictation/voice-edit#when-the-original-is-not-replaced) | **Rewritten, original unchanged** | **Replace original**, **Copy** |
+| A translation, the assistant or a voice edit without an AI service | **No AI service is set up yet** | **Set up** |
 
 - **Paste** pastes the text into the window in front. Click into the right field first: the overlay never takes the keyboard focus, so the window you were using stays in front.
 - **Copy** puts the text on the clipboard, and the card says **Copied**.
 - **Recognise again** recognises the kept recording again with the current speech model, and copies the result. **Open history** opens the History page.
 - **×** closes the card. Starting a new dictation replaces it.
 
-A card stays until you close it or start the next dictation, and so does the answer to a question; only the card about a missing AI service goes away after 6 seconds. To let cards disappear after their usual time instead (6 seconds, or 2.5 seconds for a failure without text), switch off **Keep result cards on screen** under **Settings → Speaking → Inserting text → More options**; the buttons stay the same, and answers still stay. Other results disappear after 2.5 seconds: text left on the clipboard because pasting was not possible for another reason, no speech, and a cancelled dictation. For text that was pasted, or copied on purpose (with **Copy to clipboard only**, or by **Recognise again**), **Notice after inserting** under **Settings → Speaking → Inserting text → More options** sets how long the notice stays: 1.5 seconds by default, from 0.3 to 10 seconds. Type the time, or change it by 0.1 second with − and +.
+A card stays until you close it or start the next dictation, and so does an answer from the assistant; only the card about a missing AI service goes away after 6 seconds. To let cards disappear after their usual time instead (6 seconds, or 2.5 seconds for a failure without text), switch off **Keep result cards on screen** under **Settings → Speaking → Inserting text → More options**; the buttons stay the same, and answers still stay. Other results disappear after 2.5 seconds: text left on the clipboard because pasting was not possible for another reason, no speech, and a cancelled dictation. For text that was pasted, or copied on purpose (with **Copy to clipboard only**, or by **Recognise again**), **Notice after inserting** under **Settings → Speaking → Inserting text → More options** sets how long the notice stays: 1.5 seconds by default, from 0.3 to 10 seconds. Type the time, or change it by 0.1 second with − and +.
 
 ## Copy or paste a result again
 
@@ -111,6 +112,6 @@ Every row on the **History** page has two buttons. On the home page, click a row
 - **Copy** puts the text on the clipboard.
 - **Paste into the previous window** (on the home page: **Paste into the last window**) hides Voltip, waits for the window you used before to come back to the front, and pastes the text there. If a different window comes to the front, the text is only copied.
 
-For a voice edit, both buttons use the rewritten text; for a question, the answer.
+For a voice edit, both buttons use the rewritten text; for the assistant, the answer or the rewritten text.
 
 **Copy last result** puts the latest result on the clipboard without opening Voltip, and the overlay says **Copied the last result**. It is in the tray menu on Windows and macOS (greyed until there is a result), on a shortcut you can set under **Settings → Speaking → Keys → More options** (none by default), and on the command `voltip-desktop --copy-last`. Voltip keeps the latest result in memory until it quits, also when the history is turned off.

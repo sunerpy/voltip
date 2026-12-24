@@ -81,7 +81,7 @@ home:
     labels:
       said: Recognised words
       inserted: Inserted text
-      edit: Select text, press Ctrl+Alt+E and say
+      edit: Select text and tell the assistant
       selection: Selected text
       replaced: Replaced with
       actual: Actual output
@@ -104,7 +104,7 @@ home:
 
   presets:
     title: A preset decides how the text is tidied
-    intro: Eight are built in, with their prompts open to read, and any of them can be copied into a preset of your own and changed.
+    intro: Four are built in, with their prompts open to read, and any of them can be copied into a preset of your own and changed.
     points:
       - Proofread is the default; switch from the home page, the tray or next to the AI Polish switch
       - With scenes on, the app you are writing in picks the preset
@@ -114,16 +114,16 @@ home:
       - name: Proofread
         desc: Fixes typos and punctuation, removes filler words
         text: So the Thursday release, let's push it to next Monday, and testing still has two open issues. I'll let everyone know once they're fixed.
-      - name: Clarify intent
-        desc: Keeps the corrections, lists several points
+      - name: Key points
+        desc: Several matters as a list, a meeting as key points and to-dos
         text: "- Push the Thursday release to next Monday.\n- Testing still has two open issues; let everyone know once they're fixed."
       - name: Formal
         desc: Complete, formal written language
         text: The Thursday release will be postponed to next Monday. Testing still has two open issues, and I will inform everyone once they have been resolved.
-      - name: Chinese ⇄ English
-        desc: Fixes recognition errors, then translates
-        text: 周四的发布推迟到下周一。测试还有两个问题待解决，修复后我会通知大家。
-    note: Example outputs; real results depend on the AI model you choose. The others are Prompt optimizer, Casual chat, Key points and Punctuation only.
+      - name: Formal · 中文
+        desc: With 中文 as the output language, tidied and translated
+        text: 周四的发布推迟至下周一。测试方面尚有两个问题待解决，解决后我会通知大家。
+    note: Example outputs; real results depend on the AI model you choose. The fourth preset, Prompt optimizer, turns a spoken request into a prompt for an AI.
     scenes:
       title: "Scenes: the preset and extra instructions follow the app"
       note: Built-in scenes apply once you turn them on; you can add a scene for any app.
@@ -236,7 +236,7 @@ home:
           - { name: OpenAI-compatible, icon: plug }
     polish:
       title: AI polish
-      body: "After recognition, a language model tidies the text; it also translates and answers questions. The built-in AI polish needs no key and closes on January 15, 2027. From then on you need an AI service of your own: a provider you choose, or Ollama on your computer. A Groq key takes about 3 minutes to set up, and its free plan is usually enough for everyday use."
+      body: "After recognition, a language model tidies the text; translation and the assistant use it too. The built-in AI polish needs no key and closes on January 15, 2027. From then on you need an AI service of your own: a provider you choose, or Ollama on your computer. A Groq key takes about 3 minutes to set up, and its free plan is usually enough for everyday use."
       marks:
         - { name: OpenAI, mark: openai }
         - { name: Groq, mark: groq }
@@ -264,8 +264,8 @@ home:
         body: Add a word the recogniser gets wrong once, and it is spelled right from then on; AI polish, and recognition services that take a glossary, get the right spelling too. Rules rewrite the text last, with regular expressions if needed. In the history, select a misheard word to add it.
         swap: { from: cube control, to: kubectl }
         guide: "[Dictionary and rules](/recognition/dictionary)"
-      - title: Talk, translate and ask
-        body: Hold the dictation key and press Right Shift to insert a translation of what you say, or Space to ask a question, also about selected text; on Linux both have shortcuts of their own. Right Ctrl, Fn on a Mac or a mouse button can be the dictation key too.
+      - title: Talk, translate and the assistant
+        body: Hold the dictation key and press Right Shift to insert a translation of what you say, or Space for the assistant, which answers questions and changes selected text; on Linux both have shortcuts of their own. Right Ctrl, Fn on a Mac or a mouse button can be the dictation key too.
         keys: [Right Alt, Right Shift, Space]
         guide: "[Three ways to speak](/dictation/shortcuts#three-ways-to-speak)"
       - title: System audio and long recordings
@@ -358,11 +358,11 @@ home:
       - q: Does Voltip listen all the time?
         a: No. The microphone opens when you press the key and closes when the recording ends.
       - q: Where do my recordings and text go?
-        a: It depends on the services you choose. Local recognition sends nothing; cloud recognition sends the recording to the built-in service or the provider you set up; AI polish, translation and questions send text only, never audio, and only to the AI service in use. See [Privacy](/privacy).
+        a: It depends on the services you choose. Local recognition sends nothing; cloud recognition sends the recording to the built-in service or the provider you set up; AI polish, translation and the assistant send text only, never audio, and only to the AI service in use. See [Privacy](/privacy).
       - q: Does the built-in service cost anything or need a key?
         a: No. The built-in speech recognition is free and needs no key. The Voltip project runs it and all users share it, so each device has a [daily limit](/recognition/cloud#built-in-usage). The built-in AI polish needs no key either and [closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027).
       - q: What does AI polish need?
-        a: "Until January 15, 2027, nothing: the built-in AI polish needs no key. [From then on](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027), polish, translation, questions and voice edit need an AI service of your own; without one, the recognised text is inserted as it is. We recommend a Groq key, which takes about 3 minutes to set up; see [Free AI polish with Groq](/recognition/groq)."
+        a: "Until January 15, 2027, nothing: the built-in AI polish needs no key. [From then on](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027), polish, translation and the assistant need an AI service of your own; without one, the recognised text is inserted as it is. We recommend a Groq key, which takes about 3 minutes to set up; see [Free AI polish with Groq](/recognition/groq)."
       - q: My network needs a proxy
         a: Choose how Voltip connects under Settings → Connections → Network proxy. It follows the system's proxy settings by default, or uses a proxy server you enter. Recognition, polish, model downloads, updates and the connection to your phone all follow this setting.
       - q: Do I have to hold the shortcut the whole time?

@@ -4,7 +4,7 @@ description: The built-in service, its usage and the closing of its AI polish on
 
 # Cloud services
 
-Instead of a local model, recognition and AI polish can use a service on the internet. Each has its own choice under **AI and models** in the sidebar: recognition on the **Speech models** page; AI polish, translation, questions and voice edit on the **Polish and answer models** page.
+Instead of a local model, recognition and AI polish can use a service on the internet. Each has its own choice under **AI and models** in the sidebar: recognition on the **Speech models** page; AI polish, translation and the assistant on the **Polish and answer models** page.
 
 ## The built-in service
 
@@ -22,8 +22,8 @@ When a connection to a recognition or polish service drops before the request is
 
 More people use Voltip than the shared quota of the built-in AI polish can serve, so it closes on January 15, 2027 (0:00 Beijing time).
 
-- **Until then**, it works as before and needs no key: [AI polish](/recognition/polish), and on the computer [translation and questions](/dictation/shortcuts#three-ways-to-speak) and [voice edit](/dictation/voice-edit) too.
-- **From that day on**, these need an AI service of your own. Without one, dictation inserts the recognised text as it is, and translation, questions and voice edit are unavailable.
+- **Until then**, it works as before and needs no key: [AI polish](/recognition/polish), and on the computer [translation](/dictation/shortcuts#three-ways-to-speak) and the [assistant](/dictation/voice-edit) too.
+- **From that day on**, these need an AI service of your own. Without one, dictation inserts the recognised text as it is, and translation and the assistant are unavailable.
 - **Speech recognition is not affected**: the built-in service goes on recognising speech, free and without a key. The [online try page](/guide/try) on this website keeps recognising and polishing as well.
 - **Earlier versions** of Voltip lose the built-in AI polish on the same day; their speech recognition is not affected either.
 
@@ -36,7 +36,7 @@ If the built-in AI polish is the service you use, Voltip reminds you of the date
 The built-in service counts each device's use by day. Every device can use 60 minutes of speech recognition and, until January 15, 2027, 100 AI polishes a day. The count starts again every day at 00:00 Beijing time, and the app shows the reset in this device's time zone, for example 01:00 in Tokyo.
 
 - Speech recognition counts the length of the audio sent; a request that fails or is refused does not count, and the live preview of a recording is not counted twice.
-- Each AI polish, translation, question or voice edit counts once; a retry on another built-in model is not counted again.
+- Each AI polish, translation, use of the assistant or voice edit counts once; a retry on another built-in model is not counted again.
 - Recordings a phone sends to a computer count toward that computer; recordings a phone recognises itself count toward the phone.
 - For a while after this feature arrives, the built-in service only counts, without a limit, and the app shows only the amount used, for example **Used today: 12 min**. Once the limits apply, the app shows the amount used against the daily limit, for example **12 / 60 min used**, from your next use of the built-in service or the usage check Voltip makes every 10 minutes; no update is needed.
 

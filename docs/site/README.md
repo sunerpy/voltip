@@ -51,8 +51,9 @@ a word from the lists below.
   with that test.
 - One word per concept, the word the app uses: 首页, 历史记录, 词典, 规则, 语音模型,
   润色与问答模型, AI 服务, 润色预设, 备用模型, 手机, 悬浮窗, 快捷键, 系统音频, 写入 (the text
-  goes to the cursor), 说话 / 翻译 / 提问 (the three ways to speak). 「本地」 is processing
-  on this computer (本地模型, 本地识别), 「本机」 is this device.
+  goes to the cursor), 说话 / 翻译 / AI 助手 (the three ways to speak), 语音提问 /
+  语音编辑 (the assistant's two uses). 「本地」 is processing on this computer (本地模型,
+  本地识别), 「本机」 is this device.
 - Chinese pages keep English only for product names, model names and keys, with a space
   between Chinese and Latin text. Headings end without a full stop.
 - The first sentence of a page says what the page helps with.

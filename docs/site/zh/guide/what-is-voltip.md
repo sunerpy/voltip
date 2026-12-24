@@ -4,7 +4,7 @@ description: Voltip 是什么，一次听写从快捷键到光标处的过程，
 
 # Voltip 是什么
 
-Voltip 是 Windows、macOS 和 Linux 上的语音输入工具。按下一个按键说话，录音结束后，文字会出现在当前应用的光标处。它也可以翻译你说的话，或回答你的问题，包括关于选中文字的问题。
+Voltip 是 Windows、macOS 和 Linux 上的语音输入工具。按下一个按键说话，录音结束后，文字会出现在当前应用的光标处。它也可以翻译你说的话。AI 助手可以回答你的问题，或按你说的修改选中的文字。
 
 ## 观看教程视频
 
@@ -37,14 +37,14 @@ Voltip 是 Windows、macOS 和 Linux 上的语音输入工具。按下一个按�
 ## 可以调整的地方
 
 - **录音的开始与结束方式**：按一下开始再按一下结束、按住说话，或短按锁定长段录音；可以使用单个按键、组合键或鼠标键。见[快捷键与录音方式](/zh/dictation/shortcuts)。
-- **说的话用来做什么**：写入文字、翻译或提问。见[三种说话方式](/zh/dictation/shortcuts#三种说话方式)。
+- **说的话用来做什么**：写入文字、翻译，或交给 AI 助手。见[三种说话方式](/zh/dictation/shortcuts#三种说话方式)。
 - **在哪里识别**：用本地模型在这台电脑上识别，或使用内置服务、你选择的云端服务商。见[本地识别](/zh/recognition/local)和[云端服务](/zh/recognition/cloud)。
 - **文字如何整理**：AI 润色、个人词典、替换规则，以及针对特定应用的场景。见[AI 润色与预设](/zh/recognition/polish)、[词典与替换规则](/zh/recognition/dictionary)和[场景](/zh/recognition/scenes)。
 - **文字如何写入**：粘贴到光标处或仅复制到剪贴板；整段写入或边说边输入。见[文字的写入方式](/zh/dictation/output)。
 
 ## Voltip 不做的事
 
-Voltip 只处理文字，不控制电脑：没有唤醒词，不会打开应用，也不会执行命令。只有在你使用[提问](/zh/dictation/shortcuts#三种说话方式)或[语音编辑](/zh/dictation/voice-edit)时，它才会回答问题或改写选中的文字。麦克风只在录音或测试时打开。
+Voltip 只处理文字，不控制电脑：没有唤醒词，不会打开应用，也不会执行命令。只有在你使用 [AI 助手](/zh/dictation/voice-edit)或语音编辑时，它才会回答问题或改写选中的文字。麦克风只在录音或测试时打开。
 
 键盘和输入法照常使用，因为 Voltip 像普通应用一样通过粘贴写入文字。少数场合不接受粘贴的文字，原因见[文字的写入方式](/zh/dictation/output#无法粘贴时)。
 

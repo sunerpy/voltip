@@ -4,13 +4,13 @@ description: The dictation history on your computer, what each entry shows, impo
 
 # History
 
-Every dictation, translation, question, voice edit and text sent from a paired phone, every copy a phone uploads of what it transcribed on its own, and every [audio or video file imported](#import-audio-or-video) on the computer, is listed on the **History** page. The history is stored on your computer; paired phones can read it, see [The computer's history and settings](/phone/#the-computer-s-history-and-settings).
+Every dictation, translation, exchange with the assistant, voice edit and text sent from a paired phone, every copy a phone uploads of what it transcribed on its own, and every [audio or video file imported](#import-audio-or-video) on the computer, is listed on the **History** page. The history is stored on your computer; paired phones can read it, see [The computer's history and settings](/phone/#the-computer-s-history-and-settings).
 
 The home page lists the newest entries under **Recent**: as many as fit in the window, up to 30, each with the icon and name of the app it was for. Click a row to read all of it, copy it, paste it into the window you used before, polish it again or open it in the history. While there are recordings not recognised, the newest three are listed above, to recognise again or clear from there, see [Recognise or polish again](#recognise-or-polish-again).
 
 ## What an entry shows
 
-- The text that was inserted and the text that was recognised, with a view of what changed between them. An entry marked **Translation** shows the recognised text and the translation with the language it is in; one marked **Question** shows the question and the answer, and says when the answer replaced the selected text.
+- The text that was inserted and the text that was recognised, with a view of what changed between them. An entry marked **Translation** shows the recognised text and the translation with the language it is in; one marked **Assistant** shows the question and the answer, and says when selected text was replaced.
 - Which dictionary corrections and replacement rules applied, and the app, with [its icon](/privacy#application-icons), and [scene](/recognition/scenes) the dictation was for.
 - The [polish preset](/recognition/polish#presets) that AI polish used, when it ran.
 - The models used and how long each step took; when a local model was moved to the processor because the graphics card failed, **Recognised on** says so. On the computer the entry also names the provider of the recognition and of the polish; when a fallback model did the work, it says whether the selected model's quota was used up or the model failed (see [When a model's quota runs out](/recognition/cloud#when-a-model-s-quota-runs-out)).
@@ -24,7 +24,7 @@ From an entry you can:
 - recognise it again while its recording is still kept, or polish it again when AI polish failed, see [Recognise or polish again](#recognise-or-polish-again);
 - delete it.
 
-The search box finds text, apps, scenes, models and the names of imported files, and works together with the filters. There are two of them, and they work at the same time: on the left the time range (all time, today, this week, this month, the last 7 or 30 days), on the right what is shown of it: everything, starred entries, entries whose text was not inserted (pastes that Voltip found did not arrive included), translations or questions. After a search or a filter the list starts again at its first page, and the foot of the list shows how many entries were found.
+The search box finds text, apps, scenes, models and the names of imported files, and works together with the filters. There are two of them, and they work at the same time: on the left the time range (all time, today, this week, this month, the last 7 or 30 days), on the right what is shown of it: everything, starred entries, entries whose text was not inserted (pastes that Voltip found did not arrive included), translations or the assistant's entries. After a search or a filter the list starts again at its first page, and the foot of the list shows how many entries were found.
 
 On the computer the list is shown in pages. Choose 10, 20, 50, 100 or 200 entries per page at the foot of the list (10 at first; the page remembers your choice) and move between pages with the buttons beside it. A new dictation does not change the page you are on. The list and the details of the selected entry fill the window's height side by side, and each scrolls on its own when it holds more; another page starts at the top of the list. On a phone the list shows 100 entries at a time; scroll to the end, or tap **Load more**, to see the next ones.
 
@@ -32,7 +32,7 @@ On the computer the list is shown in pages. Choose 10, 20, 50, 100 or 200 entrie
 
 An entry recorded for longer than 2 minutes or with more than 2,000 characters, and an [imported audio or video file](#import-audio-or-video), has two more tools in its detail:
 
-- **Process with a polish preset**: choose a preset and select **Process**. The text is processed in parts of up to 1,500 characters, cut at sentence ends; the progress is shown and you can cancel. The result is saved as a processed text beside the original, which stays as it is, and appears under **Processed**. With Key points, the points of all parts are summarised once more when they fit one request; with Chinese ⇄ English, you get a translation. It uses your AI service, one request per part, so a long text takes a while and uses several requests of the service's quota.
+- **Process with a polish preset**: choose a preset and select **Process**. The text is processed in parts of up to 1,500 characters, cut at sentence ends; the progress is shown and you can cancel. The result is saved as a processed text beside the original, which stays as it is, and appears under **Processed**. With **Key points**, the points of all parts are summarised once more when they fit one request. It uses your AI service, one request per part, so a long text takes a while and uses several requests of the service's quota.
 - **Export subtitles (SRT)** and **Export text (TXT)**: choose where to save the file. Subtitles follow the segments of the recording, with at most 20 Chinese or 42 Latin characters per line. The text export uses the processed text when there is one.
 
 ## Import audio or video
@@ -58,7 +58,7 @@ When you export an imported entry, the file name offered is the original file's.
 
 ## Recognise or polish again
 
-When recognition or AI polish fails, there is no need to record again. By default Voltip keeps the recordings of your latest 20 dictations and translations on this computer, including those recorded on a phone used as a microphone; the recordings of questions and voice edits are not kept. A recording longer than 2 minutes, such as a meeting, is saved compressed while you record, and kept when you cancel it as well. If Voltip closes unexpectedly during a recording, the next start recovers what was recorded, missing at most the last few seconds.
+When recognition or AI polish fails, there is no need to record again. By default Voltip keeps the recordings of your latest 20 dictations and translations on this computer, including those recorded on a phone used as a microphone; recordings made for the assistant or a voice edit are not kept. A recording longer than 2 minutes, such as a meeting, is saved compressed while you record, and kept when you cancel it as well. If Voltip closes unexpectedly during a recording, the next start recovers what was recorded, missing at most the last few seconds.
 
 - **Recordings not recognised**: recordings whose recognition failed or that were cancelled, and those Voltip closed on while recording or processing them, are listed under **Recordings not recognised** on the **History** page, with when and for how long they were recorded, the app they were recorded in and the reason; the newest three are also listed on the home page, with **View all** and their number when there are more. Select **Recognise again** and Voltip recognises the recording again with the [scene](/recognition/scenes) of the app it was recorded in, a recording longer than 2 minutes in segments as well; a translation is translated again. The text is saved as a new entry and copied to the clipboard, and it is not inserted into the current window. Select **Delete recording** for a recording you no longer need; **Clear** deletes all the recordings not recognised, after asking.
 - **Other models**: **Recognise again with**, above the list, chooses the speech model (a model of a provider that is set up, or a local model you have downloaded) and the AI polish model the recordings are recognised again with, or **No polish**. The models you choose are used only for recognising again; the settings stay as they are, and with nothing chosen the current settings are used.
@@ -94,7 +94,7 @@ Under **Settings → Privacy and data**:
 
 Time saved is the time spoken × 1.9. The factor comes from Ruan et al., 2016 (arXiv:1608.07323): in their experiments, speaking was about 2.9 times as fast as typing on a phone, in English (153 against 52 words per minute) and in Chinese (123 against 43 characters per minute). Typing the same text takes about 2.9 times as long as saying it, which saves 1.9 times the time spoken. **How it is calculated**, next to **Time saved**, shows the same explanation.
 
-Only what is kept in the history counts. Questions, voice edits, text or clipboard content sent from the phone, and imported audio or video files do not; a recording made on the phone and recognised on this computer does, and so does a copy a phone uploads of what it transcribed on its own.
+Only what is kept in the history counts. The assistant's entries, voice edits, text or clipboard content sent from the phone, and imported audio or video files do not; a recording made on the phone and recognised on this computer does, and so does a copy a phone uploads of what it transcribed on its own.
 
 ## Backup and moving to another computer
 
@@ -105,7 +105,7 @@ A backup contains:
 - the whole history. The statistics on the home page, such as the time saved, are worked out from it, so they come back with it;
 - the dictionary, the rules, the scenes (with the settings of the built-in scenes) and your own polish presets.
 
-For [voice edits](/dictation/voice-edit) of more than 2,000 characters, the backup keeps the instruction and rewrite only. Save the original selection separately if you need it before replacing local history from a backup.
+For [voice edits](/dictation/voice-edit#voice-edit) of more than 2,000 characters, the backup keeps the instruction and rewrite only. Save the original selection separately if you need it before replacing local history from a backup.
 
 A backup does not contain settings, API keys, paired devices or local models. On the new computer, choose the speech model and the polish model again, enter your keys and pair your phone.
 
