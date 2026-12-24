@@ -6,6 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use enigo::{Direction, Enigo, Keyboard, Settings};
+use voltip_platform::solo_key::OWN_INPUT;
 
 use crate::clip::ClipSnapshot;
 use crate::injector::{ClipboardPort, Delivered, DeliveryError, KeystrokePort, check_display};
@@ -159,9 +160,15 @@ pub fn resolve_backend(backend: EnigoBackend, os: &str, x11_reachable: bool) -> 
 /// enigo settings for `backend` (already [`resolve_backend`]d). The Accessibility prompt is never
 /// opened from here (`open_prompt_to_get_permissions = false`; only macOS reads it): without the
 /// permission the paste is unavailable and the text stays on the clipboard, and the prompt comes
-/// from the onboarding step's 请求授权 button instead of from the middle of a dictation.
+/// from the onboarding step's 请求授权 button instead of from the middle of a dictation. Every key
+/// carries [`OWN_INPUT`], by which the lone key's hooks know Voltip's own.
 pub fn enigo_settings(backend: EnigoBackend) -> Settings {
-    let mut settings = Settings { open_prompt_to_get_permissions: false, ..Settings::default() };
+    let mut settings = Settings {
+        open_prompt_to_get_permissions: false,
+        windows_dw_extra_info: Some(OWN_INPUT as usize),
+        event_source_user_data: Some(i64::from(OWN_INPUT)),
+        ..Settings::default()
+    };
     match backend {
         EnigoBackend::Native => {}
         EnigoBackend::X11 => settings.wayland_display = Some(NO_WAYLAND.into()),
@@ -745,6 +752,9 @@ mod tests {
         assert_eq!(enigo_key(StepKey::Modifier(Modifier::Control)), Ok(enigo::Key::Control));
         #[cfg(not(target_os = "macos"))]
         assert_eq!(enigo_key(StepKey::Insert), Ok(enigo::Key::Insert));
+        // The mark the hooks skip, on both systems that carry one.
+        assert_eq!((native.windows_dw_extra_info, native.event_source_user_data), (Some(OWN_INPUT as usize), Some(i64::from(OWN_INPUT))));
+        assert_ne!(OWN_INPUT, enigo::EVENT_MARKER, "other programs send that one");
         assert!(!enigo_settings(EnigoBackend::Native).open_prompt_to_get_permissions, "the prompt comes from onboarding, not from a paste");
         assert!(!enigo_settings(EnigoBackend::X11).open_prompt_to_get_permissions);
         assert_eq!(EnigoError::Connect("x".into()).to_string(), "no input connection: x");

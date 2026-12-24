@@ -9,7 +9,7 @@
 //!   when it types something: no space reaches the application, and Alt + Space opens no window
 //!   menu. A modifier is passed on with another tap of the mask key, which keeps Alt + Shift from
 //!   switching the input language.
-//! - Voltip's own paste and copy ([`ENIGO_MARKER`]) and the mask key are not counted, and neither is
+//! - Voltip's own paste and copy ([`OWN_MARKER`]) and the mask key are not counted, and neither is
 //!   the left Ctrl Windows makes up in front of AltGr. Input another program injected
 //!   (`LLKHF_INJECTED` / `LLMHF_INJECTED`) counts, because a remote desktop types that way, except
 //!   while a finger on a keyboard holds the trigger ([`SoloTracker::hears`]).
@@ -49,7 +49,7 @@ use std::time::Instant;
 
 use voltip_platform::held_key::{self, HeldKey};
 use voltip_platform::key_recorder::{CapturedKeys, KeyRecorder, RecordKey};
-use voltip_platform::solo_key::{SoloCombo, SoloKey, windows_altgr_ctrl, windows_combo_vk, windows_layout_has_altgr};
+use voltip_platform::solo_key::{OWN_INPUT, SoloCombo, SoloKey, windows_altgr_ctrl, windows_combo_vk, windows_layout_has_altgr};
 use voltip_platform::solo_key::{SoloEdge, SoloInput, SoloLoss, SoloOrigin, SoloTracker, WINDOWS_MASK_VK, WindowsButton, windows_button, windows_vk};
 use windows_sys::Win32::Foundation::{ERROR_CLASS_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -86,14 +86,23 @@ const _: () = assert!(watch::WTS_SESSION_UNLOCK as u32 == windows_sys::Win32::UI
 #[cfg(test)]
 const WM_FORCE_UNHOOK: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_APP + 1;
 
-/// `dwExtraInfo` of everything enigo sends (`enigo::EVENT_MARKER`): Voltip's own paste and copy
-/// chords, which even the tests' synthetic input keeps apart.
-const ENIGO_MARKER: usize = 100;
+/// `dwExtraInfo` of Voltip's own paste and copy chords, which even the tests' synthetic input keeps
+/// apart.
+const OWN_MARKER: usize = OWN_INPUT as usize;
 
 /// What the input is for.
 enum Listener {
     /// The lone-key trigger.
-    Trigger { key: SoloKey, vk: Option<u32>, button: Option<WindowsButton>, combos: Vec<SoloCombo>, tracker: SoloTracker, tx: Sender<SoloEdge> },
+    Trigger {
+        key: SoloKey,
+        vk: Option<u32>,
+        button: Option<WindowsButton>,
+        combos: Vec<SoloCombo>,
+        tracker: SoloTracker,
+        tx: Sender<SoloEdge>,
+        /// [`is_down`]; the tests have no finger on a key.
+        reads: fn(&HeldKey) -> Option<bool>,
+    },
     /// The settings page's recorder.
     Recorder { recorder: KeyRecorder, tx: Sender<CapturedKeys> },
 }
@@ -142,6 +151,18 @@ impl Listener {
         Verdict { swallow: fold.swallow, mask }
     }
 
+    /// Before input of `origin` that a finger on the trigger would mute: when Windows says that the
+    /// key is up, the hook missed its release (an elevated window or a UAC prompt took it), and
+    /// nobody holds it. No edge: whoever watches the held key has reported that release.
+    fn forget_a_missed_release(&mut self, origin: SoloOrigin) {
+        if let Self::Trigger { key, tracker, reads, .. } = self
+            && !tracker.hears(origin)
+            && reads(&HeldKey::Solo(*key)) == Some(false)
+        {
+            *tracker = tracker.resumed(false);
+        }
+    }
+
     /// Voltip's own key went up, a held trigger's perhaps: the finger is still on it.
     fn own_key_up(&self, code: u32) {
         if let Self::Trigger { vk, tracker, .. } = self
@@ -154,6 +175,7 @@ impl Listener {
 
     /// A key went down or up.
     fn key(&mut self, code: u32, down: bool, origin: SoloOrigin) -> Verdict {
+        self.forget_a_missed_release(origin);
         match self {
             Self::Trigger { vk, combos, tracker, tx, .. } => {
                 let combo = combos.iter().copied().find(|combo| u32::from(windows_combo_vk(*combo)) == code);
@@ -191,6 +213,7 @@ impl Listener {
 
     /// A mouse button went down or up; `None` is one that can be no trigger.
     fn button(&mut self, which: Option<WindowsButton>, down: bool, origin: SoloOrigin) -> Verdict {
+        self.forget_a_missed_release(origin);
         match self {
             Self::Trigger { button, tracker, tx, vk, .. } => {
                 if which.is_some() && which == *button {
@@ -289,7 +312,7 @@ impl Backend {
 pub fn start(key: SoloKey, combos: &[SoloCombo], tx: Sender<SoloEdge>, synthetic: bool) -> Result<Backend, String> {
     let combos: Vec<SoloCombo> = combos.iter().copied().filter(|combo| combo.solo_key() != Some(key)).collect();
     let tracker = SoloTracker::with_combos(key, &combos).resumed(is_down(&HeldKey::Solo(key)).unwrap_or(false));
-    spawn(Listener::Trigger { key, vk: windows_vk(key).map(u32::from), button: windows_button(key), combos, tracker, tx }, synthetic)
+    spawn(Listener::Trigger { key, vk: windows_vk(key).map(u32::from), button: windows_button(key), combos, tracker, tx, reads: is_down }, synthetic)
 }
 
 /// Install the hooks for the settings page's recorder (docs/dictation.md §39.9): every set of keys
@@ -446,7 +469,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
                 WM_KEYUP | WM_SYSKEYUP => Some(false),
                 _ => None,
             };
-            if info.dwExtraInfo == ENIGO_MARKER {
+            if info.dwExtraInfo == OWN_MARKER {
                 if down == Some(false) {
                     hook.listener.own_key_up(info.vkCode);
                 }
@@ -476,7 +499,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
         if let Some(hook) = state().as_mut() {
             // Every move calls back: a live mouse hook is never judged removed.
             hook.mouse.on_hook();
-            if info.dwExtraInfo != ENIGO_MARKER {
+            if info.dwExtraInfo != OWN_MARKER {
                 let origin = hook.origin(info.flags & LLMHF_INJECTED != 0);
                 let x = match (info.mouseData >> 16) as u16 {
                     XBUTTON1 => Some(WindowsButton::X1),
@@ -771,10 +794,10 @@ mod tests {
         assert_eq!(sent as usize, inputs.len(), "SendInput needs an unlocked interactive desktop");
     }
 
-    /// The same key event as enigo sends it: Voltip's own paste and copy.
+    /// The same key event as Voltip sends it for its own paste and copy.
     fn own(vk: u16, up: bool) -> INPUT {
         let mut input = key(vk, up);
-        input.Anonymous.ki.dwExtraInfo = ENIGO_MARKER;
+        input.Anonymous.ki.dwExtraInfo = OWN_MARKER;
         input
     }
 
@@ -845,6 +868,9 @@ mod tests {
     /// `VK_RMENU`, the lone key a new installation gets.
     const RIGHT_ALT: u16 = 0xA5;
 
+    /// Whether Windows says that the trigger is down ([`listening`]).
+    static FINGER: AtomicBool = AtomicBool::new(false);
+
     /// Hand the keyboard hook's procedure one event the way Windows does; whether it kept it. No
     /// desktop takes part, so these tests run anywhere.
     fn hooked(vk: u16, down: bool, flags: u32, extra: usize) -> bool {
@@ -858,9 +884,11 @@ mod tests {
     fn listening(key: SoloKey, combos: &[SoloCombo]) -> mpsc::Receiver<SoloEdge> {
         let (tx, rx) = mpsc::channel();
         let tracker = SoloTracker::with_combos(key, combos);
-        let listener = Listener::Trigger { key, vk: windows_vk(key).map(u32::from), button: windows_button(key), combos: combos.to_vec(), tracker, tx };
+        let (vk, button) = (windows_vk(key).map(u32::from), windows_button(key));
+        let listener = Listener::Trigger { key, vk, button, combos: combos.to_vec(), tracker, tx, reads: |_| Some(FINGER.load(Ordering::SeqCst)) };
         *state() = Some(HookState { listener, synthetic: false, keys: HookWatch::new(), mouse: HookWatch::new() });
         LET_GO.store(false, Ordering::SeqCst);
+        FINGER.store(false, Ordering::SeqCst);
         rx
     }
 
@@ -892,6 +920,34 @@ mod tests {
         *state() = None;
     }
 
+    /// docs/dictation.md §13.1: a remote desktop built on enigo stamps enigo's own marker
+    /// (`EVENT_MARKER`, 100) on its keys. They are not Voltip's.
+    #[test]
+    fn regression_the_keys_of_another_program_built_on_enigo_are_not_voltips() {
+        let _serial = serial();
+        let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+        let remote = |vk, down| hooked(vk, down, LLKHF_INJECTED, 100);
+        assert!(!remote(RIGHT_ALT, true) && remote(SPACE, true) && remote(SPACE, false) && !remote(RIGHT_ALT, false));
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Press, SoloEdge::Joined(SoloCombo::Space), SoloEdge::Release]);
+        *state() = None;
+    }
+
+    /// docs/dictation.md §13.1: the hook never saw the finger leave the key (an elevated window or a
+    /// UAC prompt took the event). Whoever goes on over a remote desktop starts a take all the same:
+    /// Windows says that the key is up.
+    #[test]
+    fn regression_a_release_the_hook_missed_does_not_mute_a_remote_desktop() {
+        let _serial = serial();
+        let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+        let edges = || rx.try_iter().collect::<Vec<_>>();
+        assert!(!hooked(RIGHT_ALT, true, 0, 0));
+        assert_eq!(edges(), [SoloEdge::Press]);
+        let remote = |vk, down| hooked(vk, down, LLKHF_INJECTED, 0);
+        assert!(!remote(RIGHT_ALT, true) && remote(SPACE, true) && remote(SPACE, false) && !remote(RIGHT_ALT, false));
+        assert_eq!(edges(), [SoloEdge::Press, SoloEdge::Joined(SoloCombo::Space), SoloEdge::Release]);
+        *state() = None;
+    }
+
     /// docs/dictation.md §13.1: with the finger on the trigger, what another program types is
     /// no second key and no shortcut, and its key-up is no release. Voltip's own keys never count.
     #[test]
@@ -901,12 +957,13 @@ mod tests {
         let edges = || rx.try_iter().collect::<Vec<_>>();
         let held = HeldKey::Solo(SoloKey::RightAlt);
         assert!(!hooked(RIGHT_ALT, true, 0, 0));
+        FINGER.store(true, Ordering::SeqCst);
         assert_eq!(edges(), [SoloEdge::Press]);
-        for (vk, extra) in [(SPACE, 0), (CHORD_VK, 0), (SPACE, ENIGO_MARKER), (CHORD_VK, ENIGO_MARKER)] {
+        for (vk, extra) in [(SPACE, 0), (CHORD_VK, 0), (SPACE, OWN_MARKER), (CHORD_VK, OWN_MARKER)] {
             assert!(!hooked(vk, true, LLKHF_INJECTED, extra) && !hooked(vk, false, LLKHF_INJECTED, extra), "{vk:#x}");
         }
         assert_eq!(edges(), [], "nothing joined it");
-        for extra in [0, ENIGO_MARKER] {
+        for extra in [0, OWN_MARKER] {
             assert!(!hooked(RIGHT_ALT, false, LLKHF_INJECTED, extra));
             assert_eq!((edges(), is_down(&held)), (vec![], None), "nobody can tell");
             // The keyboard repeats the held key.
@@ -916,7 +973,7 @@ mod tests {
         assert!(!hooked(RIGHT_ALT, false, 0, 0));
         assert_eq!(edges(), [SoloEdge::Release]);
         // Voltip's own keys are no press, whoever is asked.
-        assert!(!hooked(RIGHT_ALT, true, LLKHF_INJECTED, ENIGO_MARKER) && !hooked(RIGHT_ALT, false, LLKHF_INJECTED, ENIGO_MARKER));
+        assert!(!hooked(RIGHT_ALT, true, LLKHF_INJECTED, OWN_MARKER) && !hooked(RIGHT_ALT, false, LLKHF_INJECTED, OWN_MARKER));
         assert_eq!(edges(), []);
         *state() = None;
     }

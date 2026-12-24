@@ -157,6 +157,11 @@ pub enum WindowsButton {
 /// as its Chinese / English switch). Applications ignore the key.
 pub const WINDOWS_MASK_VK: u16 = 0xE8;
 
+/// What Voltip stamps on every key it sends itself, its paste and its copy ("VLTP"): `dwExtraInfo` on
+/// Windows, `EVENT_SOURCE_USER_DATA` on macOS. The hooks skip these keys and no others. The default
+/// of enigo, which sends them, is no mark of Voltip's: remote desktops are built on enigo too.
+pub const OWN_INPUT: u32 = 0x564C_5450;
+
 /// The virtual-key code of `key` in a `KBDLLHOOKSTRUCT` (the low-level hook reports left and right
 /// modifiers apart): `VK_RCONTROL`, `VK_RMENU`, `VK_RSHIFT`, `VK_RWIN`.
 pub const fn windows_vk(key: SoloKey) -> Option<u16> {
@@ -490,7 +495,12 @@ impl SoloTracker {
         }
         let fold = self.step(input);
         if fold.edge == Some(SoloEdge::Press) {
-            self.by_device = matches!(origin, SoloOrigin::Device);
+            let by_device = matches!(origin, SoloOrigin::Device);
+            // What joined the other hand's hold may go up unheard now: it is the application's again.
+            if by_device != self.by_device {
+                self.joined = ComboSet::default();
+            }
+            self.by_device = by_device;
         }
         fold
     }
@@ -611,6 +621,22 @@ mod tests {
         assert_eq!(tracker.fold(ComboUp(Space)), SoloFold { edge: None, swallow: true });
         assert_eq!(tracker.fold(TriggerUp).edge, Some(Release));
         assert!(tracker.hears(SoloOrigin::Injected));
+    }
+
+    /// A space of a remote desktop still down when the finger takes the trigger: its release
+    /// goes unheard, and must not leave a space that nobody presses.
+    #[test]
+    fn regression_a_second_key_of_the_other_hand_does_not_stay_down() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
+        for input in [TriggerDown, ComboDown(Space), TriggerUp] {
+            tracker.fold_from(SoloOrigin::Injected, input);
+        }
+        assert_eq!(tracker.fold(TriggerDown).edge, Some(Press));
+        assert_eq!(tracker.fold_from(SoloOrigin::Injected, ComboUp(Space)), SoloFold::default());
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold { edge: Some(Joined(Space)), swallow: true }, "the finger's own space joins");
+        assert_eq!(tracker.fold(ComboUp(Space)), SoloFold { edge: None, swallow: true });
+        assert_eq!(tracker.fold(TriggerUp).edge, Some(Release));
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold::default(), "the next space is the user's own");
     }
 
     /// docs/dictation.md §29: nobody knows who holds a trigger that is down when its hook comes

@@ -7,7 +7,7 @@
 //! types something: `keyDown`, its repeats and `keyUp` alike. Every other key is passed on. A
 //! modifier's state comes from the event's device-dependent flag (`NX_DEVICER*KEYMASK`,
 //! `kCGEventFlagMaskSecondaryFn`), not from counting events. What Voltip posts itself carries
-//! enigo's `EVENT_SOURCE_USER_DATA` marker and is ignored. [`record`] runs the same tap for the
+//! [`OWN_INPUT`] in its `EVENT_SOURCE_USER_DATA` and is ignored. [`record`] runs the same tap for the
 //! settings page's recorder (docs/dictation.md §39.9).
 //!
 //! Keeping the tap (docs/dictation.md §29): the system disables a tap whose callback was slow, and
@@ -36,14 +36,13 @@ use core_foundation::runloop::{CFRunLoop, CFRunLoopRunResult, kCFRunLoopCommonMo
 use core_graphics::event::{CGEvent, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType, CallbackResult, EventField};
 use voltip_platform::held_key::{self, HeldKey, MacosKey};
 use voltip_platform::key_recorder::{CapturedKeys, KeyRecorder, RecordKey, macos_modifier_flag};
-use voltip_platform::solo_key::{SoloCombo, SoloKey, macos_combo};
+use voltip_platform::solo_key::{OWN_INPUT, SoloCombo, SoloKey, macos_combo};
 use voltip_platform::solo_key::{SoloEdge, SoloInput, SoloLoss, SoloTracker, macos_button, macos_modifier};
 
 use crate::watch::retry_after;
 
-/// The `EVENT_SOURCE_USER_DATA` enigo stamps on everything it posts (`enigo::EVENT_MARKER`):
-/// Voltip's own paste and copy chords.
-const ENIGO_MARKER: i64 = 100;
+/// `EVENT_SOURCE_USER_DATA` of Voltip's own paste and copy chords.
+const OWN_MARKER: i64 = OWN_INPUT as i64;
 
 /// How often the thread checks that its tap is still enabled.
 const WATCH_EVERY: Duration = Duration::from_secs(2);
@@ -295,7 +294,7 @@ fn run_tap(synthetic: bool, listener: &RefCell<Listener>, control: &Control, ins
                     CFRunLoop::get_current().stop();
                     return CallbackResult::Keep;
                 }
-                if !synthetic && event.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA) == ENIGO_MARKER {
+                if !synthetic && event.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA) == OWN_MARKER {
                     return CallbackResult::Keep;
                 }
                 if listener.borrow_mut().event(kind, event) { CallbackResult::Drop } else { CallbackResult::Keep }
