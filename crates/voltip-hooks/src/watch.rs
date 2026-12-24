@@ -4,17 +4,14 @@
 //!   anyone; Raw Input on the hook thread's own window keeps arriving. Presses Raw Input sees that
 //!   no hook callback saw prove the hook gone. A hook put back that still hears nothing (another
 //!   program's hook ahead of it keeps the input) is put back again less and less often.
-//! - [`Called`] (Windows): the trigger's own events that no hook callback saw. Raw Input's report
-//!   stands for each of them at once, so nobody has to press twice.
+//! - [`Called`] (Windows): the events that no hook callback saw. Raw Input's report stands for each of
+//!   them at once, so nobody has to press twice.
 //! - [`recovery_for_message`] (Windows): waking from sleep and unlocking the session put the hook
 //!   back as well, whatever its state.
 //! - [`retry_after`] (macOS, X11): how long to wait before the next attempt to bring a hook back
 //!   that could not be put back at once.
 
-use std::collections::VecDeque;
 use std::time::{Duration, Instant};
-
-use voltip_platform::solo_key::{SoloInput, SoloOrigin};
 
 /// Presses Raw Input reports without a hook callback before the hook counts as removed…
 pub const LOST_AFTER_PRESSES: u32 = 3;
@@ -112,89 +109,55 @@ impl HookWatch {
 /// came: a hook behind this one kept it.
 pub const SAME_EVENT_MS: u32 = 1_500;
 
-/// How much of what the hook heard while the trigger was up is kept: a thread that far behind is
-/// behind by a few events.
-const HEARD_KEPT: usize = 8;
+/// What a callback or a report is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum What {
+    /// The trigger, a key or a mouse button.
+    Trigger,
+    /// Another key, by its virtual-key code.
+    Key(u32),
+    /// Another mouse button.
+    Click,
+}
 
-/// What the hook was called for, against Raw Input's reports of the trigger (Windows). Both name an
-/// event by its time on the computer's clock (`KBDLLHOOKSTRUCT.time`, `GetMessageTime`), which starts
-/// again after 49 days.
+/// What the hooks were called for, against Raw Input's reports (Windows). Both name an event by its
+/// time on the computer's clock (`KBDLLHOOKSTRUCT.time`, `GetMessageTime`), which starts again after
+/// 49 days.
 ///
 /// The hook is called for an event before Raw Input reports it, on the same thread, so a report
-/// without a callback is one that the hook missed. The callbacks of later events may still come before
-/// that report: Windows stops waiting for a thread that is behind and goes on to the next event.
+/// without a callback is one that the hook missed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Called {
-    /// Callbacks for the trigger that Raw Input has yet to report, and the time of the last of them.
-    downs: u32,
-    ups: u32,
-    at: u32,
-    /// When the last hold of the trigger ended.
-    ended: Option<u32>,
-    /// What the hook has heard since then, with nothing held.
-    heard: VecDeque<(u32, SoloOrigin, SoloInput)>,
+    /// Callbacks that Raw Input has yet to report: for what, whether it went down, and when.
+    waiting: Vec<(What, bool, u32)>,
 }
 
 /// No thread is this far behind: a time that far ahead is one from before the clock's last turn.
 const FAR_BEHIND_MS: u32 = 60_000;
 
-/// Whether the event at `a` came after the one at `b`, which is only reported now.
-const fn later(a: u32, b: u32) -> bool {
+/// Whether the event at `a` came after the one at `b`.
+pub const fn later(a: u32, b: u32) -> bool {
     matches!(a.wrapping_sub(b), 1..=FAR_BEHIND_MS)
 }
 
 impl Called {
-    /// The hook was called for the trigger going `down` or up at `time`, and Raw Input will report it.
-    pub fn awaits_report(&mut self, down: bool, time: u32) {
-        let count = if down { &mut self.downs } else { &mut self.ups };
-        *count = count.saturating_add(1);
-        self.at = time;
+    /// The hook was called for `what` going `down` or up at `time`, and Raw Input will report it.
+    pub fn awaits_report(&mut self, what: What, down: bool, time: u32) {
+        self.forget_before(time);
+        self.waiting.push((what, down, time));
     }
 
-    /// The hook heard `input` at `time`; whether the trigger was held `before` and is `now`.
-    pub fn on_hook(&mut self, time: u32, origin: SoloOrigin, input: SoloInput, before: bool, now: bool) {
-        if before || now {
-            self.heard.clear();
-            if !now {
-                self.ended = Some(time);
-            }
-            return;
-        }
-        if self.heard.len() == HEARD_KEPT {
-            self.heard.pop_front();
-        }
-        self.heard.push_back((time, origin, input));
+    /// The callbacks too old for a report of `time`.
+    fn forget_before(&mut self, time: u32) {
+        self.waiting.retain(|(.., at)| time.wrapping_sub(*at) as i32 <= SAME_EVENT_MS as i32);
     }
 
-    /// Raw Input reports that the trigger went `down` or up at `time`. `None`: the hook knows.
-    /// Otherwise it was not called for it, and this is what it has heard of later events.
-    pub fn on_raw(&mut self, down: bool, time: u32) -> Option<Vec<(SoloOrigin, SoloInput)>> {
-        if time.wrapping_sub(self.at) as i32 > SAME_EVENT_MS as i32 {
-            (self.downs, self.ups) = (0, 0);
-        }
-        let count = if down { &mut self.downs } else { &mut self.ups };
-        if *count > 0 {
-            *count -= 1;
-            return None;
-        }
-        if !down {
-            return Some(Vec::new());
-        }
-        // The auto-repeat of a hold that is over.
-        if self.ended.is_some_and(|ended| later(ended, time)) {
-            return None;
-        }
-        let mut after = Vec::new();
-        for (at, origin, input) in self.heard.drain(..) {
-            let release = input == SoloInput::TriggerUp;
-            if later(at, time) || (release && at == time) {
-                after.push((origin, input));
-                if release {
-                    self.ended = Some(at);
-                }
-            }
-        }
-        Some(after)
+    /// Raw Input reports that `what` went `down` or up at `time`; whether the hook was called for it.
+    pub fn settle(&mut self, what: What, down: bool, time: u32) -> bool {
+        self.forget_before(time);
+        let apart = |at: u32| (time.wrapping_sub(at) as i32).unsigned_abs();
+        let own = self.waiting.iter().enumerate().filter(|(_, (w, d, _))| (*w, *d) == (what, down)).min_by_key(|(_, (.., at))| apart(*at)).map(|(i, _)| i);
+        own.map(|i| self.waiting.remove(i)).is_some()
     }
 }
 
@@ -228,8 +191,6 @@ pub fn retry_after(attempt: u32) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    use voltip_platform::solo_key::SoloCombo;
 
     const S: Duration = Duration::from_secs(1);
     const MS: Duration = Duration::from_millis(1);
@@ -309,44 +270,27 @@ mod tests {
         assert_eq!(watch.on_raw(t0 + 4000 * MS), Some(Recovery::Removed));
     }
 
-    const KNOWN: Option<Vec<(SoloOrigin, SoloInput)>> = None;
-
-    fn missed(after: &[SoloInput]) -> Option<Vec<(SoloOrigin, SoloInput)>> {
-        Some(after.iter().map(|input| (SoloOrigin::Injected, *input)).collect())
-    }
-
-    /// The hook hears `input` of the time `time`, and Raw Input will report it.
-    fn hears(called: &mut Called, held: &mut bool, input: SoloInput, time: u32) {
-        let before = *held;
-        match input {
-            SoloInput::TriggerDown => *held = true,
-            SoloInput::TriggerUp => *held = false,
-            _ => {}
-        }
-        if let SoloInput::TriggerDown | SoloInput::TriggerUp = input {
-            called.awaits_report(input == SoloInput::TriggerDown, time);
-        }
-        called.on_hook(time, SoloOrigin::Injected, input, before, *held);
-    }
+    const C: What = What::Key(0x43);
 
     /// Every report has its callback while the hook works, the auto-repeat of a held key included,
     /// also when the thread was behind and hears the callbacks first and the reports afterwards.
     #[test]
     fn a_report_the_hook_was_called_for_is_no_missed_one() {
-        use SoloInput::{TriggerDown, TriggerUp};
-        let (mut called, mut held) = (Called::default(), false);
-        for (input, at) in [(TriggerDown, 1_000), (TriggerDown, 1_500), (TriggerUp, 1_560), (TriggerDown, 90_000), (TriggerUp, 90_100)] {
-            hears(&mut called, &mut held, input, at);
-            assert_eq!(called.on_raw(input == TriggerDown, at), KNOWN, "{input:?} at {at}");
+        let mut called = Called::default();
+        for (down, at) in [(true, 1_000), (true, 1_500), (false, 1_560), (true, 90_000), (false, 90_100)] {
+            called.awaits_report(What::Trigger, down, at);
+            assert!(called.settle(What::Trigger, down, at), "{down} at {at}");
         }
-        let late = [(TriggerDown, 100_000), (TriggerDown, 100_500), (TriggerUp, 100_560)];
-        for (input, at) in late {
-            hears(&mut called, &mut held, input, at);
+        let late = [(true, 100_000), (true, 100_500), (false, 100_560)];
+        for (down, at) in late {
+            called.awaits_report(What::Trigger, down, at);
+            called.awaits_report(C, down, at);
         }
-        for (input, at) in late {
-            assert_eq!(called.on_raw(input == TriggerDown, at), KNOWN, "{input:?} at {at}");
+        assert!(!called.settle(What::Click, true, 100_000) && !called.settle(What::Key(0x44), true, 100_000), "each for its own");
+        for (down, at) in late {
+            assert!(called.settle(What::Trigger, down, at) && called.settle(C, down, at), "{down} at {at}");
         }
-        assert_eq!((called.on_raw(true, 102_300), called.on_raw(false, 102_350)), (missed(&[]), missed(&[])), "the hook is gone");
+        assert!(!called.settle(What::Trigger, true, 102_300) && !called.settle(What::Trigger, false, 102_350), "the hook is gone");
     }
 
     /// A callback whose key another hook kept never comes as a report. It does not stand for a later
@@ -354,41 +298,24 @@ mod tests {
     #[test]
     fn an_old_callback_does_not_stand_for_a_missed_press() {
         let mut called = Called::default();
-        called.awaits_report(true, 5_000);
-        called.awaits_report(false, 5_080);
-        assert_eq!((called.on_raw(true, 5_081 + SAME_EVENT_MS), called.on_raw(false, 5_150 + SAME_EVENT_MS)), (missed(&[]), missed(&[])));
-        // The clock starts again at zero.
-        called.awaits_report(true, u32::MAX - 2);
-        assert_eq!(called.on_raw(true, 3), KNOWN);
-        called.awaits_report(true, u32::MAX - 2);
-        assert_eq!(called.on_raw(true, SAME_EVENT_MS + 3), missed(&[]));
-    }
-
-    /// The hook missed the press and heard what came after it before Raw Input reported the press.
-    #[test]
-    fn a_missed_press_comes_with_what_was_heard_after_it() {
-        use SoloInput::{ComboDown, OtherDown, TriggerDown, TriggerUp};
-        let (mut called, mut held) = (Called::default(), false);
-        hears(&mut called, &mut held, OtherDown, 900);
-        hears(&mut called, &mut held, ComboDown(SoloCombo::Space), 1_050);
-        hears(&mut called, &mut held, TriggerUp, 1_080);
-        assert_eq!(called.on_raw(true, 1_000), missed(&[ComboDown(SoloCombo::Space), TriggerUp]), "not what came before it");
-        assert_eq!(called.on_raw(true, 1_040), KNOWN, "its auto-repeat");
-        assert_eq!(called.on_raw(false, 1_080), KNOWN, "the hook was called for the release");
-        // The release has the press's time when a program sends both at once.
-        hears(&mut called, &mut held, TriggerUp, 2_000);
-        assert_eq!((called.on_raw(true, 2_000), called.on_raw(false, 2_000)), (missed(&[TriggerUp]), KNOWN));
-        // A hold that the hook heard, but for its last auto-repeat.
-        hears(&mut called, &mut held, TriggerDown, 3_000);
-        assert_eq!(called.on_raw(true, 3_000), KNOWN);
-        hears(&mut called, &mut held, TriggerUp, 3_560);
-        assert_eq!((called.on_raw(true, 3_533), called.on_raw(false, 3_560)), (KNOWN, KNOWN));
-        assert_eq!(called.on_raw(true, 3_700), missed(&[]), "the next press");
-        // Only the last few are kept.
-        for i in 0..100 {
-            hears(&mut called, &mut held, OtherDown, 4_001 + i);
+        called.awaits_report(What::Trigger, true, 5_000);
+        called.awaits_report(What::Trigger, false, 5_080);
+        assert!(!called.settle(What::Trigger, true, 5_081 + SAME_EVENT_MS) && !called.settle(What::Trigger, false, 5_150 + SAME_EVENT_MS));
+        // Callbacks that go on coming do not keep an old one: each stands for its own report.
+        let mut called = Called::default();
+        called.awaits_report(What::Trigger, true, 1_000);
+        for time in [1_900, 2_800] {
+            called.awaits_report(What::Trigger, true, time);
+            assert!(called.settle(What::Trigger, true, time));
         }
-        assert_eq!(called.on_raw(true, 4_000), missed(&[OtherDown; HEARD_KEPT]));
+        assert!(!called.settle(What::Trigger, true, 3_000));
+        // The clock starts again at zero.
+        let mut called = Called::default();
+        called.awaits_report(What::Trigger, true, u32::MAX - 2);
+        assert!(called.settle(What::Trigger, true, 3));
+        called.awaits_report(What::Trigger, true, u32::MAX - 2);
+        assert!(!called.settle(What::Trigger, true, SAME_EVENT_MS + 3));
+        assert!(later(3, u32::MAX - 2) && !later(u32::MAX - 2, 3) && !later(3, 3));
     }
 
     #[test]

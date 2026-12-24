@@ -279,6 +279,12 @@ impl ActivationMachine {
             self.end();
             return vec![Intent::Cancel];
         }
+        // Held since an earlier press whose release nobody told: that hold is over, and none is told of
+        // this one.
+        if self.active && self.config.mode == Activation::Hold && self.pressed_at.is_some() {
+            self.end();
+            return vec![Intent::Stop];
+        }
         vec![Intent::Ignore]
     }
 
@@ -702,6 +708,22 @@ mod tests {
         );
         // docs/dictation.md §36: a home take's answer card is over for the key, like `done`.
         assert_eq!(PhaseHint::from(&super::super::fakes::answered(crate::home::HomeAnswerKind::QueryAnswer)), Idle);
+    }
+
+    /// docs/dictation.md §29.1: the hook tells the second of two presses without the release between
+    /// them when it learns of both at once. It ends the run; right behind that release it would not.
+    #[test]
+    fn a_press_ends_the_run_though_the_release_before_it_was_not_told() {
+        for mode in [Toggle, HoldOrToggle] {
+            run(mode, vec![press(1_000, Idle, vec![Start]), phase(Listening, vec![]), press(1_250, Listening, vec![Stop])]);
+            let m = run(
+                mode,
+                vec![press(1_000, Idle, vec![Start]), phase(Listening, vec![]), release(1_250, Listening, vec![Ignore]), press(1_250, Listening, vec![Ignore])],
+            );
+            assert!(m.is_active(), "{mode:?}");
+        }
+        // In `hold` the run goes on. A shortcut made with the second press has no release to end it.
+        run(Hold, vec![press(1_000, Idle, vec![Start]), phase(Listening, vec![]), press(1_250, Listening, vec![Ignore]), chord(Listening, vec![Stop])]);
     }
 
     /// docs/dictation.md §39.4: in `hold` letting go of the key ends the recording its press began,

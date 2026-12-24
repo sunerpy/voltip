@@ -470,14 +470,7 @@ impl SoloTracker {
     pub const fn resumed(self, down: bool) -> Self {
         // `chorded` is what keeps a release from being reported: the press it ends was never one.
         // Nobody knows who holds it, so whoever lets go of it does.
-        Self { held: down, chorded: down, by_device: false, ..self.without_second_keys() }
-    }
-
-    /// This tracker for a hook that has just come back while something else went on watching the
-    /// trigger: what is known about it holds. The second keys were not watched, so none counts as down
-    /// or joined, as after [`SoloTracker::resumed`].
-    pub const fn without_second_keys(self) -> Self {
-        Self { down: ComboSet(0), joined: ComboSet(0), ..self }
+        Self { held: down, chorded: down, by_device: false, down: ComboSet(0), joined: ComboSet(0), ..self }
     }
 
     /// Whether the trigger is down, as far as the input says.
@@ -511,6 +504,16 @@ impl SoloTracker {
             self.by_device = by_device;
         }
         fold
+    }
+
+    /// As [`Self::fold_from`], for an input that has reached the application in front already. A second
+    /// key that it saw go down, or repeat, is the application's, so it sees it go up.
+    pub fn fold_passed(&mut self, origin: SoloOrigin, input: SoloInput) -> Option<SoloEdge> {
+        let edge = self.fold_from(origin, input).edge;
+        if let SoloInput::ComboDown(combo) = input {
+            self.joined.remove(combo);
+        }
+        edge
     }
 
     /// Fold one input of a device; the edge to report, if any.
@@ -645,6 +648,22 @@ mod tests {
         assert_eq!(tracker.fold(ComboUp(Space)), SoloFold { edge: None, swallow: true });
         assert_eq!(tracker.fold(TriggerUp).edge, Some(Release));
         assert_eq!(tracker.fold(ComboDown(Space)), SoloFold::default(), "the next space is the user's own");
+    }
+
+    /// docs/dictation.md §29.1: a space that went past the hook joins the trigger, and the application
+    /// in front has it: neither its auto-repeat nor its release is kept. The next one is.
+    #[test]
+    fn a_second_key_that_is_through_already_joins_and_is_not_kept() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space, Comma]);
+        assert_eq!(tracker.fold(TriggerDown).edge, Some(Press));
+        assert_eq!(tracker.fold(ComboDown(Comma)), SoloFold { edge: Some(Joined(Comma)), swallow: true });
+        assert_eq!(tracker.fold_passed(SoloOrigin::Device, ComboDown(Space)), Some(Joined(Space)));
+        assert_eq!([ComboDown(Space), ComboUp(Space)].map(|input| tracker.fold(input)), [SoloFold::default(); 2]);
+        assert!(tracker.fold(ComboUp(Comma)).swallow, "the hook kept this one");
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold { edge: Some(Joined(Space)), swallow: true });
+        // Its auto-repeat alone got through: the application has a space that goes up again.
+        assert_eq!(tracker.fold_passed(SoloOrigin::Device, ComboDown(Space)), None);
+        assert_eq!(tracker.fold(ComboUp(Space)), SoloFold::default());
     }
 
     /// docs/dictation.md §29: nobody knows who holds a trigger that is down when its hook comes
@@ -795,19 +814,14 @@ mod tests {
         assert_eq!([TriggerDown, ComboDown(LeftShift), TriggerUp].map(|i| tracker.feed(i)), [Some(Press), Some(Joined(LeftShift)), Some(Release)]);
     }
 
-    /// docs/dictation.md §29.1: Windows removed the hook while Right Alt and the space were held. The
-    /// hold goes on, and the space, whose release nobody saw, is not kept from the user's text.
+    /// docs/dictation.md §29.1: the computer slept while Right Alt and the space were held. The space,
+    /// whose release nobody saw, is not kept from the user's text.
     #[test]
-    fn a_hold_goes_on_after_a_gap_and_its_second_key_is_forgotten() {
+    fn a_second_key_held_while_nobody_watched_is_forgotten() {
         let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
         assert_eq!([TriggerDown, ComboDown(Space)].map(|input| tracker.feed(input)), [Some(Press), Some(Joined(Space))]);
-        let mut tracker = tracker.without_second_keys();
-        assert_eq!(tracker.fold(TriggerUp), SoloFold { edge: Some(Release), swallow: false });
-        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold::default(), "the next space is typed");
-        // One that is still down joins the same hold again.
-        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
-        let _ = [TriggerDown, ComboDown(Space)].map(|input| tracker.feed(input));
-        assert_eq!(tracker.without_second_keys().fold(ComboDown(Space)), SoloFold { edge: Some(Joined(Space)), swallow: true });
+        let mut tracker = tracker.resumed(true);
+        assert_eq!([ComboUp(Space), TriggerUp, ComboDown(Space)].map(|input| tracker.fold(input)), [SoloFold::default(); 3], "the next space is typed");
     }
 
     #[test]
