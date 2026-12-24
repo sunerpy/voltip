@@ -3820,8 +3820,7 @@ export const zhTW: Messages = {
         targetAdd: "新增目標語言",
         targetAddPlaceholder: "新增語言…",
         recommended: "推薦按鍵",
-        recommendedHelp:
-          "將錄音方式、單鍵觸發以及翻譯和 AI 助理的按鍵改為這台電腦的推薦組合，其他設定不變。",
+        recommendedHelp: "錄音方式、單鍵、翻譯和 AI 助理的按鍵都改為推薦設定，其他設定不變。",
         recommendedApply: "使用推薦按鍵",
         recommendedInUse: "正在使用",
         recommendedNotInUse: "未使用",

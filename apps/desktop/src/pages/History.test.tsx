@@ -1810,7 +1810,7 @@ describe("History page · long entries (docs/dictation.md section 22)", () => {
       path: "/history",
       mock: {
         history: [longEntry()],
-        settings: { engines: { ...defaultEngineSettings, refine_preset: "chat" } },
+        settings: { engines: { ...defaultEngineSettings(), refine_preset: "chat" } },
       },
     });
     const tools = await screen.findByTestId("history-long-tools");

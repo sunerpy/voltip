@@ -3874,8 +3874,7 @@ export const zhCN = {
         targetAdd: "添加目标语言",
         targetAddPlaceholder: "添加语言…",
         recommended: "推荐按键",
-        recommendedHelp:
-          "将录音方式、单键触发以及翻译和 AI 助手的按键改为这台电脑的推荐组合，其他设置不变。",
+        recommendedHelp: "录音方式、单键、翻译和 AI 助手的按键都改为推荐设置，其他设置不变。",
         recommendedApply: "使用推荐按键",
         recommendedInUse: "正在使用",
         recommendedNotInUse: "未使用",
