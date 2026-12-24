@@ -46,10 +46,10 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
   shortcut of your own does as well. A floating pill shows the input strength, the live transcript
   and the result. See [Shortcuts and recording modes](https://voltip.firlab.app/dictation/shortcuts).
 - Translation and assistant: with the dictation key held, Right Shift has what you say translated
-  and inserts only the translation, and `/` starts the assistant, whose answer shows in the pill
-  (on Linux, `Ctrl+Alt+Y` and `Ctrl+Alt+Q`). Select text first and tell the assistant "make it more
-  formal" or "translate it into English", and the rewrite replaces the selection; you can also ask
-  about the text. See
+  and inserts only the translation, and `/` (the space bar if that key is Right Ctrl) starts the
+  assistant, whose answer shows in the pill (on Linux, `Ctrl+Alt+Y` and `Ctrl+Alt+Q`). Select text
+  first and tell the assistant "make it more formal" or "translate it into English", and the rewrite
+  replaces the selection; you can also ask about the text. See
   [Three ways to speak](https://voltip.firlab.app/dictation/shortcuts#three-ways-to-speak).
 - Recognition from a cloud provider or on-device. Cloud: OpenAI, Groq, xAI Grok, Mistral AI,
   SiliconFlow, Alibaba Cloud Model Studio, Volcengine Doubao Speech, Tencent Cloud, iFlytek, Baidu

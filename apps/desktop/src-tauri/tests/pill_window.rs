@@ -203,13 +203,36 @@ fn check(app: AppHandle<Wry>, loads: Loads) {
     let given = pill.app.state::<OverlaySlot>().placed().expect("the window was placed");
     assert_eq!((given.x, given.y, given.width, given.height), (left, 24, 480, 150), "given to the hidden window");
     assert!(!pill.on_screen(), "a request shows nothing");
+    // docs/dictation.md §13.1: a press that has not said what it is for shows nothing, and the window
+    // that is hidden keeps that height. Each of its statuses gave the window its own height back 80 ms
+    // later, which is when the key goes up and the pill shows.
+    let recording = DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false };
+    let undecided = DictationStatus { phase: recording.clone(), undecided: true, ..DictationStatus::default() };
+    for _ in 0..2 {
+        overlay::apply_phase(&pill.app, &undecided, &bottom);
+    }
+    std::thread::sleep(QUIET);
+    assert_eq!(pill.app.state::<OverlaySlot>().placed(), Some(given), "the hidden window was left alone");
+    assert_eq!(pill.news(), None, "and the page has nothing to ask for again");
     pill.show(&bottom);
     pill.expect_shown(true);
     pill.expect((left, height - 150 - 24, 480, 150), "the height asked for while hidden");
+    assert_eq!(pill.news().as_deref(), Some(r#"{"height":150,"grows":"up"}"#), "from the top to the bottom");
+    // What is on screen goes with such a press, as with any hide: once, however many statuses it has.
+    for _ in 0..2 {
+        overlay::apply_phase(&pill.app, &undecided, &bottom);
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    pill.expect_shown(false);
+    assert_eq!(pill.news().as_deref(), Some(r#"{"height":64,"grows":"up"}"#));
+    assert_eq!(pill.resize(150.0).height, 150);
+    std::thread::sleep(QUIET);
+    assert_eq!(pill.app.state::<OverlaySlot>().placed().map(|rect| rect.height), Some(150), "the second hide came to a hidden window");
+    pill.show(&bottom);
+    pill.expect_shown(true);
 
     // Switched off (§39.3): no phase of a take shows, but a question's answer does, until it is closed.
     let off = PillPlace { placement: OverlayPlacement::Off, position: None };
-    let recording = DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false };
     let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
     let apply = |phase: &DictationPhase, session: u64| {
         overlay::apply_phase(&pill.app, &DictationStatus { phase: phase.clone(), kind: TakeKind::Ask, session, ..DictationStatus::default() }, &off);

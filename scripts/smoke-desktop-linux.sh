@@ -299,7 +299,7 @@ if [ "$(voltip_smoke_plain "$data/app.log" | grep -cF 'overlay drag availability
   echo "smoke-desktop-linux: the shell does not offer the pill's drag on X11"; voltip_smoke_plain "$data/app.log" | grep -F 'overlay drag' || true; exit 1
 fi
 # The learn notice may still be on the pill, and goes as this take begins. The take's own pill comes
-# once the key was held for 300 ms (docs/dictation.md §13.1): the press waits for that one.
+# once the key was held for a moment (docs/dictation.md §13.1): the press waits for that one.
 takes=$(voltip_smoke_plain "$data/app.log" | grep -c 'phase="listening"' || true)
 pills=$(voltip_smoke_plain "$data/app.log" | grep -c 'overlay window shown kind="listening"' || true)
 DISPLAY=$display xdotool keydown ctrl+alt+space

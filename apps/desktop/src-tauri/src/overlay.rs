@@ -1,7 +1,8 @@
 //! The floating pill window: a transparent, always-on-top window, by default at the bottom centre
 //! of the primary monitor, that shows one pill state. It follows the core's dictation phase
-//! ([`follow_dictation`]): `listening` while the microphone is open, `processing`, then
-//! `inserted` / `error` / `cancelled` for the dwell, and hidden again on `Idle`.
+//! ([`follow_dictation`]): `listening` while the microphone is open and it is known what the take is
+//! for ([`shown_for`]), `processing`, then `inserted` / `error` / `cancelled` for the dwell, and
+//! hidden again on `Idle`.
 //!
 //! Lifecycle: the window is **prewarmed** hidden at startup and then
 //! only shown / hidden, never created per use, so the first press does not pay for a webview and
@@ -184,6 +185,11 @@ impl OverlaySlot {
     /// The window was hidden: the next [`reveal`] shows it anew.
     pub fn hidden(&self) {
         *self.revealed.lock() = None;
+    }
+
+    /// Whether the window is on screen.
+    fn on_screen(&self) -> bool {
+        self.revealed.lock().is_some()
     }
 
     /// The rectangle the window was given last, on screen or not; a drag moves it from there.
@@ -484,8 +490,24 @@ pub fn prewarm<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Paint nothing, then hide the window one frame later (kept alive for the next press).
+/// Paint nothing, then hide the window one frame later (kept alive for the next press). A window
+/// that is hidden already gets its own height back all the same, for the place in force.
 pub fn hide<R: Runtime>(app: &AppHandle<R>) {
+    hide_window(app, false);
+}
+
+/// [`hide`], for a press that has not said what it is for (docs/dictation.md §13.1): only what is on
+/// screen. The pill comes any moment now, about a frame after a short press, and a hidden window has
+/// the height it comes up with.
+fn hide_shown<R: Runtime>(app: &AppHandle<R>) {
+    hide_window(app, true);
+}
+
+fn hide_window<R: Runtime>(app: &AppHandle<R>, only_shown: bool) {
+    let left_alone = move |app: &AppHandle<R>| only_shown && app.try_state::<OverlaySlot>().is_some_and(|slot| !slot.on_screen());
+    if left_alone(app) {
+        return;
+    }
     // docs/dictation.md §38: the pill in the user's hand stays until it is let go.
     if app.try_state::<OverlaySlot>().is_some_and(|slot| slot.put_off_hide()) {
         return;
@@ -508,6 +530,10 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
         if let Some(ticket) = ticket
             && app.try_state::<OverlaySlot>().is_some_and(|slot| !slot.may_hide(ticket))
         {
+            return;
+        }
+        // An earlier hide got there first.
+        if left_alone(&app) {
             return;
         }
         // A drag that began within the frame keeps the pill until it is let go (docs/dictation.md §38).
@@ -578,7 +604,11 @@ pub fn hint_wanted(phase: &DictationPhase, kind: TakeKind, placement: OverlayPla
 /// comes once and goes after [`HINT_FOR`], or with the core's dwell when there is a button to press.
 pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, status: &DictationStatus, place: &PillPlace) {
     let (Some(pill), Some(at)) = (pill_for(&status.phase), shown_for(status, place)) else {
-        hide(app);
+        if status.undecided {
+            hide_shown(app)
+        } else {
+            hide(app)
+        }
         return;
     };
     let hint = hint_wanted(&status.phase, status.kind, place.placement);
