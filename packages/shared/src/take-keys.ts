@@ -69,6 +69,42 @@ export function takeKeys(state: KeyState, t: TFunction): TakeKeys {
   };
 }
 
+/** The keys that are set and do not work now: the lone key while the system does not let it be heard
+ *  (a Mac before its permission) with the second keys that join it, and a chord the system refused.
+ *  A page names one beside the reason, never as a key that works. */
+export interface SilentKeys {
+  lone?: KeyCaps;
+  chord?: KeyCaps;
+  /** Only where nothing else starts it. */
+  translate?: KeyCaps;
+  ask?: KeyCaps;
+}
+
+export function silentKeys(state: KeyState, t: TFunction): SilentKeys {
+  const { settings, hotkey: status, identity } = state;
+  const works = takeKeys(state, t);
+  const lone =
+    settings.solo_key === null ? undefined : soloKeyLabel(settings.solo_key, identity?.platform, t);
+  const other = (
+    working: KeyCaps | undefined,
+    combo: Settings["translate_combo"],
+    chord: Settings["translate_hotkey"],
+  ): KeyCaps | undefined => {
+    if (working !== undefined) return undefined;
+    if (lone !== undefined && combo != null)
+      return [lone, t(`settings.hotkey.modes.combo.${combo}`)];
+    return chord == null ? undefined : chordCaps(chord);
+  };
+  const translate = other(works.translate, settings.translate_combo, settings.translate_hotkey);
+  const ask = other(works.ask, settings.ask_combo, settings.ask_hotkey);
+  return {
+    ...(lone === undefined || loneTalkKey(state, t) !== undefined ? {} : { lone: [lone] }),
+    ...(status.error === undefined ? {} : { chord: chordCaps(settings.hotkey) }),
+    ...(translate === undefined ? {} : { translate }),
+    ...(ask === undefined ? {} : { ask }),
+  };
+}
+
 /** The chord that starts a home take (docs/dictation.md §36), as the settings write it; absent when
  *  none is set or the system refused it. */
 export function homeKey(

@@ -921,6 +921,7 @@ export const en: Messages = {
       needsService: "Needs an AI service",
       setUp: "Set up",
       noKey: "No key set",
+      keyWaits: "Needs access",
       changeKey: "Change the key for {name}",
       language: "Language to translate into",
       manageLanguages: "Manage languages…",
@@ -996,6 +997,8 @@ export const en: Messages = {
       title: "One system permission is missing",
       accessibility:
         "Voltip needs the Accessibility permission to type the result into other apps. It works as soon as you turn it on in System Settings; there is no need to restart Voltip. If it already shows as on there, turn it off and on again.",
+      accessibilityKey:
+        "Voltip needs the Accessibility permission to hear {key} and to type the result into other apps. It works as soon as you turn it on in System Settings; there is no need to restart Voltip. If it already shows as on there, turn it off and on again.",
       microphone:
         "The microphone permission was denied, so dictation cannot record. Allow Voltip to use the microphone in the system's privacy settings; if it already shows as allowed there, turn it off and on again.",
       request: "Grant access",
@@ -3884,7 +3887,7 @@ export const en: Messages = {
             "{key} can't start a recording on its own right now: the connection to the X server was lost, and Voltip is reconnecting.",
         },
         unavailable:
-          "This session does not support a single-key trigger (pure Wayland supports key combinations only)",
+          "A pure Wayland session does not support a single-key trigger. Bind a shortcut to one of Voltip's commands in the system settings; Settings › Speaking › Keys lists them under More options.",
         key: {
           right_ctrl: "Right Ctrl",
           right_alt: "Right Alt",

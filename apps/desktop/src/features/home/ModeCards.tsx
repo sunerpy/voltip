@@ -7,6 +7,7 @@ import {
   outputLanguageName,
   outputLanguageShortName,
   polishStatus,
+  silentKeys,
   takeKeys,
 } from "@voltip/shared";
 import {
@@ -82,11 +83,13 @@ function LanguageMenu({ disabled }: { disabled: boolean }) {
   );
 }
 
-/** A key, or the words that stand for one, which leads to where it is set. */
+/** A key, or the words that stand for one, which leads to where it is set. One that is set and does
+ *  not work stands back beside the words that say why. */
 function KeyButton({
   name,
   label,
   caps,
+  silent,
   none,
   compact,
   to,
@@ -97,7 +100,9 @@ function KeyButton({
   /** Which of its keys this is, where it has two. */
   label?: string;
   caps: Caps | undefined;
-  /** In the place of a key that is not there. */
+  /** The key that is set, where none works. */
+  silent?: Caps;
+  /** In the place of a key that is not there, or beside one that does not work. */
   none: string;
   compact: boolean;
   to: Route;
@@ -107,25 +112,39 @@ function KeyButton({
   const { navigate } = useRouter();
   const change = t("home.modes.changeKey", { name });
   const which = label === undefined ? "" : `${label} `;
-  const full = caps === undefined ? change : `${change} · ${which}${caps.join(" + ")}`;
+  const shown = caps ?? silent;
+  const full = shown === undefined ? change : `${change} · ${which}${shown.join(" + ")}`;
+  const written = compact ? shown?.map(shortKey) : shown;
   return (
     <button
       type="button"
-      aria-label={caps === undefined ? `${label ?? name} · ${none}` : full}
-      title={full}
+      aria-label={
+        caps !== undefined
+          ? full
+          : [label ?? name, ...(silent === undefined ? [] : [silent.join(" + ")]), none].join(" · ")
+      }
+      title={caps === undefined && silent !== undefined ? `${full} · ${none}` : full}
       data-testid={testId}
       className={cx(
         "max-w-full rounded-key transition-opacity hover:opacity-80",
         caps === undefined && "text-aux font-medium text-accent-text",
+        caps === undefined &&
+          silent !== undefined &&
+          "inline-flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1",
       )}
       onClick={() => {
         navigate(to);
       }}>
-      {caps === undefined ? (
-        none
-      ) : (
-        <KeyCaps caps={compact ? caps.map(shortKey) : caps} size="sm" wrap />
+      {written !== undefined && (
+        <KeyCaps
+          caps={written}
+          size="sm"
+          wrap
+          className={caps === undefined ? "opacity-50" : undefined}
+        />
       )}
+      {caps === undefined &&
+        (silent === undefined ? none : <span className="text-warning">{none}</span>)}
     </button>
   );
 }
@@ -158,16 +177,20 @@ export function ModeCards({
   take,
   idle,
   compact,
+  keysWait,
 }: {
   take: TakeKind | undefined;
   idle: boolean;
   compact: boolean;
+  /** The lone key is not heard before the user gives this Mac's permission. */
+  keysWait: boolean;
 }) {
   const state = useUiState();
   const { t } = useI18n();
   const { navigate } = useRouter();
   const { settings, engines, hotkey } = state;
   const keys = takeKeys(state, t);
+  const silent = silentKeys(state, t);
   const running = take === undefined ? undefined : takeMode(take);
   const missing = aiServiceMissing(engines);
   const how = settings.engines.inject === "clipboard_only" ? "clipboard" : "paste";
@@ -212,6 +235,8 @@ export function ModeCards({
   };
   const unset = t("settings.hotkey.modes.none");
   const broken = t("settings.hotkey.savedFailed");
+  // Without the lone key nothing that joins it is heard either.
+  const loneSilent = keysWait && silent.lone !== undefined ? t("home.modes.keyWaits") : broken;
   const more = (mode: TakeMode): { label: ReactNode; control: ReactNode } => {
     if (mode === "translate")
       return {
@@ -236,7 +261,8 @@ export function ModeCards({
           name={t("home.modes.talk.name")}
           label={label}
           caps={otherTalkKeys(state, t)}
-          none={lone ? broken : unset}
+          silent={chorded ? silent.chord : silent.lone}
+          none={chorded ? broken : lone ? loneSilent : unset}
           compact={compact}
           to={keySetting(chorded ? "hotkey" : "solo_key")}
           testId="home-other-keys"
@@ -283,7 +309,10 @@ export function ModeCards({
               <KeyButton
                 name={name}
                 caps={keys[mode]}
-                none={t("home.modes.noKey")}
+                silent={mode === "talk" ? undefined : silent[mode]}
+                none={
+                  mode === "talk" || silent[mode] === undefined ? t("home.modes.noKey") : loneSilent
+                }
                 compact={compact}
                 to={keySetting(setting[mode])}
                 testId={`home-mode-keys-${mode}`}

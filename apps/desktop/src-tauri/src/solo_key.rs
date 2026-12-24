@@ -73,7 +73,7 @@ pub fn unavailable(key: SoloKey, os: &str, session: Option<SessionKind>) -> Opti
     let name = label(key, os);
     Some(match (key, os) {
         (SoloKey::Fn, "windows" | "linux") => format!("{name} 只在 macOS 上可用：PC 键盘的 Fn 键不经过系统"),
-        (_, "linux") => format!("{name} 无法单独触发：纯 Wayland 会话不允许应用监听全局按键，请改用组合键"),
+        (_, "linux") => format!("{name} 无法单独触发：纯 Wayland 会话不允许应用监听全局按键。请在系统设置里为 Voltip 的命令绑定快捷键"),
         _ => format!("{name} 无法单独触发：这个平台没有全局输入钩子"),
     })
 }

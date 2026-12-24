@@ -6,6 +6,7 @@ import {
   cancelKeyWorks,
   homeKey,
   otherTalkKeys,
+  silentKeys,
   stopKeys,
   takeEndsOnPress,
   takeKeys,
@@ -104,6 +105,52 @@ describe("the keys a take is started with", () => {
         s.settings.ask_hotkey = "Ctrl+Alt+Q";
       }),
     ).toEqual({ talk: ["右 Alt"], ask: ["Ctrl", "Alt", "Q"] });
+  });
+});
+
+describe("the keys that are set and do not work now", () => {
+  const silent = (change: (state: UiState) => void) => silentKeys(stateWith(change), zhT.t);
+
+  it("are none while every key works, or none is set", () => {
+    expect(silent(() => undefined)).toEqual({});
+    expect(
+      silent((s) => {
+        s.settings.solo_key = null;
+      }),
+    ).toEqual({});
+  });
+
+  it("are the lone key and what joins it once it is not heard", () => {
+    for (const change of [
+      (s: UiState) => {
+        s.hotkey.solo_error = "需要授权";
+      },
+      (s: UiState) => {
+        s.hotkey.solo_loss = "accessibility";
+      },
+    ])
+      expect(silent(change)).toEqual({
+        lone: ["右 Alt"],
+        translate: ["右 Alt", "右 Shift"],
+        ask: ["右 Alt", "空格"],
+      });
+  });
+
+  it("leave out a function whose own chord works meanwhile, and name a chord that is refused", () => {
+    expect(
+      silent((s) => {
+        s.hotkey.solo_error = "需要授权";
+        s.settings.translate_hotkey = "Ctrl+Alt+T";
+        s.hotkey.error = "被占用";
+      }),
+    ).toEqual({ lone: ["右 Alt"], chord: ["Ctrl", "Alt", "Space"], ask: ["右 Alt", "空格"] });
+    expect(
+      silent((s) => {
+        s.settings.solo_key = null;
+        s.settings.ask_hotkey = "Ctrl+Alt+Q";
+        s.hotkey.ask_error = "被占用";
+      }),
+    ).toEqual({ ask: ["Ctrl", "Alt", "Q"] });
   });
 });
 

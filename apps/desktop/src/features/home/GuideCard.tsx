@@ -43,6 +43,8 @@ export interface GuideCardProps {
   compact: boolean;
   /** The window is low: a smaller microphone, so that the page ends inside it. */
   short: boolean;
+  /** The lone key is not heard before the user gives this Mac's permission. */
+  keysWait: boolean;
 }
 
 const CAPTION =
@@ -70,6 +72,7 @@ export function GuideCard({
   readiness,
   compact,
   short,
+  keysWait,
 }: GuideCardProps) {
   const ball = BALL[compact || short ? "small" : "full"];
   const state = useUiState();
@@ -270,7 +273,12 @@ export function GuideCard({
           </div>
         </div>
       </div>
-      <ModeCards take={busy ? status.kind : undefined} idle={blocked && !busy} compact={compact} />
+      <ModeCards
+        take={busy ? status.kind : undefined}
+        idle={blocked && !busy}
+        compact={compact}
+        keysWait={keysWait}
+      />
     </Card>
   );
 }

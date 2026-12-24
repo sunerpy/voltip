@@ -6,6 +6,7 @@ import {
   MOCK_MIC_READY_MS,
   MOCK_REFINE_MS,
   MOCK_STREAMING_MODEL_ID,
+  desktopIdentity,
 } from "@voltip/shared/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -43,8 +44,50 @@ describe("the guide card", () => {
     await waitFor(() => {
       expect(caps("home-hotkey")).toEqual(["Ctrl", "Alt", "Space"]);
     });
-    expect(screen.getByTestId("home-mode-keys-translate")).toHaveTextContent("未设置按键");
-    expect(screen.getByTestId("home-mode-keys-ask")).toHaveTextContent("未设置按键");
+    // Theirs are set, and shown as such, beside the words that say they do not work now.
+    expect(caps("home-mode-keys-translate")).toEqual(["右 Alt", "右 Shift"]);
+    expect(screen.getByTestId("home-mode-keys-translate")).toHaveTextContent(/未能生效$/);
+    expect(caps("home-mode-keys-ask")).toEqual(["右 Alt", "空格"]);
+    expect(screen.getByTestId("home-mode-keys-ask")).toHaveTextContent(/未能生效$/);
+  });
+
+  // A Mac after an update, before the Accessibility permission was given again: the settings held
+  // the new keys, and the page said 未设置按键 for the translation and the assistant, as if the
+  // update had not given them any.
+  it("regression: names the keys that wait for the Mac's permission instead of saying that none is set", async () => {
+    const { backend } = renderApp({
+      mock: {
+        identity: { ...desktopIdentity(), platform: "macos" },
+        settings: LONE_KEY,
+        permissions: { platform: "macos", accessibility: "denied", microphone: "granted" },
+      },
+    });
+    await screen.findByTestId("permission-notice");
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        ...backend.peek().hotkey,
+        solo_registered: undefined,
+        solo_error: "右 Option 无法单独触发",
+      });
+    });
+    await waitFor(() => {
+      expect(caps("home-mode-keys-talk")).toEqual(["Ctrl", "Alt", "Space"]);
+    });
+    const waits: readonly (readonly [string, readonly string[]])[] = [
+      ["home-other-keys", ["右 Option"]],
+      ["home-mode-keys-translate", ["右 Option", "右 Shift"]],
+      ["home-mode-keys-ask", ["右 Option", "空格"]],
+    ];
+    for (const [id, set] of waits) {
+      expect(caps(id)).toEqual(set);
+      expect(screen.getByTestId(id)).toHaveTextContent(/待授权$/);
+    }
+    expect(screen.getByTestId("home-hero")).not.toHaveTextContent("未设置按键");
+    // The notice says what the permission is for, the key included.
+    expect(screen.getByTestId("permission-notice")).toHaveTextContent(
+      /^Voltip 需要「辅助功能」权限，才能响应 右 Option 单键，并把识别结果写入其他应用。/,
+    );
   });
 
   it("regression: the key of the sentence, the microphone and the three cards take the theme's colours", async () => {
@@ -250,11 +293,15 @@ describe("the guide card", () => {
       });
     };
     hotkey({ error: "已被其他程序占用" });
-    expect(screen.getByRole("button", { name: "组合键 · 未能生效" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "组合键 · Ctrl + Alt + Space · 未能生效" }),
+    ).toHaveTextContent(/未能生效$/);
     hotkey({ error: undefined, solo_loss: "hook" });
     // The shortcut is what starts a take now, so the row is about the lone key.
     expect(caps("home-mode-keys-talk")).toEqual(["Ctrl", "Alt", "Space"]);
-    expect(screen.getByRole("button", { name: "单键触发 · 未能生效" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "单键触发 · 右 Alt · 未能生效" })).toHaveTextContent(
+      /未能生效$/,
+    );
   });
 
   it("a voice edit lights the assistant's card in its colour, and goes by its own name", async () => {

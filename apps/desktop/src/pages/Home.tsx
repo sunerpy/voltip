@@ -278,6 +278,7 @@ export function Home() {
         readiness={readiness}
         compact={compact}
         short={short}
+        keysWait={permissions.blocking.includes("accessibility")}
       />
       {/* Side by side, the two columns end on one line, whichever has more, and no higher than the
           window. */}

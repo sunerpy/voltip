@@ -1,5 +1,5 @@
-import type { Permission } from "@voltip/shared";
-import { Banner, Button, useI18n } from "@voltip/ui";
+import { type Permission, silentKeys } from "@voltip/shared";
+import { Banner, Button, useI18n, useUiState } from "@voltip/ui";
 import { useRouter } from "../../app/router";
 
 /** Home's notice for a permission a take waits for (docs/dictation.md §15.1, `usePermissionGate`):
@@ -14,6 +14,8 @@ export function PermissionNotice({
 }) {
   const { t } = useI18n();
   const { navigate } = useRouter();
+  // The lone key waits for the same permission as the paste.
+  const key = silentKeys(useUiState(), t).lone?.join(" + ");
   return (
     <Banner
       tone="warn"
@@ -34,7 +36,11 @@ export function PermissionNotice({
           </Button>
         </>
       }>
-      <span data-testid="permission-notice">{t(`home.permission.${permission}`)}</span>
+      <span data-testid="permission-notice">
+        {permission === "accessibility" && key !== undefined
+          ? t("home.permission.accessibilityKey", { key })
+          : t(`home.permission.${permission}`)}
+      </span>
     </Banner>
   );
 }

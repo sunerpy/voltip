@@ -79,7 +79,7 @@ A Wayland session without X11 support places some limits on all apps:
 - The app in front cannot be detected, so [scenes](/recognition/scenes) do not apply.
 - The overlay cannot be dragged, and the desktop decides where it appears.
 
-In a session that runs X11 apps through XWayland, the shortcut works only while an X11 window has the focus.
+In a session that runs X11 apps through XWayland, the single key and the shortcuts may work only while an X11 window has the focus, depending on the desktop.
 
 ### NVIDIA graphics cards on Wayland
 

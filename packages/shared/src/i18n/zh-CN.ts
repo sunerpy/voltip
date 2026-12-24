@@ -974,6 +974,8 @@ export const zhCN = {
       needsService: "需要 AI 服务",
       setUp: "去设置",
       noKey: "未设置按键",
+      /** Beside a key that is set and is not heard before the Mac's permission is given. */
+      keyWaits: "待授权",
       changeKey: "更改「{name}」的按键",
       language: "翻译成的语言",
       manageLanguages: "管理语言…",
@@ -1041,6 +1043,9 @@ export const zhCN = {
       title: "还差一个系统权限",
       accessibility:
         "Voltip 需要「辅助功能」权限，才能把识别结果写入其他应用。在系统设置中开启后立即生效，无需重启 Voltip。如果那里已经显示开启，请先关闭再重新开启。",
+      /** The same where a lone key waits for it as well. */
+      accessibilityKey:
+        "Voltip 需要「辅助功能」权限，才能响应 {key} 单键，并把识别结果写入其他应用。在系统设置中开启后立即生效，无需重启 Voltip。如果那里已经显示开启，请先关闭再重新开启。",
       microphone:
         "麦克风权限已被拒绝，听写无法录音。请在系统设置的隐私页面里允许 Voltip 使用麦克风；如果那里已经显示允许，请关闭后重新打开。",
       request: "去授权",
@@ -3918,7 +3923,8 @@ export const zhCN = {
             "{key} 无法单独触发：需要在「系统设置 › 隐私与安全性 › 辅助功能」里重新允许 Voltip，允许后自动恢复",
           display: "{key} 暂时无法单独触发：与 X 服务器的连接断开了，正在重新连接",
         },
-        unavailable: "当前会话不支持单键触发（纯 Wayland 下只能使用组合键）",
+        unavailable:
+          "纯 Wayland 会话不支持单键触发。请在系统设置中为 Voltip 的命令绑定快捷键，命令见「设置 › 说话 › 按键」的「更多选项」。",
         key: {
           right_ctrl: "右 Ctrl",
           right_alt: "右 Alt",

@@ -954,6 +954,7 @@ export const zhTW: Messages = {
       needsService: "需要 AI 服務",
       setUp: "前往設定",
       noKey: "未設定按鍵",
+      keyWaits: "待授權",
       changeKey: "變更「{name}」的按鍵",
       language: "翻譯成的語言",
       manageLanguages: "管理語言…",
@@ -1018,6 +1019,8 @@ export const zhTW: Messages = {
       title: "還差一個系統權限",
       accessibility:
         "Voltip 需要「輔助功能」權限，才能把辨識結果寫入其他應用程式。在系統設定中開啟後立即生效，無需重新啟動 Voltip。如果那裡已經顯示開啟，請先關閉再重新開啟。",
+      accessibilityKey:
+        "Voltip 需要「輔助功能」權限，才能回應 {key} 單鍵，並把辨識結果寫入其他應用程式。在系統設定中開啟後立即生效，無需重新啟動 Voltip。如果那裡已經顯示開啟，請先關閉再重新開啟。",
       microphone:
         "麥克風權限已被拒絕，聽寫無法錄音。請在系統設定的隱私頁面裡允許 Voltip 使用麥克風；如果那裡已經顯示允許，請關閉後重新開啟。",
       request: "去授權",
@@ -3860,7 +3863,8 @@ export const zhTW: Messages = {
             "{key} 無法單獨觸發：需要在「系統設定 › 隱私與安全性 › 輔助功能」裡重新允許 Voltip，允許後自動恢復",
           display: "{key} 暫時無法單獨觸發：與 X 伺服器的連線斷開了，正在重新連線",
         },
-        unavailable: "目前的工作階段不支援單鍵觸發（純 Wayland 下只能使用組合鍵）",
+        unavailable:
+          "純 Wayland 工作階段不支援單鍵觸發。請在系統設定中為 Voltip 的指令綁定快速鍵，指令見「設定 › 說話 › 按鍵」的「更多選項」。",
         key: {
           right_ctrl: "右 Ctrl",
           right_alt: "右 Alt",

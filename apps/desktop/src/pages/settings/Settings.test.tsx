@@ -1399,9 +1399,11 @@ describe("Settings · 热键", () => {
         "当前会话不允许应用设置全局快捷键",
       );
     });
-    // No input hook on pure Wayland: the single-key row says so and offers nothing.
+    // No input hook on pure Wayland: the single-key row says so, names what works there (no key
+    // combination does either) and offers nothing.
     const solo = screen.getByTestId("solo-key");
-    expect(solo).toHaveTextContent("当前会话不支持单键触发");
+    expect(solo).toHaveTextContent("纯 Wayland 会话不支持单键触发");
+    expect(solo).toHaveTextContent("请在系统设置中为 Voltip 的命令绑定快捷键");
     expect(within(solo).getByRole("combobox", { name: "单键触发的按键" })).toBeDisabled();
     expect(within(caps).getByTestId("capability-hold")).toHaveTextContent("不支持");
     expect(within(caps).getByTestId("capability-command")).toHaveTextContent(

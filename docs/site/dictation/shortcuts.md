@@ -4,7 +4,7 @@ description: The dictation keys, the three ways to speak (talk, translate, assis
 
 # Shortcuts and recording modes
 
-Dictation starts with a key that works in any app. By default this is a single key: <kbd>Right Alt</kbd> on Windows and Linux, <kbd>Right Option</kbd> on a Mac. Press it once to start and once more to stop. Where the keyboard layout uses Right Alt as AltGr, the key is <kbd>Right Ctrl</kbd>. The shortcut <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> works as well.
+Dictation starts with a key that works in any app. By default this is a single key: <kbd>Right Alt</kbd> on Windows and Linux (X11), <kbd>Right Option</kbd> on a Mac. Press it once to start and once more to stop. Where the keyboard layout uses Right Alt as AltGr, the key is <kbd>Right Ctrl</kbd>. The shortcut <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> works as well.
 
 After an update from an earlier version, Voltip adds the keys that are missing, the same ones as on a new installation: the single key if you had none, and the keys for Translate and the assistant (except in a pure Wayland session). If you already dictate with <kbd>Right Shift</kbd>, the second key for Translate is <kbd>Left Shift</kbd>. Your existing shortcuts stay as they were. Earlier versions recorded while you held the key; after the update you press once to start and once more to stop. To hold the key again, change the [recording mode](#recording-modes); if you had chosen **Hold or press**, it stays. The **New keys** notice on the home page lists the keys, and its **Change keys** button opens the settings. All this happens only once: keys and a recording mode you change later are left alone.
 
@@ -168,4 +168,4 @@ A pure Wayland session does not let apps register global shortcuts or watch sing
 | `voltip-desktop --learn-selection` | [Learns from the selected text](/recognition/dictionary#learn-from-selection) |
 | `voltip-desktop --home-toggle` | Starts a [smart home command](/dictation/smart-home), or ends it and sends it to Home Assistant <StatusTag status="building" /> |
 
-When Voltip runs as an AppImage, use the AppImage's path instead of `voltip-desktop`; **Settings → Speaking → Keys → More options** shows the exact commands. In a session that runs X11 apps through XWayland, the shortcut works only while an X11 window has the focus, so a system shortcut is the reliable choice there as well.
+When Voltip runs as an AppImage, use the AppImage's path instead of `voltip-desktop`; **Settings → Speaking → Keys → More options** shows the exact commands. In a session that runs X11 apps through XWayland, the single key and the shortcuts may work only while an X11 window has the focus, depending on the desktop, so a system shortcut is the reliable choice there as well.

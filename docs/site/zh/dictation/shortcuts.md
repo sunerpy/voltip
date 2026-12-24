@@ -4,7 +4,7 @@ description: 听写按键、三种说话方式（说话、翻译、AI 助手）�
 
 # 快捷键与录音方式
 
-听写通过一个按键开始，在任意应用中都可以使用。默认使用单个按键：Windows 和 Linux 上是 <kbd>右 Alt</kbd>，Mac 上是 <kbd>右 Option</kbd>，按一下开始，再按一下结束。键盘布局把右 Alt 用作 AltGr 时，改用 <kbd>右 Ctrl</kbd>。组合键 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> 同样可用。
+听写通过一个按键开始，在任意应用中都可以使用。默认使用单个按键：Windows 和 Linux（X11）上是 <kbd>右 Alt</kbd>，Mac 上是 <kbd>右 Option</kbd>，按一下开始，再按一下结束。键盘布局把右 Alt 用作 AltGr 时，改用 <kbd>右 Ctrl</kbd>。组合键 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> 同样可用。
 
 从之前的版本更新后，Voltip 会补上缺少的按键，与新安装相同：没有设置单个按键时补上单个按键，并加上翻译和 AI 助手的按键（纯 Wayland 会话除外）。已经用 <kbd>右 Shift</kbd> 听写时，翻译的第二键是 <kbd>左 Shift</kbd>。原有的快捷键保持不变。之前版本默认按住说话，更新后改为按一下开始、再按一下结束；需要按住说话时，可以在[录音方式](#录音方式)中改回。选择过「按住或按一下」的保持不变。首页的「按键已更新」提示列出这些按键，点「更改按键」可以修改。这些改动只进行一次，之后更改或清除的按键和录音方式不会再变。
 
@@ -168,4 +168,4 @@ Windows 有时会停止 Voltip 对单个按键的监听，例如电脑一时非�
 | `voltip-desktop --learn-selection` | [从选中文字学习](/zh/recognition/dictionary#从选中文字学习) |
 | `voltip-desktop --home-toggle` | 开始一条[智能家居指令](/zh/dictation/smart-home)，或结束录音并把指令交给 Home Assistant <StatusTag status="building" /> |
 
-以 AppImage 运行时，把 `voltip-desktop` 换成 AppImage 的路径；「设置 → 说话 → 按键 → 更多选项」会显示完整命令。在通过 XWayland 运行 X11 应用的会话中，组合键只在 X11 窗口获得焦点时有效，因此同样建议使用系统快捷键。
+以 AppImage 运行时，把 `voltip-desktop` 换成 AppImage 的路径；「设置 → 说话 → 按键 → 更多选项」会显示完整命令。在通过 XWayland 运行 X11 应用的会话中，单个按键和组合键可能只在 X11 窗口获得焦点时有效，取决于桌面环境，因此同样建议使用系统快捷键。
