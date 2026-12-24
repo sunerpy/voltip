@@ -14,14 +14,22 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-function reduced(): boolean {
-  return (
-    document.documentElement.dataset.reduceMotion === "true" || systemPrefersReducedMotion(window)
-  );
+/** How much may move: everything; nothing, though light may come and go (the system asks for less
+ *  motion, as Windows Server does for speed); or nothing at all (减少动效 is on in the app). */
+export type Motion = "full" | "fades" | "none";
+
+function motion(): Motion {
+  const own = document.documentElement.dataset.reduceMotion;
+  if (own === "true") return "none";
+  return own === "system" || systemPrefersReducedMotion(window) ? "fades" : "full";
 }
 
-/** Whether to stand still: the system asks for less motion, or 减少动态效果 is on. tokens.css stops
- *  the animations by itself; this is for motion a component draws from live values. */
+export function useMotion(): Motion {
+  return useSyncExternalStore(subscribe, motion, () => "full");
+}
+
+/** Whether to stand still: the system asks for less motion, or 减少动效 is on. tokens.css stops the
+ *  animations by itself; this is for motion a component draws from live values. */
 export function useReducedMotion(): boolean {
-  return useSyncExternalStore(subscribe, reduced, () => false);
+  return useMotion() !== "full";
 }

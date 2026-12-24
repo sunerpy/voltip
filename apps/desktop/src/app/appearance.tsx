@@ -98,7 +98,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       density: local.density,
       fontSizePx: local.fontSizePx,
       glassTransparency: local.glassTransparency,
-      reduceMotion: local.reduceMotion || systemReducedMotion,
+      reduceMotion: local.reduceMotion || (systemReducedMotion ? "system" : false),
     });
   }, [resolvedTheme, local, systemReducedMotion]);
 

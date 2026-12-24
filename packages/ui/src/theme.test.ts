@@ -749,6 +749,20 @@ describe("the home page's guide", () => {
     for (const accent of ACCENT_IDS) expect(value("light", "key-main-cast", accent)).toBe(cast);
   });
 
+  it("less motion stops every animation, but for what only fades when it is the system that asks", () => {
+    const own = tokens.indexOf('\n:root[data-reduce-motion="true"] *,');
+    const system = tokens.indexOf('\n:root[data-reduce-motion="system"] :not([data-fades]),');
+    expect(own).toBeGreaterThan(0);
+    expect(system).toBeGreaterThan(own);
+    const block = tokens.slice(own, tokens.indexOf("\n}", own));
+    for (const what of ["*", "*::before", "*::after"])
+      expect(block).toContain(`:root[data-reduce-motion="true"] ${what}`);
+    for (const what of [":not([data-fades])", "*::before", "*::after"])
+      expect(block).toContain(`:root[data-reduce-motion="system"] ${what}`);
+    expect(block).toContain("animation: none !important;");
+    expect(block).toContain("transition: none !important;");
+  });
+
   // WebView2 goes on drawing the page of a window in the tray (`useWindowSeen`).
   it("the resting microphone holds its breath in a window that nobody sees", () => {
     expect(rule("\n:root[data-unseen] :is(.mic-halo, .mic-ripple)")).toContain(
@@ -1124,7 +1138,11 @@ describe("theme helpers", () => {
     expect(style.getPropertyValue("--ui-font-size")).toBe(`${FONT_SIZE_MAX}px`);
     expect(Number(style.getPropertyValue("--type-scale"))).toBeCloseTo(FONT_SIZE_MAX / 14, 3);
     expect(Number(style.getPropertyValue("--glass-k"))).toBeCloseTo(0.5 / 0.7, 3);
+    // The system asked for it: what only fades goes on (`data-fades`).
+    applyAppearance({ ...appearance, reduceMotion: "system" });
+    expect(document.documentElement.dataset.reduceMotion).toBe("system");
     applyAppearance(appearance);
+    expect(document.documentElement.dataset.reduceMotion).toBe("false");
     expect(document.documentElement.dataset.accent).toBe("default");
     expect(style.getPropertyValue("--ui-font-size")).toBe("14px");
     expect(style.getPropertyValue("--type-scale")).toBe("1");

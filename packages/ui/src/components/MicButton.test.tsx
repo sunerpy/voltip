@@ -7,7 +7,43 @@ import { MIC_BUTTON_STATES, MicButton } from "./MicButton";
 const rings = () => [...document.querySelectorAll<HTMLElement>("[data-ring]")];
 const ringSizes = () => rings().map((ring) => ring.style.transform);
 const breathing = () => [...document.querySelectorAll<HTMLElement>('[class*="vt-ripple"]')];
+const fading = () => [...document.querySelectorAll<HTMLElement>('[class*="vt-glow"]')];
+const rising = (values: number[]) =>
+  values.slice(1).every((value, i) => value > (values[i] ?? Number.NaN));
 const turning = () => document.querySelectorAll('[class*="vt-spin"]');
+
+/** The system's own setting for less motion, for as long as `body` runs. */
+function withSystemMotion(
+  body: (change: (reduced: boolean) => void, listening: () => number) => void,
+) {
+  const original = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  let matches = true;
+  const listeners = new Set<() => void>();
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (query: string) => ({
+      get matches() {
+        return matches && query === "(prefers-reduced-motion: reduce)";
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }),
+  });
+  try {
+    body(
+      (reduced) => {
+        act(() => {
+          matches = reduced;
+          for (const listener of listeners) listener();
+        });
+      },
+      () => listeners.size,
+    );
+  } finally {
+    if (original === undefined) delete (window as { matchMedia?: unknown }).matchMedia;
+    else Object.defineProperty(window, "matchMedia", original);
+  }
+}
 
 describe("MicButton", () => {
   afterEach(() => {
@@ -186,32 +222,56 @@ describe("MicButton", () => {
   });
 
   it("stands still when the system asks for less motion, and follows a change of it", () => {
-    const original = Object.getOwnPropertyDescriptor(window, "matchMedia");
-    let matches = true;
-    const listeners = new Set<() => void>();
-    Object.defineProperty(window, "matchMedia", {
-      configurable: true,
-      value: (query: string) => ({
-        get matches() {
-          return matches && query === "(prefers-reduced-motion: reduce)";
-        },
-        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
-        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
-      }),
-    });
-    try {
+    withSystemMotion((change, listening) => {
       const { unmount } = render(<MicButton state="transcribing" />);
       expect(turning()).toHaveLength(0);
-      act(() => {
-        matches = false;
-        for (const listener of listeners) listener();
-      });
+      change(false);
       expect(turning()).toHaveLength(1);
       unmount();
-      expect(listeners.size).toBe(0);
-    } finally {
-      if (original === undefined) delete (window as { matchMedia?: unknown }).matchMedia;
-      else Object.defineProperty(window, "matchMedia", original);
+      expect(listening()).toBe(0);
+    });
+  });
+
+  // Windows Server, and many a remote desktop, turn the animations off for speed: their WebView2
+  // reports prefers-reduced-motion, and the resting microphone showed nothing at all there.
+  it("regression: where the system turned the animations off, it breathes by light alone", () => {
+    withSystemMotion((change) => {
+      const { rerender } = render(<MicButton state="idle" />);
+      expect(breathing()).toHaveLength(0);
+      expect(fading()).toHaveLength(3);
+      // Nothing moves: each ring keeps its place, and they light up from the ball outwards.
+      const places = fading().map((ring) =>
+        Number(/^scale\(([\d.]+)\)$/.exec(ring.style.transform)?.[1]),
+      );
+      expect(rising(places)).toBe(true);
+      expect(Math.max(...places)).toBeLessThanOrEqual(1.4);
+      const delays = fading().map((ring) => Number.parseInt(ring.style.animationDelay, 10));
+      expect(rising(delays)).toBe(true);
+      const halo = document.querySelector(".mic-halo");
+      expect(halo?.className).toContain("vt-dim");
+      for (const part of [...fading(), halo]) expect(part).toHaveAttribute("data-fades");
+      rerender(<MicButton state="recording" />);
+      expect(fading()).toHaveLength(0);
+      rerender(<MicButton state="idle" disabled />);
+      expect(fading()).toHaveLength(0);
+      // 减少动效 in the app itself: still, whatever the system says.
+      document.documentElement.dataset["reduceMotion"] = "true";
+      rerender(<MicButton state="idle" />);
+      change(true);
+      expect([...breathing(), ...fading()]).toHaveLength(0);
+      expect(document.querySelector("[data-fades]")).toBeNull();
+    });
+  });
+
+  it("what a page without motion keeps only changes how strongly it is drawn", () => {
+    const css = readFileSync(resolve(__dirname, "../tokens.css"), "utf8");
+    for (const name of ["vt-glow", "vt-dim"]) {
+      const start = css.indexOf(`@keyframes ${name} {`);
+      expect(start).toBeGreaterThan(0);
+      const frames = css.slice(start, css.indexOf("\n}", start));
+      expect(new Set([...frames.matchAll(/([\w-]+): /g)].map((m) => m[1]))).toEqual(
+        new Set(["opacity"]),
+      );
     }
   });
 });

@@ -37,7 +37,8 @@ export interface Appearance {
   fontSizePx: number;
   /** 玻璃通透度, 0–100: how much of the canvas the panels of the glass themes let through. */
   glassTransparency: number;
-  reduceMotion: boolean;
+  /** Stand still: the user's own switch, or `system` when only the system asks for less motion. */
+  reduceMotion: boolean | "system";
 }
 
 export const FONT_SIZE_MIN = 12;
@@ -112,7 +113,7 @@ export function applyAppearance(
   applyTheme(appearance.theme, root);
   root.dataset.accent = appearance.accent;
   root.dataset.density = appearance.density;
-  root.dataset.reduceMotion = appearance.reduceMotion ? "true" : "false";
+  root.dataset.reduceMotion = String(appearance.reduceMotion);
   const size = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, appearance.fontSizePx));
   root.style.setProperty("--ui-font-size", `${size}px`);
   root.style.setProperty(

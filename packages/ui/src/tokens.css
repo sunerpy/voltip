@@ -2392,9 +2392,14 @@
   --card-pad: 16px;
   --card-gap: 12px;
 }
+/* 减少动效 stops everything. When only the system asks (Windows Server turns animations off for speed),
+   what does no more than fade goes on. */
 :root[data-reduce-motion="true"] *,
 :root[data-reduce-motion="true"] *::before,
-:root[data-reduce-motion="true"] *::after {
+:root[data-reduce-motion="true"] *::after,
+:root[data-reduce-motion="system"] :not([data-fades]),
+:root[data-reduce-motion="system"] *::before,
+:root[data-reduce-motion="system"] *::after {
   animation: none !important;
   transition: none !important;
 }
@@ -2801,7 +2806,7 @@
   background: color-mix(in srgb, var(--mic-hue) var(--mic-halo), transparent);
   box-shadow: var(--mic-well);
 }
-/* A ring that leaves the resting ball and fades: `vt-ripple`. */
+/* A ring that leaves the resting ball and fades (`vt-ripple`), or lights up in its place (`vt-glow`). */
 @utility mic-ripple {
   border: 1.5px solid color-mix(in srgb, var(--mic-pulse) 52%, transparent);
   border-radius: 50%;
@@ -2921,6 +2926,26 @@
   }
   45% {
     transform: scale(1.05);
+    opacity: 1;
+  }
+}
+/* The same without motion: rings that keep their places light up one after the other. */
+@keyframes vt-glow {
+  0%,
+  62%,
+  100% {
+    opacity: 0;
+  }
+  24% {
+    opacity: var(--glow);
+  }
+}
+@keyframes vt-dim {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  30% {
     opacity: 1;
   }
 }
