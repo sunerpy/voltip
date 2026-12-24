@@ -2890,6 +2890,19 @@ impl DictationEngine {
         }
     }
 
+    /// The press that started the recording belonged to a shortcut of another application
+    /// (docs/dictation.md §13.1): the recording is discarded as [`Self::cancel`] does it, and the
+    /// phase goes back to `Idle` at once. Text that is already in the application is still reported:
+    /// it stays there.
+    pub fn discard(&mut self) -> Result<Vec<Effect>, DictationError> {
+        let mut effects = self.cancel()?;
+        if self.status.phase == DictationPhase::CANCELLED {
+            effects.retain(|effect| !matches!(effect, Effect::Status(_)));
+            effects.extend(self.dismiss_now());
+        }
+        Ok(effects)
+    }
+
     /// `live_inject` (docs/dictation.md §12, §14.3) is cancelled: the queued sentences are dropped;
     /// the one with the injector goes out only if its paste had begun — then it counts. The
     /// session ends aborted on a blocking thread, after that sentence. The `Cancelled` phase.

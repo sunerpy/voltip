@@ -1632,6 +1632,31 @@ enum ActivationTimer {
     /// The edit key has been up for the release grace (docs/dictation.md §19 `AfterKeyUp`): the
     /// X11 grab is over, the copy chord can reach the application.
     CaptureKeyUp { session: u64 },
+    /// The lone key of the take that is undecided `since` then was held for [`decides_after`] and
+    /// nothing joined it: the take is a dictation.
+    Decided { since: u64 },
+}
+
+/// How long the pill waits for what a held lone key is for (docs/dictation.md §13.1). In `Toggle` a
+/// press is let go of at once, and one that is held most likely waits for a second key; elsewhere
+/// holding the key is how one speaks, and the pill is missed sooner.
+const fn decides_after(activation: Activation) -> Duration {
+    match activation {
+        Activation::Toggle => Duration::from_millis(500),
+        Activation::Hold | Activation::HoldOrToggle => Duration::from_millis(300),
+    }
+}
+
+/// A shortcut that takes the key of a recording younger than this was a shortcut from the start
+/// (docs/dictation.md §13.1): the take goes without a word. After it, something was said.
+const SHORTCUT_WITHIN_MS: u64 = 1_500;
+
+/// A take whose lone key is down and has said nothing more ([`crate::dictation::DictationStatus::undecided`]).
+struct Undecided {
+    /// When the take started.
+    since: u64,
+    /// Ends the wait after [`decides_after`].
+    timer: tokio::task::JoinHandle<()>,
 }
 
 /// A stop waiting out `Settings.extra_recording_ms` (docs/dictation.md §13).
@@ -1672,6 +1697,8 @@ struct ActivationState {
     capture: Option<tokio::task::JoinHandle<()>>,
     /// The key whose press ended the take and is still down (docs/dictation.md §14.3).
     end_key: Option<TakeKind>,
+    /// What the take is for is not known yet; stamped onto the statuses like `locked`.
+    undecided: Option<Undecided>,
 }
 
 impl ActivationState {
@@ -1688,6 +1715,7 @@ impl ActivationState {
             deferred_stop: None,
             capture: None,
             end_key: None,
+            undecided: None,
         }
     }
 
@@ -1716,6 +1744,11 @@ impl ActivationState {
         if let Some(t) = self.capture.take() {
             t.abort();
         }
+    }
+
+    /// What the take is for is known; `true` when it was not until now.
+    fn decide(&mut self) -> bool {
+        self.undecided.take().map(|undecided| undecided.timer.abort()).is_some()
     }
 
     /// Drop a deferred stop (cancelled, superseded or fired); `true` when there was one.
@@ -2730,6 +2763,17 @@ impl Runtime {
         self.cancel_now(by)
     }
 
+    /// The recording was the start of another application's shortcut (docs/dictation.md §13.1): it
+    /// goes, and the interface is back where it was. Nobody asked for a take, so none is reported
+    /// cancelled.
+    fn drop_shortcut(&mut self, by: &'static str) -> Result<(), CoreError> {
+        self.activation.take_deferred();
+        let effects = self.dictation.discard()?;
+        self.log_take("dropped: its key was part of a shortcut", by);
+        self.apply_dictation(effects);
+        Ok(())
+    }
+
     fn cancel_now(&mut self, by: &'static str) -> Result<(), CoreError> {
         let running = matches!(self.dictation.status().phase, DictationPhase::Listening { .. } | DictationPhase::Processing { .. });
         let effects = self.dictation.cancel()?;
@@ -2806,6 +2850,9 @@ impl Runtime {
         if chorded {
             return self.key_chorded(edge, purpose);
         }
+        if purpose == TakeKind::Dictation && edge.source == EdgeSource::Hotkey && !edge.pressed {
+            self.decide();
+        }
         let Some(phase) = self.phase_for_edge(purpose, edge) else {
             tracing::info!(purpose = purpose.as_str(), pressed = edge.pressed, "hotkey edge dropped: it says nothing about the take that is running");
             if !edge.pressed && edge.source != EdgeSource::Cli {
@@ -2850,6 +2897,28 @@ impl Runtime {
         result
     }
 
+    /// A take starts with its lone key down, and is a dictation for now: a second key may join it, or
+    /// any other key, which makes it a shortcut (docs/dictation.md §13.1). The edges do not say whether
+    /// it is the lone key or the chord of the dictation; a chord is let go of as soon, and the pill
+    /// comes then.
+    fn await_decision(&mut self) {
+        self.activation.decide();
+        let since = now_ms();
+        let (tx, wait) = (self.act_tx.clone(), decides_after(self.settings.activation));
+        let timer = tokio::spawn(async move {
+            tokio::time::sleep(wait).await;
+            let _ = tx.send(ActivationTimer::Decided { since }).await;
+        });
+        self.activation.undecided = Some(Undecided { since, timer });
+    }
+
+    /// The take is what it was started as: the interface is told, if it did not know.
+    fn decide(&mut self) {
+        if self.activation.decide() {
+            self.emit_dictation_status();
+        }
+    }
+
     /// The key of `purpose` is up: a text that waits for it goes out.
     fn end_key_up(&mut self, purpose: TakeKind) {
         if self.activation.end_key.take_if(|key| *key == purpose).is_some() {
@@ -2869,6 +2938,15 @@ impl Runtime {
             && let Some(held) = key_hold(edge, true, false)
         {
             self.dictation.set_key_held(held);
+        }
+        // A second key asked for a translation or for the assistant: that take was wanted, and its end
+        // is told.
+        if intents.contains(&Intent::Cancel)
+            && self.dictation.status().kind == TakeKind::Dictation
+            && let DictationPhase::Listening { started_at, .. } = self.dictation.status().phase
+            && now_ms().saturating_sub(started_at) < SHORTCUT_WITHIN_MS
+        {
+            return self.drop_shortcut(edge.source.as_str());
         }
         self.apply_intents(intents, purpose, edge.source)
     }
@@ -2908,7 +2986,17 @@ impl Runtime {
     /// selection (docs/dictation.md §19.1: at once, or once the key that is held is up).
     fn retarget(&mut self, kind: TakeKind, held: Vec<Modifier>) -> Result<(), DictationError> {
         let driver = self.driver();
-        let effects = self.dictation.retarget(kind, held)?;
+        // Known before the status of the new kind goes out: the pill comes up with that kind.
+        let waited = self.activation.decide();
+        let effects = match self.dictation.retarget(kind, held) {
+            Ok(effects) => effects,
+            Err(e) => {
+                if waited {
+                    self.emit_dictation_status();
+                }
+                return Err(e);
+            }
+        };
         self.activation.driver = Some(driver);
         self.activation.disarm_capture();
         self.apply_dictation(effects);
@@ -3034,8 +3122,12 @@ impl Runtime {
 
     /// Start a take of `kind` that `driver`'s key drives.
     fn start_take(&mut self, kind: TakeKind, driver: TakeKind, source: EdgeSource) -> Result<(), CoreError> {
-        // Known before the first status goes out: the machines follow it.
+        // Known before the first status goes out: the machines follow it, and so does the pill.
         let before = self.activation.driver.replace(driver);
+        let lone = driver == TakeKind::Dictation && source == EdgeSource::Hotkey && self.settings.solo_key.is_some();
+        if lone && kind == TakeKind::Dictation && self.activation.machine_ref(driver).is_held() {
+            self.await_decision();
+        }
         let started = match kind {
             TakeKind::Dictation => self.dictation_start(),
             TakeKind::Edit | TakeKind::Ask => self.selection_take_start(kind, driver, source),
@@ -3046,6 +3138,7 @@ impl Runtime {
             self.log_take("started", source.as_str());
         } else {
             self.activation.driver = before;
+            self.activation.decide();
             self.activation.machine(driver).on_start_failed();
         }
         started
@@ -3087,6 +3180,12 @@ impl Runtime {
                 }
                 self.arm_grace();
                 result
+            }
+            ActivationTimer::Decided { since } => {
+                if self.activation.undecided.as_ref().is_some_and(|undecided| undecided.since == since) {
+                    self.decide();
+                }
+                Ok(())
             }
             ActivationTimer::CaptureKeyUp { session } => {
                 self.activation.capture = None;
@@ -3723,10 +3822,17 @@ impl Runtime {
                 Effect::Status(status) => {
                     let mut status = *status;
                     self.follow_remote_take(&mut status);
-                    // The lock lives in the runtime; a phase that is not `Listening` ends it.
+                    // The lock lives in the runtime, and so does what the take is for; a phase that
+                    // is not `Listening` ends both.
                     match &mut status.phase {
-                        DictationPhase::Listening { locked, .. } => *locked = self.activation.locked,
-                        _ => self.activation.locked = false,
+                        DictationPhase::Listening { locked, .. } => {
+                            *locked = self.activation.locked;
+                            status.undecided = self.activation.undecided.is_some();
+                        }
+                        _ => {
+                            self.activation.locked = false;
+                            self.activation.decide();
+                        }
                     }
                     let hint = if self.activation.deferred_stop.is_some() { PhaseHint::Processing } else { PhaseHint::from(&status.phase) };
                     // docs/dictation.md §31: an import waits at its next segment while a take runs.

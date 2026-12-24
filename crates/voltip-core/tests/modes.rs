@@ -250,6 +250,13 @@ impl Node {
         assert!(self.seen.iter().all(|s| s.session == session), "{what}: one session: {:?}", self.seen);
     }
 
+    /// The press has said what it is for: a take of `kind`, which the pill shows from here on.
+    async fn decided(&mut self, kind: TakeKind) {
+        let shown = self.status(|s| !s.undecided).await;
+        assert_eq!(shown.kind, kind, "the first take the pill shows: {shown:?}");
+        assert!(matches!(shown.phase, DictationPhase::Listening { .. }), "{shown:?}");
+    }
+
     /// `end` is how a take of `kind` ends: written into the application, or shown.
     fn check_end(&self, kind: TakeKind, end: &DictationStatus, what: &str) {
         assert_eq!(end.kind, kind, "{what}");
@@ -287,6 +294,9 @@ async fn the_main_key_and_a_second_key_drive_all_three_kinds_in_every_mode() {
             match activation {
                 Activation::Hold => {}
                 Activation::Toggle => {
+                    if kind == DICTATE {
+                        node.decided(DICTATE).await;
+                    }
                     node.quiet(Duration::from_millis(150), &what).await;
                     node.press(DICTATE).await;
                     node.release(DICTATE).await;
@@ -355,6 +365,7 @@ async fn a_second_key_next_to_a_press_that_ended_the_take_is_ignored() {
     node.press(DICTATE).await;
     node.recording(DICTATE).await;
     node.release(DICTATE).await;
+    node.decided(DICTATE).await;
     node.join(TRANSLATE).await;
     node.quiet(Duration::from_millis(150), "no press is held").await;
     node.press(DICTATE).await;
@@ -378,6 +389,122 @@ async fn another_key_after_the_second_one_cancels_the_take() {
     let end = node.ended().await;
     assert!(matches!(end.phase, DictationPhase::Cancelled { .. }), "{end:?}");
     assert!(node.history.is_empty() && node.injector.injected().is_empty());
+}
+
+/// Right Alt held next to another key is a shortcut of the application in front, and nobody asked for
+/// a take. On 2026-12-25 four presses out of five on one Windows computer had another key 208 to
+/// 283 ms after them; each showed the pill as a dictation and then 「已取消录音」 for 2.5 s. The pill
+/// waits, and the take goes without a word.
+#[tokio::test]
+async fn regression_a_press_that_becomes_a_shortcut_shows_nothing() {
+    for activation in [Activation::Toggle, Activation::Hold, Activation::HoldOrToggle] {
+        let mut node = Start::default().existing(activation).await;
+        node.press(DICTATE).await;
+        node.recording(DICTATE).await;
+        // At once: the wait for a second key is over 300 ms after the press.
+        node.send(CoreCommand::HotkeyEdge { pressed: false, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: DICTATE, chorded: true, joined: None }).await;
+        node.status(|s| s.phase == DictationPhase::Idle).await;
+        let (idle, before) = node.seen.split_last().unwrap();
+        assert!(before.iter().all(|s| s.undecided && matches!(s.phase, DictationPhase::Listening { .. })), "{activation:?}: {before:?}");
+        assert!(!idle.undecided, "{activation:?}");
+        node.quiet(Duration::from_millis(600), "nothing comes after it").await;
+        assert!(node.history.is_empty() && node.injector.injected().is_empty(), "{activation:?}");
+        // The next press is a take like any other.
+        node.seen.clear();
+        node.press(DICTATE).await;
+        node.recording(DICTATE).await;
+        node.release(DICTATE).await;
+        node.decided(DICTATE).await;
+    }
+}
+
+/// The same press shows as what it turns out to be for: a second key's kind from the first moment,
+/// a dictation once the key is up or was down for a while. Nothing of it costs a recorded word: the
+/// microphone is open before the pill is.
+#[tokio::test]
+async fn regression_the_pill_waits_until_the_press_says_what_it_is_for() {
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    let end = async |node: &mut Node| {
+        node.press(DICTATE).await;
+        node.release(DICTATE).await;
+        node.ended().await;
+        node.dismiss().await;
+    };
+    for kind in [TRANSLATE, ASK] {
+        node.press(DICTATE).await;
+        assert!(node.recording(DICTATE).await.undecided, "{kind:?}");
+        node.join(kind).await;
+        node.decided(kind).await;
+        node.release(DICTATE).await;
+        end(&mut node).await;
+    }
+    node.press(DICTATE).await;
+    assert!(node.recording(DICTATE).await.undecided);
+    node.release(DICTATE).await;
+    node.decided(DICTATE).await;
+    end(&mut node).await;
+
+    // Held on: a dictation, sooner where the key is held for as long as one speaks.
+    for (activation, at_least, at_most) in [(Activation::Toggle, 400, 2_000), (Activation::Hold, 200, 2_000)] {
+        let mut node = Start::default().existing(activation).await;
+        let pressed = Instant::now();
+        node.press(DICTATE).await;
+        node.decided(DICTATE).await;
+        let waited = pressed.elapsed().saturating_sub(EDGE_GAP);
+        assert!((at_least..at_most).contains(&u64::try_from(waited.as_millis()).unwrap()), "{activation:?}: {waited:?}");
+        // The second key still counts.
+        node.join(ASK).await;
+        node.recording(ASK).await;
+    }
+
+    // A press that waited for the last take is as undecided as any other when its take starts. (In
+    // `toggle` the last text waits for that key to go up, so no take starts while it is down.)
+    let slow = FakeTranscriber::slow(FAKE_TRANSCRIPT, Duration::from_millis(400));
+    let mut node = Start { transcriber: slow, ..Start::default() }.existing(Activation::Hold).await;
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.release(DICTATE).await;
+    node.status(|s| matches!(s.phase, DictationPhase::Processing { .. })).await;
+    node.press(DICTATE).await;
+    node.ended().await;
+    assert!(node.recording(DICTATE).await.undecided, "its key is still down");
+    node.release(DICTATE).await;
+    node.decided(DICTATE).await;
+
+    // A chord is typed as a whole, and the interface and the command line hold no key.
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    for source in [EdgeSource::Cli, EdgeSource::Ui] {
+        node.key(true, source, DICTATE, false, None).await;
+        assert!(!node.recording(DICTATE).await.undecided, "{source:?}");
+        node.answered(CoreCommand::DictationCancel).await.unwrap();
+        node.dismiss().await;
+    }
+    node.answered(CoreCommand::SetSoloKey(None)).await.unwrap();
+    node.press(DICTATE).await;
+    assert!(!node.recording(DICTATE).await.undecided, "no lone key is set");
+}
+
+/// A second key without an AI service leaves a dictation: the pill shows it at once.
+#[tokio::test]
+async fn a_second_key_that_is_refused_leaves_the_dictation_on_screen() {
+    let mut node = Start { llm: false, ..Start::default() }.existing(Activation::Toggle).await;
+    node.press(DICTATE).await;
+    assert!(node.recording(DICTATE).await.undecided);
+    node.join(ASK).await;
+    node.decided(DICTATE).await;
+}
+
+/// Someone who holds the key and has been speaking for a while touches another key: what was said is
+/// lost, and that is said.
+#[tokio::test]
+async fn a_shortcut_after_some_speech_says_that_the_take_was_cancelled() {
+    let mut node = Start::default().existing(Activation::Hold).await;
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    tokio::time::sleep(Duration::from_millis(1_600)).await;
+    node.key(false, EdgeSource::Hotkey, DICTATE, true, None).await;
+    let end = node.ended().await;
+    assert_eq!(end.phase, DictationPhase::CANCELLED);
 }
 
 /// A press while the last take is processed waits, and a second key gives what waits its kind.
@@ -556,6 +683,7 @@ async fn the_other_chords_leave_a_running_take_alone() {
     node.press(DICTATE).await;
     node.recording(DICTATE).await;
     node.release(DICTATE).await;
+    node.decided(DICTATE).await;
     for other in [TRANSLATE, ASK, TakeKind::Edit] {
         node.press(other).await;
         node.release(other).await;
@@ -830,13 +958,12 @@ async fn new_install(host: Option<HostKeys>, language: Option<Language>) -> (Set
 /// selection as well. Without word of the computer (a phone) no key is chosen.
 #[tokio::test]
 async fn a_new_install_starts_with_the_keys_for_its_computer() {
-    let combos = ModeKeys { translate_combo: Some(SoloCombo::RightShift), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() };
     let chords = ModeKeys { translate_hotkey: Some("Ctrl+Alt+Y".into()), ask_hotkey: Some("Ctrl+Alt+Q".into()), ..ModeKeys::default() };
     let x11 = HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false };
     let table = [
-        (WINDOWS, Some(SoloKey::RightAlt), combos.clone()),
-        (HostKeys { altgr: true, ..WINDOWS }, Some(SoloKey::RightCtrl), combos.clone()),
-        (HostKeys { host: KeyHost::Macos, ..WINDOWS }, Some(SoloKey::RightAlt), combos),
+        (WINDOWS, Some(SoloKey::RightAlt), combos(SoloCombo::RightShift, SoloCombo::Slash)),
+        (HostKeys { altgr: true, ..WINDOWS }, Some(SoloKey::RightCtrl), combos(SoloCombo::RightShift, SoloCombo::Space)),
+        (HostKeys { host: KeyHost::Macos, ..WINDOWS }, Some(SoloKey::RightAlt), combos(SoloCombo::RightShift, SoloCombo::Slash)),
         (x11, Some(SoloKey::RightAlt), chords.clone()),
         (HostKeys { altgr: true, ..x11 }, Some(SoloKey::RightCtrl), chords),
         (HostKeys { host: KeyHost::Wayland, ..x11 }, None, ModeKeys::default()),
@@ -893,7 +1020,7 @@ async fn regression_a_cleared_history_keeps_the_keys_and_the_target_languages() 
             assert!(!dir.path().join(SETTINGS_FILE_NAME).exists(), "{record}, {start}");
         }
         let pressed = Settings { activation: Activation::Toggle, ..before };
-        let kept = given(&with_solo(&pressed, SoloKey::RightAlt), combos(SoloCombo::RightShift));
+        let kept = given(&with_solo(&pressed, SoloKey::RightAlt), combos(SoloCombo::RightShift, SoloCombo::Slash));
         for start in ["the first start", "the next one"] {
             let node = Start { language: Some(Language::En), ..Start::default() }.over(dir.path()).await;
             assert_eq!(node.ui.settings, kept, "{record}, {start}");
@@ -960,7 +1087,7 @@ async fn an_existing_install_keeps_its_keys_until_it_asks_for_the_recommended_on
     std::fs::write(dir.path().join(SETTINGS_FILE_NAME), file.to_string()).unwrap();
     let mut node = Start { language: Some(Language::En), ..Start::default() }.over(dir.path()).await;
     let before = node.ui.settings.clone();
-    let with_keys = given(&with_solo(&old, SoloKey::RightAlt), combos(SoloCombo::RightShift));
+    let with_keys = given(&with_solo(&old, SoloKey::RightAlt), combos(SoloCombo::RightShift, SoloCombo::Slash));
     assert_eq!(before, with_keys, "every other key as it was, and English first whatever the interface speaks");
     assert!(!node.ui.recommended_keys);
 
@@ -968,13 +1095,14 @@ async fn an_existing_install_keeps_its_keys_until_it_asks_for_the_recommended_on
     let after = node.ui.settings.clone();
     assert!(node.ui.recommended_keys);
     assert_eq!((after.activation, after.solo_key), (Activation::Toggle, Some(SoloKey::RightAlt)));
-    assert_eq!((after.translate_combo, after.ask_combo), (Some(SoloCombo::RightShift), Some(SoloCombo::Space)));
+    assert_eq!((after.translate_combo, after.ask_combo), (Some(SoloCombo::RightShift), Some(SoloCombo::Slash)));
     assert_eq!((after.translate_hotkey.as_deref(), after.ask_hotkey.as_deref()), (None, None));
     assert_eq!(Settings { activation: before.activation, ..after }, before, "nothing but how a key drives a take was left to change");
     // The mode is in force at once: a press toggles.
     node.press(DICTATE).await;
     node.recording(DICTATE).await;
     node.release(DICTATE).await;
+    node.decided(DICTATE).await;
     node.quiet(Duration::from_millis(150), "toggle").await;
     node.press(DICTATE).await;
     node.release(DICTATE).await;
@@ -992,8 +1120,8 @@ async fn an_existing_install_keeps_its_keys_until_it_asks_for_the_recommended_on
 const X11: HostKeys = HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false };
 const WAYLAND: HostKeys = HostKeys { host: KeyHost::Wayland, ..X11 };
 
-fn combos(translate: SoloCombo) -> ModeKeys {
-    ModeKeys { translate_combo: Some(translate), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() }
+fn combos(translate: SoloCombo, ask: SoloCombo) -> ModeKeys {
+    ModeKeys { translate_combo: Some(translate), ask_combo: Some(ask), ..ModeKeys::default() }
 }
 
 fn chords(translate: Option<&str>, ask: Option<&str>) -> ModeKeys {
@@ -1055,20 +1183,21 @@ async fn cleared(host: HostKeys, dir: &Path) -> Settings {
 /// touches them, cleared ones included.
 #[tokio::test]
 async fn regression_an_update_gives_the_lone_key_and_its_second_keys_once() {
-    use SoloCombo::{LeftShift, RightShift};
+    use SoloCombo::{LeftShift, RightShift, Slash, Space};
     let macos = HostKeys { host: KeyHost::Macos, ..WINDOWS };
     let both = || chords(Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q"));
     let table = [
-        // The key a user has stays the main key.
-        (WINDOWS, Some(SoloKey::RightCtrl), SoloKey::RightCtrl, combos(RightShift)),
-        (WINDOWS, Some(SoloKey::MouseBack), SoloKey::MouseBack, combos(RightShift)),
-        (macos, Some(SoloKey::Fn), SoloKey::Fn, combos(RightShift)),
+        // The key a user has stays the main key. `/` next to Ctrl or Shift means something in most
+        // applications, so those two have the space bar for the assistant.
+        (WINDOWS, Some(SoloKey::RightCtrl), SoloKey::RightCtrl, combos(RightShift, Space)),
+        (WINDOWS, Some(SoloKey::MouseBack), SoloKey::MouseBack, combos(RightShift, Slash)),
+        (macos, Some(SoloKey::Fn), SoloKey::Fn, combos(RightShift, Slash)),
         // A key cannot join itself.
-        (WINDOWS, Some(SoloKey::RightShift), SoloKey::RightShift, combos(LeftShift)),
+        (WINDOWS, Some(SoloKey::RightShift), SoloKey::RightShift, combos(LeftShift, Space)),
         // Whoever has none gets the one a new install starts with.
-        (WINDOWS, None, SoloKey::RightAlt, combos(RightShift)),
-        (HostKeys { altgr: true, ..WINDOWS }, None, SoloKey::RightCtrl, combos(RightShift)),
-        (macos, None, SoloKey::RightAlt, combos(RightShift)),
+        (WINDOWS, None, SoloKey::RightAlt, combos(RightShift, Slash)),
+        (HostKeys { altgr: true, ..WINDOWS }, None, SoloKey::RightCtrl, combos(RightShift, Space)),
+        (macos, None, SoloKey::RightAlt, combos(RightShift, Slash)),
         // No second key can join the lone key here.
         (X11, Some(SoloKey::RightAlt), SoloKey::RightAlt, both()),
         (X11, None, SoloKey::RightAlt, both()),
@@ -1144,8 +1273,8 @@ async fn the_notice_of_new_keys_stays_until_it_is_closed() {
 async fn keys_that_could_not_be_used_wait_for_a_start_where_they_can() {
     let both = chords(Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q"));
     for (host, had, later, keys) in [
-        (None, Some(SoloKey::RightAlt), WINDOWS, combos(SoloCombo::RightShift)),
-        (None, None, WINDOWS, combos(SoloCombo::RightShift)),
+        (None, Some(SoloKey::RightAlt), WINDOWS, combos(SoloCombo::RightShift, SoloCombo::Slash)),
+        (None, None, WINDOWS, combos(SoloCombo::RightShift, SoloCombo::Slash)),
         (Some(WAYLAND), None, X11, both.clone()),
         (Some(WAYLAND), Some(SoloKey::RightAlt), X11, both),
     ] {
@@ -1218,7 +1347,7 @@ async fn a_chord_another_function_has_is_left_out() {
 #[tokio::test]
 async fn cleared_keys_of_a_new_install_do_not_come_back() {
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(ModeKeys::of(&started(WINDOWS, dir.path()).await), combos(SoloCombo::RightShift));
+    assert_eq!(ModeKeys::of(&started(WINDOWS, dir.path()).await), combos(SoloCombo::RightShift, SoloCombo::Slash));
     let without = cleared(WINDOWS, dir.path()).await;
     assert_eq!(started(WINDOWS, dir.path()).await, without);
 
@@ -1251,7 +1380,7 @@ async fn keys_that_could_not_be_saved_do_not_stop_the_start() {
     let blocker = dir.path().join(format!("{SETTINGS_FILE_NAME}.tmp"));
     std::fs::create_dir(&blocker).unwrap();
     let node = Start::default().over(dir.path()).await;
-    let with_keys = given(&old, combos(SoloCombo::RightShift));
+    let with_keys = given(&old, combos(SoloCombo::RightShift, SoloCombo::Slash));
     assert_eq!((&node.ui.settings, saved(dir.path())), (&with_keys, old));
     node.stop().await;
     std::fs::remove_dir(&blocker).unwrap();
@@ -1271,7 +1400,7 @@ async fn a_settings_file_put_back_follows_the_same_rule() {
     let without = cleared(WINDOWS, dir.path()).await;
     let copy_without = std::fs::read(&path).unwrap();
     std::fs::write(&path, copy).unwrap();
-    assert_eq!(started(WINDOWS, dir.path()).await, given(&old, combos(SoloCombo::RightShift)));
+    assert_eq!(started(WINDOWS, dir.path()).await, given(&old, combos(SoloCombo::RightShift, SoloCombo::Slash)));
     std::fs::write(&path, copy_without).unwrap();
     assert_eq!(started(WINDOWS, dir.path()).await, without);
 }

@@ -651,6 +651,11 @@ pub struct DictationStatus {
     /// kind, by the next start and by `Idle`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_selection: bool,
+    /// The lone key that started the take is still down and has said nothing more (docs/
+    /// dictation.md §13.1): a second key may make this another kind of take, and any other key makes
+    /// the press a shortcut. The recording runs; the pill waits. Stamped by the runtime.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undecided: bool,
 }
 
 impl DictationStatus {
@@ -668,6 +673,7 @@ impl DictationStatus {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }
     }
 }

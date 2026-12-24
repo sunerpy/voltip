@@ -430,10 +430,16 @@ async fn regression_a_chorded_trigger_cancels_its_take_through_the_core() {
     edge(&node, true, EdgeSource::Hotkey).await;
     wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { .. })).await;
     chord(&node).await;
-    let end = wait_phase(&mut node, DictationPhase::is_terminal).await;
-    assert!(matches!(end, DictationPhase::Cancelled { .. }), "{end:?}");
+    // Back to idle without a word: nobody asked for a take.
+    let end = wait_phase(&mut node, |p| !matches!(p, DictationPhase::Listening { .. })).await;
+    assert_eq!(end, DictationPhase::Idle);
     assert_eq!(transcriber.calls(), 0, "a chord is never recognised");
-    dismiss(&mut node).await;
+    // The device is closed on a thread of its own.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while audio.stops() == 0 {
+        assert!(Instant::now() < deadline, "the microphone is closed");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
 
     edge(&node, true, EdgeSource::Hotkey).await;
     wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { .. })).await;

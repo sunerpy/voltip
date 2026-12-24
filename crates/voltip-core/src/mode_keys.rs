@@ -189,6 +189,24 @@ pub struct HostKeys {
     pub altgr: bool,
 }
 
+/// The assistant's second key next to the lone key `solo` (docs/dictation.md §39.5). `/` is right
+/// beside the keys on the right, and no application or system has it with Alt or Option by default;
+/// the space bar opens a launcher with Option on many Macs and the window menu with Alt on Windows.
+/// With Ctrl or Shift it is the other way round: Ctrl + / comments a line out in editors, and
+/// Shift + / is the question mark.
+const fn recommended_ask_combo(solo: SoloKey) -> SoloCombo {
+    match solo {
+        SoloKey::RightCtrl | SoloKey::RightShift => SoloCombo::Space,
+        SoloKey::RightAlt | SoloKey::RightMeta | SoloKey::Fn | SoloKey::MouseMiddle | SoloKey::MouseBack | SoloKey::MouseForward => SoloCombo::Slash,
+    }
+}
+
+/// The second keys next to `solo`; a key cannot join itself.
+const fn recommended_combos(solo: SoloKey) -> ModeKeys {
+    let translate = if matches!(solo, SoloKey::RightShift) { SoloCombo::LeftShift } else { SoloCombo::RightShift };
+    ModeKeys { translate_combo: Some(translate), ask_combo: Some(recommended_ask_combo(solo)), translate_hotkey: None, ask_hotkey: None }
+}
+
 /// The chord of the translation where no second key can join the lone key.
 pub const RECOMMENDED_TRANSLATE_HOTKEY: &str = "Ctrl+Alt+Y";
 /// The chord of the assistant there.
@@ -215,16 +233,14 @@ impl RecommendedKeys {
             KeyHost::Macos => Some(SoloKey::RightAlt),
             KeyHost::Windows | KeyHost::X11 => Some(if host.altgr { SoloKey::RightCtrl } else { SoloKey::RightAlt }),
         };
-        let modes = if solo_key.is_none() {
-            ModeKeys::default()
-        } else if host.solo_combos {
-            ModeKeys { translate_combo: Some(SoloCombo::RightShift), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() }
-        } else {
-            ModeKeys {
+        let modes = match solo_key {
+            None => ModeKeys::default(),
+            Some(solo) if host.solo_combos => recommended_combos(solo),
+            Some(_) => ModeKeys {
                 translate_hotkey: Some(RECOMMENDED_TRANSLATE_HOTKEY.to_owned()),
                 ask_hotkey: Some(RECOMMENDED_ASK_HOTKEY.to_owned()),
                 ..ModeKeys::default()
-            }
+            },
         };
         Self { activation: Activation::Toggle, solo_key, modes }
     }
@@ -257,10 +273,8 @@ pub(crate) fn keys_for_existing(settings: &Settings, host: HostKeys) -> Option<S
         return None;
     }
     let solo_key = settings.solo_key.or(recommended.solo_key);
-    let modes = if host.solo_combos {
-        // A key cannot join itself.
-        let translate = if solo_key == Some(SoloKey::RightShift) { SoloCombo::LeftShift } else { SoloCombo::RightShift };
-        ModeKeys { translate_combo: Some(translate), ..recommended.modes }
+    let modes = if let Some(solo) = solo_key.filter(|_| host.solo_combos) {
+        recommended_combos(solo)
     } else {
         let free = |owner: Chord, chord: Option<String>| checked_chord(settings, owner, &chord?).ok();
         ModeKeys {
@@ -293,12 +307,12 @@ mod tests {
 
     #[test]
     fn the_recommended_keys_follow_the_computer() {
-        let combos = modes(Some(SoloCombo::RightShift), Some(SoloCombo::Space), None, None);
+        let combos = |ask| modes(Some(SoloCombo::RightShift), Some(ask), None, None);
         let chords = modes(None, None, Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q"));
         let table = [
-            (WINDOWS, Some(SoloKey::RightAlt), combos.clone()),
-            (HostKeys { altgr: true, ..WINDOWS }, Some(SoloKey::RightCtrl), combos.clone()),
-            (HostKeys { host: KeyHost::Macos, ..WINDOWS }, Some(SoloKey::RightAlt), combos),
+            (WINDOWS, Some(SoloKey::RightAlt), combos(SoloCombo::Slash)),
+            (HostKeys { altgr: true, ..WINDOWS }, Some(SoloKey::RightCtrl), combos(SoloCombo::Space)),
+            (HostKeys { host: KeyHost::Macos, ..WINDOWS }, Some(SoloKey::RightAlt), combos(SoloCombo::Slash)),
             (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false }, Some(SoloKey::RightAlt), chords.clone()),
             (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: true }, Some(SoloKey::RightCtrl), chords),
             (HostKeys { host: KeyHost::Wayland, solo_combos: false, altgr: false }, None, ModeKeys::default()),

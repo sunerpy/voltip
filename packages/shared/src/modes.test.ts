@@ -514,7 +514,7 @@ describe("the keys and the pill's look (docs/dictation.md §39.4 to 39.6)", () =
       activation: "toggle",
       solo_key: "right_alt",
       translate_combo: "right_shift",
-      ask_combo: "space",
+      ask_combo: "slash",
     });
     await backend.invoke("settings_set_solo_key", { key: "mouse_back" });
     expect(backend.peek().recommended_keys).toBe(false);

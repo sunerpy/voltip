@@ -1251,7 +1251,7 @@ export const MOCK_RECOMMENDED_KEYS = {
   activation: "toggle",
   solo_key: "right_alt",
   translate_combo: "right_shift",
-  ask_combo: "space",
+  ask_combo: "slash",
 } as const satisfies Partial<Settings>;
 
 /** `voltip_core::mode_keys::Chord`: every chord setting, in the order a clash is looked for, and
@@ -8424,7 +8424,7 @@ export function mockOptionsFromQuery(
           keys_notice: true,
           solo_key: "right_alt" as const,
           translate_combo: "right_shift" as const,
-          ask_combo: "space" as const,
+          ask_combo: "slash" as const,
         }
       : {}),
     ...(reminder === undefined ? {} : { refine_reminder: reminder }),

@@ -3872,7 +3872,7 @@ export const zhCN = {
           right_ctrl: "右 Ctrl",
           comma: "逗号",
           period: "句号",
-          slash: "斜杠",
+          slash: "/",
         },
         translateShortcut: "翻译快捷键",
         translateShortcutHelp: "按这个快捷键直接开始翻译。",

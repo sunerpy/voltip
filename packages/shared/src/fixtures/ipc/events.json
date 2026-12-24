@@ -10366,6 +10366,19 @@
       "ready": true,
       "locked": false
     },
+    "session": 39,
+    "kind": "dictation",
+    "source": "microphone",
+    "undecided": true
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "listening",
+      "started_at": 1758700600200,
+      "ready": true,
+      "locked": false
+    },
     "session": 40,
     "kind": "translate",
     "source": "microphone"

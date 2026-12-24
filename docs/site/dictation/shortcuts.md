@@ -4,7 +4,7 @@ description: The dictation keys, the three ways to speak (talk, translate, assis
 
 # Shortcuts and recording modes
 
-Dictation starts with a key that works in any app. By default this is a single key: <kbd>Right Alt</kbd> on Windows and Linux (X11), <kbd>Right Option</kbd> on a Mac. Press it once to start and once more to stop. Where the keyboard layout uses Right Alt as AltGr, the key is <kbd>Right Ctrl</kbd>. The shortcut <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> works as well.
+Dictation starts with a key that works in any app. By default this is a single key: <kbd>Right Alt</kbd> on Windows and Linux (X11), <kbd>Right Option</kbd> on a Mac. Press it once to start and once more to stop. Where the keyboard layout uses Right Alt as AltGr, the key is <kbd>Right Ctrl</kbd>. The shortcut <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> works as well. On a Mac, the same keys (<kbd>Control</kbd> <kbd>Option</kbd> <kbd>Space</kbd>) are also the system's shortcut for the next input source; if it is turned on, use the single key or choose another shortcut.
 
 After an update from an earlier version, Voltip adds the keys that are missing, the same ones as on a new installation: the single key if you had none, and the keys for Translate and the assistant (except in a pure Wayland session). If you already dictate with <kbd>Right Shift</kbd>, the second key for Translate is <kbd>Left Shift</kbd>. Your existing shortcuts stay as they were. Earlier versions recorded while you held the key; after the update you press once to start and once more to stop. To hold the key again, change the [recording mode](#recording-modes); if you had chosen **Hold or press**, it stays. The **New keys** notice on the home page lists the keys, and its **Change keys** button opens the settings. All this happens only once: keys and a recording mode you change later are left alone.
 
@@ -16,9 +16,11 @@ To change the keys, open **Settings → Speaking → Keys**. The page shows whet
 | --- | --- | --- |
 | **Talk** | What you said is inserted where the cursor is. | The dictation key |
 | **Translate** | What you said is translated, and only the translation is inserted. | Hold the dictation key and press <kbd>Right Shift</kbd> |
-| **Assistant** | Your question is answered, or the text you selected is changed. | Hold the dictation key and press <kbd>Space</kbd> |
+| **Assistant** | Your question is answered, or the text you selected is changed. | Hold the dictation key and press <kbd>/</kbd> |
 
-Press the second key while the dictation key is still down, then speak and end the recording as usual. What you said before pressing it is kept. Once a recording is longer than 2 minutes, or **Type as you speak** has already typed a sentence, it can no longer be changed, and the overlay says so. On Linux (X11) a second key is not available: <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd> translates and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd> starts the assistant.
+Press the second key while the dictation key is still down, then speak and end the recording as usual. The recording starts with the dictation key, so what you said before pressing the second key is kept; the overlay appears when you release the key or press the second one, or after a moment while you go on holding it. Once a recording is longer than 2 minutes, or **Type as you speak** has already typed a sentence, it can no longer be changed, and the overlay says so. On Linux (X11) a second key is not available: <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd> translates and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd> starts the assistant.
+
+If the dictation key is Right Ctrl or Right Shift, the second key for the assistant is <kbd>Space</kbd> by default. <kbd>/</kbd> is recognised by its position, to the left of Right Shift on a US keyboard; on another layout, press the key in that place.
 
 - **Translate** writes in the language chosen on the **Translate** card on the home page; during the recording, you can also click the language in the overlay. **Manage languages…** opens the list, which holds up to eight. If no translation comes back, nothing is inserted: what was recognised stays on a [result card](/dictation/output#result-cards) and in the history.
 - **The assistant** has two uses. Ask a question, on its own or about text you selected first ("What does this error mean?"): the answer stays in the overlay with **Paste** and **Copy** until you close it. Voice edit: select text, then say how to change it ("Make this shorter"), and the new text replaces the selection. See [Assistant](/dictation/voice-edit).
@@ -46,7 +48,7 @@ When you hold to talk and the release never reaches Voltip (for example because 
 
 **Single-key trigger** lets a single key start dictation on its own, in addition to the shortcut: Right Ctrl, Right Alt, Right Shift, the right Windows, Command or Super key, the Fn key on a Mac, or the middle, back or forward mouse button. It follows the same recording mode as the shortcut.
 
-- Pressing another key or clicking while you hold it cancels the recording that the press started, so shortcuts such as Right Ctrl + C keep working. The second keys for Translate and the assistant are the exception.
+- Pressing another key or clicking while you hold it discards the recording that the press started, and the overlay does not appear, so shortcuts such as Right Ctrl + C keep working. If you have been speaking for a while, the overlay says that the recording was cancelled. The second keys for Translate and the assistant are the exception.
 - The single key also works when you control a Windows computer through remote desktop software.
 - On many European keyboard layouts Right Alt is AltGr, and Right Shift is used for capital letters; the setting warns when you choose one of these.
 - On a Mac, set **When pressing the 🌐 key** to **Do Nothing** under System Settings → Keyboard before using Fn.

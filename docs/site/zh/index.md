@@ -265,8 +265,8 @@ home:
         swap: { from: 酷伯 control, to: kubectl }
         guide: "[词典与替换规则](/zh/recognition/dictionary)"
       - title: 说话、翻译与 AI 助手
-        body: 按住听写按键再按右 Shift，写入的是译文；再按空格则使用 AI 助手，可以提问，也可以修改选中的文字。Linux 上两者各有快捷键。听写按键也可以换成右 Ctrl、Mac 上的 Fn 键或鼠标键。
-        keys: [右 Alt, 右 Shift, 空格]
+        body: 按住听写按键再按右 Shift，写入的是译文；再按 / 则使用 AI 助手，可以提问，也可以修改选中的文字。Linux 上两者各有快捷键。听写按键也可以换成右 Ctrl、Mac 上的 Fn 键或鼠标键。
+        keys: [右 Alt, 右 Shift, "/"]
         guide: "[三种说话方式](/zh/dictation/shortcuts#三种说话方式)"
       - title: 系统音频与长录音
         body: 可以录制麦克风、系统音频，或两者同时录制，同时录制时去掉扬声器的回声。单次录音最长 2 小时，可以导出 SRT 字幕和文本。

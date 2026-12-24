@@ -4,7 +4,7 @@ description: Ask the AI a question by voice, or change selected text by voice: h
 
 # Assistant
 
-The assistant has two uses: **ask a question**, and the answer shows in the overlay; or **voice edit**, which changes the text you have selected. Both use the same key: hold the dictation key and press <kbd>Space</kbd>, then speak and end the recording as usual. On Linux (X11), press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd>. On a pure Wayland session, [bind a system shortcut](/dictation/shortcuts#linux-with-wayland). To change the keys, see [Three ways to speak](/dictation/shortcuts#three-ways-to-speak).
+The assistant has two uses: **ask a question**, and the answer shows in the overlay; or **voice edit**, which changes the text you have selected. Both use the same key: hold the dictation key and press <kbd>/</kbd>, then speak and end the recording as usual. On Linux (X11), press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd>. On a pure Wayland session, [bind a system shortcut](/dictation/shortcuts#linux-with-wayland). To change the keys, see [Three ways to speak](/dictation/shortcuts#three-ways-to-speak).
 
 What the AI service does depends on what you say:
 

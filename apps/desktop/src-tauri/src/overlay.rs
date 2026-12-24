@@ -557,6 +557,14 @@ pub fn shown_at(phase: &DictationPhase, kind: TakeKind, place: &PillPlace) -> Op
     shows.then(|| place.in_force())
 }
 
+/// [`shown_at`] for a take's `status`. While it is not known what the take is for (docs/
+/// dictation.md §13.1), the pill waits: it would name a dictation that a second key turns into a
+/// question a moment later, or one nobody asked for, when the key belongs to another application's
+/// shortcut.
+pub fn shown_for(status: &DictationStatus, place: &PillPlace) -> Option<PillPlace> {
+    if status.undecided { None } else { shown_at(&status.phase, status.kind, place) }
+}
+
 /// Whether the pill, which is off, says in one line that a question or a translation failed
 /// (docs/dictation.md §39.3), and goes by itself after [`HINT_FOR`].
 pub fn hint_wanted(phase: &DictationPhase, kind: TakeKind, placement: OverlayPlacement) -> bool {
@@ -564,12 +572,12 @@ pub fn hint_wanted(phase: &DictationPhase, kind: TakeKind, placement: OverlayPla
 }
 
 /// Apply one dictation phase to the pill window: the webview (route `state=live`) renders the phase
-/// itself from `UiState.dictation`, so the shell only decides visibility and place ([`shown_at`],
+/// itself from `UiState.dictation`, so the shell only decides visibility and place ([`shown_for`],
 /// from `Settings.overlay` and `overlay_position`). A `Failed` that carries text stays until the
 /// user dismisses or the core returns to `Idle`; with the pill off, a take's hint ([`hint_wanted`])
 /// comes once and goes after [`HINT_FOR`], or with the core's dwell when there is a button to press.
 pub fn apply_phase<R: Runtime>(app: &AppHandle<R>, status: &DictationStatus, place: &PillPlace) {
-    let (Some(pill), Some(at)) = (pill_for(&status.phase), shown_at(&status.phase, status.kind, place)) else {
+    let (Some(pill), Some(at)) = (pill_for(&status.phase), shown_for(status, place)) else {
         hide(app);
         return;
     };
@@ -614,7 +622,7 @@ fn switched_off<R: Runtime>(app: &AppHandle<R>, status: &DictationStatus, place:
     if hint && !app.try_state::<OverlaySlot>().is_some_and(|slot| slot.first_hint(status.session)) {
         return;
     }
-    if hint || shown_at(&status.phase, status.kind, place).is_none() {
+    if hint || shown_for(status, place).is_none() {
         cancel_drag(app);
     }
     if hint { hide(app) } else { apply_phase(app, status, place) }
@@ -1515,6 +1523,20 @@ mod tests {
                 assert_eq!(shown_at(&replied, TakeKind::Ask, &at(placement)), Some(at(placement).in_force()), "{placement:?}");
             }
         }
+    }
+
+    /// Right Alt held on the way to a second key, or as part of another application's shortcut,
+    /// brought up the pill of a dictation (docs/dictation.md §13.1). It waits until the press says
+    /// what it is for; whatever comes next shows as it always did.
+    #[test]
+    fn regression_the_pill_stays_away_until_the_press_says_what_it_is_for() {
+        let place = PillPlace { placement: OverlayPlacement::Bottom, position: None };
+        let listening = DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false };
+        let known = DictationStatus::dictation(listening, 3);
+        let undecided = DictationStatus { undecided: true, ..known.clone() };
+        assert_eq!(shown_for(&undecided, &place), None);
+        assert_eq!(shown_for(&known, &place), Some(place.clone()));
+        assert_eq!(shown_for(&DictationStatus { kind: TakeKind::Ask, ..known }, &place), Some(place));
     }
 
     /// With the pill off, a question or a translation that came to nothing left no sign at all: the

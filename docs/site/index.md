@@ -265,8 +265,8 @@ home:
         swap: { from: cube control, to: kubectl }
         guide: "[Dictionary and rules](/recognition/dictionary)"
       - title: Talk, translate and the assistant
-        body: Hold the dictation key and press Right Shift to insert a translation of what you say, or Space for the assistant, which answers questions and changes selected text; on Linux both have shortcuts of their own. Right Ctrl, Fn on a Mac or a mouse button can be the dictation key too.
-        keys: [Right Alt, Right Shift, Space]
+        body: Hold the dictation key and press Right Shift to insert a translation of what you say, or / for the assistant, which answers questions and changes selected text; on Linux both have shortcuts of their own. Right Ctrl, Fn on a Mac or a mouse button can be the dictation key too.
+        keys: [Right Alt, Right Shift, "/"]
         guide: "[Three ways to speak](/dictation/shortcuts#three-ways-to-speak)"
       - title: System audio and long recordings
         body: Record the microphone, the system audio, or both, with the speakers' echo removed when both are recorded. A recording can run up to 2 hours and be exported as SRT subtitles or text.

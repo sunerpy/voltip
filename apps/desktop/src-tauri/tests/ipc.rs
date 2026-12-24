@@ -561,7 +561,7 @@ fn settings_set_edit_hotkey_persists_validates_and_switches_off() {
 /// The lone-key trigger (docs/dictation.md §13.1) through the command layer: off by default, a
 /// key persists under its wire name and comes back as `settings`, `null` switches it off, an
 /// unknown key is refused at the IPC layer. `hotkey_edge` takes the `chorded` flag: a chorded
-/// edge after a press cancels that press's take.
+/// edge after a press ends that press's take, and the interface is idle again at once.
 #[test]
 fn settings_set_solo_key_persists_and_a_chorded_edge_cancels_its_take() {
     with_running_app(|_, webview, rx| {
@@ -577,7 +577,10 @@ fn settings_set_solo_key_persists_and_a_chorded_edge_cancels_its_take() {
         assert_eq!(invoke(webview, "hotkey_edge", json!({ "pressed": true, "source": "hotkey" })), Ok(Value::Null));
         wait_event(rx, "listening", |e| e["type"] == "dictation" && e["phase"]["phase"] == "listening");
         assert_eq!(invoke(webview, "hotkey_edge", json!({ "pressed": false, "source": "hotkey", "chorded": true })), Ok(Value::Null));
-        wait_event(rx, "cancelled", |e| e["type"] == "dictation" && e["phase"]["phase"] == "cancelled");
+        wait_event(rx, "idle", |e| {
+            assert_ne!(e["phase"]["phase"], "cancelled", "nobody asked for a take");
+            e["type"] == "dictation" && e["phase"]["phase"] == "idle"
+        });
     });
 }
 

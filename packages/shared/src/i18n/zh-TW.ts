@@ -3813,7 +3813,7 @@ export const zhTW: Messages = {
           right_ctrl: "右 Ctrl",
           comma: "逗號",
           period: "句號",
-          slash: "斜線",
+          slash: "/",
         },
         translateShortcut: "翻譯快速鍵",
         translateShortcutHelp: "按這個快速鍵直接開始翻譯。",

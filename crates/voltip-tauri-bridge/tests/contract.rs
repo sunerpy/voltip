@@ -527,6 +527,7 @@ fn home_status(phase: DictationPhase, session: u64) -> DictationStatus {
         recording: None,
         retake: false,
         has_selection: false,
+        undecided: false,
     }
 }
 
@@ -725,6 +726,8 @@ fn mode_events() -> Vec<UiEvent> {
         ..asked.clone()
     };
     let mut events = vec![
+        // The lone key is down, and a second key may follow: the pill waits.
+        UiEvent::Dictation(DictationStatus { undecided: true, ..status(TakeKind::Dictation, 39, listening(AT_MS + 200)) }),
         // No key for either, and the pill as a new install has it.
         UiEvent::Dictation(status(TakeKind::Translate, 40, listening(AT_MS + 200))),
         // The question is about the selected text; the text itself is not in the status.
@@ -1774,6 +1777,7 @@ fn full_state() -> UiState {
             recording: Some(uuid(RECORDING_ID)),
             retake: true,
             has_selection: false,
+            undecided: false,
         },
         history_recent: history_entries(),
         audio_cache: audio_cache(),
@@ -2277,6 +2281,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Listening { started_at: AT_MS, ready: false, live: None, locked: false },
@@ -2290,6 +2295,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // docs/dictation.md §22: a long take from the microphone and the computer's sound, past its
         // first two minutes, with segments recognised as it goes.
@@ -2305,6 +2311,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Listening {
@@ -2323,6 +2330,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // `hold_or_toggle` locked by a short press (docs/dictation.md §13): the pill shows a lock.
         UiEvent::Dictation(DictationStatus {
@@ -2337,6 +2345,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // `live_inject` (docs/dictation.md §12): the first committed sentence is already pasted.
         UiEvent::Dictation(DictationStatus {
@@ -2357,6 +2366,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // The streaming modes wait for the flush first (§12 `finalizing`).
         UiEvent::Dictation(DictationStatus {
@@ -2376,6 +2386,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing {
@@ -2394,6 +2405,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing { stage: ProcessingStage::Transcribing, started_at: AT_MS + 3200, stage_started_at: AT_MS + 3200, preview: None },
@@ -2407,6 +2419,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing {
@@ -2426,6 +2439,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing { stage: ProcessingStage::Inserting, started_at: AT_MS + 3200, stage_started_at: AT_MS + 3200, preview: None },
@@ -2439,6 +2453,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: done_phase(),
@@ -2452,6 +2467,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Done {
@@ -2484,6 +2500,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // docs/dictation.md §14.9: the system did not allow the paste (GNOME's 远程桌面 window
         // cancelled), so the text was copied — the 未获准远程交互 card.
@@ -2517,6 +2534,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // docs/dictation.md §28: the insert check found the field as it was — the 没有写进去 card.
         UiEvent::Dictation(DictationStatus {
@@ -2549,6 +2567,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // `streaming_final`: the stream's sentences are the text; a streaming mode that fell back to
         // the whole take says why in `live_error` (docs/dictation.md §12).
@@ -2564,6 +2583,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: fallen_back_done_phase(),
@@ -2577,6 +2597,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed { code: FailureCode::NoSpeech, message: "没有听到声音".into(), text: None },
@@ -2590,6 +2611,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed { code: FailureCode::Inject, message: "inject: 前台窗口拒绝了粘贴".into(), text: Some(REFINED_TEXT.into()) },
@@ -2603,6 +2625,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed { code: FailureCode::Asr, message: "asr: 401 unauthorized".into(), text: None },
@@ -2616,6 +2639,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed { code: FailureCode::Audio, message: "audio: no input device".into(), text: None },
@@ -2629,6 +2653,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::CANCELLED,
@@ -2642,6 +2667,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // `live_inject` cancelled after one sentence was pasted: it stays pasted (§12).
         UiEvent::Dictation(DictationStatus {
@@ -2656,6 +2682,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // docs/dictation.md §18.6: the probe named the app and a scene matched (the pill shows it);
         // an app no scene names carries no `scene`.
@@ -2671,6 +2698,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing { stage: ProcessingStage::Transcribing, started_at: AT_MS + 3200, stage_started_at: AT_MS + 3200, preview: None },
@@ -2684,6 +2712,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         history_event(history_entries()),
         history_event(vec![live_inject_history_entry()]),
@@ -2911,6 +2940,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Processing {
@@ -2929,6 +2959,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Done {
@@ -2960,6 +2991,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed { code: FailureCode::NoSelection, message: "没有选中文本".into(), text: None },
@@ -2973,6 +3005,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed {
@@ -2988,6 +3021,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed {
@@ -3003,6 +3037,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         UiEvent::Dictation(DictationStatus {
             phase: DictationPhase::Failed {
@@ -3020,6 +3055,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // §19.2: a terminal in front — refused before the copy chord and the microphone.
         UiEvent::Dictation(DictationStatus {
@@ -3036,6 +3072,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // docs/dictation.md §14.9: GNOME's remote-desktop portal could not be used for the paste,
         // so the text was copied — the 远程交互不可用 card.
@@ -3069,6 +3106,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // docs/dictation.md §12, §14.3: 边说边输入 typed the first sentence, then another window came
         // to the front; the rest was copied, and the card offers only that (`rest`).
@@ -3102,6 +3140,7 @@ fn all_events() -> Vec<UiEvent> {
             recording: None,
             retake: false,
             has_selection: false,
+            undecided: false,
         }),
         // The scenes (docs/dictation.md §18.6), full and empty.
         scenes_event(scenes()),
@@ -3861,8 +3900,8 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
         .map(|e| serde_json::to_value(e).unwrap()["phase"].clone())
         .collect();
     // The dictation's six shapes, then the voice edit's (docs/dictation.md §19), the home take's
-    // (§36), the translation's and the question's (§39).
-    assert_eq!(listening.len(), 10);
+    // (§36), the one of a held lone key (§13.1), the translation's and the question's (§39).
+    assert_eq!(listening.len(), 11);
     assert_eq!(listening[5].get("context"), None, "the context sits next to the phase, not inside it");
     assert_eq!(listening[4]["live"]["injected"], 1, "live_inject counts the pasted sentences");
     assert_eq!(listening[1]["live"]["injected"], 0);

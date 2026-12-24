@@ -1798,6 +1798,9 @@ export const dictationStatusSchema = z.object({
   retake: z.boolean().optional(),
   /** A question about the text the user selected (§39.3), once it was read; absent otherwise. */
   has_selection: z.boolean().optional(),
+  /** The lone key that started the take is still down, and what the take is for is not known yet
+   *  (docs/dictation.md §13.1): the recording runs, the pill waits. */
+  undecided: z.boolean().optional(),
 });
 export type DictationStatus = z.infer<typeof dictationStatusSchema>;
 

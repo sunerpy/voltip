@@ -3834,7 +3834,7 @@ export const en: Messages = {
           right_ctrl: "Right Ctrl",
           comma: "Comma",
           period: "Full stop",
-          slash: "Slash",
+          slash: "/",
         },
         translateShortcut: "Translation shortcut",
         translateShortcutHelp: "Starts a translation directly.",

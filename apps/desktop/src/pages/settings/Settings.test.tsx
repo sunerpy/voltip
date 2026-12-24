@@ -2040,7 +2040,7 @@ describe("Settings · 热键", () => {
       "toggle",
       "right_alt",
       "right_shift",
-      "space",
+      "slash",
     ]);
     expect({ ...rest, activation: before.activation, solo_key: before.solo_key }).toEqual(before);
     expect(screen.queryByRole("button", { name: "使用推荐按键" })).toBeNull();
