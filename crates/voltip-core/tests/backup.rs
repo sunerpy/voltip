@@ -474,7 +474,7 @@ async fn a_backup_neither_carries_nor_changes_the_setup_guide_or_the_reminder_of
 /// none that the user cleared, then or at the next start.
 #[tokio::test]
 async fn a_backup_neither_carries_nor_changes_the_keys_of_translation_and_question() {
-    let windows = Some(HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false, ctrl_alt_types: false });
+    let windows = Some(HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false });
     let here = |dir: &std::path::Path| SettingsStore::new(dir).load().unwrap();
     let old = tempfile::tempdir().unwrap();
     let file = old.path().join("b.voltip-backup");

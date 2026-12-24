@@ -207,6 +207,7 @@ describe("a question (docs/dictation.md §39.3)", () => {
       question: MOCK_ASK_QUESTION,
       text: MOCK_ASK_ANSWER,
       truncated: false,
+      replacement: false,
     });
     const [row] = backend.peek().history_recent;
     expect(row).toMatchObject({
@@ -278,7 +279,11 @@ describe("a question (docs/dictation.md §39.3)", () => {
     backend.setSelection("会议改到周四");
     backend.setAskReply({ text: "The meeting", replace: false, truncated: true });
     await ask();
-    expect(backend.peek().dictation.phase).toMatchObject({ phase: "replied", truncated: true });
+    expect(backend.peek().dictation.phase).toMatchObject({
+      phase: "replied",
+      truncated: true,
+      replacement: false,
+    });
     backend.destroy();
   });
 
@@ -472,15 +477,15 @@ describe("the keys and the pill's look (docs/dictation.md §39.4 to 39.6)", () =
     });
     await backend.invoke("settings_set_edit_hotkey", { hotkey: "Alt+Ctrl+Q" });
     expect(errors()).toEqual([
-      "ask_combo: 「翻译」和「提问」不能使用同一个第二键",
+      "ask_combo: 「翻译」和「AI 助手」不能使用同一个第二键",
       `translate_hotkey: ${saved.hotkey} 已用作听写快捷键`,
-      "edit_hotkey: Alt+Ctrl+Q 已用作「提问」的快捷键",
+      "edit_hotkey: Alt+Ctrl+Q 已用作「AI 助手」的快捷键",
     ]);
     expect(backend.peek().settings).toEqual(saved);
     // The lone key cannot be the key that joins it.
     await backend.invoke("settings_set_mode_keys", { ...none, askCombo: "right_ctrl" });
     await backend.invoke("settings_set_solo_key", { key: "right_ctrl" });
-    expect(errors().at(-1)).toBe("solo_key: 「提问」的第二键与主键相同");
+    expect(errors().at(-1)).toBe("solo_key: 「AI 助手」的第二键与主键相同");
     backend.destroy();
   });
 
@@ -566,7 +571,7 @@ describe("what the takes and their entries are called", () => {
       "语音编辑",
       "家居指令",
       "翻译",
-      "提问",
+      "AI 助手",
     ]);
   });
 
@@ -576,12 +581,15 @@ describe("what the takes and their entries are called", () => {
     const line = (phase: DictationPhase, kind: TakeKind) =>
       takePhaseLabel({ phase, kind }, 5_000).text;
     expect(line(listening, "translate")).toBe("正在听要翻译的内容… 00:05");
-    expect(line(listening, "ask")).toBe("正在听问题… 00:05");
+    expect(line(listening, "ask")).toBe("正在听问题或要求… 00:05");
     expect(line(refining, "translate")).toBe("正在翻译…");
-    expect(line(refining, "ask")).toBe("正在生成回答…");
-    expect(line({ phase: "replied", question: "q", text: "a", truncated: false }, "ask")).toBe(
-      "已回答",
-    );
+    expect(line(refining, "ask")).toBe("正在生成结果…");
+    expect(
+      line(
+        { phase: "replied", question: "q", text: "a", truncated: false, replacement: false },
+        "ask",
+      ),
+    ).toBe("已回答");
   });
 
   it("a failure says what went wrong in the interface's language", () => {
@@ -602,11 +610,11 @@ describe("what the takes and their entries are called", () => {
       "翻译需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
     );
     expect(text("ask", "ask_unavailable", MOCK_ASK_UNAVAILABLE)).toBe(
-      "提问需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
+      "AI 助手需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
     );
-    expect(text("ask", "refine", "refine: 没有得到回答")).toBe("未能回答：没有得到回答");
+    expect(text("ask", "refine", "refine: 没有得到回答")).toBe("未能完成：没有得到结果");
     expect(text("ask", "refine", "refine: 没有得到回答", "en")).toBe(
-      "Could not answer: the service returned no answer",
+      "Could not finish: the service returned nothing",
     );
     expect(text("ask", "selection_too_long", "edit: 2001")).toContain("选中的文字超过 2000 字");
   });
@@ -648,9 +656,9 @@ describe("what the takes and their entries are called", () => {
       "编辑",
       "家居指令",
       "翻译",
-      "提问",
+      "AI 助手",
     ]);
-    expect(historyKindLabel("ask", "en")).toBe("Question");
+    expect(historyKindLabel("ask", "en")).toBe("Assistant");
   });
 
   it("an answer replaced the selection only when it was written over it", () => {

@@ -1065,7 +1065,7 @@ export const MOCK_ASK_ANSWER =
 export const MOCK_TRANSLATE_UNAVAILABLE =
   "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 export const MOCK_ASK_UNAVAILABLE =
-  "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
+  "ask: AI 助手需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 /** Why the recording take cannot become another kind, in the core's words (`SwitchRefusal::text`,
  *  §39.4). */
 export const MOCK_SWITCH_REFUSALS: Readonly<Record<SwitchRefusal, string>> = {
@@ -1241,7 +1241,7 @@ const CHORDS = [
   ["learn_hotkey", "「从选中文字学习」的快捷键"],
   ["home_hotkey", "「家居」的快捷键"],
   ["translate_hotkey", "「翻译」的快捷键"],
-  ["ask_hotkey", "「提问」的快捷键"],
+  ["ask_hotkey", "「AI 助手」的快捷键"],
 ] as const satisfies readonly (readonly [keyof Settings, string])[];
 type ChordSetting = (typeof CHORDS)[number][0];
 
@@ -1262,10 +1262,10 @@ function chordRefusal(settings: Settings, owner: ChordSetting, chord: string): s
 function comboRefusal(settings: Settings, field: string): string | undefined {
   const { solo_key, translate_combo, ask_combo } = settings;
   if (translate_combo != null && translate_combo === ask_combo)
-    return `${field}: 「翻译」和「提问」不能使用同一个第二键`;
+    return `${field}: 「翻译」和「AI 助手」不能使用同一个第二键`;
   if (solo_key !== null && translate_combo === solo_key)
     return `${field}: 「翻译」的第二键与主键相同`;
-  if (solo_key !== null && ask_combo === solo_key) return `${field}: 「提问」的第二键与主键相同`;
+  if (solo_key !== null && ask_combo === solo_key) return `${field}: 「AI 助手」的第二键与主键相同`;
   return undefined;
 }
 
@@ -1507,10 +1507,11 @@ export class MockBackend implements Backend {
   /** A question about the text that was selected (§39.3). */
   private takeHasSelection = false;
   /** What the next question is answered with (`setAskReply`). */
-  private askReply: { text: string; replace: boolean; truncated: boolean } = {
+  private askReply: { text: string; replace: boolean; truncated: boolean; unasked: boolean } = {
     text: MOCK_ASK_ANSWER,
     replace: false,
     truncated: false,
+    unasked: false,
   };
   /** The fake foreground probe's answer (docs/dictation.md §18.2). */
   private foregroundApp: ForegroundApp | null;
@@ -2752,9 +2753,15 @@ export class MockBackend implements Backend {
 
   /** What the next question is answered with (docs/dictation.md §39.3): text shown, or with
    *  `replace` put in the selection's place when there is one. A `truncated` one is shown as far as
-   *  it came, and never replaces anything. */
-  setAskReply(reply: { text: string; replace?: boolean; truncated?: boolean }): void {
-    this.askReply = { replace: false, truncated: false, ...reply };
+   *  it came, and never replaces anything; one that is `unasked` is shown, for the user to put in the
+   *  selection's place. */
+  setAskReply(reply: {
+    text: string;
+    replace?: boolean;
+    truncated?: boolean;
+    unasked?: boolean;
+  }): void {
+    this.askReply = { replace: false, truncated: false, unasked: false, ...reply };
   }
 
   /** `overlay_drag` (docs/dictation.md §38): the drag's messages are kept; the shell, which this
@@ -4027,6 +4034,11 @@ export class MockBackend implements Backend {
       if (this.state.settings.setup_guide_pending !== true) return;
       this.emit({ type: "settings", ...this.state.settings, setup_guide_pending: undefined });
     },
+    // docs/dictation.md §39.5: closed for good.
+    keys_notice_dismiss: () => {
+      if (this.state.settings.keys_notice !== true) return;
+      this.emit({ type: "settings", ...this.state.settings, keys_notice: undefined });
+    },
     // docs/dictation.md §3.19: run by `invoke`, which rejects with what the core refused.
     core_commit: (args) => {
       this.committing = required(args).command;
@@ -4546,7 +4558,7 @@ export class MockBackend implements Backend {
 
   /** 试运行 (`presets_try`): refused at once without a clean-up, like the core; otherwise the
    *  canned clean-up answers after `MOCK_REFINE_MS`. Nothing is saved or recorded. */
-  /** `CoreCommand::HistoryProcess` (docs/dictation.md §22): a part every `MOCK_REFINE_MS`, 要点纪要
+  /** `CoreCommand::HistoryProcess` (docs/dictation.md §22): a part every `MOCK_REFINE_MS`, 要点整理
    *  one request more when it has several parts, then the result stored with the entry. */
   private processEntry(requestId: number, id: string, preset: string) {
     const event = (state: ProcessState) => {
@@ -7463,9 +7475,10 @@ export class MockBackend implements Backend {
       stage("refining");
       this.laterDictation(MOCK_REFINE_MS, () => {
         if (this.state.dictation.session !== session) return;
-        const { text, replace, truncated } = this.askReply;
-        // Nothing to replace: the text is shown.
-        const replaced = replace && selection !== undefined;
+        const { text, replace, truncated, unasked } = this.askReply;
+        // Nothing to replace: the text is shown. So is a rewrite nobody clearly asked for.
+        const replacement = replace && unasked && selection !== undefined;
+        const replaced = replace && !replacement && selection !== undefined;
         if (replaced && truncated) {
           // Half a rewrite never replaces a whole selection: the take fails and keeps nothing.
           this.emitPhase({ phase: "failed", message: MOCK_ANSWER_CUT, code: "refine" });
@@ -7497,7 +7510,13 @@ export class MockBackend implements Backend {
         });
         if (!replaced) {
           this.recordHistory(row({ kind: "answered" }));
-          this.emitPhase({ phase: "replied", question: question.text, text, truncated });
+          this.emitPhase({
+            phase: "replied",
+            question: question.text,
+            text,
+            truncated,
+            replacement,
+          });
           return;
         }
         stage("inserting");
@@ -8351,6 +8370,14 @@ export function mockOptionsFromQuery(
   };
   const settings: MockBackendOptions["settings"] = {
     ...(query.get("start") === "new" ? { setup_guide_pending: true } : {}),
+    ...(query.get("start") === "updated"
+      ? {
+          keys_notice: true,
+          solo_key: "right_alt" as const,
+          translate_combo: "right_shift" as const,
+          ask_combo: "space" as const,
+        }
+      : {}),
     ...(reminder === undefined ? {} : { refine_reminder: reminder }),
     ...(llm === undefined && !off ? {} : { engines }),
   };

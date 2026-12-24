@@ -812,6 +812,9 @@ pub struct RefineHints {
     /// Where the take came from, for the usage record (docs/dictation.md §27); `None`: the
     /// metering's default (this device, or the local speech service).
     pub origin: Option<crate::usage::UsageOrigin>,
+    /// The spoken words read as a question, or as a request for text of its own (docs/dictation.md
+    /// §39.3): of use to [`Refiner::ask`] about a selection alone.
+    pub reads_as_question: bool,
 }
 
 /// LLM clean-up of the raw transcript, and the rewrite of a voice edit.
@@ -832,7 +835,7 @@ pub trait Refiner: Send + Sync {
 
     /// Answer the spoken `question` (docs/dictation.md §39.3; already corrected by the dictionary),
     /// about `selection` when the user selected something. Of the hints only the application in
-    /// front is used. The model says whether the text replaces the selection or is shown
+    /// front and what the words read as are used. The model says whether the text replaces the selection or is shown
     /// ([`AskRoute`]); without a selection it is always shown. A replacement that was cut off must
     /// be an error; an answer that was says so in [`Asked::truncated`].
     async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError>;

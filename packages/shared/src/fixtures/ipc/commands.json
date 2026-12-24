@@ -870,6 +870,10 @@
   },
   {
     "args": null,
+    "name": "keys_notice_dismiss"
+  },
+  {
+    "args": null,
     "name": "usage_refresh"
   },
   {

@@ -261,13 +261,23 @@ fn regression_localized_scene_and_preset_names_work_in_the_local_service() {
     let coding = builtin(BuiltinScene::Coding);
     let scenes = std::slice::from_ref(&coding);
     assert_eq!(find_scene(" 編程開發 ", scenes).map(|s| s.id), Some(coding.id));
-    assert_eq!(find_preset(" 重點紀要 ", &[]), Some(PresetId::Builtin(BuiltinPreset::Notes)));
+    assert_eq!(find_preset(" 重點整理 ", &[]), Some(PresetId::Builtin(BuiltinPreset::Notes)));
+    // What an earlier version called it, and what it replaced.
+    for former in ["重點紀要", "要点纪要", "意图整理", "clarify intent", "intent"] {
+        assert_eq!(find_preset(former, &[]), Some(PresetId::Builtin(BuiltinPreset::Notes)), "{former}");
+    }
 
     let mine = user_scene("編程開發", &[], SceneOverrides::default());
     let personal = custom("重點紀要", "整理會議內容");
     let scenes = [coding, mine];
     assert_eq!(find_scene("編程開發", &scenes).map(|s| s.id), Some(scenes[1].id));
     assert_eq!(find_preset("重點紀要", std::slice::from_ref(&personal)), Some(PresetId::Custom(personal.id)));
+    // Names a built-in had in an earlier version are the user's to take.
+    for name in ["default", "intent"] {
+        let named = custom(name, "只改错别字");
+        assert_eq!(find_preset(name, std::slice::from_ref(&named)), Some(PresetId::Custom(named.id)), "{name}");
+    }
+    assert_eq!(find_preset("default", &[]), Some(PresetId::Builtin(BuiltinPreset::Proofread)));
 }
 
 /// A new translation must not accidentally select a different built-in with the same label.
@@ -292,7 +302,7 @@ fn every_listed_model_selects_what_it_names() {
     lists.presets = vec![custom("周报", "整理成周报")];
     lists.scenes = vec![user_scene("会议", &["zoom"], SceneOverrides::default()), builtin(BuiltinScene::Coding)];
     let models = model_list(&lists.presets, &lists.scenes);
-    assert_eq!(models.len(), 2 + BuiltinPreset::ALL.len() + 1 + 2);
+    assert_eq!(models.len(), 2 + BuiltinPreset::OFFERED.len() + 1 + 2);
     assert_eq!(models[0].id, "voltip");
     for model in &models {
         let profile = parse_model(Some(&model.id)).unwrap();

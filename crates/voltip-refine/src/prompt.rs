@@ -76,6 +76,9 @@ pub struct PromptHints<'a> {
     /// The language the answer is written in (`en`, `ja`), whatever was spoken (docs/dictation.md
     /// §21.7); `None` keeps the speaker's language. A code that is not a language code adds nothing.
     pub output_language: Option<&'a str>,
+    /// The spoken words read as a question, or as a request for text of its own (docs/dictation.md
+    /// §39.3): the answer to a question about a selection alone.
+    pub reads_as_question: bool,
 }
 
 /// The output language's name as the prompt says it (`en` → 英文), by its primary subtag; a
@@ -315,7 +318,14 @@ mod tests {
     fn the_output_language_block_follows_the_language_line() {
         let glossary = ["Voltip".to_owned()];
         let context = PromptContext { app_name: Some("Outlook"), window_title: None, instruction: Some("写成邮件。") };
-        let prompt = system_prompt(&PromptHints { preset: Preset::Formal, language: Some("zh"), glossary: &glossary, context, output_language: Some("en") });
+        let prompt = system_prompt(&PromptHints {
+            preset: Preset::Formal,
+            language: Some("zh"),
+            glossary: &glossary,
+            context,
+            output_language: Some("en"),
+            ..PromptHints::default()
+        });
         let block = output_language_block("en").unwrap();
         assert!(prompt.contains(&format!("说话人使用的语言代码：zh。{block}{CONTEXT_CLAUSE}")), "{prompt}");
         assert!(!prompt.contains("输出保持这种语言"), "the speaker's language is not the answer's: {prompt}");
@@ -389,7 +399,7 @@ mod tests {
         let context = PromptContext {
             app_name: Some("Slack"), window_title: Some("#dev · Voltip"), instruction: Some("这是聊天消息：口语化，句末不加句号。")
         };
-        let prompt = system_prompt(&PromptHints { preset: Preset::Punctuation, language: Some("zh"), glossary: &glossary, context, output_language: None });
+        let prompt = system_prompt(&PromptHints { preset: Preset::Punctuation, language: Some("zh"), glossary: &glossary, context, ..PromptHints::default() });
         let (lang, scene, instruction, words) =
             (prompt.find("语言代码").unwrap(), prompt.find("听写场景：").unwrap(), prompt.find("场景要求：").unwrap(), prompt.find("用户词典").unwrap());
         assert!(prompt.find("标点校对").unwrap() < lang && lang < scene && scene < instruction && instruction < words, "{prompt}");
@@ -471,6 +481,7 @@ mod tests {
             glossary: &terms,
             context: PromptContext { app_name: Some(" Slack\n"), window_title: Some("#dev"), instruction: Some("口语化") },
             output_language: Some("en"),
+            reads_as_question: true,
         };
         let prompt = edit_system_prompt(&hints);
         assert_eq!(prompt, format!("{EDIT_SYSTEM_PROMPT}{EDIT_CONTEXT_CLAUSE}\n当前应用：Slack\n窗口标题：#dev{EDIT_GLOSSARY_CLAUSE}\n- Voltip\n- good idea"));

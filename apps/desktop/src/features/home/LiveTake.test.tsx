@@ -47,7 +47,7 @@ describe("where the home page says a take goes", () => {
   it("regression: a question is about the selected text, or about nothing, and names no application", async () => {
     const { take } = await home();
     take({ kind: "ask", has_selection: true, context: { app: CODE } });
-    expect(screen.getByTestId("home-live-app")).toHaveTextContent(/^针对选中的文字$/);
+    expect(screen.getByTestId("home-live-app")).toHaveTextContent(/^可修改或询问选中的文字$/);
     take({ kind: "ask", context: { app: CODE } });
     expect(screen.queryByTestId("home-live-app")).toBeNull();
   });

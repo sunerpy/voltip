@@ -6,6 +6,7 @@
 
 pub mod activation;
 pub mod archive;
+mod asking;
 pub mod engine;
 pub mod fakes;
 pub mod fallback;
@@ -544,6 +545,10 @@ pub enum DictationPhase {
         /// The answer stopped at the model's output limit: the text is its beginning.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         truncated: bool,
+        /// The answer is the selected text rewritten, which nobody clearly asked for: it replaces
+        /// the selection once the user says so.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        replacement: bool,
     },
     /// The pipeline stopped short.
     Failed {
@@ -882,12 +887,12 @@ mod tests {
     /// itself; the flags that are not set stay off the wire.
     #[test]
     fn a_question_ends_replied_and_the_status_says_when_it_is_about_a_selection() {
-        let replied = DictationPhase::Replied { question: "首都".into(), text: "巴黎。".into(), truncated: false };
+        let replied = DictationPhase::Replied { question: "首都".into(), text: "巴黎。".into(), truncated: false, replacement: false };
         assert!(replied.is_terminal());
         let json = serde_json::to_string(&replied).unwrap();
         assert_eq!(json, r#"{"phase":"replied","question":"首都","text":"巴黎。"}"#);
         assert_eq!(serde_json::from_str::<DictationPhase>(&json).unwrap(), replied);
-        let cut = DictationPhase::Replied { question: "q".into(), text: "a".into(), truncated: true };
+        let cut = DictationPhase::Replied { question: "q".into(), text: "a".into(), truncated: true, replacement: false };
         assert!(serde_json::to_string(&cut).unwrap().ends_with(r#""truncated":true}"#));
         assert_eq!(serde_json::from_str::<DictationPhase>(&serde_json::to_string(&cut).unwrap()).unwrap(), cut);
         let status = DictationStatus { kind: TakeKind::Ask, has_selection: true, ..DictationStatus::dictation(replied, 4) };

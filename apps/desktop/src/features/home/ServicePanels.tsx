@@ -1,10 +1,10 @@
 import {
-  BUILTIN_PRESETS,
   type PolishStatus,
   type ServiceUsage,
   isBuiltinPreset,
   languageOptions,
   presetLabel,
+  listedPresets,
 } from "@voltip/shared";
 import {
   Button,
@@ -131,7 +131,10 @@ function PresetGrid() {
   const { settings, presets } = useUiState();
   const current = settings.engines.refine_preset;
   const all = [
-    ...BUILTIN_PRESETS.map((id) => ({ id: id as string, about: t(`presets.${id}.description`) })),
+    ...listedPresets(current).map((id) => ({
+      id: id as string,
+      about: t(`presets.${id}.description`),
+    })),
     ...presets.map(({ id }) => ({ id, about: undefined })),
   ];
   return (

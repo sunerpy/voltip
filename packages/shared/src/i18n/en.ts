@@ -215,7 +215,7 @@ export const en: Messages = {
       keyHint: { stop: "Press {key} again to finish", cancel: "{key} to cancel" },
       into: "Into {app}",
       toClipboard: "To the clipboard",
-      aboutSelection: "About the selected text",
+      aboutSelection: "Edit the selection or ask about it",
       translateTo: "Into {language}",
       translateToNext: "Click for {language}",
       finished: "Done",
@@ -361,7 +361,8 @@ export const en: Messages = {
       quota: "The model's quota is used up",
       translate_unavailable:
         "Translation needs an AI service: AI and models › Polish and answer models",
-      ask_unavailable: "Questions need an AI service: AI and models › Polish and answer models",
+      ask_unavailable:
+        "The assistant needs an AI service: AI and models › Polish and answer models",
       translate: "Translation failed: {reason}",
     },
     switchRefused: {
@@ -371,7 +372,7 @@ export const en: Messages = {
       long: "This recording is past 2 minutes and can no longer be switched",
       typed: "Part of the text is already typed, so this can no longer be switched",
       translate_unavailable: "Translation needs an AI service; this stays a dictation",
-      ask_unavailable: "Questions need an AI service; this stays a dictation",
+      ask_unavailable: "The assistant needs an AI service; this stays a dictation",
     },
     serviceReason: {
       unauthorized: "the key was refused",
@@ -410,11 +411,12 @@ export const en: Messages = {
       tooLong: "the text is too long for the built-in service",
     },
     ask: {
-      listening: "Listening for a question… {elapsed}",
-      refining: "Writing the answer…",
+      listening: "Listening for a question or request… {elapsed}",
+      refining: "Writing the result…",
       replied: "Answered",
-      empty: "the service returned no answer",
-      failed: "Could not answer: {reason}",
+      rewritten: "Rewritten, original unchanged",
+      empty: "the service returned nothing",
+      failed: "Could not finish: {reason}",
       truncated: "Cut off at the length limit",
       selectionTooLong:
         "The selection is longer than 2,000 characters, the built-in service's limit. Choose your own AI service for longer text.",
@@ -469,7 +471,7 @@ export const en: Messages = {
     edit: "Voice edit",
     home: "Smart home",
     translate: "Translation",
-    ask: "Question",
+    ask: "Assistant",
   },
   refineNotice: {
     title: {
@@ -482,9 +484,9 @@ export const en: Messages = {
   refineClosing: {
     title: "The built-in AI polish closes on {date}",
     titleDue: "The built-in AI polish is about to stop",
-    why: "More people use Voltip than the shared quota of the built-in AI polish can serve, so it closes on {date}. From then on, automatic polish, translation, questions and voice edit need an AI service of your own.",
+    why: "More people use Voltip than the shared quota of the built-in AI polish can serve, so it closes on {date}. From then on, automatic polish, translation and the assistant need an AI service of your own.",
     whyDue:
-      "More people use Voltip than the shared quota of the built-in AI polish can serve, so it is about to stop. After that, automatic polish, translation, questions and voice edit need an AI service of your own.",
+      "More people use Voltip than the shared quota of the built-in AI polish can serve, so it is about to stop. After that, automatic polish, translation and the assistant need an AI service of your own.",
     recognition: "Speech recognition is not affected: it stays free, with nothing to set up.",
     groq: "We suggest a Groq key: its free quota is usually enough for everyday use.",
     cardBody: "Set up an AI service of your own before then. Speech recognition is not affected.",
@@ -495,7 +497,7 @@ export const en: Messages = {
   },
   refineRetired: {
     title: "The built-in AI polish has stopped; speech recognition works as before",
-    body: "To have your text tidied up or to edit by voice, choose an AI service of your own.",
+    body: "To have your text tidied up or to use the assistant, choose an AI service of your own.",
     useConfigured: "Use {provider}, already set up",
     chooseConfigured: "Use a service already set up",
     configured: "{provider} · {model}",
@@ -602,15 +604,15 @@ export const en: Messages = {
       serve: "Other apps through the local speech service",
       import: "Imported audio and video files",
     },
-    purpose: { refine: "AI polish", edit: "Voice edit", ask: "Questions" },
+    purpose: { refine: "AI polish", edit: "Voice edit", ask: "Assistant" },
     purposeNote: {
       refine: "Cleaning up or translating dictated text",
       edit: "Changing selected text by voice",
-      ask: "Answering spoken questions",
+      ask: "Answering spoken questions or changing selected text",
     },
     view: {
       intro: "This computer's usage · {reset}",
-      basis: { asr: "By audio length", llm: "Polish, voice edits, questions" },
+      basis: { asr: "By audio length", llm: "Polish, voice edits, assistant" },
       week: "Last 7 days",
       weekUnit: { asr: "min · dashed line: daily limit", llm: "uses · dashed line: daily limit" },
       weekUnitNoLimit: { asr: "min", llm: "uses" },
@@ -639,7 +641,7 @@ export const en: Messages = {
       title: "Today's usage",
       body: {
         asr: "Counted for this computer. {reset}. Recordings a paired phone sends here for recognition count too; the live preview of a recording isn't counted twice.",
-        llm: "Counted for this computer. {reset}. Each AI polish, translation, voice edit or question counts once; a retry on another model isn't counted again.",
+        llm: "Counted for this computer. {reset}. Each AI polish, translation, voice edit or assistant request counts once; a retry on another model isn't counted again.",
       },
       origins: "Today's sources",
       purposes: "Today's purposes",
@@ -905,13 +907,29 @@ export const en: Messages = {
         noLoneKey: "Not available here",
       },
       translate: { name: "Translate", note: "Written in another language", into: "Into" },
-      ask: { name: "Ask", note: "Answers questions or edits selected text" },
+      ask: {
+        name: "Assistant",
+        note: "Ask by voice, or change selected text by voice",
+        question: "Ask",
+        questionNote: "Shows the answer",
+        edit: "Voice edit",
+        editNote: "Changes selected text",
+      },
       needsService: "Needs an AI service",
       setUp: "Set up",
       noKey: "No key set",
       changeKey: "Change the key for {name}",
       language: "Language to translate into",
       manageLanguages: "Manage languages…",
+    },
+    keysNotice: {
+      title: "New keys",
+      body: "{list}. Your shortcuts and recording mode stay as they were.",
+      talk: "{keys} to dictate",
+      translate: "{keys} to translate",
+      ask: "{keys} for the assistant",
+      join: ", ",
+      change: "Change keys",
     },
     stats: {
       title: "Statistics",
@@ -1097,7 +1115,7 @@ export const en: Messages = {
       failed: "Not inserted",
       /** Takes of one kind (docs/dictation.md §39). */
       translate: "Translations",
-      ask: "Questions",
+      ask: "Assistant",
       label: "Filter",
       allTime: "All time",
       rangeLabel: "Time range",
@@ -1130,7 +1148,7 @@ export const en: Messages = {
       rangeHint: "Try another range.",
       kindHint: {
         translate: "Translations will appear here.",
-        ask: "Questions and their answers will appear here.",
+        ask: "What you ask the assistant and its results will appear here.",
       },
       pick: "Pick a result on the left",
       pickHint: "↑ ↓ Move · ↵ Open",
@@ -2008,7 +2026,7 @@ export const en: Messages = {
     },
     lede: "Choose the provider or local model that turns your recording into text. Keys are stored only in the system keychain; the app never shows a saved key.",
     aiLede:
-      "The AI service behind polishing, translation, questions and voice edit. Keys are stored only in the system keychain; the app never shows a saved key.",
+      "The AI service behind polishing, translation and the assistant. Keys are stored only in the system keychain; the app never shows a saved key.",
     waiting: "Loading…",
     asrSection: {
       title: "Speech recognition provider",
@@ -3084,7 +3102,7 @@ export const en: Messages = {
       title: "AI polish (optional)",
       help: "Fixes punctuation, typos and filler words after each dictation. Without it, dictation inserts the text as recognised.",
       ownService:
-        "Fixes punctuation, typos and filler words after each dictation. AI polish, translation and questions need an AI service of your own, such as a Groq or DeepSeek API key, or a model service on this computer. You can skip it: dictation still works and inserts the text as recognised.",
+        "Fixes punctuation, typos and filler words after each dictation. AI polish, translation and the assistant need an AI service of your own, such as a Groq or DeepSeek API key, or a model service on this computer. You can skip it: dictation still works and inserts the text as recognised.",
       skip: "Skip for now",
       setup: "Set up AI polish",
       ownKey: "Enter your own Groq key",
@@ -3224,7 +3242,7 @@ export const en: Messages = {
       needsAi: {
         edit: "Voice edit needs an AI service",
         translate: "Translation needs an AI service",
-        ask: "Questions need an AI service",
+        ask: "The assistant needs an AI service",
       },
       needsAiText: "No AI service is set up yet",
       needsAiSetUp: "Set up",
@@ -3290,6 +3308,7 @@ export const en: Messages = {
     failedKept: "{reason} · Recording kept",
     card: {
       paste: "Paste",
+      replace: "Replace original",
       copy: "Copy",
       retake: "Recognise again",
       openHistory: "Open history",
@@ -3641,7 +3660,7 @@ export const en: Messages = {
         waveHelp:
           "Point at a waveform to preview how it follows the voice. The ones with colours of their own do not use the colour below.",
         colorHelp:
-          "“Same as the mode”: blue for dictation, purple for translation, green for questions and voice edit.",
+          "“Same as the mode”: blue for dictation, purple for translation, green for the assistant and voice edit.",
         /** A colour of the user's own. */
         own: {
           open: "Custom colour",
@@ -3655,7 +3674,7 @@ export const en: Messages = {
         preview: {
           label: "Overlay preview",
           kind: "What the preview shows",
-          kinds: { dictation: "Dictation", translate: "Translation", ask: "Question" },
+          kinds: { dictation: "Dictation", translate: "Translation", ask: "Assistant" },
           dictation: {
             committed:
               "Send the installer to the testers before Wednesday and check it on the old laptop. ",
@@ -3718,8 +3737,8 @@ export const en: Messages = {
         copyHome: "Copy the smart home command",
         translateCommand: "Translation",
         copyTranslate: "Copy the translation command",
-        askCommand: "Question",
-        copyAsk: "Copy the question command",
+        askCommand: "Assistant",
+        copyAsk: "Copy the assistant command",
         copied: "Command copied",
       },
       platform: "Platform",
@@ -3754,7 +3773,7 @@ export const en: Messages = {
       rejected: "Not accepted: {reason}",
       editShortcut: "Voice edit shortcut",
       editShortcutHelp:
-        "Select text, press the shortcut and say what to change; the result replaces the text. It only edits and never answers.",
+        "Only changes selected text and never answers. The assistant does this as well, so you can leave it unset.",
       editOff: "Off",
       editTurnOff: "Turn off",
       editTurnOn: "Turn on",
@@ -3776,16 +3795,16 @@ export const en: Messages = {
       homeNeedsSetup:
         "Enter Home Assistant's address and token in Settings › Connections › Smart home first",
       modes: {
-        title: "Translate, ask and edit",
-        lede: "While you hold the single-key trigger, press a second key to turn the recording into a translation or a question. Each can also have a shortcut of its own.",
+        title: "Translation and assistant",
+        lede: "While you hold the single-key trigger, press a second key to turn the recording into a translation or hand it to the assistant. Each can also have a shortcut of its own.",
         ledeSelected:
-          "With text selected, a question can be about the text or ask for a change to it.",
+          "With text selected, the assistant can change it as you ask or answer a question about it.",
         needsAi:
-          "Translations and questions need an AI service: add one under AI and models › Polish and answer models and set it as current",
+          "Translations and the assistant need an AI service: add one under AI and models › Polish and answer models and set it as current",
         translateCombo: "Second key for translation",
         translateComboHelp:
           "What you say is translated into the target language and written at the cursor.",
-        askCombo: "Second key for questions",
+        askCombo: "Second key for the assistant",
         askComboHelp:
           "The answer shows in the overlay; when you ask for a change to the selected text, the result replaces it.",
         comboOff: "Off",
@@ -3806,12 +3825,12 @@ export const en: Messages = {
         translateRerecordLabel: "Record again · Translation",
         translateCancelLabel: "Cancel recording · Translation",
         translateClearLabel: "Clear · Translation",
-        askShortcut: "Question shortcut",
-        askShortcutHelp: "Starts a question directly.",
-        askRecordLabel: "Record · Question",
-        askRerecordLabel: "Record again · Question",
-        askCancelLabel: "Cancel recording · Question",
-        askClearLabel: "Clear · Question",
+        askShortcut: "Assistant shortcut",
+        askShortcutHelp: "Starts the assistant directly.",
+        askRecordLabel: "Record · Assistant",
+        askRerecordLabel: "Record again · Assistant",
+        askCancelLabel: "Cancel recording · Assistant",
+        askClearLabel: "Clear · Assistant",
         none: "Not set",
         record: "Record",
         clear: "Clear",
@@ -3826,7 +3845,7 @@ export const en: Messages = {
         targetAddPlaceholder: "Add a language…",
         recommended: "Recommended keys",
         recommendedHelp:
-          "Sets the recording mode, the single-key trigger and the keys for translations and questions to the ones recommended for this computer. Other settings stay as they are.",
+          "Sets the recording mode, the single-key trigger and the keys for translations and the assistant to the ones recommended for this computer. Other settings stay as they are.",
         recommendedApply: "Use the recommended keys",
         recommendedInUse: "In use",
         recommendedNotInUse: "Not in use",
@@ -3890,7 +3909,7 @@ export const en: Messages = {
       listLabel: "Scenes",
       emptyTitle: "No scenes yet",
       emptyBody:
-        "Create one, for example punctuation only in chat apps, or English identifiers kept as they are in the code editor.",
+        "Create one, for example formal wording in the mail app, or English identifiers kept as they are in the code editor.",
       emptyBodyPicked:
         "Create a scene, such as “Meeting notes” or “Client email”, then choose it on the talk card.",
       add: "New scene",
@@ -4214,7 +4233,7 @@ export const en: Messages = {
           "The recognition provider receives the whole recording; with on-device recognition it never leaves this computer.",
         text: "Recognised text",
         textHelp:
-          "With polish on, the recognition result goes to the polish provider; voice edits go there too.",
+          "With polish on, the recognition result goes to the polish provider; translations, the assistant and voice edits go there too.",
         context: "Foreground app",
         contextHelp: "Sent only with AI polish, and not to the recognition provider.",
         contextNone: "Not sent",
@@ -4509,11 +4528,15 @@ export const en: Messages = {
     },
     prompt: {
       name: "Prompt optimizer",
-      description: "Rewrites a spoken request as a clear prompt for an AI.",
+      description: "Rewrites a spoken request as a clear, well-ordered prompt for an AI.",
     },
-    intent: {
-      name: "Clarify intent",
-      description: "Keeps the corrected wording, removes repetition and lists multiple points.",
+    notes: {
+      name: "Key points",
+      description: "Turns several matters into a list, and a meeting into key points and to-dos.",
+    },
+    formal: {
+      name: "Formal",
+      description: "Rewrites the text as complete, fluent written language.",
     },
     chat: {
       name: "Casual chat",
@@ -4523,17 +4546,9 @@ export const en: Messages = {
       name: "Chinese ⇄ English",
       description: "Corrects recognition errors, then translates between Chinese and English.",
     },
-    notes: {
-      name: "Key points",
-      description: "Organizes the text into key points and to-dos.",
-    },
     punctuation: {
       name: "Punctuation only",
       description: "Adds punctuation and sentence breaks without changing the words.",
-    },
-    formal: {
-      name: "Formal",
-      description: "Rewrites the text as complete, fluent written language.",
     },
     missing: "Deleted preset (Proofread is used)",
     menu: {
@@ -4544,6 +4559,8 @@ export const en: Messages = {
       manage: "Manage presets…",
     },
     section: {
+      /** Under a built-in preset that is no longer offered but still in use. */
+      kept: "This preset is no longer offered. It disappears once you choose another one; to keep it, copy it as a custom preset.",
       title: "Polish presets",
       note: "AI polish processes the recognised text with the chosen preset. Built-in presets cannot be changed; copy one to a custom preset to edit it.",
       current: "Current: {name}",
@@ -5481,8 +5498,8 @@ export const en: Messages = {
       translate_combo: "second key translate translation switch combination hold",
       translate_hotkey: "shortcut hotkey translate",
       translate_targets: "translate translation into language english japanese",
-      ask_combo: "second key question ask answer ai switch combination hold",
-      ask_hotkey: "shortcut hotkey ask answer ai",
+      ask_combo: "second key assistant edit question ask answer ai switch combination hold",
+      ask_hotkey: "shortcut hotkey assistant edit question ask answer ai",
       recommended_keys: "default keys restore shortcut second key trigger",
       phone_talk: "recording mode hold tap talk button push to talk",
       source:

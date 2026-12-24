@@ -225,7 +225,7 @@ export const zhTW: Messages = {
       /** Where the take's text goes, and what an answer is about. */
       into: "寫入 {app}",
       toClipboard: "複製到剪貼簿",
-      aboutSelection: "針對選取的文字",
+      aboutSelection: "可修改或詢問選取的文字",
       translateTo: "譯為 {language}",
       translateToNext: "點選改為 {language}",
       /** A card in a word or two, in the capsule. */
@@ -380,7 +380,7 @@ export const zhTW: Messages = {
       /** docs/dictation.md §39: a translation or a question without an AI service; no recording
        *  ran. */
       translate_unavailable: "翻譯需要 AI 服務，請在「AI 與模型」的「潤飾與問答模型」頁設定",
-      ask_unavailable: "提問需要 AI 服務，請在「AI 與模型」的「潤飾與問答模型」頁設定",
+      ask_unavailable: "AI 助理需要 AI 服務，請在「AI 與模型」的「潤飾與問答模型」頁設定",
       /** What was said could not be translated; the text is kept, never inserted instead. */
       translate: "翻譯失敗：{reason}",
     },
@@ -391,7 +391,7 @@ export const zhTW: Messages = {
       long: "錄音已超過 2 分鐘，不能再切換用途",
       typed: "已經寫入了一部分文字，不能再切換用途",
       translate_unavailable: "翻譯需要 AI 服務，這一段仍按聽寫處理",
-      ask_unavailable: "提問需要 AI 服務，這一段仍按聽寫處理",
+      ask_unavailable: "AI 助理需要 AI 服務，這一段仍按聽寫處理",
     },
     /** docs/dictation.md §3.12: the recognition and polish clients' own words before what the
      *  service said (`serviceReasonText`); the service's words follow as they are. */
@@ -434,11 +434,12 @@ export const zhTW: Messages = {
     },
     /** A question (docs/dictation.md §39.3): its phase line, and why it was not answered. */
     ask: {
-      listening: "正在聽問題… {elapsed}",
-      refining: "正在產生回答…",
+      listening: "正在聽問題或要求… {elapsed}",
+      refining: "正在產生結果…",
       replied: "已回答",
-      empty: "沒有得到回答",
-      failed: "未能回答：{reason}",
+      rewritten: "已改寫，未取代原文",
+      empty: "沒有得到結果",
+      failed: "未能完成：{reason}",
       truncated: "回答超出長度上限，未完整顯示",
       selectionTooLong: "選取的文字超過 2000 字，內建服務無法處理，可切換到自己的 AI 服務",
     },
@@ -501,7 +502,7 @@ export const zhTW: Messages = {
     edit: "語音編輯",
     home: "家居指令",
     translate: "翻譯",
-    ask: "提問",
+    ask: "AI 助理",
   },
   /** Output modes (docs/dictation.md §12): name, one-line description, and the fallback note. */
   /** docs/dictation.md §3.6: the built-in AI polish service turned a take down; the home pages
@@ -520,9 +521,9 @@ export const zhTW: Messages = {
   refineClosing: {
     title: "內建 AI 潤飾將於 {date}關閉",
     titleDue: "內建 AI 潤飾即將停止",
-    why: "使用人數增多，內建 AI 潤飾共用的額度已不敷使用，將於 {date}關閉。屆時自動潤飾、翻譯、提問和語音編輯需要使用你自己的 AI 服務。",
+    why: "使用人數增多，內建 AI 潤飾共用的額度已不敷使用，將於 {date}關閉。屆時自動潤飾、翻譯和 AI 助理需要使用你自己的 AI 服務。",
     whyDue:
-      "使用人數增多，內建 AI 潤飾共用的額度已不敷使用，即將停止。停止後自動潤飾、翻譯、提問和語音編輯需要使用你自己的 AI 服務。",
+      "使用人數增多，內建 AI 潤飾共用的額度已不敷使用，即將停止。停止後自動潤飾、翻譯和 AI 助理需要使用你自己的 AI 服務。",
     recognition: "語音辨識不受影響，繼續免費提供，無需設定。",
     groq: "建議申請 Groq 金鑰，免費額度通常足夠日常使用。",
     cardBody: "請在此之前設定自己的 AI 服務，語音辨識不受影響。",
@@ -535,7 +536,7 @@ export const zhTW: Messages = {
    *  (`UiState.refine_retired`) until a service of the user's own is chosen or it is closed. */
   refineRetired: {
     title: "內建 AI 潤飾已停止，語音辨識照常使用",
-    body: "如需自動整理文字或使用語音編輯，請選擇自己的 AI 服務。",
+    body: "如需自動整理文字或使用 AI 助理，請選擇自己的 AI 服務。",
     /** One service is ready to use: the main button. */
     useConfigured: "使用已設定的 {provider}",
     /** Several are: the button opens a menu of them, one line each. */
@@ -648,16 +649,16 @@ export const zhTW: Messages = {
       serve: "其他應用程式透過本機語音服務",
       import: "匯入的音訊或影片檔案",
     },
-    purpose: { refine: "AI 潤飾", edit: "語音編輯", ask: "提問" },
+    purpose: { refine: "AI 潤飾", edit: "語音編輯", ask: "AI 助理" },
     purposeNote: {
       refine: "聽寫後整理或翻譯文字",
       edit: "用語音修改選取的文字",
-      ask: "回答用語音提出的問題",
+      ask: "回答用語音提出的問題，或修改選取的文字",
     },
     /** The 用量 page (board 14). */
     view: {
       intro: "這台電腦的用量 · {reset}",
-      basis: { asr: "按音訊時長", llm: "潤飾、語音編輯與提問" },
+      basis: { asr: "按音訊時長", llm: "潤飾、語音編輯與 AI 助理" },
       week: "近 7 天",
       weekUnit: { asr: "分鐘 · 虛線為每日上限", llm: "次 · 虛線為每日上限" },
       weekUnitNoLimit: { asr: "分鐘", llm: "次" },
@@ -686,7 +687,7 @@ export const zhTW: Messages = {
       title: "今日用量",
       body: {
         asr: "按這台電腦計算，{reset}。已配對手機發到這台電腦辨識的錄音也計入這裡；同一段錄音的即時預覽不重複計算。",
-        llm: "按這台電腦計算，{reset}。每次 AI 潤飾、翻譯、語音編輯或提問計 1 次；換模型重試不重複計算。",
+        llm: "按這台電腦計算，{reset}。每次 AI 潤飾、翻譯、語音編輯或 AI 助理計 1 次；換模型重試不重複計算。",
       },
       origins: "今日來源",
       purposes: "今日用途",
@@ -938,13 +939,29 @@ export const zhTW: Messages = {
         noLoneKey: "目前的工作階段不支援",
       },
       translate: { name: "翻譯", note: "說完後寫成另一種語言", into: "譯成" },
-      ask: { name: "提問", note: "回答問題，或修改選取的文字" },
+      ask: {
+        name: "AI 助理",
+        note: "語音提問，或用語音修改選取的文字",
+        question: "語音提問",
+        questionNote: "直接顯示回答",
+        edit: "語音編輯",
+        editNote: "修改選取的文字",
+      },
       needsService: "需要 AI 服務",
       setUp: "前往設定",
       noKey: "未設定按鍵",
       changeKey: "變更「{name}」的按鍵",
       language: "翻譯成的語言",
       manageLanguages: "管理語言…",
+    },
+    keysNotice: {
+      title: "按鍵已更新",
+      body: "{list}。原有快速鍵和錄音方式保持不變。",
+      talk: "{keys} 說話",
+      translate: "{keys} 翻譯",
+      ask: "{keys} 使用 AI 助理",
+      join: "，",
+      change: "更改按鍵",
     },
     stats: {
       title: "使用統計",
@@ -1125,7 +1142,7 @@ export const zhTW: Messages = {
       failed: "未寫入",
       /** Takes of one kind (docs/dictation.md §39). */
       translate: "翻譯",
-      ask: "提問",
+      ask: "AI 助理",
       label: "篩選",
       allTime: "全部時間",
       rangeLabel: "時間範圍",
@@ -1156,7 +1173,7 @@ export const zhTW: Messages = {
       rangeHint: "可選擇其他時間範圍。",
       kindHint: {
         translate: "翻譯的結果會出現在這裡。",
-        ask: "提問和回答會出現在這裡。",
+        ask: "交給 AI 助理的問題和結果會出現在這裡。",
       },
       pick: "從左側選擇一條結果",
       pickHint: "↑ ↓ 切換 · ↵ 開啟",
@@ -2021,7 +2038,7 @@ export const zhTW: Messages = {
     },
     lede: "選擇由哪家服務商或哪個本機模型把錄音轉成文字。金鑰僅儲存在系統鑰匙圈中，介面不顯示已儲存的金鑰。",
     aiLede:
-      "潤飾、翻譯、提問和語音編輯使用的大型模型服務。金鑰僅儲存在系統鑰匙圈中，介面不顯示已儲存的金鑰。",
+      "潤飾、翻譯和 AI 助理使用的大型模型服務。金鑰僅儲存在系統鑰匙圈中，介面不顯示已儲存的金鑰。",
     waiting: "正在載入…",
     asrSection: {
       title: "語音辨識服務商",
@@ -3023,7 +3040,7 @@ export const zhTW: Messages = {
       keys: "按鍵",
       triggerModes: "錄音方式",
       uses: "三種用法",
-      usesNeedService: "翻譯和提問需要 AI 服務，可以在下一步設定。",
+      usesNeedService: "翻譯和 AI 助理需要 AI 服務，可以在下一步設定。",
       edgeTitle: "測試快速鍵",
       edgePassed: "已偵測到，快速鍵可以使用",
       edge: {
@@ -3086,7 +3103,7 @@ export const zhTW: Messages = {
       title: "AI 潤飾（選用）",
       help: "聽寫後自動整理標點、錯字和口語冗餘。不設定也能聽寫，直接寫入辨識原文。",
       ownService:
-        "聽寫後自動整理標點、錯字和口語冗餘。AI 潤飾、翻譯和提問需要你自己的 AI 服務，例如 Groq 或 DeepSeek 的 API 金鑰，也可以是這台電腦上的模型服務。可以先略過，聽寫不受影響，直接寫入辨識原文。",
+        "聽寫後自動整理標點、錯字和口語冗餘。AI 潤飾、翻譯和 AI 助理需要你自己的 AI 服務，例如 Groq 或 DeepSeek 的 API 金鑰，也可以是這台電腦上的模型服務。可以先略過，聽寫不受影響，直接寫入辨識原文。",
       skip: "暫時略過",
       setup: "設定 AI 潤飾",
       /** §3.19: the built-in service closes on a known day; a service of the user's own comes first,
@@ -3228,7 +3245,7 @@ export const zhTW: Messages = {
       needsAi: {
         edit: "語音編輯需要 AI 服務",
         translate: "翻譯需要 AI 服務",
-        ask: "提問需要 AI 服務",
+        ask: "AI 助理需要 AI 服務",
       },
       needsAiText: "尚未設定可用的 AI 服務",
       needsAiSetUp: "前往設定",
@@ -3294,6 +3311,7 @@ export const zhTW: Messages = {
     failedKept: "{reason} · 錄音已保留",
     card: {
       paste: "貼上",
+      replace: "取代原文",
       copy: "複製",
       retake: "重新辨識",
       openHistory: "開啟歷史",
@@ -3573,10 +3591,10 @@ export const zhTW: Messages = {
       fontSmaller: "縮小字型",
       fontLarger: "放大字型",
       overlay: "位置",
-      overlayHelp: "關閉後只在主視窗和系統匣顯示狀態，提問的回答和失敗提示仍會出現。",
+      overlayHelp: "關閉後只在主視窗和系統匣顯示狀態，AI 助理的回答和失敗提示仍會出現。",
       /** docs/dictation.md §38: where the pill can be dragged (Windows, X11). */
       overlayHelpMovable:
-        "按住懸浮窗可以拖到別處，位置會被記住；選「頂部」或「底部」回到中央。關閉後只在主視窗和系統匣顯示狀態，提問的回答和失敗提示仍會出現。",
+        "按住懸浮窗可以拖到別處，位置會被記住；選「頂部」或「底部」回到中央。關閉後只在主視窗和系統匣顯示狀態，AI 助理的回答和失敗提示仍會出現。",
       overlayOff: "關閉",
       overlayTop: "頂部",
       overlayBottom: "底部",
@@ -3629,7 +3647,7 @@ export const zhTW: Messages = {
         text: "文字",
         texts: { full: "完整顯示", line: "只顯示一行", off: "不顯示" },
         waveHelp: "指向一種波形，可以預覽它隨音量變化的效果。自帶配色的波形不使用下面的「顏色」。",
-        colorHelp: "「跟隨模式」下，說話用藍色，翻譯用紫色，提問和語音編輯用綠色。",
+        colorHelp: "「跟隨模式」下，說話用藍色，翻譯用紫色，AI 助理和語音編輯用綠色。",
         /** A colour of the user's own. */
         own: {
           open: "自訂顏色",
@@ -3643,7 +3661,7 @@ export const zhTW: Messages = {
         preview: {
           label: "懸浮窗預覽",
           kind: "預覽內容",
-          kinds: { dictation: "說話", translate: "翻譯", ask: "提問" },
+          kinds: { dictation: "說話", translate: "翻譯", ask: "AI 助理" },
           dictation: {
             committed: "下週三之前把安裝檔傳給測試同事，重點看舊電腦能不能正常開啟。",
             current: "如果還有閃退，先把日誌留下來",
@@ -3702,8 +3720,8 @@ export const zhTW: Messages = {
         copyHome: "複製家居命令",
         translateCommand: "翻譯",
         copyTranslate: "複製翻譯命令",
-        askCommand: "提問",
-        copyAsk: "複製提問命令",
+        askCommand: "AI 助理",
+        copyAsk: "複製 AI 助理命令",
         copied: "已複製命令",
       },
       platform: "平台",
@@ -3735,7 +3753,7 @@ export const zhTW: Messages = {
       change: "更換快速鍵",
       rejected: "未採納：{reason}",
       editShortcut: "語音編輯快速鍵",
-      editShortcutHelp: "先選取文字，按快速鍵後說出修改要求，結果直接取代原文；只修改，不回答。",
+      editShortcutHelp: "只修改選取的文字，不回答問題；AI 助理已包含此功能，可以不設定。",
       editOff: "已關閉",
       editTurnOff: "關閉",
       editTurnOn: "啟用",
@@ -3757,13 +3775,14 @@ export const zhTW: Messages = {
       /** docs/dictation.md §39.4, §39.5: the keys of the translation, the question and the voice
        *  edit, and the languages translated into. */
       modes: {
-        title: "翻譯、提問與編輯",
-        lede: "按住單鍵觸發的按鍵時再按第二鍵，錄音改為翻譯或提問；也可以各設快速鍵。",
-        ledeSelected: "選取文字後提問，可以讓它回答，也可以要求修改。",
-        needsAi: "翻譯和提問需要 AI 服務：請在「AI 與模型」的「潤飾與問答模型」頁新增並設為目前",
+        title: "翻譯與 AI 助理",
+        lede: "按住單鍵時再按第二鍵，錄音改為翻譯或交給 AI 助理；也可以各設快速鍵。",
+        ledeSelected: "選取文字後使用 AI 助理，可以要求修改，也可以就這段文字提問。",
+        needsAi:
+          "翻譯和 AI 助理需要 AI 服務：請在「AI 與模型」的「潤飾與問答模型」頁新增並設為目前",
         translateCombo: "翻譯的第二鍵",
         translateComboHelp: "說的話譯成目標語言後寫入游標處。",
-        askCombo: "提問的第二鍵",
+        askCombo: "AI 助理的第二鍵",
         askComboHelp: "回答顯示在懸浮窗中；要求修改選取的文字時，直接取代原文。",
         comboOff: "關閉",
         comboUnsupported: "目前工作階段不支援第二鍵，請使用快速鍵",
@@ -3783,12 +3802,12 @@ export const zhTW: Messages = {
         translateRerecordLabel: "重新錄製 · 翻譯",
         translateCancelLabel: "取消錄製 · 翻譯",
         translateClearLabel: "清除 · 翻譯",
-        askShortcut: "提問快速鍵",
-        askShortcutHelp: "按這個快速鍵直接開始提問。",
-        askRecordLabel: "錄製 · 提問",
-        askRerecordLabel: "重新錄製 · 提問",
-        askCancelLabel: "取消錄製 · 提問",
-        askClearLabel: "清除 · 提問",
+        askShortcut: "AI 助理快速鍵",
+        askShortcutHelp: "按這個快速鍵直接使用 AI 助理。",
+        askRecordLabel: "錄製 · AI 助理",
+        askRerecordLabel: "重新錄製 · AI 助理",
+        askCancelLabel: "取消錄製 · AI 助理",
+        askClearLabel: "清除 · AI 助理",
         none: "未設定",
         record: "錄製",
         clear: "清除",
@@ -3802,7 +3821,7 @@ export const zhTW: Messages = {
         targetAddPlaceholder: "新增語言…",
         recommended: "推薦按鍵",
         recommendedHelp:
-          "將錄音方式、單鍵觸發以及翻譯和提問的按鍵改為這台電腦的推薦組合，其他設定不變。",
+          "將錄音方式、單鍵觸發以及翻譯和 AI 助理的按鍵改為這台電腦的推薦組合，其他設定不變。",
         recommendedApply: "使用推薦按鍵",
         recommendedInUse: "正在使用",
         recommendedNotInUse: "未使用",
@@ -3862,7 +3881,7 @@ export const zhTW: Messages = {
       },
       listLabel: "情境清單",
       emptyTitle: "暫無情境",
-      emptyBody: "新增一個情境，例如在聊天軟體裡只加標點，或在程式碼編輯器裡保留英文識別字。",
+      emptyBody: "新增一個情境，例如在郵件軟體裡使用書面語，或在程式碼編輯器裡保留英文識別字。",
       /** The phone, where a scene is picked by hand (user decision 2026-10-01). */
       emptyBodyPicked: "新增一個情境，例如「會議紀要」或「客戶郵件」，然後在說話卡片上選擇它。",
       add: "新增情境",
@@ -4170,7 +4189,7 @@ export const zhTW: Messages = {
         audio: "錄音",
         audioHelp: "辨識服務商會收到整段錄音；使用本機辨識時，錄音不離開這台電腦。",
         text: "辨識出的文字",
-        textHelp: "開啟潤飾時，辨識結果發給潤飾服務商修正；語音編輯也發給它。",
+        textHelp: "開啟潤飾時，辨識結果發給潤飾服務商修正；翻譯、AI 助理和語音編輯也發給它。",
         context: "前景應用程式資訊",
         contextHelp: "只隨 AI 潤飾一起傳送，不會傳送給辨識服務商。",
         contextNone: "不傳送",
@@ -4449,12 +4468,13 @@ export const zhTW: Messages = {
     },
     prompt: {
       name: "提示詞最佳化",
-      description: "把口述的需求改寫成清晰的 AI 提示詞。",
+      description: "把口述的需求整理成條理清楚的 AI 提示詞。",
     },
-    intent: {
-      name: "意圖整理",
-      description: "採納改口，去掉重複，把多個要點整理成清單。",
+    notes: {
+      name: "重點整理",
+      description: "幾件事整理成清單，會議內容分為「要點」和「待辦」。",
     },
+    formal: { name: "書面語", description: "改寫成通順、完整的書面表達。" },
     chat: {
       name: "口語聊天",
       description: "整理成口語化的短句，句末不加句號。",
@@ -4463,15 +4483,10 @@ export const zhTW: Messages = {
       name: "中英互譯",
       description: "修正辨識錯誤後，在中文和英文之間互譯。",
     },
-    notes: {
-      name: "重點紀要",
-      description: "整理成「要點」和「待辦」兩組清單。",
-    },
     punctuation: {
       name: "只加標點",
       description: "只補標點和斷句，不改動文字。",
     },
-    formal: { name: "書面語", description: "改寫成通順、完整的書面表達。" },
     /** A custom preset the settings or a scene name that was deleted since: takes use 校對. */
     missing: "已刪除的預設（按校對處理）",
     /** The preset menu of the home page and the title bar. */
@@ -4484,6 +4499,8 @@ export const zhTW: Messages = {
     },
     /** The 預設 section of the AI 模型 page. */
     section: {
+      /** Under a built-in preset that is no longer offered but still in use. */
+      kept: "此預設已不在清單中提供，改選其他預設後不再顯示；需要長期使用時，請複製為自訂預設。",
       title: "潤飾預設",
       note: "AI 潤飾按所選預設處理辨識出的文字。內建預設不能修改，可以複製為自訂預設後再修改。",
       current: "目前：{name}",
@@ -5403,8 +5420,8 @@ export const zhTW: Messages = {
       translate_combo: "翻譯 第二鍵 組合鍵 切換 譯文 翻譯成 中翻英 按鍵",
       translate_hotkey: "快速鍵 熱鍵 翻譯 譯文 翻譯成",
       translate_targets: "翻譯 譯文 翻譯成 英文 日文 中翻英",
-      ask_combo: "提問 問答 第二鍵 組合鍵 切換 問 AI 問題 回答 按鍵",
-      ask_hotkey: "快速鍵 熱鍵 提問 問答 問 AI 問題 回答",
+      ask_combo: "AI 助理 助手 提問 問答 編輯 修改 第二鍵 組合鍵 切換 問 AI 問題 回答 按鍵",
+      ask_hotkey: "快速鍵 熱鍵 AI 助理 助手 提問 問答 編輯 修改 問 AI 問題 回答",
       recommended_keys: "預設按鍵 恢復 快速鍵 第二鍵 單鍵 主鍵",
       phone_talk: "錄音方式 按住說話 輕點 說話按鈕",
       source: "錄製內容 麥克風 電腦聲音 系統聲音 系統音訊 會議 影片 混合 回音 立體聲混音",

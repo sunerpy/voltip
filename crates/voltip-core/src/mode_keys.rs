@@ -1,6 +1,6 @@
 //! The keys that start each kind of take (docs/dictation.md §13.1, §39.4, §39.5): the check that no
 //! two of them are the same, the keys this app recommends on the computer it runs on, and the ones an
-//! install from before the translation and the question is given for them.
+//! install from before the translation and the assistant is given.
 
 use serde::{Deserialize, Serialize};
 
@@ -47,7 +47,7 @@ impl Chord {
             Self::Learn => "「从选中文字学习」的快捷键",
             Self::Home => "「家居」的快捷键",
             Self::Translate => "「翻译」的快捷键",
-            Self::Ask => "「提问」的快捷键",
+            Self::Ask => "「AI 助手」的快捷键",
         }
     }
 
@@ -75,20 +75,20 @@ pub(crate) fn checked_chord(settings: &Settings, owner: Chord, text: &str) -> Re
     }
 }
 
-/// The keys of the translation and of the question, set together (`SetModeKeys`): the second key
+/// The keys of the translation and of the assistant, set together (`SetModeKeys`): the second key
 /// pressed while the lone key is held, and a chord of their own. `None` assigns none.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModeKeys {
     /// The second key that makes a take a translation.
     #[serde(default)]
     pub translate_combo: Option<SoloCombo>,
-    /// The second key that makes a take a question.
+    /// The second key that makes a take one for the assistant.
     #[serde(default)]
     pub ask_combo: Option<SoloCombo>,
     /// The translation's own chord.
     #[serde(default)]
     pub translate_hotkey: Option<String>,
-    /// The question's own chord.
+    /// The assistant's own chord.
     #[serde(default)]
     pub ask_hotkey: Option<String>,
 }
@@ -131,9 +131,9 @@ impl ModeKeys {
 /// names the setting being changed), and neither is the lone key itself, which cannot join itself.
 pub(crate) fn check_combos(settings: &Settings, field: &str) -> Result<(), CoreError> {
     if settings.translate_combo.is_some() && settings.translate_combo == settings.ask_combo {
-        return Err(CoreError::Invalid(format!("{field}: 「翻译」和「提问」不能使用同一个第二键")));
+        return Err(CoreError::Invalid(format!("{field}: 「翻译」和「AI 助手」不能使用同一个第二键")));
     }
-    for (combo, name) in [(settings.translate_combo, "翻译"), (settings.ask_combo, "提问")] {
+    for (combo, name) in [(settings.translate_combo, "翻译"), (settings.ask_combo, "AI 助手")] {
         if combo.and_then(SoloCombo::solo_key).is_some_and(|key| Some(key) == settings.solo_key) {
             return Err(CoreError::Invalid(format!("{field}: 「{name}」的第二键与主键相同")));
         }
@@ -184,18 +184,14 @@ pub struct HostKeys {
     pub host: KeyHost,
     /// A second key can join the lone key here ([`crate::ui::HotkeyCapabilities::solo_combos`]).
     pub solo_combos: bool,
-    /// The keyboard layout types characters with the right Alt key (AltGr), so that key is no lone
-    /// key.
+    /// A keyboard layout of the user's types characters with the right Alt key (AltGr), so that key
+    /// is no lone key.
     pub altgr: bool,
-    /// Ctrl+Alt with a letter types a character in a layout the user can switch to: AltGr is Ctrl
-    /// and Alt together to Windows. A chord of the two would take that character away in every
-    /// application.
-    pub ctrl_alt_types: bool,
 }
 
 /// The chord of the translation where no second key can join the lone key.
 pub const RECOMMENDED_TRANSLATE_HOTKEY: &str = "Ctrl+Alt+Y";
-/// The chord of the question there.
+/// The chord of the assistant there.
 pub const RECOMMENDED_ASK_HOTKEY: &str = "Ctrl+Alt+Q";
 
 /// The keys a new install starts with, and `ApplyRecommendedKeys` puts back (docs/dictation.md
@@ -206,7 +202,7 @@ pub struct RecommendedKeys {
     pub activation: Activation,
     /// The lone key.
     pub solo_key: Option<SoloKey>,
-    /// The keys of the translation and of the question.
+    /// The keys of the translation and of the assistant.
     pub modes: ModeKeys,
 }
 
@@ -239,7 +235,7 @@ impl RecommendedKeys {
     }
 
     /// `settings` with these keys, every other setting as it was. A chord another function of the
-    /// app uses is refused, and nothing changes. The translation and the question count as given
+    /// app uses is refused, and nothing changes. The translation and the assistant count as given
     /// their keys ([`Settings::mode_keys_given`]) where there are any for them.
     pub(crate) fn put_into(&self, settings: &Settings) -> Result<Settings, CoreError> {
         let mode_keys_given = settings.mode_keys_given || !self.modes.is_empty();
@@ -248,43 +244,40 @@ impl RecommendedKeys {
     }
 }
 
-/// `settings` of an install from before the translation and the question, with keys for both
-/// (docs/dictation.md §39.5): the ones that go with the main key the user has, whatever is
-/// recommended for `host`. `None` where there is nothing to give: they had keys before
-/// ([`Settings::mode_keys_given`]), one of the four is set, or no key would work here.
+/// `settings` of an install from before the translation and the assistant, with the keys of a new one
+/// (docs/dictation.md §39.5): the lone key recommended for `host`, unless the user has one, and the
+/// keys that start the two with it. How a key drives a take and every chord stay as they are. `None`
+/// where there is nothing to give: they had keys before ([`Settings::mode_keys_given`]), one of the
+/// four is set, or no key would work here.
 pub(crate) fn keys_for_existing(settings: &Settings, host: HostKeys) -> Option<Settings> {
-    let none_recommended = RecommendedKeys::for_host(host).modes.is_empty();
-    if settings.mode_keys_given || !ModeKeys::of(settings).is_empty() || none_recommended {
+    let recommended = RecommendedKeys::for_host(host);
+    if settings.mode_keys_given || !ModeKeys::of(settings).is_empty() || recommended.modes.is_empty() {
         return None;
     }
-    let keys = match settings.solo_key {
-        Some(solo_key) if host.solo_combos => {
-            // A key cannot join itself.
-            let translate = if solo_key == SoloKey::RightShift { SoloCombo::LeftShift } else { SoloCombo::RightShift };
-            ModeKeys { translate_combo: Some(translate), ask_combo: Some(SoloCombo::Space), ..ModeKeys::default() }
-        }
-        // Ctrl+Alt+Q is the @ of a German keyboard.
-        _ if host.ctrl_alt_types => ModeKeys::default(),
-        _ => {
-            let free = |owner: Chord, chord: &str| checked_chord(settings, owner, chord).ok();
-            ModeKeys {
-                translate_hotkey: free(Chord::Translate, RECOMMENDED_TRANSLATE_HOTKEY),
-                ask_hotkey: free(Chord::Ask, RECOMMENDED_ASK_HOTKEY),
-                ..ModeKeys::default()
-            }
+    let solo_key = settings.solo_key.or(recommended.solo_key);
+    let modes = if host.solo_combos {
+        // A key cannot join itself.
+        let translate = if solo_key == Some(SoloKey::RightShift) { SoloCombo::LeftShift } else { SoloCombo::RightShift };
+        ModeKeys { translate_combo: Some(translate), ..recommended.modes }
+    } else {
+        let free = |owner: Chord, chord: Option<String>| checked_chord(settings, owner, &chord?).ok();
+        ModeKeys {
+            translate_hotkey: free(Chord::Translate, recommended.modes.translate_hotkey),
+            ask_hotkey: free(Chord::Ask, recommended.modes.ask_hotkey),
+            ..ModeKeys::default()
         }
     };
-    if keys.is_empty() {
+    if modes.is_empty() && solo_key == settings.solo_key {
         return None;
     }
-    keys.put_into(&Settings { mode_keys_given: true, ..settings.clone() }).ok()
+    modes.put_into(&Settings { solo_key, mode_keys_given: true, keys_notice: true, ..settings.clone() }).ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const WINDOWS: HostKeys = HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false, ctrl_alt_types: false };
+    const WINDOWS: HostKeys = HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false };
 
     fn modes(translate: Option<SoloCombo>, ask: Option<SoloCombo>, translate_hotkey: Option<&str>, ask_hotkey: Option<&str>) -> ModeKeys {
         ModeKeys {
@@ -303,9 +296,9 @@ mod tests {
             (WINDOWS, Some(SoloKey::RightAlt), combos.clone()),
             (HostKeys { altgr: true, ..WINDOWS }, Some(SoloKey::RightCtrl), combos.clone()),
             (HostKeys { host: KeyHost::Macos, ..WINDOWS }, Some(SoloKey::RightAlt), combos),
-            (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false, ctrl_alt_types: false }, Some(SoloKey::RightAlt), chords.clone()),
-            (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: true, ctrl_alt_types: false }, Some(SoloKey::RightCtrl), chords),
-            (HostKeys { host: KeyHost::Wayland, solo_combos: false, altgr: false, ctrl_alt_types: false }, None, ModeKeys::default()),
+            (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: false }, Some(SoloKey::RightAlt), chords.clone()),
+            (HostKeys { host: KeyHost::X11, solo_combos: false, altgr: true }, Some(SoloKey::RightCtrl), chords),
+            (HostKeys { host: KeyHost::Wayland, solo_combos: false, altgr: false }, None, ModeKeys::default()),
         ];
         for (host, solo_key, modes) in table {
             let keys = RecommendedKeys::for_host(host);
@@ -323,13 +316,13 @@ mod tests {
     fn the_mode_keys_are_checked_as_a_whole() {
         let settings = Settings { solo_key: Some(SoloKey::RightCtrl), learn_hotkey: Some("Ctrl+Alt+L".into()), ..Settings::default() };
         let refused = |keys: ModeKeys| keys.put_into(&settings).unwrap_err().to_string();
-        assert_eq!(refused(modes(Some(SoloCombo::Space), Some(SoloCombo::Space), None, None)), "ask_combo: 「翻译」和「提问」不能使用同一个第二键");
+        assert_eq!(refused(modes(Some(SoloCombo::Space), Some(SoloCombo::Space), None, None)), "ask_combo: 「翻译」和「AI 助手」不能使用同一个第二键");
         assert_eq!(refused(modes(Some(SoloCombo::RightCtrl), None, None, None)), "ask_combo: 「翻译」的第二键与主键相同");
-        assert_eq!(refused(modes(None, Some(SoloCombo::RightCtrl), None, None)), "ask_combo: 「提问」的第二键与主键相同");
+        assert_eq!(refused(modes(None, Some(SoloCombo::RightCtrl), None, None)), "ask_combo: 「AI 助手」的第二键与主键相同");
         assert_eq!(refused(modes(None, None, Some("alt+ctrl+space"), None)), "translate_hotkey: Ctrl+Alt+Space 已用作听写快捷键");
         assert_eq!(refused(modes(None, None, None, Some("Ctrl+Alt+E"))), "ask_hotkey: Ctrl+Alt+E 已用作「语音编辑」的快捷键");
         assert_eq!(refused(modes(None, None, Some("Ctrl+Alt+L"), None)), "translate_hotkey: Ctrl+Alt+L 已用作「从选中文字学习」的快捷键");
-        assert_eq!(refused(modes(None, None, Some("Ctrl+Alt+Y"), Some("alt+ctrl+y"))), "translate_hotkey: Ctrl+Alt+Y 已用作「提问」的快捷键");
+        assert_eq!(refused(modes(None, None, Some("Ctrl+Alt+Y"), Some("alt+ctrl+y"))), "translate_hotkey: Ctrl+Alt+Y 已用作「AI 助手」的快捷键");
         assert!(refused(modes(None, None, Some("Y"), None)).contains("修饰键"));
         let set = modes(Some(SoloCombo::LeftShift), Some(SoloCombo::Slash), Some("alt+ctrl+y"), Some("Ctrl+Alt+Q")).put_into(&settings).unwrap();
         assert_eq!(ModeKeys::of(&set), modes(Some(SoloCombo::LeftShift), Some(SoloCombo::Slash), Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q")));

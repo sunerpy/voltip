@@ -490,7 +490,7 @@ async fn a_question_about_nothing_selected_is_answered_and_the_answer_stays() {
         let mut all = r.open(ASK).await;
         assert!(all_statuses(&all).all(|s| !s.has_selection), "{all:?}");
         all.extend(r.finish().await);
-        assert_eq!(phase(&all), &DictationPhase::Replied { question: FAKE_TRANSCRIPT.into(), text: ANSWER.into(), truncated: false });
+        assert_eq!(phase(&all), &DictationPhase::Replied { question: FAKE_TRANSCRIPT.into(), text: ANSWER.into(), truncated: false, replacement: false });
         assert_eq!(r.llm().asks().iter().map(|a| (a.0.clone(), a.1.clone())).collect::<Vec<_>>(), [(FAKE_TRANSCRIPT.to_owned(), None)]);
         assert!(r.injector.injected().is_empty() && r.injector.clipboard_copies().is_empty());
         let entry = record(&all).unwrap();
@@ -531,9 +531,41 @@ async fn an_answer_that_replaces_the_selection_is_pasted_over_it() {
     let mut r = ai_rig(FakeRefiner::ok(ANSWER).cutting_answers(), FakeInjector::paste().with_selection(SELECTION));
     r.open(ASK).await;
     let fx = r.finish().await;
-    assert_eq!(phase(&fx), &DictationPhase::Replied { question: FAKE_TRANSCRIPT.into(), text: ANSWER.into(), truncated: true });
+    assert_eq!(phase(&fx), &DictationPhase::Replied { question: FAKE_TRANSCRIPT.into(), text: ANSWER.into(), truncated: true, replacement: false });
     assert!(r.injector.injected().is_empty());
     assert!(record(&fx).unwrap().edit.is_none(), "the text it was about is not kept");
+}
+
+/// Asked 「有没有错别字」 about a selection, a model sometimes answered with the text corrected and had
+/// it take the selection's place: the user's text was gone for a question about it. Such a rewrite
+/// is shown, with a word of what it is, and the model hears beforehand that this is a question. Words
+/// that ask for a change still have their way at once.
+#[tokio::test(start_paused = true)]
+async fn regression_a_question_about_the_selection_never_writes_over_it() {
+    for (spoken, asks) in [("有没有错别字", true), ("語氣會不會太重？", true), ("帮我写一个回复", true), ("把错别字改一下", false), ("能不能改短一点？", false)]
+    {
+        let injector = FakeInjector::paste().with_selection(SELECTION);
+        let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok(spoken), Some(FakeRefiner::ok(REWRITE).replacing()), injector, false);
+        r.open(ASK).await;
+        let fx = r.finish().await;
+        assert_eq!(r.llm().asks()[0].2.reads_as_question, asks, "{spoken}");
+        if asks {
+            assert!(matches!(phase(&fx), DictationPhase::Replied { text, replacement: true, .. } if text == REWRITE), "{spoken}: {fx:?}");
+            assert!(r.injector.injected().is_empty() && r.injector.clipboard_copies().is_empty(), "{spoken}");
+            let entry = record(&fx).unwrap();
+            assert_eq!((entry.outcome.clone(), entry.edit.clone()), (Outcome::Answered, None), "{spoken}: nothing was changed");
+        } else {
+            assert_eq!(r.injector.injected(), [REWRITE], "{spoken}");
+        }
+    }
+    // An answer is one, whatever it is about; without a selection there is nothing to spare.
+    for (injector, selected) in [(FakeInjector::paste().with_selection(SELECTION), true), (FakeInjector::paste(), false)] {
+        let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("这是什么意思"), Some(FakeRefiner::ok(ANSWER)), injector, false);
+        r.open(ASK).await;
+        let fx = r.finish().await;
+        assert!(matches!(phase(&fx), DictationPhase::Replied { replacement: false, .. }), "{fx:?}");
+        assert_eq!(r.llm().asks()[0].2.reads_as_question, selected);
+    }
 }
 
 /// Half a rewrite never replaces a whole selection, and neither does an error or an empty answer.

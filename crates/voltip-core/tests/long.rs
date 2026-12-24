@@ -723,7 +723,7 @@ async fn a_long_live_inject_take_that_falls_back_pastes_the_rest_from_the_file()
 }
 
 /// 用 AI 预设处理 on a long take's entry (docs/dictation.md §22): its 2100 characters in two parts
-/// through 要点纪要 and a summary of their points, the progress counted, the result stored beside the
+/// through 要点整理 and a summary of their points, the progress counted, the result stored beside the
 /// entry's own text; a cancel stores nothing, and a request without an AI service or for an entry
 /// that is gone fails at once.
 #[tokio::test]

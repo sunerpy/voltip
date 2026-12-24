@@ -464,12 +464,6 @@ fn buttons_have(mask: &[u32], button: u8) -> bool {
     mask.get(usize::from(button / 32)).is_some_and(|word| word & (1 << (button % 32)) != 0)
 }
 
-/// Whether Ctrl+Alt with a letter types a character (docs/dictation.md §39.5): AltGr is a modifier of
-/// its own to an X server, not those two.
-pub fn ctrl_alt_types() -> bool {
-    false
-}
-
 /// Whether the keyboard layout types characters with the right Alt key (docs/dictation.md §13.1):
 /// that key is `ISO_Level3_Shift` in the server's mapping. `false` without an X server.
 pub fn altgr() -> bool {

@@ -8,7 +8,6 @@ import {
   outputLanguageShortName,
   polishStatus,
   takeKeys,
-  takeKindLabel,
 } from "@voltip/shared";
 import {
   FUNCTION_ICONS,
@@ -17,7 +16,6 @@ import {
   Lamp,
   Menu,
   cx,
-  splitKeys,
   useBackend,
   useI18n,
   useUiState,
@@ -41,11 +39,12 @@ const RULE: Readonly<Record<TakeMode, string>> = {
 };
 /** What stands on the left and on the right of a card's row. Three cards side by side that are too
  *  narrow for both put the right one under the left, all of them at once. */
-const ROW = cx(
-  "col-start-2 flex min-w-0 flex-wrap content-start items-center justify-between gap-x-2 gap-y-1",
+const SIDES = cx(
+  "flex min-w-0 flex-wrap items-center justify-between gap-x-2",
   "@min-[42rem]:@max-[58rem]:flex-col @min-[42rem]:@max-[58rem]:flex-nowrap",
   "@min-[42rem]:@max-[58rem]:items-start @min-[42rem]:@max-[58rem]:justify-start",
 );
+const ROW = cx(SIDES, "col-start-2 content-start gap-y-1");
 const PILL =
   "inline-flex h-[1.9em] items-center gap-1 rounded-tag border border-line bg-float px-2 font-medium transition-colors hover:border-border-strong disabled:opacity-60";
 
@@ -137,14 +136,30 @@ function KeyButton({
   );
 }
 
+/** One of the assistant's two uses, by its name. */
+function Use({ kind }: { kind: "ask" | "edit" }) {
+  const { t } = useI18n();
+  return (
+    <span className="inline-flex items-center gap-1.5 font-medium text-fg">
+      <Icon
+        name={FUNCTION_ICONS[kind]}
+        size={13}
+        strokeWidth={1.9}
+        className="shrink-0 text-fn-ask-icon"
+      />
+      {t(kind === "ask" ? "home.modes.ask.question" : "home.modes.ask.edit")}
+    </span>
+  );
+}
+
 const keySetting = (anchor: string): Route => ({ name: "settings", section: "speak", anchor });
 
 /** The three things a take can be for, each with the keys that start it now and, in a second row,
- *  what else belongs to it: the other way to start a take, the language of a translation, and voice
- *  edit, which is a question that only changes the selected text. A key leads to where it is set.
- *  Without an AI service the translation and the question say so and lead to one. While a take runs
- *  its own card is lit and the others step back; all three do while none can start (`idle`). In a
- *  narrow window the keys are written short. */
+ *  what else belongs to it: the other way to start a take, and the language of a translation. The
+ *  assistant's two rows name its two uses, a question and a voice edit, which share its key. A key
+ *  leads to where it is set. Without an AI service the translation and the assistant say so and lead
+ *  to one. While a take runs its own card is lit and the others step back; all three do while none
+ *  can start (`idle`). In a narrow window the keys are written short. */
 export function ModeCards({
   take,
   idle,
@@ -155,7 +170,7 @@ export function ModeCards({
   compact: boolean;
 }) {
   const state = useUiState();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { navigate } = useRouter();
   const { settings, engines, hotkey } = state;
   const keys = takeKeys(state, t);
@@ -164,14 +179,28 @@ export function ModeCards({
   const how = settings.engines.inject === "clipboard_only" ? "clipboard" : "paste";
   const polished = engines.refine_enabled && engines.refine_ready;
   const lone = settings.solo_key !== null;
+  // Where a card's key is set: the second key, unless the function has a shortcut alone or no second
+  // key can join the lone key here (Linux with X11).
+  const own = (combo: unknown, chord: unknown) =>
+    lone && (combo != null || (chord == null && hotkey.capabilities?.solo_combos.length !== 0))
+      ? "combo"
+      : "hotkey";
   const setting: Readonly<Record<TakeMode, string>> = {
     talk: "keys",
-    translate: lone ? "translate_combo" : "translate_hotkey",
-    ask: lone ? "ask_combo" : "ask_hotkey",
+    translate: `translate_${own(settings.translate_combo, settings.translate_hotkey)}`,
+    ask: `ask_${own(settings.ask_combo, settings.ask_hotkey)}`,
   };
   const note = (mode: TakeMode): ReactNode => {
     if (mode === "talk") return t(`home.modes.talk.${polished ? "polished" : "plain"}.${how}`);
-    if (!missing) return t(`home.modes.${mode}.note`);
+    if (!missing)
+      return mode === "translate" ? (
+        t("home.modes.translate.note")
+      ) : (
+        <span className={SIDES}>
+          <Use kind="ask" />
+          <span>{t("home.modes.ask.questionNote")}</span>
+        </span>
+      );
     return (
       <span className="inline-flex flex-wrap items-center gap-x-2">
         <span className="text-warning">{t("home.modes.needsService")}</span>
@@ -195,33 +224,11 @@ export function ModeCards({
         label: t("home.modes.translate.into"),
         control: <LanguageMenu disabled={take !== undefined} />,
       };
-    if (mode === "ask") {
-      const { edit_hotkey: chord } = settings;
-      const name = takeKindLabel("edit", locale);
+    if (mode === "ask")
       return {
-        label: (
-          <>
-            <Icon
-              name={FUNCTION_ICONS.edit}
-              size={13}
-              strokeWidth={1.9}
-              className="shrink-0 text-fn-ask-icon"
-            />
-            {name}
-          </>
-        ),
-        control: (
-          <KeyButton
-            name={name}
-            caps={chord === null || hotkey.edit_error !== undefined ? undefined : splitKeys(chord)}
-            none={chord === null ? unset : broken}
-            compact={compact}
-            to={keySetting("edit_hotkey")}
-            testId="home-edit-keys"
-          />
-        ),
+        label: <Use kind="edit" />,
+        control: <span>{t("home.modes.ask.editNote")}</span>,
       };
-    }
     // The key that is not in the first row: the shortcut beside the lone key, or the lone key.
     const chorded = loneTalkKey(state, t) !== undefined;
     const label = t(chorded ? "home.modes.talk.chord" : "settings.hotkey.solo.label");

@@ -50,6 +50,9 @@ import {
   idleUpdate,
   pairingStateSchema,
   BUILTIN_PRESETS,
+  OFFERED_PRESETS,
+  isOfferedPreset,
+  listedPresets,
   presetIdSchema,
   presetTryOutcomeSchema,
   dictationStatusSchema,
@@ -1235,12 +1238,11 @@ describe("presets (docs/dictation.md section 21)", () => {
     expect(BUILTIN_PRESETS).toEqual([
       "proofread",
       "prompt",
-      "intent",
+      "notes",
+      "formal",
       "chat",
       "translate",
-      "notes",
       "punctuation",
-      "formal",
     ]);
     for (const id of [...BUILTIN_PRESETS, custom.id]) expect(presetIdSchema.parse(id)).toBe(id);
     // The core writes the canonical name only; `default` of the refine styles of old never
@@ -1249,6 +1251,21 @@ describe("presets (docs/dictation.md section 21)", () => {
       expect(presetIdSchema.safeParse(bad).success).toBe(false);
     const { refine_preset: _p, ...old } = defaultEngineSettings();
     expect(engineSettingsSchema.parse(old).refine_preset).toBe("proofread");
+  });
+
+  it("offers four built-in presets, and one no longer offered only while it is in use", () => {
+    const offered = ["proofread", "prompt", "notes", "formal"];
+    expect(OFFERED_PRESETS).toEqual(offered);
+    for (const current of [...offered, custom.id, ""])
+      expect(listedPresets(current)).toEqual(offered);
+    for (const kept of ["chat", "translate", "punctuation"]) {
+      expect(listedPresets(kept)).toEqual([...offered, kept]);
+      // A list that has another one selected than the settings.
+      expect(listedPresets("formal", kept)).toEqual([...offered, kept]);
+      expect(isOfferedPreset(kept)).toBe(false);
+    }
+    expect(isOfferedPreset("notes")).toBe(true);
+    expect(isOfferedPreset(custom.id)).toBe(true);
   });
 
   it("carries the custom presets in the state and as an event, and 试运行 answers by id", () => {

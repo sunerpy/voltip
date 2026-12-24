@@ -913,6 +913,9 @@ pub enum CoreCommand {
     /// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again
     /// ([`Settings::setup_guide_pending`]).
     SetupGuideClose,
+    /// Close the notice of the keys an update gave (docs/dictation.md §39.5) for good
+    /// ([`Settings::keys_notice`]).
+    KeysNoticeDismiss,
     /// Run a command and tell the caller how it ended (docs/dictation.md §3.19), for a form that
     /// has to know what was saved: a refusal goes to `reply` in the words of [`CoreEvent::Error`]
     /// and is not sent as one.
@@ -1254,10 +1257,10 @@ impl AppCore {
             start_new_install(&mut settings, &settings_store, &config, &closing.for_new_install(), config.opens_setup_guide && nothing_added);
         } else if let Some(with_keys) = config.host_keys.and_then(|host| keys_for_existing(&settings, host)) {
             settings = with_keys;
-            tracing::info!(keys = ?ModeKeys::of(&settings), "the translation and the question had no key; given these");
+            tracing::info!(solo_key = ?settings.solo_key, keys = ?ModeKeys::of(&settings), "the translation and the assistant had no key; given these");
             // The keys work in this run either way, and a start that finds none saved gives them again.
             if let Err(e) = settings_store.save(&settings) {
-                tracing::warn!(error = %e, "the keys of the translation and the question could not be saved");
+                tracing::warn!(error = %e, "the keys of the translation and the assistant could not be saved");
             }
         }
         let user_secrets = load_user_secrets(secrets.as_ref());
@@ -1464,7 +1467,8 @@ fn forward_events(mut from: mpsc::UnboundedReceiver<CoreEvent>) -> mpsc::Receive
 /// - the clean-up off in a build without the built-in one, and from the day it closes on
 ///   (docs/dictation.md §3.19): there is nothing to run it, or not for long, and the user who sets a
 ///   provider up switches it on;
-/// - the keys recommended for this computer (§39.5);
+/// - the keys recommended for this computer (§39.5), and none for the voice edit: the assistant
+///   changes a selection as well (§39.3);
 /// - Chinese as the first language to translate into when the interface is in English (§39.2);
 /// - with `guide`, the setup guide, which opens by itself (§15.1).
 ///
@@ -1475,6 +1479,7 @@ fn start_new_install(settings: &mut Settings, store: &SettingsStore, config: &Co
         settings.engines.refine_enabled = false;
     }
     if let Some(host) = config.host_keys {
+        settings.edit_hotkey = None;
         match crate::mode_keys::RecommendedKeys::for_host(host).put_into(settings) {
             Ok(with_keys) => *settings = with_keys,
             Err(e) => tracing::warn!(error = %e, "the recommended keys do not fit the defaults"),
@@ -2402,6 +2407,7 @@ impl Runtime {
             CoreCommand::RefineRetiredClose => self.close_refine_retired(),
             CoreCommand::RefineReminder(reminder) => self.set_refine_reminder(reminder),
             CoreCommand::SetupGuideClose => self.close_setup_guide(),
+            CoreCommand::KeysNoticeDismiss => self.dismiss_keys_notice(),
             CoreCommand::Answered { .. } => Err(CoreError::Invalid("an answered command holds another".into())),
             CoreCommand::UsageRefresh => {
                 self.usage.probe_soon();
@@ -4136,6 +4142,19 @@ impl Runtime {
             return Ok(());
         }
         let next = Settings { setup_guide_pending: false, ..self.settings.clone() };
+        self.settings_store.save(&next)?;
+        self.settings = next;
+        self.emit(CoreEvent::Settings(self.settings.clone()));
+        Ok(())
+    }
+
+    /// `KeysNoticeDismiss` (docs/dictation.md §39.5): the notice does not come back. Without one there
+    /// is nothing to clear.
+    fn dismiss_keys_notice(&mut self) -> Result<(), CoreError> {
+        if !self.settings.keys_notice {
+            return Ok(());
+        }
+        let next = Settings { keys_notice: false, ..self.settings.clone() };
         self.settings_store.save(&next)?;
         self.settings = next;
         self.emit(CoreEvent::Settings(self.settings.clone()));

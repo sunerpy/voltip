@@ -226,7 +226,7 @@ export const zhCN = {
       into: "写入 {app}",
       /** The text only goes to the clipboard, so no app is named. */
       toClipboard: "复制到剪贴板",
-      aboutSelection: "针对选中的文字",
+      aboutSelection: "可修改或询问选中的文字",
       translateTo: "译为 {language}",
       translateToNext: "点击改为 {language}",
       /** A card in a word or two, in the capsule. */
@@ -382,7 +382,7 @@ export const zhCN = {
       /** docs/dictation.md §39: a translation or a question without an AI service; no recording
        *  ran. */
       translate_unavailable: "翻译需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
-      ask_unavailable: "提问需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
+      ask_unavailable: "AI 助手需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
       /** What was said could not be translated; the text is kept, never inserted instead. */
       translate: "翻译失败：{reason}",
     },
@@ -395,7 +395,7 @@ export const zhCN = {
       long: "录音已超过 2 分钟，不能再切换用途",
       typed: "已经写入了一部分文字，不能再切换用途",
       translate_unavailable: "翻译需要 AI 服务，这一段仍按听写处理",
-      ask_unavailable: "提问需要 AI 服务，这一段仍按听写处理",
+      ask_unavailable: "AI 助手需要 AI 服务，这一段仍按听写处理",
     },
     /** docs/dictation.md §3.12: the recognition and polish clients' own words before what the
      *  service said (`serviceReasonText`); the service's words follow as they are. */
@@ -438,11 +438,13 @@ export const zhCN = {
     },
     /** A question (docs/dictation.md §39.3): its phase line, and why it was not answered. */
     ask: {
-      listening: "正在听问题… {elapsed}",
-      refining: "正在生成回答…",
+      listening: "正在听问题或要求… {elapsed}",
+      refining: "正在生成结果…",
       replied: "已回答",
-      empty: "没有得到回答",
-      failed: "未能回答：{reason}",
+      /** A rewrite of the selected text that waits for the user's word. */
+      rewritten: "已改写，未替换原文",
+      empty: "没有得到结果",
+      failed: "未能完成：{reason}",
       truncated: "回答超出长度上限，未完整显示",
       selectionTooLong: "选中的文字超过 2000 字，内置服务无法处理，可切换到自己的 AI 服务",
     },
@@ -507,7 +509,7 @@ export const zhCN = {
     edit: "语音编辑",
     home: "家居指令",
     translate: "翻译",
-    ask: "提问",
+    ask: "AI 助手",
   },
   /** Output modes (docs/dictation.md §12): name, one-line description, and the fallback note. */
   /** docs/dictation.md §3.6: the built-in AI polish service turned a take down; the home pages
@@ -527,9 +529,9 @@ export const zhCN = {
     /** With the year in the dialog, without it on the card. */
     title: "内置 AI 润色将于 {date}关闭",
     titleDue: "内置 AI 润色即将停止",
-    why: "使用人数增多，内置 AI 润色共用的额度已不够用，将于 {date}关闭。届时自动润色、翻译、提问和语音编辑需要使用你自己的 AI 服务。",
+    why: "使用人数增多，内置 AI 润色共用的额度已不够用，将于 {date}关闭。届时自动润色、翻译和 AI 助手需要使用你自己的 AI 服务。",
     whyDue:
-      "使用人数增多，内置 AI 润色共用的额度已不够用，即将停止。停止后自动润色、翻译、提问和语音编辑需要使用你自己的 AI 服务。",
+      "使用人数增多，内置 AI 润色共用的额度已不够用，即将停止。停止后自动润色、翻译和 AI 助手需要使用你自己的 AI 服务。",
     recognition: "语音识别不受影响，继续免费提供，无需配置。",
     groq: "推荐申请 Groq 密钥，免费额度通常足够日常使用。",
     cardBody: "请在此之前配置自己的 AI 服务，语音识别不受影响。",
@@ -542,7 +544,7 @@ export const zhCN = {
    *  (`UiState.refine_retired`) until a service of the user's own is chosen or it is closed. */
   refineRetired: {
     title: "内置 AI 润色已停止，语音识别照常使用",
-    body: "如需自动整理文字或使用语音编辑，请选择自己的 AI 服务。",
+    body: "如需自动整理文字或使用 AI 助手，请选择自己的 AI 服务。",
     /** One service is ready to use: the main button. */
     useConfigured: "使用已配置的 {provider}",
     /** Several are: the button opens a menu of them, one line each. */
@@ -656,16 +658,16 @@ export const zhCN = {
       serve: "其他应用通过本机语音服务",
       import: "导入的音频或视频文件",
     },
-    purpose: { refine: "AI 润色", edit: "语音编辑", ask: "提问" },
+    purpose: { refine: "AI 润色", edit: "语音编辑", ask: "AI 助手" },
     purposeNote: {
       refine: "听写后整理或翻译文字",
       edit: "用语音修改选中的文字",
-      ask: "回答用语音提出的问题",
+      ask: "回答用语音提出的问题，或修改选中的文字",
     },
     /** The 用量 page (board 14). */
     view: {
       intro: "这台电脑的用量 · {reset}",
-      basis: { asr: "按音频时长", llm: "润色、语音编辑与提问" },
+      basis: { asr: "按音频时长", llm: "润色、语音编辑与 AI 助手" },
       week: "近 7 天",
       weekUnit: { asr: "分钟 · 虚线为每日上限", llm: "次 · 虚线为每日上限" },
       weekUnitNoLimit: { asr: "分钟", llm: "次" },
@@ -694,7 +696,7 @@ export const zhCN = {
       title: "今日用量",
       body: {
         asr: "按这台电脑计算，{reset}。已配对手机发到这台电脑识别的录音也计入这里；同一段录音的实时预览不重复计算。",
-        llm: "按这台电脑计算，{reset}。每次 AI 润色、翻译、语音编辑或提问计 1 次；换模型重试不重复计算。",
+        llm: "按这台电脑计算，{reset}。每次 AI 润色、翻译、语音编辑或 AI 助手计 1 次；换模型重试不重复计算。",
       },
       origins: "今日来源",
       purposes: "今日用途",
@@ -955,13 +957,31 @@ export const zhCN = {
       },
       /** `into`: before the menu of the languages. */
       translate: { name: "翻译", note: "说完后写成另一种语言", into: "译成" },
-      ask: { name: "提问", note: "回答问题，或修改选中的文字" },
+      /** `note` in the setup guide; on the home page its two uses, each with what it does. */
+      ask: {
+        name: "AI 助手",
+        note: "语音提问，或用语音修改选中的文字",
+        question: "语音提问",
+        questionNote: "直接显示回答",
+        edit: "语音编辑",
+        editNote: "修改选中的文字",
+      },
       needsService: "需要 AI 服务",
       setUp: "去设置",
       noKey: "未设置按键",
       changeKey: "更改「{name}」的按键",
       language: "翻译成的语言",
       manageLanguages: "管理语言…",
+    },
+    /** The keys an update gave (docs/dictation.md §39.5); `{list}` joins the three parts. */
+    keysNotice: {
+      title: "按键已更新",
+      body: "{list}。原有快捷键和录音方式保持不变。",
+      talk: "{keys} 说话",
+      translate: "{keys} 翻译",
+      ask: "{keys} 使用 AI 助手",
+      join: "，",
+      change: "更改按键",
     },
     stats: {
       title: "使用统计",
@@ -1143,7 +1163,7 @@ export const zhCN = {
       failed: "未写入",
       /** Takes of one kind (docs/dictation.md §39). */
       translate: "翻译",
-      ask: "提问",
+      ask: "AI 助手",
       label: "筛选",
       /** The span the desktop page lists, beside what it shows of it. */
       allTime: "全部时间",
@@ -1175,7 +1195,7 @@ export const zhCN = {
       rangeHint: "可选择其他时间范围。",
       kindHint: {
         translate: "翻译的结果会出现在这里。",
-        ask: "提问和回答会出现在这里。",
+        ask: "交给 AI 助手的问题和结果会出现在这里。",
       },
       pick: "从左侧选择一条结果",
       pickHint: "↑ ↓ 切换 · ↵ 打开",
@@ -2042,7 +2062,7 @@ export const zhCN = {
     },
     lede: "选择由哪家服务商或哪个本地模型把录音转成文字。密钥仅保存在系统钥匙串中，界面不显示已保存的密钥。",
     aiLede:
-      "润色、翻译、提问和语音编辑使用的大模型服务。密钥仅保存在系统钥匙串中，界面不显示已保存的密钥。",
+      "润色、翻译和 AI 助手使用的大模型服务。密钥仅保存在系统钥匙串中，界面不显示已保存的密钥。",
     waiting: "正在加载…",
     asrSection: {
       title: "语音识别服务商",
@@ -3054,7 +3074,7 @@ export const zhCN = {
       keys: "按键",
       triggerModes: "录音方式",
       uses: "三种用法",
-      usesNeedService: "翻译和提问需要 AI 服务，可以在下一步配置。",
+      usesNeedService: "翻译和 AI 助手需要 AI 服务，可以在下一步配置。",
       edgeTitle: "测试快捷键",
       edgePassed: "已检测到，快捷键可以使用",
       edge: {
@@ -3122,7 +3142,7 @@ export const zhCN = {
       help: "听写后自动整理标点、错字和口语冗余。不配置也能听写，直接写入识别原文。",
       /** Where the app brings no service of its own for the text. */
       ownService:
-        "听写后自动整理标点、错字和口语冗余。AI 润色、翻译和提问需要你自己的 AI 服务，例如 Groq 或 DeepSeek 的 API 密钥，也可以是这台电脑上的模型服务。可以先跳过，听写不受影响，直接写入识别原文。",
+        "听写后自动整理标点、错字和口语冗余。AI 润色、翻译和 AI 助手需要你自己的 AI 服务，例如 Groq 或 DeepSeek 的 API 密钥，也可以是这台电脑上的模型服务。可以先跳过，听写不受影响，直接写入识别原文。",
       skip: "暂时跳过",
       setup: "配置 AI 润色",
       /** §3.19: the built-in service closes on a known day; a service of the user's own comes first,
@@ -3268,7 +3288,7 @@ export const zhCN = {
       needsAi: {
         edit: "语音编辑需要 AI 服务",
         translate: "翻译需要 AI 服务",
-        ask: "提问需要 AI 服务",
+        ask: "AI 助手需要 AI 服务",
       },
       needsAiText: "尚未配置可用的 AI 服务",
       needsAiSetUp: "去配置",
@@ -3336,6 +3356,8 @@ export const zhCN = {
     failedKept: "{reason} · 录音已保留",
     card: {
       paste: "粘贴",
+      /** In the place of 粘贴 on a card with the selected text rewritten (docs/dictation.md §39.3). */
+      replace: "替换原文",
       copy: "复制",
       retake: "重新识别",
       openHistory: "打开历史",
@@ -3622,10 +3644,10 @@ export const zhCN = {
       fontSmaller: "减小字号",
       fontLarger: "增大字号",
       overlay: "位置",
-      overlayHelp: "关闭后只在主窗口和托盘显示状态，提问的回答和失败提示仍会出现。",
+      overlayHelp: "关闭后只在主窗口和托盘显示状态，AI 助手的回答和失败提示仍会出现。",
       /** docs/dictation.md §38: where the pill can be dragged (Windows, X11). */
       overlayHelpMovable:
-        "按住悬浮窗可以拖到别处，位置会被记住；选「顶部」或「底部」回到居中。关闭后只在主窗口和托盘显示状态，提问的回答和失败提示仍会出现。",
+        "按住悬浮窗可以拖到别处，位置会被记住；选「顶部」或「底部」回到居中。关闭后只在主窗口和托盘显示状态，AI 助手的回答和失败提示仍会出现。",
       overlayOff: "关闭",
       overlayTop: "顶部",
       overlayBottom: "底部",
@@ -3678,7 +3700,7 @@ export const zhCN = {
         text: "文字",
         texts: { full: "完整显示", line: "只显示一行", off: "不显示" },
         waveHelp: "指向一种波形，可以预览它随音量变化的效果。自带配色的波形不使用下面的「颜色」。",
-        colorHelp: "「跟随模式」下，说话用蓝色，翻译用紫色，提问和语音编辑用绿色。",
+        colorHelp: "「跟随模式」下，说话用蓝色，翻译用紫色，AI 助手和语音编辑用绿色。",
         /** A colour of the user's own. */
         own: {
           open: "自定义颜色",
@@ -3692,7 +3714,7 @@ export const zhCN = {
         preview: {
           label: "悬浮窗预览",
           kind: "预览内容",
-          kinds: { dictation: "说话", translate: "翻译", ask: "提问" },
+          kinds: { dictation: "说话", translate: "翻译", ask: "AI 助手" },
           dictation: {
             committed: "下周三之前把安装包发给测试同学，重点看旧电脑能不能正常打开。",
             current: "如果还有闪退，先把日志留下来",
@@ -3751,8 +3773,8 @@ export const zhCN = {
         copyHome: "复制家居命令",
         translateCommand: "翻译",
         copyTranslate: "复制翻译命令",
-        askCommand: "提问",
-        copyAsk: "复制提问命令",
+        askCommand: "AI 助手",
+        copyAsk: "复制 AI 助手命令",
         copied: "已复制命令",
       },
       platform: "平台",
@@ -3784,7 +3806,7 @@ export const zhCN = {
       change: "更换快捷键",
       rejected: "未采纳：{reason}",
       editShortcut: "语音编辑快捷键",
-      editShortcutHelp: "先选中文字，按快捷键后说出修改要求，结果直接替换原文；只修改，不回答。",
+      editShortcutHelp: "只修改选中的文字，不回答问题；AI 助手已包含此功能，可以不设置。",
       editOff: "已关闭",
       editTurnOff: "关闭",
       editTurnOn: "启用",
@@ -3803,17 +3825,18 @@ export const zhCN = {
       homeClear: "清除",
       homeClearLabel: "清除 · 家居",
       homeNeedsSetup: "需要先在「设置 › 连接」的「智能家居」中填写 Home Assistant 的地址和令牌",
-      /** docs/dictation.md §39.4, §39.5: the keys of the translation, the question and the voice
+      /** docs/dictation.md §39.4, §39.5: the keys of the translation, the assistant and the voice
        *  edit, and the languages translated into. */
       modes: {
-        title: "翻译、提问与编辑",
-        lede: "按住单键触发的按键时再按第二键，录音改为翻译或提问；也可以各设快捷键。",
-        /** After `lede`: what a question can do with selected text. */
-        ledeSelected: "选中文字后提问，可以让它回答，也可以要求修改。",
-        needsAi: "翻译和提问需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
+        title: "翻译与 AI 助手",
+        lede: "按住单键时再按第二键，录音改为翻译或交给 AI 助手；也可以各设快捷键。",
+        /** After `lede`: what the assistant can do with selected text. */
+        ledeSelected: "选中文字后使用 AI 助手，可以要求修改，也可以就这段文字提问。",
+        needsAi:
+          "翻译和 AI 助手需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
         translateCombo: "翻译的第二键",
         translateComboHelp: "说的话译成目标语言后写入光标处。",
-        askCombo: "提问的第二键",
+        askCombo: "AI 助手的第二键",
         askComboHelp: "回答显示在悬浮窗中；要求修改选中的文字时，直接替换原文。",
         comboOff: "关闭",
         comboUnsupported: "当前会话不支持第二键，请使用快捷键",
@@ -3833,12 +3856,12 @@ export const zhCN = {
         translateRerecordLabel: "重新录制 · 翻译",
         translateCancelLabel: "取消录制 · 翻译",
         translateClearLabel: "清除 · 翻译",
-        askShortcut: "提问快捷键",
-        askShortcutHelp: "按这个快捷键直接开始提问。",
-        askRecordLabel: "录制 · 提问",
-        askRerecordLabel: "重新录制 · 提问",
-        askCancelLabel: "取消录制 · 提问",
-        askClearLabel: "清除 · 提问",
+        askShortcut: "AI 助手快捷键",
+        askShortcutHelp: "按这个快捷键直接使用 AI 助手。",
+        askRecordLabel: "录制 · AI 助手",
+        askRerecordLabel: "重新录制 · AI 助手",
+        askCancelLabel: "取消录制 · AI 助手",
+        askClearLabel: "清除 · AI 助手",
         none: "未设置",
         record: "录制",
         clear: "清除",
@@ -3852,7 +3875,7 @@ export const zhCN = {
         targetAddPlaceholder: "添加语言…",
         recommended: "推荐按键",
         recommendedHelp:
-          "将录音方式、单键触发以及翻译和提问的按键改为这台电脑的推荐组合，其他设置不变。",
+          "将录音方式、单键触发以及翻译和 AI 助手的按键改为这台电脑的推荐组合，其他设置不变。",
         recommendedApply: "使用推荐按键",
         recommendedInUse: "正在使用",
         recommendedNotInUse: "未使用",
@@ -3913,7 +3936,7 @@ export const zhCN = {
       },
       listLabel: "场景列表",
       emptyTitle: "暂无场景",
-      emptyBody: "新建一个场景，例如在聊天软件里只加标点，或在代码编辑器里保留英文标识符。",
+      emptyBody: "新建一个场景，例如在邮件软件里使用书面语，或在代码编辑器里保留英文标识符。",
       /** The phone, where a scene is picked by hand (user decision 2026-10-01). */
       emptyBodyPicked: "新建一个场景，例如「会议纪要」或「客户邮件」，然后在说话卡片上选择它。",
       add: "新建场景",
@@ -4220,7 +4243,7 @@ export const zhCN = {
         audio: "录音",
         audioHelp: "识别服务商会收到整段录音；使用本地识别时，录音不离开这台电脑。",
         text: "识别出的文字",
-        textHelp: "开启润色时，识别结果发给润色服务商修正；语音编辑也发给它。",
+        textHelp: "开启润色时，识别结果发给润色服务商修正；翻译、AI 助手和语音编辑也发给它。",
         context: "前台应用信息",
         contextHelp: "只随 AI 润色一起发送，不会发送给识别服务商。",
         contextNone: "不发送",
@@ -4498,12 +4521,13 @@ export const zhCN = {
     },
     prompt: {
       name: "提示词优化",
-      description: "把口述的需求改写成清晰的 AI 提示词。",
+      description: "把口述的需求整理成条理清楚的 AI 提示词。",
     },
-    intent: {
-      name: "意图整理",
-      description: "采纳改口，去掉重复，把多个要点整理成列表。",
+    notes: {
+      name: "要点整理",
+      description: "几件事整理成列表，会议内容分为「要点」和「待办」。",
     },
+    formal: { name: "书面语", description: "改写成通顺、完整的书面表达。" },
     chat: {
       name: "口语聊天",
       description: "整理成口语化的短句，句末不加句号。",
@@ -4512,15 +4536,10 @@ export const zhCN = {
       name: "中英互译",
       description: "修正识别错误后，在中文和英文之间互译。",
     },
-    notes: {
-      name: "要点纪要",
-      description: "整理成「要点」和「待办」两组列表。",
-    },
     punctuation: {
       name: "只加标点",
       description: "只补标点和断句，不改动文字。",
     },
-    formal: { name: "书面语", description: "改写成通顺、完整的书面表达。" },
     /** A custom preset the settings or a scene name that was deleted since: takes use 校对. */
     missing: "已删除的预设（按校对处理）",
     /** The preset menu of the home page and the title bar. */
@@ -4533,6 +4552,8 @@ export const zhCN = {
     },
     /** The 预设 section of the AI 模型 page. */
     section: {
+      /** Under a built-in preset that is no longer offered but still in use. */
+      kept: "此预设已不在列表中提供，改选其他预设后不再显示；需要长期使用时，请复制为自定义预设。",
       title: "润色预设",
       note: "AI 润色按所选预设处理识别出的文字。内置预设不能修改，可以复制为自定义预设后再修改。",
       current: "当前：{name}",
@@ -5456,8 +5477,8 @@ export const zhCN = {
       translate_combo: "翻译 第二键 组合键 切换 译文 翻译成 中译英 按键",
       translate_hotkey: "快捷键 热键 翻译 译文 翻译成",
       translate_targets: "翻译 译文 翻译成 英文 日文 中译英",
-      ask_combo: "提问 问答 第二键 组合键 切换 问 AI 问题 回答 按键",
-      ask_hotkey: "快捷键 热键 提问 问答 问 AI 问题 回答",
+      ask_combo: "AI 助手 提问 问答 编辑 修改 第二键 组合键 切换 问 AI 问题 回答 按键",
+      ask_hotkey: "快捷键 热键 AI 助手 提问 问答 编辑 修改 问 AI 问题 回答",
       recommended_keys: "默认按键 恢复 快捷键 第二键 单键 主键",
       phone_talk: "录音方式 按住说话 轻点 说话按钮",
       source: "录制内容 麦克风 电脑声音 系统声音 系统音频 会议 视频 混合 回声 立体声混音",

@@ -1,11 +1,11 @@
 import {
-  BUILTIN_PRESETS,
   MIN_SERVE_PORT,
   type ServeSettings,
   errorText,
   isUnderTerms,
   presetLabel,
   sceneLabel,
+  listedPresets,
 } from "@voltip/shared";
 import {
   Button,
@@ -104,7 +104,10 @@ export function ServicePane() {
           : "off";
   const presetOptions = [
     { value: "", label: t("settings.service.presetFollow") },
-    ...BUILTIN_PRESETS.map((id) => ({ value: id, label: presetLabel(id, state.presets, locale) })),
+    ...listedPresets(serve.preset ?? "").map((id) => ({
+      value: id,
+      label: presetLabel(id, state.presets, locale),
+    })),
     ...state.presets.map((p) => ({ value: p.id, label: p.name })),
   ];
   const sceneOptions = [

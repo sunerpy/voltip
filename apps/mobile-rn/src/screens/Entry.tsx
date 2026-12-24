@@ -11,7 +11,6 @@ import {
   type HistoryEntry as HistoryEntryData,
   type TextRange,
   type WordPiece,
-  BUILTIN_PRESETS,
   dayLabel,
   entryExcerpt,
   errorText,
@@ -35,6 +34,7 @@ import {
   textMarks,
   wordPieces,
   wordSegmenter,
+  listedPresets,
 } from "@voltip/shared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -178,7 +178,10 @@ function LongTools({
         value={preset}
         disabled={running}
         options={[
-          ...BUILTIN_PRESETS.map((id) => ({ value: id, label: presetLabel(id, presets, locale) })),
+          ...listedPresets(settings.engines.refine_preset, preset).map((id) => ({
+            value: id,
+            label: presetLabel(id, presets, locale),
+          })),
           ...presets.map((p) => ({ value: p.id, label: p.name })),
         ]}
         onChange={setPreset}

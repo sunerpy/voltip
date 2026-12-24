@@ -45,7 +45,7 @@ export function SpeakPane() {
 }
 
 /** 按键: the lone key, the dictation shortcut and 录音方式 (docs/dictation.md §13), then the
- *  keys and the languages of 翻译、提问与编辑 (§39, §19). 更多选项 holds the shortcuts of the other
+ *  keys and the languages of 翻译与 AI 助手 (§39, §19). 更多选项 holds the shortcuts of the other
  *  actions — 复制上一条结果 (§28), 从选中文字学习 (§35) and 家居 (§36, needs a Home Assistant) — the
  *  timings and, where they do not reach every window, what the shortcuts can do in this session
  *  (§14); it unfolds by itself when one of these shortcuts or the dictation's does not work, which

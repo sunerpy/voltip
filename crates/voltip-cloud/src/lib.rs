@@ -141,7 +141,6 @@ pub fn refine_preset(preset: &TakePreset) -> voltip_refine::Preset<'_> {
         TakePreset::Builtin(builtin) => match builtin {
             BuiltinPreset::Proofread => Preset::Proofread,
             BuiltinPreset::Prompt => Preset::Prompt,
-            BuiltinPreset::Intent => Preset::Intent,
             BuiltinPreset::Chat => Preset::Chat,
             BuiltinPreset::Translate => Preset::Translate,
             BuiltinPreset::Notes => Preset::Notes,
@@ -165,6 +164,7 @@ pub fn prompt_hints(hints: &RefineHints) -> PromptHints<'_> {
             instruction: hints.context.instruction.as_deref(),
         },
         output_language: hints.output_language.as_deref(),
+        reads_as_question: hints.reads_as_question,
     }
 }
 
@@ -186,7 +186,7 @@ impl Refiner for HttpRefiner {
     }
 
     /// A spoken question (docs/dictation.md §39.3) through the same client: the ask prompt uses the
-    /// app block of the hints alone; a rewrite that was cut off is an error, an answer that was is
+    /// app block of the hints and what the words read as alone; a rewrite that was cut off is an error, an answer that was is
     /// marked.
     async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError> {
         let r = self.client.ask(question, selection, &prompt_hints(hints)).await.map_err(refine_error)?;

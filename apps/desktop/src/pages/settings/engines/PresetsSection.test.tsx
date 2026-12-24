@@ -37,11 +37,7 @@ describe("Settings · AI 润色 · 预设 (docs/dictation.md section 21)", () =>
     expect(cards.map((c) => c.querySelector(".font-semibold")?.textContent)).toEqual([
       "校对",
       "提示词优化",
-      "意图整理",
-      "口语聊天",
-      "中英互译",
-      "要点纪要",
-      "只加标点",
+      "要点整理",
       "书面语",
     ]);
     expect(cards[0]).toHaveAttribute("aria-selected", "true");
@@ -49,7 +45,9 @@ describe("Settings · AI 润色 · 预设 (docs/dictation.md section 21)", () =>
     expect(within(builtin).getByRole("option", { name: "提示词优化" })).toBe(cards[1]);
     expect(within(cards[0] as HTMLElement).getByText("使用中")).toBeInTheDocument();
     expect(within(presets).getByTestId("presets-current")).toHaveTextContent("当前：校对");
-    expect(within(presets).getByText("把口述的需求改写成清晰的 AI 提示词。")).toBeInTheDocument();
+    expect(
+      within(presets).getByText("把口述的需求整理成条理清楚的 AI 提示词。"),
+    ).toBeInTheDocument();
     expect(within(presets).getByTestId("presets-empty")).toBeInTheDocument();
     await user.click(cards[1] as HTMLElement);
     await waitFor(() => {
@@ -205,6 +203,6 @@ describe("Settings · AI 润色 · 预设 (docs/dictation.md section 21)", () =>
     expect(sampleProblem("  ")).toBe("请输入示例文字");
     expect(sampleProblem("字".repeat(2001))).toBe("示例文字最多 2000 个字符");
     expect(sampleProblem("你好")).toBeUndefined();
-    expect(copyDraft("notes", "正文")).toEqual({ name: "要点纪要（副本）", prompt: "正文" });
+    expect(copyDraft("notes", "正文")).toEqual({ name: "要点整理（副本）", prompt: "正文" });
   });
 });

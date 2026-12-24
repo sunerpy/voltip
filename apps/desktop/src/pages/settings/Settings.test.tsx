@@ -414,7 +414,9 @@ describe("Settings · 外观", () => {
     });
     await screen.findByRole("radiogroup", { name: "位置" });
     expect(
-      await screen.findByText(/^关闭后只在主窗口和托盘显示状态，提问的回答和失败提示仍会出现。$/),
+      await screen.findByText(
+        /^关闭后只在主窗口和托盘显示状态，AI 助手的回答和失败提示仍会出现。$/,
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/拖到别处/)).toBeNull();
   });
@@ -1082,11 +1084,11 @@ describe("Settings · 热键", () => {
     const headings = within(part)
       .getAllByRole("heading")
       .map((h) => h.textContent);
-    expect(headings.slice(0, 3)).toEqual(["按键", "录音方式", "翻译、提问与编辑"]);
+    expect(headings.slice(0, 3)).toEqual(["按键", "录音方式", "翻译与 AI 助手"]);
     expect(within(part).getByTestId("solo-key")).toHaveTextContent("与听写快捷键同时有效");
   });
 
-  it("has the shortcut of a voice edit with the question's keys, and not among the other shortcuts", async () => {
+  it("has the shortcut of a voice edit with the assistant's keys, and not among the other shortcuts", async () => {
     renderApp({ path: "/settings/speak" });
     const modes = await screen.findByTestId("modes");
     const rows = [...modes.querySelectorAll<HTMLElement>("[data-setting]")].map(
@@ -1101,11 +1103,11 @@ describe("Settings · 热键", () => {
       "edit_hotkey",
       "recommended_keys",
     ]);
-    expect(modes).toHaveTextContent("选中文字后提问，可以让它回答，也可以要求修改。");
+    expect(modes).toHaveTextContent("选中文字后使用 AI 助手，可以要求修改，也可以就这段文字提问。");
     // How the two differ is in their help.
     expect(modes).toHaveTextContent("回答显示在悬浮窗中；要求修改选中的文字时，直接替换原文。");
     expect(modes).toHaveTextContent(
-      "先选中文字，按快捷键后说出修改要求，结果直接替换原文；只修改，不回答。",
+      "只修改选中的文字，不回答问题；AI 助手已包含此功能，可以不设置。",
     );
     const others = screen.getByTestId("keys-advanced");
     expect(within(others).queryByTestId("edit-hotkey-recorder")).toBeNull();
@@ -1354,7 +1356,7 @@ describe("Settings · 热键", () => {
     // §39.4: with no second key and no chord here, the commands are how a translation or a
     // question starts.
     await user.click(within(caps).getByRole("button", { name: "复制翻译命令" }));
-    await user.click(within(caps).getByRole("button", { name: "复制提问命令" }));
+    await user.click(within(caps).getByRole("button", { name: "复制 AI 助手命令" }));
     expect(copied).toEqual([
       "/usr/bin/voltip-desktop --toggle",
       "/usr/bin/voltip-desktop --edit-toggle",
@@ -1545,7 +1547,7 @@ describe("Settings · 热键", () => {
     const edit = await screen.findByTestId("edit-hotkey-recorder");
     const dictation = screen.getByTestId("hotkey-recorder");
     expect(screen.getByText("语音编辑快捷键")).toBeInTheDocument();
-    expect(screen.getByText(/按快捷键后说出修改要求/)).toBeInTheDocument();
+    expect(screen.getByText(/^只修改选中的文字，不回答问题/)).toBeInTheDocument();
     expect(within(edit).getByText("E")).toBeInTheDocument();
     expect(screen.getByTestId("edit-hotkey-status")).toHaveTextContent("已生效");
     // The built-in refine key is there: no warning.
@@ -1830,7 +1832,7 @@ describe("Settings · 热键", () => {
       }),
     });
     const translate = await screen.findByRole("combobox", { name: "翻译的第二键" });
-    const ask = screen.getByRole("combobox", { name: "提问的第二键" });
+    const ask = screen.getByRole("combobox", { name: "AI 助手的第二键" });
     expect(translate).toHaveValue("off");
     expect(within(translate).getAllByRole("option")[0]).toHaveTextContent("关闭");
     await user.selectOptions(translate, "右 Shift");
@@ -1872,7 +1874,7 @@ describe("Settings · 热键", () => {
     });
   });
 
-  it("docs/dictation.md section 39.4: 翻译 and 提问 have recorders of their own, saved with their second keys", async () => {
+  it("docs/dictation.md section 39.4: 翻译 and AI 助手 have recorders of their own, saved with their second keys", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({
       path: "/settings/hotkey",
@@ -1884,7 +1886,7 @@ describe("Settings · 热键", () => {
     // One recorder at a time.
     await user.click(screen.getByRole("button", { name: "录制 · 翻译" }));
     expect(translate).toHaveAttribute("data-recording", "true");
-    await user.click(screen.getByRole("button", { name: "录制 · 提问" }));
+    await user.click(screen.getByRole("button", { name: "录制 · AI 助手" }));
     expect(translate).toHaveAttribute("data-recording", "false");
     expect(ask).toHaveAttribute("data-recording", "true");
     await user.keyboard("{Control>}{Alt>}{q>}{/q}{/Alt}{/Control}");
@@ -1903,7 +1905,7 @@ describe("Settings · 热键", () => {
         ask_hotkey: "Ctrl+Alt+Q",
       });
     });
-    await user.click(screen.getByRole("button", { name: "清除 · 提问" }));
+    await user.click(screen.getByRole("button", { name: "清除 · AI 助手" }));
     await waitFor(() => {
       expect(backend.peek().settings).not.toHaveProperty("ask_hotkey");
     });
@@ -1995,10 +1997,10 @@ describe("Settings · 热键", () => {
       screen.getByText("需要 AI 服务：请在「AI 与模型」的「润色与问答模型」页添加并设为当前"),
     ).toBeInTheDocument();
     // A translation and a question need it too (section 39).
-    expect(screen.getByTestId("modes-need-ai")).toHaveTextContent("翻译和提问需要 AI 服务");
+    expect(screen.getByTestId("modes-need-ai")).toHaveTextContent("翻译和 AI 助手需要 AI 服务");
   });
 
-  it("with an AI service neither the edit row nor 翻译、提问与编辑 asks for one, the polish off or on", async () => {
+  it("with an AI service neither the edit row nor 翻译与 AI 助手 asks for one, the polish off or on", async () => {
     const backend = new MockBackend({
       settings: {
         engines: { ...defaultEngineSettings(), llm_provider: "groq", refine_enabled: false },

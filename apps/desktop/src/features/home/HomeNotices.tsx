@@ -10,12 +10,13 @@ import { AI_ROUTE, SPEECH_ROUTE, aiProviderRoute, useRouter } from "../../app/ro
 import { BackupNotice } from "../backup/BackupNotice";
 import { PermissionNotice } from "../permissions/PermissionNotice";
 import { UsageNotices } from "../usage/UsageNotices";
+import { KeysNotice } from "./KeysNotice";
 
 /** What needs the user's attention, above everything else on the page, the weightiest first: a day's
  *  quota that is used up (the recognition's only where the guide card says something else), a missing
  *  permission (what stops a take itself is the guide card's to say),
  *  a quota near its end, the built-in polish that closes or ended (docs/dictation.md §3.19) or turned
- *  takes down, a backup that was not written. The first one stands there, the others behind one line. */
+ *  takes down, a backup that was not written, the keys an update gave. The first one stands there, the others behind one line. */
 export function HomeNotices({
   permissions,
   speechUsedUp,
@@ -72,6 +73,7 @@ export function HomeNotices({
       />
       {!(polishOut && state.refine_notice?.failure === "quota") && <RefineNotice onOpen={openAi} />}
       <BackupNotice />
+      <KeysNotice />
     </BannerStack>
   );
 }

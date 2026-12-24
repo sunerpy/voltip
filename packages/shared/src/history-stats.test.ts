@@ -173,7 +173,7 @@ describe("history stats", () => {
     expect(await ids("ask", "不在里面")).toEqual([0]);
     expect(["translate", "ask"].map((f) => HISTORY_FILTER_LABELS[f as HistoryFilter])).toEqual([
       "翻译",
-      "提问",
+      "AI 助手",
     ]);
     // The statistics' spans of whole days are a computer's own history page's, among the spans.
     expect(DESKTOP_HISTORY_FILTERS).toEqual([
@@ -232,13 +232,15 @@ describe("history stats", () => {
       "最近 7 天",
       "最近 30 天",
     ]);
-    expect(historyChoiceLabel({ range: "last7", show: "ask" })).toBe("最近 7 天 · 提问");
+    expect(historyChoiceLabel({ range: "last7", show: "ask" })).toBe("最近 7 天 · AI 助手");
     expect(historyChoiceLabel({ range: "last7", show: "all" })).toBe("最近 7 天");
     expect(historyChoiceLabel({ range: "all", show: "starred" })).toBe("已收藏");
     expect(historyChoiceLabel({ range: "all", show: "all" })).toBe("全部");
     // What an empty list says: another span where one is chosen, else what the list is for.
     expect(emptyChoiceHint({ range: "today", show: "ask" })).toBe("可选择其他时间范围。");
-    expect(emptyChoiceHint({ range: "all", show: "ask" })).toBe("提问和回答会出现在这里。");
+    expect(emptyChoiceHint({ range: "all", show: "ask" })).toBe(
+      "交给 AI 助手的问题和结果会出现在这里。",
+    );
     expect(emptyChoiceHint({ range: "all", show: "starred" })).toBe("在任意一条上点 ★ 收藏。");
     expect(emptyChoiceHint({ range: "all", show: "failed" })).toBe(
       "没有写入应用的结果会出现在这里。",

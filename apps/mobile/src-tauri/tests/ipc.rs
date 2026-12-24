@@ -869,7 +869,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_set_home",
     "home_probe",
     "home_sync_names",
-    // Translation and question (docs/dictation.md §39): the desktop's keys, pill and answer card.
+    // Translation and assistant (docs/dictation.md §39): the desktop's keys, pill and answer card.
     "settings_set_mode_keys",
     "settings_apply_recommended_keys",
     "settings_set_translate_targets",
@@ -879,6 +879,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "ask_insert",
     // The setup guide (docs/dictation.md §15.1) is the desktop's.
     "setup_guide_close",
+    // So is the notice of new keys (docs/dictation.md §39.5).
+    "keys_notice_dismiss",
 ];
 
 #[test]

@@ -688,7 +688,7 @@ describe("the entry page", () => {
 
   it("shows the polished, original and processed texts with their facts; copies, shares and stars", async () => {
     const entry = take(1, RAW, TEXT, {
-      processed: { text: PROCESSED, preset: { id: "notes", name: "要点纪要" }, at_ms: T },
+      processed: { text: PROCESSED, preset: { id: "notes", name: "要点整理" }, at_ms: T },
       preset: { id: "proofread", name: "校对" },
       scene: { id: "s-chat", name: "chat", builtin: "chat" },
     });
@@ -700,7 +700,7 @@ describe("the entry page", () => {
     expect(text()).toHaveTextContent(RAW);
     await fireEvent.press(screen.getByText("处理后"));
     expect(text()).toHaveTextContent(PROCESSED);
-    expect(screen.getByText("由「要点纪要」处理 · 原文保留")).toBeOnTheScreen();
+    expect(screen.getByText("由「要点整理」处理 · 原文保留")).toBeOnTheScreen();
     for (const fact of ["Qwen/Qwen3-ASR-1.7B", "校对", "即时聊天", "总计 1,186 ms"]) {
       expect(screen.getByText(fact)).toBeOnTheScreen();
     }
@@ -791,7 +791,7 @@ describe("the entry page", () => {
     expect(tools.queryByText("导出文本时使用处理后文本。")).toBeNull();
     expect(screen.queryByText("原文")).toBeNull();
     await fireEvent.press(tools.getByLabelText("预设"));
-    await fireEvent.press(await screen.findByRole("radio", { name: "要点纪要" }));
+    await fireEvent.press(await screen.findByRole("radio", { name: "要点整理" }));
     await fireEvent.press(tools.getByText("开始处理"));
     expect(invoke).toHaveBeenCalledWith("history_process", {
       requestId: expect.any(Number),
@@ -802,7 +802,7 @@ describe("the entry page", () => {
     expect(tools.getByText("已处理 1/2 部分")).toBeOnTheScreen();
     await answer({
       state: "done",
-      processed: { text: "要点：流式识别。", preset: { id: "notes", name: "要点纪要" }, at_ms: T },
+      processed: { text: "要点：流式识别。", preset: { id: "notes", name: "要点整理" }, at_ms: T },
     });
     expect(await tools.findByText("重新处理")).toBeOnTheScreen();
     expect(tools.getByText("导出文本时使用处理后文本。")).toBeOnTheScreen();

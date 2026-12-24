@@ -87,12 +87,13 @@ fn system_tray_locale() -> Option<TrayLocale> {
     }
 }
 
-/// The tray's AI 润色 submenu for `state` (docs/dictation.md §21): the settings' switch and every
-/// preset, the built-in ones in the menu's language, then the custom ones by their names.
+/// The tray's AI 润色 submenu for `state` (docs/dictation.md §21): the settings' switch and the
+/// presets, the built-in ones ([`BuiltinPreset::listed`]) in the menu's language, then the custom
+/// ones by their names.
 pub fn tray_polish(state: &UiState, locale: TrayLocale) -> TrayPolish {
     let engines = &state.settings.engines;
     let current = engines.refine_preset;
-    let builtin = BuiltinPreset::ALL.into_iter().map(|preset| TrayPreset {
+    let builtin = BuiltinPreset::listed(current).into_iter().map(|preset| TrayPreset {
         id: preset.as_str().to_owned(),
         label: builtin_preset_label(preset.as_str(), locale).unwrap_or(preset.display_name()).to_owned(),
         checked: current == PresetId::Builtin(preset),
@@ -376,7 +377,7 @@ mod tests {
         let menu = tray_polish(&state, TrayLocale::ZhCn);
         assert!(menu.enabled);
         let labels: Vec<&str> = menu.presets.iter().map(|p| p.label.as_str()).collect();
-        assert_eq!(labels, ["校对", "提示词优化", "意图整理", "口语聊天", "中英互译", "要点纪要", "只加标点", "书面语", "周报"]);
+        assert_eq!(labels, ["校对", "提示词优化", "要点整理", "书面语", "周报"]);
         let checked: Vec<&str> = menu.presets.iter().filter(|p| p.checked).map(|p| p.id.as_str()).collect();
         assert_eq!(checked, ["notes"]);
         // The built-in names in the menu's language are the core's names in Chinese.
@@ -385,7 +386,7 @@ mod tests {
         }
         let traditional = tray_polish(&state, TrayLocale::ZhTw);
         let names: Vec<_> = traditional.presets.iter().map(|p| p.label.as_str()).collect();
-        assert_eq!(names, ["校對", "提示詞最佳化", "意圖整理", "口語聊天", "中英互譯", "重點紀要", "只加標點", "書面語", "周报"]);
+        assert_eq!(names, ["校對", "提示詞最佳化", "重點整理", "書面語", "周报"]);
         assert_eq!(tray_polish(&state, TrayLocale::En).presets[0].label, "Proofread");
         state.settings.engines.refine_preset = PresetId::Custom(weekly.id);
         state.settings.engines.refine_enabled = false;
@@ -398,6 +399,10 @@ mod tests {
         assert_eq!(toggled, EngineSettings { refine_enabled: true, ..engines.clone() });
         let chosen = tray_polish_engines(&engines, TrayPolishAction::Preset("translate")).unwrap();
         assert_eq!(chosen, EngineSettings { refine_preset: PresetId::Builtin(BuiltinPreset::Translate), ..engines.clone() });
+        // One that is no longer offered stays in the menu while it is the settings' preset.
+        state.settings.engines = chosen;
+        let kept = tray_polish(&state, TrayLocale::ZhCn);
+        assert_eq!(kept.presets.iter().map(|p| (p.label.as_str(), p.checked)).collect::<Vec<_>>()[4..], [("中英互译", true), ("周报", false)]);
         assert_eq!(tray_polish_engines(&engines, TrayPolishAction::Preset("casual")), None);
     }
 

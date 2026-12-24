@@ -144,7 +144,7 @@ async fn the_guide_joins_what_else_a_new_install_starts_with() {
     let dir = tempfile::tempdir().unwrap();
     let mut config = with_guide(dir.path());
     config.test_hooks.built_in = Some(BuiltIn::EMPTY);
-    config.host_keys = Some(HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false, ctrl_alt_types: false });
+    config.host_keys = Some(HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false });
     config.system_language = Some(Language::En);
     let node = Node::start(config).await;
     let settings = saved(dir.path());

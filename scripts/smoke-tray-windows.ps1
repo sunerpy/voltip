@@ -324,12 +324,12 @@ try {
   # Copy Last Result (docs/dictation.md section 28) is listed, greyed until there is a result.
   $openLabel, $copyLastLabel, $polishLabel, $settingsLabel, $updateLabel, $quitLabel = $labels
   $expected = @($labels | Where-Object { $updater -or $_ -ne $updateLabel })
-  # The AI Polish submenu: the switch, then the built-in presets (a fresh profile has no custom one).
+  # The AI Polish submenu: the switch, then the offered built-in presets (a fresh profile has no custom one).
   $toggleLabel = if ($zh) { "$(U 0x542F 0x7528) AI $(U 0x6DA6 0x8272)" } else { 'Enable AI Polish' }
   $presetLabels = if ($zh) {
-    @("$(U 0x6821 0x5BF9)", "$(U 0x63D0 0x793A 0x8BCD 0x4F18 0x5316)", "$(U 0x610F 0x56FE 0x6574 0x7406)", "$(U 0x53E3 0x8BED 0x804A 0x5929)", "$(U 0x4E2D 0x82F1 0x4E92 0x8BD1)", "$(U 0x8981 0x70B9 0x7EAA 0x8981)", "$(U 0x53EA 0x52A0 0x6807 0x70B9)", "$(U 0x4E66 0x9762 0x8BED)")
+    @("$(U 0x6821 0x5BF9)", "$(U 0x63D0 0x793A 0x8BCD 0x4F18 0x5316)", "$(U 0x8981 0x70B9 0x6574 0x7406)", "$(U 0x4E66 0x9762 0x8BED)")
   } else {
-    @('Proofread', 'Prompt optimizer', 'Clarify intent', 'Casual chat', "Chinese $(U 0x21C4) English", 'Key points', 'Punctuation only', 'Formal')
+    @('Proofread', 'Prompt optimizer', 'Key points', 'Formal')
   }
   [void][VoltipTray]::PostMessageW($hwnd, [VoltipTray]::WM_CLOSE, [IntPtr]::Zero, [IntPtr]::Zero)
   Wait-For { -not [VoltipTray]::IsWindowVisible($hwnd) } $StepTimeoutSec 'the window to hide' | Out-Null

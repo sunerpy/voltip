@@ -481,6 +481,8 @@ pub enum Delivered {
         question: String,
         /// The answer stopped at the model's output limit.
         truncated: bool,
+        /// It is the selected text rewritten, for the user to put in its place.
+        replacement: bool,
     },
 }
 
@@ -817,7 +819,7 @@ pub const EDIT_NEEDS_REFINE: &str = concat!("语音编辑需要 AI 服务，目�
 pub const TRANSLATE_NEEDS_AI: &str = concat!("翻译需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("润色与问答模型"), "添加并设为当前");
 
 /// The message of a question refused for want of an LLM (docs/dictation.md §39.3).
-pub const ASK_NEEDS_AI: &str = concat!("提问需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("润色与问答模型"), "添加并设为当前");
+pub const ASK_NEEDS_AI: &str = concat!("AI 助手需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("润色与问答模型"), "添加并设为当前");
 
 /// The message of a translation the service answered with nothing (docs/dictation.md §39.2).
 const TRANSLATION_EMPTY: &str = "没有得到译文";
@@ -2720,6 +2722,7 @@ impl DictationEngine {
             },
             output_language: self.take_output_language(),
             origin: Some(self.take.origin.clone()),
+            reads_as_question: false,
         }
     }
 
@@ -4533,10 +4536,10 @@ impl DictationEngine {
         let linked = kept.map(|recording| Effect::Kept { recording, status: KeptStatus::Recognized { entry: entry.id } });
         let injection = match delivered {
             Delivered::Sent(injection) => injection,
-            Delivered::Shown { question, truncated } => {
+            Delivered::Shown { question, truncated, replacement } => {
                 // docs/dictation.md §39.3: the answer is read, not inserted.
                 entry.outcome = Outcome::Answered;
-                let mut effects = self.terminal(DictationPhase::Replied { question, text, truncated }, DWELL);
+                let mut effects = self.terminal(DictationPhase::Replied { question, text, truncated, replacement }, DWELL);
                 effects.push(Effect::Record(Box::new(entry)));
                 effects.extend(linked);
                 return effects;
@@ -5673,12 +5676,27 @@ struct AskJob {
 
 /// The question's pipeline (docs/dictation.md §39.3), off the core task: recognise it (glossary as
 /// the hint), bring it to the configured script (§17), correct it with the dictionary (§16), then
-/// ask. An answer that replaces the selection goes the way of a voice edit's rewrite; every other
-/// answer is shown, with nothing typed and the clipboard untouched. The replacement rules do not
-/// run: they are for dictated text. A failure leaves the selection as it was.
+/// ask. An answer that replaces the selection goes the way of a voice edit's rewrite, unless the words
+/// asked something rather than for a change ([`super::asking`]); every other answer is shown, with
+/// nothing typed and the clipboard untouched. The replacement rules do not run: they are for dictated
+/// text. A failure leaves the selection as it was.
 async fn run_ask(job: AskJob) {
-    let AskJob { session, input, selection, long_selection, stopped, language, transcriber, refiner, refine_provider, hints, delivery, vocabulary, script, tx } =
-        job;
+    let AskJob {
+        session,
+        input,
+        selection,
+        long_selection,
+        stopped,
+        language,
+        transcriber,
+        refiner,
+        refine_provider,
+        mut hints,
+        delivery,
+        vocabulary,
+        script,
+        tx,
+    } = job;
     let finish = |result: Result<PipelineOutcome, DictationError>| {
         let tx = tx.clone();
         async move {
@@ -5695,6 +5713,8 @@ async fn run_ask(job: AskJob) {
         return finish(Err(DictationError::NoSpeech)).await;
     }
     let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Refining }).await;
+    // The model hears of it, so that the question gets an answer and no rewrite.
+    hints.reads_as_question = selection.is_some() && super::asking::leaves_the_selection(&question);
     let Asked { route, truncated, answer } = match refiner.ask(&question, selection.as_deref(), &hints).await {
         Ok(asked) => asked,
         Err(e) => {
@@ -5711,6 +5731,10 @@ async fn run_ask(job: AskJob) {
             // The adapter refuses these itself; half a rewrite never replaces a whole selection.
             return finish(Err(DictationError::RefineTruncated { detail: ANSWER_CUT.to_owned() })).await;
         }
+        (AskRoute::Replace, Some(_)) if hints.reads_as_question => {
+            tracing::info!(session, "a rewrite of the selection waits for the user: the words did not ask for a change");
+            (Delivered::Shown { question: question.clone(), truncated, replacement: true }, None, None)
+        }
         (AskRoute::Replace, Some(selection)) => {
             let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting }).await;
             let rewrite = Rewrite { text: answer.text.clone(), selection: selection.clone(), long_selection, stopped };
@@ -5721,7 +5745,7 @@ async fn run_ask(job: AskJob) {
             // The text that was replaced stays with the entry, as a voice edit's does.
             (Delivered::Sent(injection), check, Some(Box::new(EditRecord { instruction: question.clone(), selection })))
         }
-        _ => (Delivered::Shown { question: question.clone(), truncated }, None, None),
+        _ => (Delivered::Shown { question: question.clone(), truncated, replacement: false }, None, None),
     };
     finish(Ok(answered(heard, question, answer, refine_provider, vocabulary, delivered, check, edit))).await;
 }
@@ -6227,7 +6251,7 @@ mod tests {
         assert!(r.next().await.iter().any(|e| matches!(e, Effect::Status(_))));
         r.engine.stop().unwrap();
         let fx = r.run_to_terminal().await;
-        assert_eq!(record(&fx).unwrap().preset, Some(PresetRef { id: PresetId::Builtin(BuiltinPreset::Notes), name: "要点纪要".into() }));
+        assert_eq!(record(&fx).unwrap().preset, Some(PresetRef { id: PresetId::Builtin(BuiltinPreset::Notes), name: "要点整理".into() }));
         assert_eq!(refiner.hints()[1].preset, TakePreset::Builtin(BuiltinPreset::Notes));
         tokio::time::advance(DWELL).await;
         r.next().await;

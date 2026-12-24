@@ -110,7 +110,7 @@ export function historyRangeLabel(range: HistoryRange, t: TFunction = zhT.t): st
   return range === "all" ? t("history.filter.allTime") : historyFilterLabel(range, t);
 }
 
-/** The choice in words: `最近 7 天 · 提问`, or the one of the two that leaves something out. */
+/** The choice in words: `最近 7 天 · AI 助手`, or the one of the two that leaves something out. */
 export function historyChoiceLabel({ range, show }: HistoryChoice, t: TFunction = zhT.t): string {
   if (range === "all") return historyFilterLabel(show, t);
   if (show === "all") return historyFilterLabel(range, t);

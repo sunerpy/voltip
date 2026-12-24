@@ -208,7 +208,11 @@ function cardTitle(card: ResultCard, phase: DictationPhase, t: TFunction): strin
     case "remote_unavailable":
       return t("insertCheck.card.copied");
     case "replied":
-      return t("ui.pill.replied");
+      return t(
+        phase.phase === "replied" && phase.replacement
+          ? "dictation.ask.rewritten"
+          : "ui.pill.replied",
+      );
     default:
       return undefined;
   }
@@ -744,7 +748,11 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const cardText = resultCardText(phase);
   const textActions = (text: string): PillAction[] => [
     {
-      label: t("insertCheck.card.paste"),
+      label: t(
+        phase.phase === "replied" && phase.replacement
+          ? "insertCheck.card.replace"
+          : "insertCheck.card.paste",
+      ),
       primary: true,
       ...(phase.phase === "replied" ? { tone: "ask" } : {}),
       onClick: () => {

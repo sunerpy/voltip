@@ -23,15 +23,15 @@ describe("设置 › AI 与模型 › 预设", () => {
     const section = await openPresets();
     expect(within(section).getByTestId("presets-current")).toHaveTextContent("当前：校对");
     expect(within(section).getByTestId("presets-empty")).toBeOnTheScreen();
-    await fireEvent.press(within(section).getByTestId("preset-chat"));
+    await fireEvent.press(within(section).getByTestId("preset-formal"));
     await waitFor(() => {
-      expect(backend.peek().settings.engines.refine_preset).toBe("chat");
+      expect(backend.peek().settings.engines.refine_preset).toBe("formal");
     });
-    expect(within(section).getByTestId("presets-current")).toHaveTextContent("当前：口语聊天");
-    expect(within(section).getByTestId("preset-chat")).toHaveTextContent(/口语聊天\s+使用中/);
+    expect(within(section).getByTestId("presets-current")).toHaveTextContent("当前：书面语");
+    expect(within(section).getByTestId("preset-formal")).toHaveTextContent(/书面语\s+使用中/);
     // Choosing the preset in use again asks nothing of the core.
     const invoke = jest.spyOn(backend, "invoke");
-    await fireEvent.press(within(section).getByTestId("preset-chat"));
+    await fireEvent.press(within(section).getByTestId("preset-formal"));
     expect(invoke).not.toHaveBeenCalled();
     invoke.mockRestore();
     await fireEvent.press(within(section).getByLabelText("复制为自定义 · 书面语"));
@@ -42,6 +42,27 @@ describe("设置 › AI 与模型 › 预设", () => {
     expect(await screen.findByText("已保存预设 · 书面语（副本）")).toBeOnTheScreen();
     expect(backend.peek().presets.map((p) => p.name)).toEqual(["书面语（副本）"]);
     expect(within(section).queryByTestId("presets-empty")).toBeNull();
+  });
+
+  it("a built-in preset no longer offered stays while it is in use, says so, and goes once another is chosen", async () => {
+    const { backend } = await renderApp();
+    await act(async () => {
+      await backend.invoke("settings_set_engines", {
+        engines: { ...backend.peek().settings.engines, refine_preset: "chat" },
+      });
+    });
+    const section = await openPresets();
+    expect(within(section).getByTestId("presets-current")).toHaveTextContent("当前：口语聊天");
+    expect(within(section).getByTestId("preset-chat")).toHaveTextContent(
+      /此预设已不在列表中提供，改选其他预设后不再显示/,
+    );
+    expect(within(section).getByLabelText("复制为自定义 · 口语聊天")).toBeOnTheScreen();
+    expect(within(section).queryByTestId("preset-translate")).toBeNull();
+    await fireEvent.press(within(section).getByTestId("preset-notes"));
+    await waitFor(() => {
+      expect(within(section).queryByTestId("preset-chat")).toBeNull();
+    });
+    expect(backend.peek().settings.engines.refine_preset).toBe("notes");
   });
 
   it("creates, edits and deletes a custom preset, with the editor's checks", async () => {

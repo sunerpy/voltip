@@ -131,12 +131,17 @@ describe("the scene editor helpers, desktop and phone (docs/dictation.md section
       "Follow global",
       "Proofread",
       "Prompt optimizer",
-      "Clarify intent",
-      "Casual chat",
-      "Chinese ⇄ English",
       "Key points",
-      "Punctuation only",
       "Formal",
+    ]);
+    // A scene that names a built-in preset no longer offered shows it until another is chosen.
+    expect(scenePresetChoices([], "chat", en).map((c) => c.label)).toEqual([
+      "Follow global",
+      "Proofread",
+      "Prompt optimizer",
+      "Key points",
+      "Formal",
+      "Casual chat",
     ]);
     // Custom presets follow the built-in ones; one that was deleted stays selectable, named so.
     const weekly = {

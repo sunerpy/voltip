@@ -248,8 +248,8 @@ describe("texts", () => {
     expect([usagePurposeName("refine"), usagePurposeName("edit")]).toEqual(["AI 润色", "语音编辑"]);
     expect(usagePurposeNote("edit")).toBe("用语音修改选中的文字");
     expect([usagePurposeName("ask"), usagePurposeNote("ask")]).toEqual([
-      "提问",
-      "回答用语音提出的问题",
+      "AI 助手",
+      "回答用语音提出的问题，或修改选中的文字",
     ]);
     expect(usagePurposeNote("refine", "en")).toBe("Cleaning up or translating dictated text");
     expect(audioAmount(0)).toBe("0 分钟");

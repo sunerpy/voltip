@@ -129,8 +129,8 @@ pub fn combos_error(combos: ModeCombos, os: &str, session: Option<SessionKind>, 
     }
     let why = if combos_available(os).is_empty() {
         match (os, session.map(SessionKind::x11_grab)) {
-            ("linux", Some(X11Grab::Unavailable)) => "纯 Wayland 会话不允许应用监听全局按键。请在系统设置的自定义快捷键里绑定翻译和提问的命令",
-            ("linux", _) => "Linux 上无法拦住和主键一起按下的键，前台应用也会收到它。请为翻译和提问设置组合键",
+            ("linux", Some(X11Grab::Unavailable)) => "纯 Wayland 会话不允许应用监听全局按键。请在系统设置的自定义快捷键里绑定翻译和 AI 助手的命令",
+            ("linux", _) => "Linux 上无法拦住和主键一起按下的键，前台应用也会收到它。请为翻译和 AI 助手设置组合键",
             _ => "这个平台没有全局输入钩子",
         }
     } else if key.is_none() {

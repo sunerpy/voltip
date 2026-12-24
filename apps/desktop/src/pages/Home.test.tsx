@@ -1408,17 +1408,7 @@ describe("Home page", () => {
       within(menu)
         .getAllByRole("menuitemradio")
         .map((i) => i.textContent),
-    ).toEqual([
-      "校对",
-      "提示词优化",
-      "意图整理",
-      "口语聊天",
-      "中英互译",
-      "要点纪要",
-      "只加标点",
-      "书面语",
-      "周报",
-    ]);
+    ).toEqual(["校对", "提示词优化", "要点整理", "书面语", "周报"]);
     await user.click(within(menu).getByRole("menuitemradio", { name: "周报" }));
     await waitFor(() => {
       expect(backend.peek().settings.engines.refine_preset).toBe(weekly.id);

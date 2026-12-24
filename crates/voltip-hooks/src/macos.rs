@@ -395,12 +395,6 @@ pub fn altgr() -> bool {
     false
 }
 
-/// Whether Ctrl+Alt with a letter types a character (docs/dictation.md §39.5): Option alone does on a
-/// Mac, with Control held it types none.
-pub fn ctrl_alt_types() -> bool {
-    false
-}
-
 /// Whether `key` is physically down (docs/dictation.md §29): the HID system's state, which no
 /// event tap changes (the tap that drops the mouse trigger included). A modifier by its
 /// device-dependent flag in the flags state, as the tap reads its `flagsChanged` events: the

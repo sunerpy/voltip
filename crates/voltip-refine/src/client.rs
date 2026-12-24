@@ -590,6 +590,9 @@ impl RefineClient {
         if cleaned.is_empty() {
             return Err(RefineError::EmptyAnswer);
         }
+        if copied_example(&hints.preset, input, &cleaned) {
+            return Err(RefineError::BadResponse("the answer is an example of the preset's prompt".into()));
+        }
         let output_chars = cleaned.chars().count();
         tracing::debug!(latency_ms = answer.latency_ms, model = %answer.model, output_chars, "refined");
         Ok(Refined { text: cleaned, latency_ms: answer.latency_ms, model: answer.model, input_chars: input.chars().count(), output_chars })
@@ -631,8 +634,8 @@ impl RefineClient {
     }
 
     /// Answer `question`, which may be about `selection` (docs/dictation.md §39.3): the ask prompt
-    /// with the app block of `hints` ([`crate::ask_system_prompt`]; everything else in the hints is
-    /// for dictation) and the nonce-tagged blocks ([`crate::ask_user_message`]). The first line of
+    /// with the app block of `hints` ([`crate::ask_system_prompt`]; of the rest of the hints only
+    /// [`PromptHints::reads_as_question`] is for a question) and the nonce-tagged blocks ([`crate::ask_user_message`]). The first line of
     /// the answer says where it goes ([`crate::parse_ask_answer`]); a blank selection counts as
     /// none. A rewrite is cleaned like a voice edit's ([`clean_edit_answer`]) and one cut off at
     /// the limit is [`RefineError::Truncated`]; an answer cut off is returned as far as it goes,
@@ -657,7 +660,7 @@ impl RefineClient {
         );
         let input_chars = question_chars + selection_chars;
         let system = ask_system_prompt(&hints.context);
-        let user = ask_user_message(question, selection.map(str::trim), &nonce);
+        let user = ask_user_message(question, selection.map(str::trim), hints.reads_as_question, &nonce);
         let answer = self.request(Purpose::Ask, &system, &user, ask_budget(&self.config, selection_chars), input_chars).await?;
         let (route, body) = parse_ask_answer(&answer.content, selection.is_some());
         let text = match (route, selection) {
@@ -965,13 +968,47 @@ pub async fn list_models(
 }
 
 /// Tidy a model answer into plain text: normalise line endings, trim, unwrap a code fence that
-/// encloses the whole answer, then strip one pair of quotes that wraps the whole answer.
+/// encloses the whole answer, then strip one pair of quotes that wraps the whole answer. Blanks at
+/// the end of a line go (Markdown's line break, which other applications show as nothing), and the
+/// no-break spaces and hyphens a model typesets with become the ones a keyboard types: a command
+/// with U+2011 in it does not run.
 pub fn clean_answer(raw: &str) -> String {
-    let normalised = raw.replace("\r\n", "\n").replace('\r', "\n");
+    let normalised = raw.replace("\r\n", "\n").replace('\r', "\n").replace(['\u{202f}', '\u{a0}'], " ").replace('\u{2011}', "-");
     let mut text = normalised.trim();
     text = strip_fence(text).trim();
     text = strip_wrapping_quotes(text).trim();
-    text.to_string()
+    without_empty_list(&text.lines().map(str::trim_end).collect::<Vec<_>>())
+}
+
+/// `lines` as one text, without a numbered list at its end that has nothing but its numbers ("1.",
+/// "2.", …): the room a model leaves for what the next assistant is to write. The colon before it
+/// becomes a full stop.
+fn without_empty_list(lines: &[&str]) -> String {
+    let number = |line: &str| line.trim_start().strip_suffix(['.', '、'])?.parse::<usize>().ok();
+    let kept = lines.iter().rposition(|line| !line.is_empty() && number(line).is_none()).map_or(0, |last| last + 1);
+    let numbers: Vec<usize> = lines[kept..].iter().copied().filter_map(number).collect();
+    if kept == 0 || numbers.len() < 2 || numbers[0] != 1 {
+        return lines.join("\n");
+    }
+    let text = lines[..kept].join("\n");
+    match text.strip_suffix('：') {
+        Some(head) => format!("{head}。"),
+        None => text.strip_suffix(':').map_or(text.clone(), |head| format!("{head}.")),
+    }
+}
+
+/// Whether `answer` holds the answer of one of the preset's own examples although `take` is not that
+/// example: a model with nothing to work on ("make that shorter") now and then repeats one. The take
+/// counts as the example when it has at least a fifth of the example's pairs of letters: the same sentence
+/// said another way, or its numbers written as digits, keeps its answer.
+fn copied_example(preset: &crate::Preset<'_>, take: &str, answer: &str) -> bool {
+    let letters = |text: &str| text.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<Vec<char>>();
+    let (take, answer) = (letters(take), letters(answer));
+    preset.examples().into_iter().any(|(said, written)| {
+        let (said, written) = (letters(said), letters(written));
+        let shared = said.windows(2).filter(|pair| take.windows(2).any(|w| w == *pair)).count();
+        answer.windows(written.len()).any(|part| part == written) && shared * 5 < said.len()
+    })
 }
 
 /// If the whole answer is one ```fenced``` block (optionally with a language tag on the opening
@@ -1262,7 +1299,7 @@ mod tests {
         let tokens = |config: &RefineConfig, preset| {
             refine_request(config, "短句", &PromptHints { preset, ..PromptHints::default() }).unwrap()["max_tokens"].as_u64().unwrap()
         };
-        for preset in [Preset::Proofread, Preset::Intent, Preset::Chat, Preset::Punctuation, Preset::Formal] {
+        for preset in [Preset::Proofread, Preset::Chat, Preset::Punctuation, Preset::Formal] {
             assert_eq!(tokens(&config, preset), 512);
         }
         for preset in [Preset::Prompt, Preset::Translate, Preset::Notes, Preset::Custom("one line")] {
@@ -1582,7 +1619,7 @@ mod tests {
         let server = MockServer::start().await;
         mount(&server, answer("好的")).await;
         let context = PromptContext { app_name: Some("Slack"), window_title: None, instruction: Some("口语化，句末不加句号") };
-        let hints = PromptHints { preset: Preset::Formal, language: Some("zh"), glossary: &[], context, output_language: None };
+        let hints = PromptHints { preset: Preset::Formal, language: Some("zh"), glossary: &[], context, ..PromptHints::default() };
         client(&server, None).refine_with("好的呀", &hints).await.unwrap();
         let body: Value = serde_json::from_slice(&server.received_requests().await.unwrap()[0].body).unwrap();
         let system = body["messages"][0]["content"].as_str().unwrap();
@@ -1606,7 +1643,7 @@ mod tests {
             PromptContext { app_name: Some("Visual Studio Code"), window_title: Some("main.rs"), instruction: Some("保留代码、命令和路径。") };
         let hints = [
             PromptHints::default(),
-            PromptHints { preset: Preset::Prompt, language: Some("zh"), glossary: &glossary, context, output_language: None },
+            PromptHints { preset: Preset::Prompt, language: Some("zh"), glossary: &glossary, context, ..PromptHints::default() },
             PromptHints { preset: Preset::Translate, language: Some("en"), ..PromptHints::default() },
         ];
         let configs = [
@@ -1660,7 +1697,40 @@ mod tests {
         user.refine_with(&long, &PromptHints { preset: Preset::Notes, ..PromptHints::default() }).await.unwrap();
         let budgets: Vec<Value> =
             server.received_requests().await.unwrap().iter().map(|r| serde_json::from_slice::<Value>(&r.body).unwrap()["max_tokens"].clone()).collect();
-        assert_eq!(budgets, [json!(900), json!(3_128), json!(1_000)]);
+        assert_eq!(budgets, [json!(900), json!(3_128), json!(2_064)], "notes keep every point, so they may be as long as the take");
+    }
+
+    /// Seen in the prompt evaluation: 「呃把刚才那段话再精简一下…」 came back as the answer of the prompt
+    /// optimizer's first example, a script nobody had asked for. Such an answer is no answer, so the
+    /// take keeps its own words.
+    #[tokio::test]
+    async fn regression_an_example_of_the_preset_is_no_answer_to_another_take() {
+        for preset in Preset::BUILTIN {
+            for (take, example) in preset.examples() {
+                let server = MockServer::start().await;
+                mount(&server, answer(&format!("{}  \n", example.replace('\n', "  \n")))).await;
+                let hints = PromptHints { preset, ..PromptHints::default() };
+                let client = client(&server, None);
+                let refused = client.refine_with("呃把刚才那段话再精简一下就是控制在一百字以内", &hints).await;
+                assert!(matches!(refused, Err(RefineError::BadResponse(_))), "{preset:?} {example:?}: {refused:?}");
+                // Said for real, the same words are the right answer; so are they when the take is all but the example.
+                assert_eq!(client.refine_with(take, &hints).await.unwrap().text, example, "{preset:?}");
+                assert_eq!(client.refine_with(&format!("{take}啊"), &hints).await.unwrap().text, example, "{preset:?}");
+            }
+        }
+        assert_eq!(Preset::Custom("示例\n输入：甲\n输出：乙").examples(), [], "the user's own preset is theirs to word");
+    }
+
+    /// A recogniser that writes numbers as digits left too little of the example in the take, so the
+    /// right translation of nearly the same sentence was refused.
+    #[tokio::test]
+    async fn regression_a_take_much_like_an_example_keeps_its_answer() {
+        let server = MockServer::start().await;
+        mount(&server, answer("Raise the budget from 50,000 to 70,000.")).await;
+        let hints = PromptHints { preset: Preset::Translate, ..PromptHints::default() };
+        for take in ["把预算从5万提到7万", "将预算从五万提到七万"] {
+            assert_eq!(client(&server, None).refine_with(take, &hints).await.unwrap().text, "Raise the budget from 50,000 to 70,000.", "{take}");
+        }
     }
 
     #[tokio::test]
@@ -2492,6 +2562,18 @@ mod tests {
             ("```\nunterminated", "```\nunterminated"),
             ("```", "```"),
             ("\"\"nested\"\"", "\"nested\""),
+            // Seen in the answers of gpt-oss (the prompt evaluation): Markdown's two spaces at a line's
+            // end, a narrow no-break space before a unit and a no-break hyphen inside a command.
+            ("- one  \n- two\t\n\n- three", "- one\n- two\n\n- three"),
+            ("上限调到 4\u{202f}GB\u{a0}以内", "上限调到 4 GB 以内"),
+            ("运行 docker\u{2011}compose", "运行 docker-compose"),
+            ("fn main() {\n    run();\n}", "fn main() {\n    run();\n}"),
+            // A list the model opened and left empty goes with its colon; a list with a word in it stays.
+            ("请写三条文案，语气活泼：\n1.  \n2.  \n3.", "请写三条文案，语气活泼。"),
+            ("Write three slogans:\n\n1.\n2.", "Write three slogans."),
+            ("请写两条：\n1. 短；\n2.", "请写两条：\n1. 短；\n2."),
+            ("步骤：\n1.", "步骤：\n1."),
+            ("1.\n2.", "1.\n2."),
             ("", ""),
         ];
         for (input, want) in cases {
@@ -2530,6 +2612,7 @@ mod tests {
         let hints = PromptHints {
             glossary: &glossary,
             context: crate::PromptContext { app_name: Some("Slack"), window_title: Some("general"), instruction: Some("场景附加指令") },
+            reads_as_question: true,
             ..PromptHints::default()
         };
         let asked = client(&server, Some("gsk_key")).ask(" 这段话有问题吗 ", Some("会议改到周四"), &hints).await.unwrap();
@@ -2542,7 +2625,7 @@ mod tests {
         assert_eq!(system, format!("{}{}\n当前应用：Slack\n窗口标题：general", crate::ASK_SYSTEM_PROMPT, crate::ASK_CONTEXT_CLAUSE));
         let user = body["messages"][1]["content"].as_str().unwrap();
         let nonce = question_nonce(user);
-        assert_eq!(user, crate::ask_user_message("这段话有问题吗", Some("会议改到周四"), &nonce));
+        assert_eq!(user, crate::ask_user_message("这段话有问题吗", Some("会议改到周四"), true, &nonce));
         // Without a selection there is no block for it, and nothing is replaced whatever the model says.
         let server = MockServer::start().await;
         mount(&server, answer("REPLACE\n巴黎")).await;

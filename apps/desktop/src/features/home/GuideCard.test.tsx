@@ -19,7 +19,7 @@ const ready = () =>
     expect(screen.getByTestId("home-readiness")).toHaveTextContent(/^可以开始听写/);
   });
 
-/** Right Alt starts a take; the second key makes it a translation or a question. */
+/** Right Alt starts a take; the second key makes it a translation or one for the assistant. */
 const LONE_KEY = {
   solo_key: "right_alt",
   translate_combo: "right_shift",
@@ -81,10 +81,37 @@ describe("the guide card", () => {
       expect(backend.peek().settings.translate_target).toBe("ja");
     });
     expect(screen.getByTestId("home-translate-target")).toHaveTextContent("日本語");
-    await user.click(screen.getByRole("button", { name: "更改「提问」的按键 · 右 Alt + 空格" }));
+    await user.click(screen.getByRole("button", { name: "更改「AI 助手」的按键 · 右 Alt + 空格" }));
     const settings = await screen.findByRole("dialog", { name: "设置" });
     await waitFor(() => {
       expect(settings.querySelector('[data-setting="ask_combo"]')).toContainElement(
+        document.activeElement as HTMLElement | null,
+      );
+    });
+  });
+
+  it("regression: the key of a shortcut leads to the shortcut, not to a second key that cannot join", async () => {
+    // Linux with X11: the lone key is heard, no second key joins it, and the two other functions
+    // have shortcuts of their own. Their cards led to the second key's row, which is disabled there.
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      mock: { settings: { solo_key: "right_alt", ask_hotkey: "Ctrl+Alt+Q" } },
+    });
+    await ready();
+    act(() => {
+      const { hotkey } = backend.peek();
+      backend.publish({
+        type: "hotkey",
+        ...hotkey,
+        capabilities: { ...hotkey.capabilities!, solo_combos: [] },
+      });
+    });
+    await user.click(
+      screen.getByRole("button", { name: "更改「AI 助手」的按键 · Ctrl + Alt + Q" }),
+    );
+    const settings = await screen.findByRole("dialog", { name: "设置" });
+    await waitFor(() => {
+      expect(settings.querySelector('[data-setting="ask_hotkey"]')).toContainElement(
         document.activeElement as HTMLElement | null,
       );
     });
@@ -122,28 +149,40 @@ describe("the guide card", () => {
       );
   });
 
-  it("each card has a second row: the shortcut beside the lone key, the language, and voice edit under the question", async () => {
+  it("each card has a second row: the shortcut beside the lone key, the language, and the assistant's other use", async () => {
     renderApp({ mock: { settings: LONE_KEY } });
     await ready();
     const more = (mode: string) => screen.getByTestId(`home-mode-more-${mode}`);
     expect(more("talk")).toHaveTextContent(/^组合键/);
     expect(caps("home-mode-more-talk")).toEqual(["Ctrl", "Alt", "Space"]);
     expect(more("translate")).toHaveTextContent(/^译成English$/);
-    expect(more("ask")).toHaveTextContent(/^语音编辑/);
+    expect(more("ask")).toHaveTextContent(/^语音编辑修改选中的文字$/);
     expect(more("ask").querySelector("svg")).toHaveAttribute("data-icon", "edit");
-    expect(caps("home-mode-more-ask")).toEqual(["Ctrl", "Alt", "E"]);
     expect(screen.getByTestId("home-mode-translate")).toHaveTextContent("说完后写成另一种语言");
-    expect(screen.getByTestId("home-mode-ask")).toHaveTextContent("回答问题，或修改选中的文字");
     // The line over each is in the function's own colour.
     for (const mode of ["talk", "translate", "ask"])
       expect(more(mode)).toHaveClass("border-t", `border-fn-${mode}/25`);
   });
 
+  it("the assistant's card names both of its uses, a question and a voice edit, under the one key they share", async () => {
+    // Under one sentence for the two, that the same key edits selected text went unnoticed.
+    renderApp({ mock: { settings: LONE_KEY } });
+    await ready();
+    const card = screen.getByTestId("home-mode-ask");
+    expect(card).toHaveAccessibleName("AI 助手");
+    expect(card).toHaveTextContent(
+      /^AI 助手右 Alt\+空格语音提问直接显示回答语音编辑修改选中的文字$/,
+    );
+    expect(
+      [...card.querySelectorAll("[data-icon]")].map((icon) => icon.getAttribute("data-icon")),
+    ).toEqual(["ask", "ask", "edit"]);
+    // A voice edit with a key of its own is a setting; the card has one key.
+    expect(within(card).getAllByRole("button")).toHaveLength(1);
+  });
+
   it.each([
     ["更改「说话」的按键 · 组合键 Ctrl + Alt + Space", "hotkey", LONE_KEY],
     ["单键触发 · 未设置", "solo_key", {}],
-    ["更改「语音编辑」的按键 · Ctrl + Alt + E", "edit_hotkey", {}],
-    ["语音编辑 · 未设置", "edit_hotkey", { edit_hotkey: null }],
   ])(
     "the key in a second row, 「%s」, leads to where it is set",
     async (name, setting, settings) => {
@@ -190,17 +229,15 @@ describe("the guide card", () => {
         backend.publish({ type: "hotkey", ...backend.peek().hotkey, ...change });
       });
     };
-    hotkey({ error: "已被其他程序占用", edit_error: "已被其他程序占用" });
+    hotkey({ error: "已被其他程序占用" });
     expect(screen.getByRole("button", { name: "组合键 · 未能生效" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "语音编辑 · 未能生效" })).toBeInTheDocument();
-    hotkey({ error: undefined, edit_error: undefined, solo_loss: "hook" });
+    hotkey({ error: undefined, solo_loss: "hook" });
     // The shortcut is what starts a take now, so the row is about the lone key.
     expect(caps("home-mode-keys-talk")).toEqual(["Ctrl", "Alt", "Space"]);
     expect(screen.getByRole("button", { name: "单键触发 · 未能生效" })).toBeInTheDocument();
-    expect(caps("home-mode-more-ask")).toEqual(["Ctrl", "Alt", "E"]);
   });
 
-  it("a voice edit lights the question's card in its colour, and goes by its own name", async () => {
+  it("a voice edit lights the assistant's card in its colour, and goes by its own name", async () => {
     const { backend } = renderApp();
     await ready();
     backend.setSelection("大家好，会议改到周四十点哈");
@@ -213,7 +250,7 @@ describe("the guide card", () => {
     const phase = screen.getByTestId("home-phase");
     expect(phase).toHaveClass("text-fn-ask-text");
     expect(phase).toHaveTextContent(/^正在听编辑指令/);
-    expect(within(screen.getByTestId("home-live")).queryByText(/提问/)).toBeNull();
+    expect(within(screen.getByTestId("home-live")).queryByText(/AI 助手/)).toBeNull();
     // The language of a translation does not change what an edit does; it waits for the take's end.
     expect(screen.getByTestId("home-translate-target")).toBeDisabled();
     await act(async () => {
@@ -221,7 +258,7 @@ describe("the guide card", () => {
     });
   });
 
-  it("without an AI service the translation and the question say so and lead to one", async () => {
+  it("without an AI service the translation and the assistant say so and lead to one", async () => {
     const user = userEvent.setup();
     renderApp({ mock: { builtinRefine: false } });
     await ready();
@@ -230,9 +267,8 @@ describe("the guide card", () => {
       expect(card.getByText("需要 AI 服务")).toBeInTheDocument();
       expect(card.getByRole("button", { name: "去设置" })).toBeInTheDocument();
     }
-    // The second rows are settings, which can be changed without one.
+    // The language is a setting, which can be changed without one.
     expect(screen.getByTestId("home-translate-target")).toBeEnabled();
-    expect(caps("home-mode-more-ask")).toEqual(["Ctrl", "Alt", "E"]);
     expect(screen.queryByTestId("home-mode-setup-talk")).toBeNull();
     await user.click(screen.getByTestId("home-mode-setup-ask"));
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
@@ -573,9 +609,7 @@ describe("the guide card", () => {
       const keys = screen.getByTestId("home-mode-keys-translate");
       expect(keys).toHaveAccessibleName(/Right Alt \+ Right Shift$/);
       expect(keys).toHaveAttribute("title", expect.stringMatching(/Right Alt \+ Right Shift$/));
-      expect(
-        screen.getByRole("button", { name: "Change the key for Voice edit · Ctrl + Alt + E" }),
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("home-other-keys")).toHaveAccessibleName(/Ctrl \+ Alt \+ Space$/);
     } finally {
       window.innerWidth = width;
     }
@@ -653,5 +687,67 @@ describe("the guide card", () => {
     await act(async () => {
       await backend.invoke("dictation_cancel");
     });
+  });
+});
+
+describe("the notice of the keys an update gave (docs/dictation.md §39.5)", () => {
+  const notice = () => screen.queryByTestId("keys-notice");
+
+  it("names the keys that work now until it is closed, for good", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ mock: { settings: { ...LONE_KEY, keys_notice: true } } });
+    await ready();
+    expect(notice()).toHaveTextContent(
+      /^右 Alt 说话，右 Alt \+ 右 Shift 翻译，右 Alt \+ 空格 使用 AI 助手。原有快捷键和录音方式保持不变。$/,
+    );
+    await user.click(screen.getByRole("button", { name: "关闭" }));
+    await waitFor(() => {
+      expect(notice()).toBeNull();
+    });
+    expect(backend.peek().settings.keys_notice).toBeUndefined();
+  });
+
+  it("更改按键 leads to the keys and closes it", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ mock: { settings: { ...LONE_KEY, keys_notice: true } } });
+    await ready();
+    await user.click(screen.getByRole("button", { name: "更改按键" }));
+    const settings = await screen.findByRole("dialog", { name: "设置" });
+    await waitFor(() => {
+      expect(settings.querySelector('[data-setting="solo_key"]')).toContainElement(
+        document.activeElement as HTMLElement | null,
+      );
+    });
+    expect(backend.peek().settings.keys_notice).toBeUndefined();
+  });
+
+  it("regression: waits while none of the keys it is about works, instead of naming the old shortcut as new", async () => {
+    // macOS before the permission is granted: the lone key is refused, and only the shortcut the
+    // user always had is left.
+    const { backend } = renderApp({ mock: { settings: { ...LONE_KEY, keys_notice: true } } });
+    await ready();
+    expect(notice()).not.toBeNull();
+    act(() => {
+      backend.simulateSoloHook("hook");
+    });
+    await waitFor(() => {
+      expect(notice()).toBeNull();
+    });
+    expect(backend.peek().settings.keys_notice).toBe(true);
+  });
+
+  it("leaves out a key that is not there, and says nothing to anyone else", async () => {
+    // X11: chords for the two, one of them taken by another function of the app.
+    const { unmount } = renderApp({
+      mock: { settings: { solo_key: "right_alt", ask_hotkey: "Ctrl+Alt+Q", keys_notice: true } },
+      systemLanguage: "en",
+    });
+    expect(await screen.findByTestId("keys-notice")).toHaveTextContent(
+      /^Right Alt to dictate, Ctrl \+ Alt \+ Q for the assistant\. Your shortcuts/,
+    );
+    unmount();
+    renderApp({ mock: { settings: LONE_KEY } });
+    await ready();
+    expect(notice()).toBeNull();
   });
 });

@@ -86,7 +86,8 @@ pub fn parse_model(model: Option<&str>) -> Result<Profile, ProfileError> {
 }
 
 /// The preset `selector` names: a built-in's wire name, a custom preset's UUID, a custom preset's
-/// name (ASCII case ignored), or a built-in's label in any interface language.
+/// name (ASCII case ignored), a built-in's label in any interface language, or what a built-in was
+/// called in an earlier version.
 pub fn find_preset(selector: &str, presets: &[CustomPreset]) -> Option<PresetId> {
     let selector = selector.trim();
     if let Some(builtin) = BuiltinPreset::ALL.into_iter().find(|p| p.as_str() == selector) {
@@ -101,6 +102,8 @@ pub fn find_preset(selector: &str, presets: &[CustomPreset]) -> Option<PresetId>
     BuiltinPreset::ALL
         .into_iter()
         .find(|p| Language::ALL.iter().any(|lang| lang.preset_name(p.as_str()).is_some_and(|name| name.eq_ignore_ascii_case(selector))))
+        .or_else(|| BuiltinPreset::from_wire(selector))
+        .or_else(|| BuiltinPreset::from_former_label(selector))
         .map(PresetId::Builtin)
 }
 
@@ -307,6 +310,7 @@ pub fn resolve_recipe(defaults: &Defaults, profile: &Profile, request_language: 
         },
         // The usage record names the local speech service (docs/dictation.md §27).
         origin: Some(crate::usage::UsageOrigin::Serve),
+        reads_as_question: false,
     };
     Ok(Recipe { language, script, refine, preset, scene: scene.map(Scene::to_ref), vocabulary, hints })
 }
@@ -321,14 +325,15 @@ pub struct ModelInfo {
 }
 
 /// Every processing a request can select, each id a `model` value [`parse_model`] and
-/// [`resolve_recipe`] accept as it is: the default, `raw`, every preset and every scene (a
-/// built-in one by its category, which is the same on every machine).
+/// [`resolve_recipe`] accept as it is: the default, `raw`, every preset the interface offers, the
+/// user's own, and every scene (a built-in one by its category, which is the same on every machine).
+/// A built-in preset that is not offered is still accepted.
 pub fn model_list(presets: &[CustomPreset], scenes: &[Scene]) -> Vec<ModelInfo> {
     let mut out = vec![
         ModelInfo { id: MODEL_DEFAULT.to_owned(), name: "默认处理方式".to_owned() },
         ModelInfo { id: format!("{MODEL_PREFIX}{MODEL_RAW}"), name: "不使用 AI 润色".to_owned() },
     ];
-    out.extend(BuiltinPreset::ALL.into_iter().map(|p| ModelInfo { id: format!("{MODEL_PREFIX}preset={}", p.as_str()), name: p.display_name().to_owned() }));
+    out.extend(BuiltinPreset::OFFERED.into_iter().map(|p| ModelInfo { id: format!("{MODEL_PREFIX}preset={}", p.as_str()), name: p.display_name().to_owned() }));
     out.extend(presets.iter().map(|p| ModelInfo { id: format!("{MODEL_PREFIX}preset={}", p.id), name: p.name.clone() }));
     out.extend(scenes.iter().map(|s| match s.builtin {
         Some(category) => ModelInfo { id: format!("{MODEL_PREFIX}scene={}", category.as_str()), name: category.display_name().to_owned() },

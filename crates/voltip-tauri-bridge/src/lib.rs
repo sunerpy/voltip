@@ -735,6 +735,8 @@ pub enum UiCommand {
     },
     /// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again.
     SetupGuideClose,
+    /// Close the notice of the keys an update gave (docs/dictation.md §39.5).
+    KeysNoticeDismiss,
     /// Ask the built-in service for this device's usage now (docs/dictation.md §27); answered by a
     /// `usage` event.
     UsageRefresh,
@@ -964,6 +966,7 @@ impl UiCommand {
             Self::RefineRetiredClose => CoreCommand::RefineRetiredClose,
             Self::RefineReminder { reminder } => CoreCommand::RefineReminder(reminder),
             Self::SetupGuideClose => CoreCommand::SetupGuideClose,
+            Self::KeysNoticeDismiss => CoreCommand::KeysNoticeDismiss,
             Self::UsageRefresh => CoreCommand::UsageRefresh,
             Self::UsageNoticeDismiss { notice } => CoreCommand::UsageNoticeDismiss(notice),
         })

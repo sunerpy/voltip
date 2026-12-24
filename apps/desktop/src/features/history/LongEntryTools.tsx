@@ -1,5 +1,4 @@
 import {
-  BUILTIN_PRESETS,
   type ExportFormat,
   type HistoryEntry,
   SEGMENT_TEXTS,
@@ -7,6 +6,7 @@ import {
   hasPolishedSegments,
   presetLabel,
   stem,
+  listedPresets,
 } from "@voltip/shared";
 import {
   Button,
@@ -47,7 +47,10 @@ export function LongEntryTools({
   const running = view.state === "running";
   const hasSegments = (entry.segments ?? []).some((s) => s.text.trim().length > 0);
   const options = [
-    ...BUILTIN_PRESETS.map((id) => ({ value: id, label: presetLabel(id, presets, locale) })),
+    ...listedPresets(settings.engines.refine_preset, preset).map((id) => ({
+      value: id,
+      label: presetLabel(id, presets, locale),
+    })),
     ...presets.map((p) => ({ value: p.id, label: p.name })),
   ];
   const save = async (format: ExportFormat) => {

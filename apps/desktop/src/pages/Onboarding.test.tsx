@@ -1907,9 +1907,9 @@ describe("what each step of the guide shows", () => {
     ).toEqual(["talk", "translate", "ask"]);
     // In the words of the home page's cards.
     expect(uses).toHaveTextContent("说完后写成另一种语言");
-    expect(uses).toHaveTextContent("回答问题，或修改选中的文字");
+    expect(uses).toHaveTextContent("语音提问，或用语音修改选中的文字");
     expect(within(uses).getByText("T")).toBeInTheDocument();
-    expect(uses).toHaveTextContent("翻译和提问需要 AI 服务，可以在下一步配置。");
+    expect(uses).toHaveTextContent("翻译和 AI 助手需要 AI 服务，可以在下一步配置。");
     unmount();
     // With one there is nothing to say.
     renderApp({ path: "/onboarding?step=2" });
@@ -1922,7 +1922,7 @@ describe("what each step of the guide shows", () => {
       mock: mockOptionsFromQuery(new URLSearchParams("refine=retired&polish=off")),
     });
     const polish = await screen.findByTestId("onboarding-polish");
-    expect(polish).toHaveTextContent("AI 润色、翻译和提问需要你自己的 AI 服务");
+    expect(polish).toHaveTextContent("AI 润色、翻译和 AI 助手需要你自己的 AI 服务");
     expect(polish).toHaveTextContent("可以先跳过，听写不受影响");
   });
 

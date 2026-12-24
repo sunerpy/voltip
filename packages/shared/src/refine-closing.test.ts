@@ -60,7 +60,7 @@ describe("the closing day in words", () => {
     expect(before.cardTitle).toBe("内置 AI 润色将于 1 月 15 日关闭");
     expect(before.cardBody).toBe("请在此之前配置自己的 AI 服务，语音识别不受影响。");
     expect(before.lines).toEqual([
-      "使用人数增多，内置 AI 润色共用的额度已不够用，将于 2027 年 1 月 15 日关闭。届时自动润色、翻译、提问和语音编辑需要使用你自己的 AI 服务。",
+      "使用人数增多，内置 AI 润色共用的额度已不够用，将于 2027 年 1 月 15 日关闭。届时自动润色、翻译和 AI 助手需要使用你自己的 AI 服务。",
       "语音识别不受影响，继续免费提供，无需配置。",
       "推荐申请 Groq 密钥，免费额度通常足够日常使用。",
     ]);
@@ -94,7 +94,7 @@ describe("the closing day in words", () => {
     for (const closing of [announced, due])
       for (const i18n of [zh, tw, en])
         expect(refineClosingText(closing, i18n, "phone").lines.join("")).not.toMatch(
-          /翻译|翻譯|提问|提問|语音编辑|語音編輯|translation|questions|voice edit/i,
+          /翻译|翻譯|助手|助理|语音编辑|語音編輯|translation|assistant|voice edit/i,
         );
     expect(refineClosingText(due, zh, "phone").lines[0]).toContain("即将停止");
   });

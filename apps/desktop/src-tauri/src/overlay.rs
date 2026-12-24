@@ -1460,7 +1460,7 @@ mod tests {
     #[test]
     fn regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else() {
         use voltip_core::dictation::ProcessingStage;
-        let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false };
+        let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
         let phases = [
             DictationPhase::Idle,
             DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false },

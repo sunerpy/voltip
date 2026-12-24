@@ -1,5 +1,4 @@
 import {
-  BUILTIN_PRESETS,
   type BuiltinPreset,
   type CustomPreset,
   MAX_PRESETS,
@@ -10,6 +9,8 @@ import {
   isBuiltinPreset,
   presetDescription,
   presetLabel,
+  isOfferedPreset,
+  listedPresets,
 } from "@voltip/shared";
 import { useState } from "react";
 import { useBackend, useUiState } from "../../backend/BackendProvider";
@@ -92,7 +93,7 @@ export function PresetsSection() {
       <div className="flex flex-col gap-2">
         <h5 className="text-aux font-medium text-fg-muted">{t("presets.section.builtin")}</h5>
         <CardGrid role="listbox" aria-label={t("presets.section.builtin")} min={260}>
-          {BUILTIN_PRESETS.map((id) => (
+          {listedPresets(current).map((id) => (
             <OptionCard
               key={id}
               aria-label={t(`presets.${id}.name`)}
@@ -116,6 +117,7 @@ export function PresetsSection() {
               }>
               <p className="text-aux leading-normal text-fg-muted">
                 {presetDescription(id, locale)}
+                {!isOfferedPreset(id) && ` ${t("presets.section.kept")}`}
               </p>
             </OptionCard>
           ))}

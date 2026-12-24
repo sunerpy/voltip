@@ -3,6 +3,7 @@ import {
   HISTORY_LIMIT,
   type HistoryEntry,
   type TakeTiming,
+  defaultEngineSettings,
   formatCount,
 } from "@voltip/shared";
 import {
@@ -1801,6 +1802,28 @@ describe("History page · long entries (docs/dictation.md section 22)", () => {
     };
   }
 
+  it("regression: the preset it shows is the one it runs, also when the settings change behind it", async () => {
+    // 口语聊天 is listed only while it is chosen. Another preset picked in the title bar took it
+    // off the list, and the field then read 校对 while the entry was still processed as 口语聊天.
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/history",
+      mock: {
+        history: [longEntry()],
+        settings: { engines: { ...defaultEngineSettings, refine_preset: "chat" } },
+      },
+    });
+    const tools = await screen.findByTestId("history-long-tools");
+    const field = within(tools).getByRole("combobox", { name: "预设" });
+    expect(field).toHaveDisplayValue("口语聊天");
+    await act(async () => {
+      await backend.invoke("settings_patch_engines", { patch: { refine_preset: "formal" } });
+    });
+    expect(field).toHaveDisplayValue("口语聊天");
+    await user.selectOptions(field, "notes");
+    expect(field).toHaveDisplayValue("要点整理");
+  });
+
   it("processes a long entry with a preset in parts, shows the progress, keeps the result beside the original and exports subtitles and text", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
@@ -1829,9 +1852,9 @@ describe("History page · long entries (docs/dictation.md section 22)", () => {
       expect(within(tools).getByTestId("history-long-start")).toHaveTextContent("重新处理");
       await user.click(screen.getByRole("radio", { name: "处理后" }));
       const processed = backend.peek().history_recent[0]?.processed;
-      expect(processed?.preset).toEqual({ id: "notes", name: "要点纪要" });
+      expect(processed?.preset).toEqual({ id: "notes", name: "要点整理" });
       expect(screen.getByTestId("entry-processed")).toHaveTextContent(processed?.text ?? "none");
-      expect(screen.getByTestId("entry-text")).toHaveTextContent("由「要点纪要」处理 · 原文保留");
+      expect(screen.getByTestId("entry-text")).toHaveTextContent("由「要点整理」处理 · 原文保留");
       expect(backend.peek().history_recent[0]?.text).toBe(longEntry().text);
       // Ten minutes read as such, not as 600.0 s.
       expect(screen.getByText("10 分")).toBeInTheDocument();

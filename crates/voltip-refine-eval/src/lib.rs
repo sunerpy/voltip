@@ -222,6 +222,7 @@ pub fn hints(sample: &Sample) -> RefineHints {
         preset: TakePreset::Builtin(preset),
         context: RefineContext { app_name: sample.app.clone().filter(|_| sharing.app_name), window_title: sample.window_title.clone(), instruction },
         output_language: None,
+        reads_as_question: false,
         origin: None,
     }
 }
@@ -408,7 +409,7 @@ mod tests {
     #[test]
     fn units_are_every_preset_and_every_scene_with_an_instruction() {
         let names: Vec<String> = Unit::all().into_iter().map(Unit::name).collect();
-        assert_eq!(names.len(), 14, "{names:?}");
+        assert_eq!(names.len(), 13, "{names:?}");
         assert_eq!(names[0], "preset:proofread");
         assert!(names.contains(&"scene:coding".to_owned()) && names.contains(&"scene:academic".to_owned()));
         assert!(!names.contains(&"scene:chat".to_owned()), "即时聊天 has no instruction");

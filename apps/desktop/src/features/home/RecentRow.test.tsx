@@ -102,7 +102,7 @@ describe("a recent entry", () => {
     expect(within(translation).getByRole("img", { name: "翻译" })).toBeInTheDocument();
     expect(translation).toHaveTextContent("See you tomorrow.");
     expect(translation).not.toHaveTextContent("明天见");
-    expect(within(question).getByRole("img", { name: "提问" })).toBeInTheDocument();
+    expect(within(question).getByRole("img", { name: "AI 助手" })).toBeInTheDocument();
     expect(question).toHaveTextContent("这句话有没有语病");
     expect(question).toHaveTextContent("没有语病。");
     // An answer is not polished: no 重新润色 for it.

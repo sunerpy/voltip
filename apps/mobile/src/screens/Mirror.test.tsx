@@ -308,7 +308,7 @@ describe("a computer's history on the phone", () => {
     await user.click(await screen.findByRole("radio", { name: "MacBook Pro" }));
     await user.click(await screen.findByText("上午十点。"));
     const entry = await screen.findByTestId("phone-mirror-entry");
-    expect(fact(entry, "类型")).toBe("提问");
+    expect(fact(entry, "类型")).toBe("AI 助手");
     expect(entry).toHaveTextContent("已显示回答");
     await user.click(within(entry).getByRole("radio", { name: "问题" }));
     expect(within(entry).getByTestId("phone-mirror-entry-text")).toHaveTextContent("几点开会");
@@ -345,18 +345,18 @@ describe("a computer's history on the phone", () => {
     // This phone's own takes are dictations: it does not offer the two.
     await user.click(selectTrigger("筛选", page));
     expect(await screen.findByRole("option", { name: "已收藏" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "提问" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "AI 助手" })).toBeNull();
     await user.keyboard("{Escape}");
     await user.click(await within(page).findByRole("radio", { name: "MacBook Pro" }));
     expect(await within(page).findByText("听写的一条。")).toBeInTheDocument();
-    expect(options()).toEqual(["翻译", "提问", "提问"]);
+    expect(options()).toEqual(["翻译", "AI 助手", "AI 助手"]);
     await chooseOption(user, selectTrigger("筛选", page), "translate");
     await waitFor(() => {
       expect(options()).toEqual(["翻译"]);
     });
     await chooseOption(user, selectTrigger("筛选", page), "ask");
     await waitFor(() => {
-      expect(options()).toEqual(["提问", "提问"]);
+      expect(options()).toEqual(["AI 助手", "AI 助手"]);
     });
     await user.click(within(page).getByText("上午十点。"));
     const answered = await screen.findByTestId("phone-mirror-entry");

@@ -862,7 +862,7 @@ mod tests {
         }
         assert_eq!((polish_menu_label(TrayLocale::ZhCn), polish_menu_label(TrayLocale::En)), ("AI 润色", "AI Polish"));
         assert_eq!(polish_toggle_label(TrayLocale::En), "Enable AI Polish");
-        for id in ["proofread", "prompt", "intent", "chat", "translate", "notes", "punctuation", "formal"] {
+        for id in ["proofread", "prompt", "notes", "formal", "chat", "translate", "punctuation"] {
             let zh = builtin_preset_label(id, TrayLocale::ZhCn).unwrap();
             let en = builtin_preset_label(id, TrayLocale::En).unwrap();
             assert!(zh.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{id}: {zh}");

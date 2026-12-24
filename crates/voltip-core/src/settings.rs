@@ -447,11 +447,16 @@ pub struct Settings {
     /// The second key that makes it a question, likewise.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_combo")]
     pub ask_combo: Option<SoloCombo>,
-    /// The translation and the question had keys on this computer before, given by the app or
+    /// The translation and the assistant had keys on this computer before, given by the app or
     /// chosen by the user (docs/dictation.md §39.5): the app gives them none by itself again, so
     /// that keys the user took away stay away. Off, and not written, until then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mode_keys_given: bool,
+    /// The app gave this install the lone key or the keys that join it at the start after an update
+    /// (docs/dictation.md §39.5), and the user has not closed the notice that says so. Off, and not
+    /// written, for everyone else.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keys_notice: bool,
     /// The languages a translation can be written in (docs/dictation.md §39.2), in the user's
     /// order: one to eight language codes, none twice. Files written before it, and what is no
     /// language in an edited one: English and Chinese.
@@ -789,6 +794,7 @@ impl Default for Settings {
             translate_combo: None,
             ask_combo: None,
             mode_keys_given: false,
+            keys_notice: false,
             translate_targets: default_translate_targets(),
             translate_target: default_translate_target(),
             pairing_always_on: false,

@@ -34,8 +34,8 @@ describe("FunctionIcon", () => {
   });
 
   it("scales as a whole and takes a name where nothing beside it gives one", () => {
-    render(<FunctionIcon kind="ask" size={30} label="提问" className="extra" />);
-    const block = screen.getByRole("img", { name: "提问" });
+    render(<FunctionIcon kind="ask" size={30} label="AI 助手" className="extra" />);
+    const block = screen.getByRole("img", { name: "AI 助手" });
     expect(block).toHaveStyle({ width: "30px", borderRadius: "9px" });
     expect(block).toHaveClass("extra");
     expect(block.querySelector("svg")).toHaveAttribute("width", "14");

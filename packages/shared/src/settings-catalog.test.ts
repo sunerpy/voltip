@@ -214,8 +214,9 @@ describe("settings search", () => {
     );
   });
 
-  it("finds the keys of a translation and a question, how a take is held, and the pill's look", () => {
+  it("finds the keys of a translation and the assistant, how a take is held, and the pill's look", () => {
     const question = ["ask_combo", "ask_hotkey"];
+    expect(found("AI 助手").slice(0, 2)).toEqual(question);
     expect(found("提问")).toEqual(question);
     // The page of the models that answer has the word in its name.
     expect(found("问答")).toEqual(expect.arrayContaining(["ai_providers", ...question]));

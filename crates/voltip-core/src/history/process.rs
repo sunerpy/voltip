@@ -1,6 +1,6 @@
 //! 用 AI 预设处理 (docs/dictation.md §22): a long entry's text through a preset, in parts. The text
 //! is cut at sentence ends into parts of at most [`PART_MAX_CHARS`], each part is cleaned up in
-//! order, and the results are joined; 要点纪要 then summarises its joined points once more when they
+//! order, and the results are joined; 要点整理 then summarises its joined points once more when they
 //! fit one part. The entry keeps its own text; the result is stored beside it.
 
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ pub enum ProcessState {
     Running {
         /// Requests answered.
         done: u32,
-        /// Requests in all (the parts, and 要点纪要's summary).
+        /// Requests in all (the parts, and 要点整理's summary).
         total: u32,
     },
     /// Stored with the entry.
@@ -87,12 +87,12 @@ pub fn parts(text: &str, max: usize) -> Vec<String> {
     parts
 }
 
-/// Whether the preset's points are summarised once more (要点纪要).
+/// Whether the preset's points are summarised once more (要点整理).
 fn summarises(preset: &TakePreset) -> bool {
     matches!(preset, TakePreset::Builtin(BuiltinPreset::Notes))
 }
 
-/// The parts' results as one text: points one per line (要点纪要), prose as sentences join.
+/// The parts' results as one text: points one per line (要点整理), prose as sentences join.
 fn join(outputs: &[String], points: bool) -> String {
     if points {
         return outputs.iter().map(|o| o.trim()).filter(|o| !o.is_empty()).collect::<Vec<_>>().join("\n");
@@ -109,7 +109,7 @@ fn join(outputs: &[String], points: bool) -> String {
 }
 
 /// Run `text` through `refiner` with `hints`, a part at a time; `progress(done, total)` before the
-/// first part and after each (要点纪要's summary counts as one more). A part that comes back empty
+/// first part and after each (要点整理's summary counts as one more). A part that comes back empty
 /// keeps its own text (a summary of points may be empty). The first failed request fails the whole.
 pub async fn run(refiner: &dyn Refiner, hints: &RefineHints, text: &str, mut progress: impl FnMut(u32, u32) + Send) -> Result<String, DictationError> {
     let parts = parts(text.trim(), PART_MAX_CHARS);
@@ -189,7 +189,7 @@ mod tests {
         assert_eq!(run(&empty, &hints(TakePreset::default()), "短文。", |_, _| {}).await.unwrap(), "短文。");
     }
 
-    /// 要点纪要: the points of every part, then one more request over them; one part needs none.
+    /// 要点整理: the points of every part, then one more request over them; one part needs none.
     #[tokio::test]
     async fn points_are_summarised_once_more_when_they_fit() {
         let notes = hints(TakePreset::Builtin(BuiltinPreset::Notes));

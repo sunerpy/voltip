@@ -651,8 +651,9 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
     unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
 }
 
-/// Whether the keyboard layout types characters with the right Alt key (docs/dictation.md §13.1):
-/// the layout of the window in front, which is the one the user types with.
+/// Whether a keyboard layout the user types with takes the right Alt key for characters
+/// (docs/dictation.md §13.1): the one of the window in front, or any they can switch to. A lone key
+/// on it would take their @ away with the next switch of the layout.
 pub fn altgr() -> bool {
     // SAFETY: plain Win32 calls; a null window gives thread 0, which names the calling thread, and a
     // null process pointer asks for no process id.
@@ -662,19 +663,14 @@ pub fn altgr() -> bool {
         // SAFETY: as above, for the calling thread.
         layout = unsafe { GetKeyboardLayout(0) };
     }
-    layout_has_altgr(layout)
-}
-
-/// Whether Ctrl+Alt with a letter types a character in one of the keyboard layouts the user can
-/// switch to (docs/dictation.md §39.5): AltGr is those two keys together here.
-pub fn ctrl_alt_types() -> bool {
     // SAFETY: without a buffer the call returns how many layouts there are.
     let count = unsafe { GetKeyboardLayoutList(0, null_mut()) };
     let mut layouts = vec![null_mut(); usize::try_from(count).unwrap_or_default()];
     // SAFETY: a buffer of `count` handles.
     let written = unsafe { GetKeyboardLayoutList(count, layouts.as_mut_ptr()) };
     layouts.truncate(usize::try_from(written).unwrap_or_default());
-    altgr() || layouts.into_iter().any(layout_has_altgr)
+    layouts.push(layout);
+    layouts.into_iter().any(layout_has_altgr)
 }
 
 fn layout_has_altgr(layout: HKL) -> bool {
@@ -993,15 +989,15 @@ mod tests {
             // SAFETY: a NUL-terminated layout name.
             let layout = unsafe { LoadKeyboardLayoutW(id.as_ptr(), KLF_NOTELLSHELL) };
             assert!(!layout.is_null(), "{name}");
-            let altgr = layout_has_altgr(layout);
-            assert!(!altgr || ctrl_alt_types(), "{name}: installed, whichever layout is in front");
+            let has_altgr = layout_has_altgr(layout);
+            assert!(!has_altgr || altgr(), "{name}: installed, whichever layout is in front");
             if !before[..count.max(0) as usize].contains(&layout) {
                 // SAFETY: the handle LoadKeyboardLayoutW returned.
                 unsafe { UnloadKeyboardLayout(layout) };
             }
-            assert_eq!(altgr, expected, "{name}");
+            assert_eq!(has_altgr, expected, "{name}");
         }
-        eprintln!("the layout in front: AltGr = {}", altgr());
+        eprintln!("a layout with AltGr installed: {}", altgr());
     }
 
     /// docs/dictation.md §29: the system removes a slow hook without a word. Raw Input still sees

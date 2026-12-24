@@ -25,7 +25,7 @@ describe("KindBadge", () => {
   it("names what a take was for, in the colour and with the icon of that function", () => {
     expect(badge("dictation")).toBeNull();
     expect(badge("translate")).toEqual({ text: "翻译", icon: "translate", colour: "translate" });
-    expect(badge("ask")).toEqual({ text: "提问", icon: "ask", colour: "ask" });
+    expect(badge("ask")).toEqual({ text: "AI 助手", icon: "ask", colour: "ask" });
   });
 
   it("a voice edit has a name and an icon of its own, in the question's colour", () => {

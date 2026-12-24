@@ -316,7 +316,7 @@ class Integrity(unittest.TestCase):
 class Samples(unittest.TestCase):
     def test_the_repository_samples_are_valid(self) -> None:
         data = ev.load_samples()
-        self.assertEqual(len(ev.unit_order(data)), 14)
+        self.assertEqual(len(ev.unit_order(data)), 13)
         for sample in data["samples"]:
             self.assertIn(sample["unit"], data["units"])
 
@@ -425,6 +425,14 @@ class Report(unittest.TestCase):
         same = ev.compare(before, before, ev.unit_order(self.DATA), "120b")
         self.assertFalse(same["goal"], "the total has to go down")
 
+    def test_a_sample_counts_for_the_preset_it_belongs_to_now(self) -> None:
+        before = self.results([[True, False]] * 3, [[True, True]] * 3)
+        before["models"]["120b"]["prompt-01"]["unit"] = "preset:merged-away"
+        after = self.results([[True, True]] * 3, [[True, True]] * 3)
+        result = ev.compare(before, after, ev.unit_order(self.DATA), "120b")
+        self.assertEqual((result["before"].omissions, result["after"].omissions), (3, 0))
+        self.assertEqual(ev.compare(before, after, ["preset:prompt"], "120b")["before"].omissions, 3, "its misses are not lost with the old unit")
+
     def test_only_samples_both_sides_have_are_compared_and_the_pairing_is_named(self) -> None:
         before = self.results([[True, False]] * 3, [[True, True]] * 3)
         after = self.results([[True, True]] * 3, [[True, True]] * 3)
@@ -466,6 +474,7 @@ class Report(unittest.TestCase):
     def test_the_report_names_the_counts_the_remaining_omissions_and_the_spot_check(self) -> None:
         before = self.results([[True, False]] * 3, [[True, True]] * 3)
         before["meta"]["note"] = "提示词为 f909b335 的版本"
+        before["meta"]["digests"]["preset:merged-away"] = "m"
         after = self.results([[True, True], [True, False], [True, True]], [[True, True]] * 3, digest="2", purpose=[True, False, True])
         after["meta"]["ledger"] = {"calls": 1234, "usd": 5.6, "models": {}}
         spot = [
@@ -476,6 +485,7 @@ class Report(unittest.TestCase):
         self.assertIn("**达成**", text)
         self.assertIn("| 提示词优化（`preset:prompt`） | 改写 | 3 → 1 |", text)
         self.assertIn("| 口语聊天（`preset:chat`） | 未改 | 0 → 0 |", text)
+        self.assertIn("| 合计 | 1 个改写 |", text, "a preset that is gone has no row to be counted in")
         self.assertIn("提示词为 f909b335 的版本", text)
         self.assertIn("| 全部运行合计（含试跑和改提示词时的试验） | 1234 |", text)
         self.assertIn("### `prompt-01`（提示词优化，openai.gpt-oss-120b-1:0）", text)

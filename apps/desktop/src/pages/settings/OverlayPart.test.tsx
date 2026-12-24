@@ -45,7 +45,7 @@ describe("Settings · 悬浮窗", () => {
 
     await user.click(await radio("预览内容", "翻译"));
     expect(pill().getByText(/明天的会改到下午三点/)).toBeInTheDocument();
-    await user.click(await radio("预览内容", "提问"));
+    await user.click(await radio("预览内容", "AI 助手"));
     expect(pill().getByText(/把这段话改得更简短一些/)).toBeInTheDocument();
     // What the preview shows is not a setting.
     expect(backend.peek().settings.overlay_style).toEqual(defaultOverlayStyle());

@@ -1976,7 +1976,7 @@ fn overlay_pill_and_hotkey_edges_follow_the_dictation_contract() {
     // docs/dictation.md §36: a home take's answer is a card of its own, nothing inserted.
     assert_eq!(pill_for(&voltip_core::dictation::fakes::answered(voltip_core::home::HomeAnswerKind::ActionDone)), Some("answered"));
     // docs/dictation.md §39.3: a question's answer, likewise.
-    let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false };
+    let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
     assert_eq!(pill_for(&replied), Some("replied"));
     let before = voltip_core::now_ms();
     for (pressed, purpose) in [(true, TakeKind::Dictation), (false, TakeKind::Edit)] {
@@ -2435,6 +2435,41 @@ fn a_translation_and_a_question_run_through_the_command_layer() {
             assert_eq!((&page["matching"], &page["total"]), (&json!(1), &json!(2)), "{page}");
             assert_eq!((&page["entries"][0]["kind"], &page["entries"][0]["raw_text"]), (&json!(kind), &json!(raw)));
         }
+    });
+}
+
+/// 「替换原文」 was pressed after another application had come to the front: the rewrite was pasted
+/// there, and the card closed as if the original had been replaced. It goes into the application
+/// the text was selected in and nowhere else; an ordinary answer still goes into the window in front.
+#[test]
+fn regression_a_held_rewrite_goes_only_into_the_application_it_came_from() {
+    const REWRITE: &str = "劳驾，下周一给我回复。";
+    let injector = Arc::new(fakes::FakeInjector::paste().with_selection("下周一给我回复"));
+    let refiner = Arc::new(fakes::FakeRefiner::ok(REWRITE).replacing());
+    let probe = Arc::new(fakes::FakeProbe::app("winword", "Word", None));
+    let mut ports =
+        fakes::ports_with(Arc::new(fakes::FakeAudio::speech()), Arc::new(fakes::FakeTranscriber::ok("语气会不会太重")), Some(refiner), injector.clone());
+    ports.probe = Some(probe.clone());
+    with_running_app_on(ports, move |app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let ask = |app: &AppHandle<MockRuntime>| {
+            voltip_desktop_lib::on_second_instance(app, &["voltip".to_owned(), "--ask-toggle".to_owned()]);
+        };
+        ask(app);
+        wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }) && s.dictation.context.is_some());
+        std::thread::sleep(EDGE_GAP);
+        ask(app);
+        wait_state(webview, |s| matches!(&s.dictation.phase, DictationPhase::Replied { text, replacement: true, .. } if text == REWRITE));
+        assert!(injector.injected().is_empty(), "the rewrite waits for the user");
+
+        probe.set_app("slack", "Slack", None);
+        assert_eq!(invoke(webview, "ask_insert", json!({})), Ok(json!({ "kind": "copied", "reason": "target_changed" })));
+        assert!(injector.injected().is_empty(), "nothing is written into the other application");
+        assert_eq!(injector.clipboard_copies().last().map(String::as_str), Some(REWRITE));
+
+        probe.set_app("winword", "Word", None);
+        assert_eq!(invoke(webview, "ask_insert", json!({})), Ok(json!({ "kind": "pasted" })));
+        assert_eq!(injector.injected(), [REWRITE]);
     });
 }
 

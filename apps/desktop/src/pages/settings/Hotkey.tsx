@@ -321,7 +321,7 @@ export type ShortcutId = "dictation" | "edit" | "copyLast" | "learn" | "home" | 
  *  key-up; the shell suspends the OS registration (`hotkey_capture`) for as long as a recorder is
  *  open, so the bound chord reaches this window. 听写 is `settings.hotkey` and always set; the
  *  others may be off (`null`): 语音编辑 (docs/dictation.md §19), 复制上一条结果 (§28),
- *  从选中文字学习 (§35), 家居 (§36), 翻译 and 提问 (§39.4), whose two are saved with their second
+ *  从选中文字学习 (§35), 家居 (§36), 翻译 and AI 助手 (§39.4), whose two are saved with their second
  *  keys. */
 export function useShortcuts(): Record<ShortcutId, Shortcut> {
   const shell = useShell();

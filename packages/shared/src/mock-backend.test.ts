@@ -1066,7 +1066,7 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     expect(await new MockBackend({ audioOutputs: old }).audioOutputs()).toEqual(old);
   });
 
-  it("processes an entry like the core: parts at MOCK_REFINE_MS, 要点纪要's summary, the result stored; a cancel or a missing entry stores nothing; exports answer like the shell (docs/dictation.md §22)", async () => {
+  it("processes an entry like the core: parts at MOCK_REFINE_MS, 要点整理's summary, the result stored; a cancel or a missing entry stores nothing; exports answer like the shell (docs/dictation.md §22)", async () => {
     const text = "今天的会议讨论了三件事。".repeat(300);
     const long: HistoryEntry = {
       id: "long",
@@ -4568,7 +4568,7 @@ describe("MockBackend presets (docs/dictation.md section 21)", () => {
     tick(MOCK_DICTATION_DWELL_MS);
     expect(backend.peek().dictation.preset).toBeUndefined();
     await take(backend);
-    expect(backend.peek().history_recent[0]?.preset).toEqual({ id: "notes", name: "要点纪要" });
+    expect(backend.peek().history_recent[0]?.preset).toEqual({ id: "notes", name: "要点整理" });
     tick(MOCK_DICTATION_DWELL_MS);
     // A custom preset that is gone refines with 校对, and the history says so.
     await setPreset(backend, weekly.id);

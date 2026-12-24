@@ -1873,7 +1873,7 @@
           "text": "- 预算已批准\n- 下周三前提交方案",
           "preset": {
             "id": "notes",
-            "name": "要点纪要"
+            "name": "要点整理"
           },
           "at_ms": 1758700660000
         },
@@ -9008,6 +9008,7 @@
     "translate_combo": "right_shift",
     "ask_combo": "space",
     "mode_keys_given": true,
+    "keys_notice": true,
     "translate_targets": ["en", "zh", "ja"],
     "translate_target": "ja",
     "pairing_always_on": true,
@@ -9324,7 +9325,7 @@
         "text": "- 预算已批准\n- 下周三前提交方案",
         "preset": {
           "id": "notes",
-          "name": "要点纪要"
+          "name": "要点整理"
         },
         "at_ms": 1758700660000
       }
@@ -10408,6 +10409,18 @@
   {
     "type": "dictation",
     "phase": {
+      "phase": "replied",
+      "question": "听写和语音编辑有什么区别",
+      "text": "- **听写**：把说的话写进应用。\n- **语音编辑**：按口头要求改写选中的文字。",
+      "replacement": true
+    },
+    "session": 43,
+    "kind": "ask",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
       "phase": "failed",
       "code": "translate",
       "message": "translate: 没有得到译文",
@@ -10433,7 +10446,7 @@
     "phase": {
       "phase": "failed",
       "code": "ask_unavailable",
-      "message": "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前"
+      "message": "ask: AI 助手需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前"
     },
     "session": 45,
     "kind": "ask",
@@ -10608,7 +10621,7 @@
   },
   {
     "type": "error",
-    "message": "提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
+    "message": "AI 助手需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
     "switch_refused": "ask_unavailable"
   },
   {

@@ -157,18 +157,12 @@ export const CHINESE_SCRIPTS = ["simplified", "traditional", "as_is"] as const;
 export const chineseScriptSchema = z.enum(CHINESE_SCRIPTS);
 export type ChineseScript = z.infer<typeof chineseScriptSchema>;
 
-/** The built-in AI presets (`voltip_core::presets::BuiltinPreset`, docs/dictation.md §21), in
- *  the order the interface lists them; 校对 (`proofread`) is the default. */
-export const BUILTIN_PRESETS = [
-  "proofread",
-  "prompt",
-  "intent",
-  "chat",
-  "translate",
-  "notes",
-  "punctuation",
-  "formal",
-] as const;
+/** The built-in AI presets the interface offers, in its order (`BuiltinPreset::OFFERED`,
+ *  docs/dictation.md §21); 校对 (`proofread`) is the default. */
+export const OFFERED_PRESETS = ["proofread", "prompt", "notes", "formal"] as const;
+/** Every built-in preset (`BuiltinPreset::ALL`): the offered ones, then those a scene or an earlier
+ *  choice may still name. */
+export const BUILTIN_PRESETS = [...OFFERED_PRESETS, "chat", "translate", "punctuation"] as const;
 export const builtinPresetSchema = z.enum(BUILTIN_PRESETS);
 export type BuiltinPreset = z.infer<typeof builtinPresetSchema>;
 
@@ -183,6 +177,18 @@ export const DEFAULT_PRESET: BuiltinPreset = "proofread";
 /** Whether `id` names a built-in preset (otherwise it is a custom preset's UUID). */
 export function isBuiltinPreset(id: string): id is BuiltinPreset {
   return (BUILTIN_PRESETS as readonly string[]).includes(id);
+}
+
+/** Whether the interface offers the preset `id` names; a custom one always. */
+export function isOfferedPreset(id: string): boolean {
+  return !isBuiltinPreset(id) || (OFFERED_PRESETS as readonly string[]).includes(id);
+}
+
+/** The built-in presets a list that has `current` selected shows (`BuiltinPreset::listed`): the
+ *  offered ones, and `current` after them when it is no longer offered, until another is chosen.
+ *  Several where the list's own choice may differ from the settings'. */
+export function listedPresets(...current: string[]): BuiltinPreset[] {
+  return BUILTIN_PRESETS.filter((id) => isOfferedPreset(id) || current.includes(id));
 }
 
 /** `voltip_core::presets::{MAX_PRESETS, MAX_PRESET_NAME_CHARS, MAX_PRESET_PROMPT_CHARS,
@@ -1143,16 +1149,19 @@ export const settingsSchema = z.object({
   learn_hotkey: z.string().nullable().optional(),
   /** The home key (docs/dictation.md §36): its chord, or none (absent, the default). */
   home_hotkey: z.string().nullable().optional(),
-  /** The chords of the translation and of the question (docs/dictation.md §39.4), or none (absent). */
+  /** The chords of the translation and of the assistant (docs/dictation.md §39.4), or none (absent). */
   translate_hotkey: z.string().nullable().optional(),
   ask_hotkey: z.string().nullable().optional(),
-  /** The second keys next to `solo_key` that make a take a translation or a question (§13.1,
+  /** The second keys next to `solo_key` that make a take a translation or one for the assistant (§13.1,
    *  §39.4); absent = none. */
   translate_combo: soloComboSchema.nullable().optional(),
   ask_combo: soloComboSchema.nullable().optional(),
-  /** The translation and the question had keys before, so the core gives them none by itself again
+  /** The translation and the assistant had keys before, so the core gives them none by itself again
    *  (§39.5); it leaves this out while false. */
   mode_keys_given: z.boolean().optional(),
+  /** An update gave this install the lone key or the keys that join it, and the notice of it has not
+   *  been closed (§39.5); the core leaves it out while false. */
+  keys_notice: z.boolean().optional(),
   /** The languages a translation can be written in, in the user's order, and the one in use, one
    *  of them (docs/dictation.md §39.2); an older core reads as English and Chinese. */
   translate_targets: z.array(z.string()).default(defaultTranslateTargets),
@@ -1578,6 +1587,9 @@ export const dictationPhaseSchema = z.discriminatedUnion("phase", [
     text: z.string(),
     /** The answer stopped at the model's output limit; absent otherwise. */
     truncated: z.boolean().default(false),
+    /** The text is the selection rewritten, which the words did not ask for: it takes the
+     *  selection's place once the user says so. Absent otherwise. */
+    replacement: z.boolean().default(false),
   }),
   z.object({
     phase: z.literal("failed"),
@@ -3538,7 +3550,7 @@ export const hotkeyStatusSchema = z.object({
    *  is set. */
   home_registered: z.string().optional(),
   home_error: z.string().optional(),
-  /** The chords of the translation and of the question (docs/dictation.md §39.4): registered, or
+  /** The chords of the translation and of the assistant (docs/dictation.md §39.4): registered, or
    *  why not; both absent while none is set. */
   translate_registered: z.string().optional(),
   translate_error: z.string().optional(),
@@ -4688,6 +4700,8 @@ export interface CommandArgs {
   refine_reminder: { reminder: RefineReminder };
   /** The setup guide was left (§15.1): it does not open by itself again. */
   setup_guide_close: undefined;
+  /** The notice of the keys an update gave was closed, for good (docs/dictation.md §39.5). */
+  keys_notice_dismiss: undefined;
   /** Ask the built-in service for this device's usage now (§27); answered by a `usage` event. */
   usage_refresh: undefined;
   /** Close a usage notice for the rest of the day (§27). */

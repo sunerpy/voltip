@@ -139,8 +139,8 @@ describe("translations and questions in the history", () => {
     const kind = (id: string) => within(row(id)).queryByTestId("history-kind")?.textContent;
     expect(["translation", "question", "replaced", "dictation"].map(kind)).toEqual([
       "翻译",
-      "提问",
-      "提问",
+      "AI 助手",
+      "AI 助手",
       undefined,
     ]);
     expect(within(row("translation")).getByTestId("history-kind").querySelector("svg")).not.toBe(
@@ -159,7 +159,7 @@ describe("translations and questions in the history", () => {
     await waitFor(() => {
       expect(ids()).toEqual(["translation", "untranslated"]);
     });
-    await user.click(screen.getByRole("radio", { name: "提问" }));
+    await user.click(screen.getByRole("radio", { name: "AI 助手" }));
     await waitFor(() => {
       expect(ids()).toEqual(["question", "replaced", "copied"]);
     });
@@ -168,8 +168,8 @@ describe("translations and questions in the history", () => {
       path: "/history?filter=ask",
       backend: new MockBackend({ now: () => Date.now(), history: rows(Date.now()).slice(-1) }),
     });
-    expect(await screen.findByText("提问暂无结果。")).toBeInTheDocument();
-    expect(screen.getByText("提问和回答会出现在这里。")).toBeInTheDocument();
+    expect(await screen.findByText("AI 助手暂无结果。")).toBeInTheDocument();
+    expect(screen.getByText("交给 AI 助手的问题和结果会出现在这里。")).toBeInTheDocument();
   });
 
   it("regression: a translation's detail tells what was recognised from the translation and its language", async () => {
@@ -249,7 +249,7 @@ describe("translations and questions in the history", () => {
   it("regression: a question's detail shows the question and the answer, and says when the answer replaced the selection", async () => {
     const { open, user, writes } = await openHistory();
     await open("question");
-    expect(screen.getByTestId("history-detail-kind")).toHaveTextContent("提问");
+    expect(screen.getByTestId("history-detail-kind")).toHaveTextContent("AI 助手");
     const detail = screen.getByTestId("history-ask");
     expect(within(detail).getByText("问题")).toBeInTheDocument();
     expect(within(detail).getByText("回答")).toBeInTheDocument();
@@ -367,7 +367,7 @@ describe("translations and questions in the history", () => {
   it("the names and the labels are there in English", async () => {
     const { row, open } = await openHistory({ locale: "en" });
     expect(within(row("translation")).getByTestId("history-kind")).toHaveTextContent("Translation");
-    expect(screen.getByRole("radio", { name: "Questions" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Assistant" })).toBeInTheDocument();
     await open("translation");
     expect(screen.getByRole("radio", { name: "Translation (English)" })).toBeInTheDocument();
     await open("replaced");
@@ -386,7 +386,7 @@ describe("translations and questions in the history", () => {
           .getAllByTestId("home-kind")
           .slice(0, 4)
           .map((kind) => within(kind).getByRole("img").getAttribute("aria-label")),
-      ).toEqual(["翻译", "提问", "提问", "提问"]);
+      ).toEqual(["翻译", "AI 助手", "AI 助手", "AI 助手"]);
     });
   });
 });

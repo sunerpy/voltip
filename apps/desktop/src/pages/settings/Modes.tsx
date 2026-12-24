@@ -25,10 +25,10 @@ import {
 } from "@voltip/ui";
 import { type Shortcut, ShortcutRow } from "./Hotkey";
 
-/** 翻译、提问与编辑 (docs/dictation.md §39.2 to §39.5): for a translation and a question, the second
+/** 翻译与 AI 助手 (docs/dictation.md §39.2 to §39.5): for a translation and the assistant, the second
  *  key that turns a recording of the lone key into it and a shortcut that starts it; the languages
- *  translated into; the shortcut of a voice edit (§19), the part of asking that only changes the
- *  selected text; and the keys recommended for this computer. The core checks the four keys, and the
+ *  translated into; the shortcut of a voice edit (§19), which only changes the selected text and is
+ *  there for whoever wants a key of that alone; and the keys recommended for this computer. The core checks the four keys, and the
  *  list with the language in use, as a whole. */
 export function ModesSection({
   translate,
@@ -87,7 +87,7 @@ export function ModesSection({
   );
 }
 
-/** The second key of a translation or a question: the ones this session's input hook can tell
+/** The second key of a translation or of the assistant: the ones this session's input hook can tell
  *  apart (`capabilities.solo_combos`), and why the one chosen does not work. */
 function ComboRow({ field, anchor }: { field: "translateCombo" | "askCombo"; anchor: string }) {
   const { backend } = useBackend();
@@ -158,7 +158,7 @@ const SHORTCUT_WORDS = {
   },
 } as const satisfies Record<string, Record<string, MessageKey>>;
 
-/** The shortcut that starts a translation or a question by itself; none by default. */
+/** The shortcut that starts a translation or the assistant by itself; none by default. */
 function ModeShortcutRow({ mode, shortcut }: { mode: "translate" | "ask"; shortcut: Shortcut }) {
   const { t } = useI18n();
   const words = SHORTCUT_WORDS[mode];
@@ -191,7 +191,8 @@ function ModeShortcutRow({ mode, shortcut }: { mode: "translate" | "ask"; shortc
   );
 }
 
-/** The shortcut of a voice edit: there by default, and turned off and on rather than cleared. */
+/** The shortcut of a voice edit: turned off and on rather than cleared. A new install has none, since
+ *  the assistant changes a selection as well. */
 function EditShortcutRow({ shortcut }: { shortcut: Shortcut }) {
   const { t } = useI18n();
   const { engines } = useUiState();

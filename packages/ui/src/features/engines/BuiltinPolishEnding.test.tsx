@@ -285,7 +285,7 @@ describe("the dialog that tells of the closing (docs/dictation.md §3.19)", () =
     const dialog = screen.getByRole("dialog", {
       name: "内置 AI 润色将于 2027 年 1 月 15 日关闭",
     });
-    expect(dialog).toHaveTextContent("将于 2027 年 1 月 15 日关闭。届时自动润色、翻译、提问");
+    expect(dialog).toHaveTextContent("将于 2027 年 1 月 15 日关闭。届时自动润色、翻译和 AI 助手");
     expect(dialog).toHaveTextContent("语音识别不受影响，继续免费提供，无需配置。");
     expect(dialog).toHaveTextContent("推荐申请 Groq 密钥，免费额度通常足够日常使用。");
     // A key meant for something else does not answer it.

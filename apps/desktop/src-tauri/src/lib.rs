@@ -68,7 +68,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 199] = [
+pub const COMMANDS: [&str; 200] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -237,6 +237,7 @@ pub const COMMANDS: [&str; 199] = [
     "refine_retired_close",
     "refine_reminder",
     "setup_guide_close",
+    "keys_notice_dismiss",
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
@@ -1599,6 +1600,12 @@ fn setup_guide_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::SetupGuideClose)?)
 }
 
+/// Close the notice of the keys an update gave (docs/dictation.md §39.5) for good.
+#[tauri::command]
+fn keys_notice_dismiss(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::KeysNoticeDismiss)?)
+}
+
 /// Ask the built-in service for this device's usage now (docs/dictation.md §27).
 #[tauri::command]
 fn usage_refresh(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
@@ -2342,6 +2349,7 @@ pub fn build_app<R: Runtime>(
             refine_retired_close,
             refine_reminder,
             setup_guide_close,
+            keys_notice_dismiss,
             usage_refresh,
             usage_notice_dismiss,
             recent_apps,

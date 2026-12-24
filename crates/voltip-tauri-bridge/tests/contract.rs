@@ -729,8 +729,21 @@ fn mode_events() -> Vec<UiEvent> {
         UiEvent::Dictation(status(TakeKind::Translate, 40, listening(AT_MS + 200))),
         // The question is about the selected text; the text itself is not in the status.
         UiEvent::Dictation(DictationStatus { has_selection: true, ..status(TakeKind::Ask, 41, listening(AT_MS + 200)) }),
-        UiEvent::Dictation(status(TakeKind::Ask, 41, DictationPhase::Replied { question: ASK_QUESTION.into(), text: ASK_ANSWER.into(), truncated: false })),
-        UiEvent::Dictation(status(TakeKind::Ask, 42, DictationPhase::Replied { question: ASK_QUESTION.into(), text: "听写是".into(), truncated: true })),
+        UiEvent::Dictation(status(
+            TakeKind::Ask,
+            41,
+            DictationPhase::Replied { question: ASK_QUESTION.into(), text: ASK_ANSWER.into(), truncated: false, replacement: false },
+        )),
+        UiEvent::Dictation(status(
+            TakeKind::Ask,
+            42,
+            DictationPhase::Replied { question: ASK_QUESTION.into(), text: "听写是".into(), truncated: true, replacement: false },
+        )),
+        UiEvent::Dictation(status(
+            TakeKind::Ask,
+            43,
+            DictationPhase::Replied { question: ASK_QUESTION.into(), text: ASK_ANSWER.into(), truncated: false, replacement: true },
+        )),
         // Nothing was inserted: the original is on the card, to be pasted or copied by hand.
         UiEvent::Dictation(status(TakeKind::Translate, 43, failed(FailureCode::Translate, "translate: 没有得到译文", Some("明天下午三点开会")))),
         UiEvent::Dictation(status(
@@ -741,7 +754,7 @@ fn mode_events() -> Vec<UiEvent> {
         UiEvent::Dictation(status(
             TakeKind::Ask,
             45,
-            failed(FailureCode::AskUnavailable, "ask: 提问需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前", None),
+            failed(FailureCode::AskUnavailable, "ask: AI 助手需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前", None),
         )),
         history_event(vec![translated, asked, replaced]),
     ];
@@ -923,7 +936,7 @@ fn stream_segments() -> Vec<Segment> {
 fn processed_text() -> ProcessedText {
     ProcessedText {
         text: "- 预算已批准\n- 下周三前提交方案".into(),
-        preset: PresetRef { id: PresetId::Builtin(BuiltinPreset::Notes), name: "要点纪要".into() },
+        preset: PresetRef { id: PresetId::Builtin(BuiltinPreset::Notes), name: "要点整理".into() },
         at_ms: AT_MS + 60_000,
     }
 }
@@ -2869,14 +2882,15 @@ fn all_events() -> Vec<UiEvent> {
         // phase the pill discriminates on, with the four refusals.
         // The notice of the built-in clean-up closed (docs/dictation.md §3.19), left out while false,
         // and so is a reminder the user has not seen; the setup guide still to open by itself (§15.1),
-        // left out for everyone but a new install; that the translation and the question were given
-        // keys (§39.5), left out until they were.
+        // left out for everyone but a new install; that the translation and the assistant were given
+        // keys (§39.5), left out until they were, and the notice of the keys an update gave.
         UiEvent::Settings(Box::new(Settings {
             edit_hotkey: None,
             refine_retired_seen: true,
             refine_reminder: voltip_core::RefineReminder::Reminded,
             setup_guide_pending: true,
             mode_keys_given: true,
+            keys_notice: true,
             ..settings()
         })),
         UiEvent::Dictation(DictationStatus {
@@ -3335,6 +3349,7 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::RefineRetiredClose => "RefineRetiredClose",
         UiCommand::RefineReminder { .. } => "RefineReminder",
         UiCommand::SetupGuideClose => "SetupGuideClose",
+        UiCommand::KeysNoticeDismiss => "KeysNoticeDismiss",
         UiCommand::UsageRefresh => "UsageRefresh",
         UiCommand::UsageNoticeDismiss { .. } => "UsageNoticeDismiss",
         UiCommand::ImportAdd { .. } => "ImportAdd",
@@ -3577,6 +3592,8 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         ("refine_reminder", json!({ "reminder": "dismissed" }), "RefineReminder"),
         // docs/dictation.md §15.1.
         ("setup_guide_close", Value::Null, "SetupGuideClose"),
+        // docs/dictation.md §39.5.
+        ("keys_notice_dismiss", Value::Null, "KeysNoticeDismiss"),
         // docs/dictation.md §27.
         ("usage_refresh", Value::Null, "UsageRefresh"),
         ("usage_notice_dismiss", json!({ "notice": "asr_near" }), "UsageNoticeDismiss"),
@@ -3975,8 +3992,10 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     assert_eq!(closing, [json!({ "closes_on": on, "due": true, "reminder": "card" }), json!({ "closes_on": on, "due": false }), Value::Null]);
     // docs/dictation.md §15.1: only a new install's settings name the guide that is still to open.
     assert_eq!((settings_json[0].get("setup_guide_pending"), &settings_json[1]["setup_guide_pending"]), (None, &json!(true)));
-    // docs/dictation.md §39.5: that the translation and the question had keys, said once they did.
+    // docs/dictation.md §39.5: that the translation and the assistant had keys, said once they did, and
+    // the notice of keys an update gave.
     assert_eq!((settings_json[0].get("mode_keys_given"), &settings_json[1]["mode_keys_given"]), (None, &json!(true)));
+    assert_eq!((settings_json[0].get("keys_notice"), &settings_json[1]["keys_notice"]), (None, &json!(true)));
     let retired: Vec<Value> =
         events.iter().filter(|e| matches!(e, UiEvent::RefineRetired { .. })).map(|e| serde_json::to_value(e).unwrap()["notice"].clone()).collect();
     assert_eq!(retired, [json!({ "scenes": 0 }), Value::Null]);
@@ -4039,6 +4058,7 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     // keys with where they work; the keys nobody assigned left out.
     let replies: Vec<&Value> = phases.iter().filter(|p| p["phase"] == "replied").collect();
     assert_eq!(replies[0], &json!({ "phase": "replied", "question": ASK_QUESTION, "text": ASK_ANSWER }));
+    assert_eq!(replies[2], &json!({ "phase": "replied", "question": ASK_QUESTION, "text": ASK_ANSWER, "replacement": true }));
     assert_eq!(replies[1]["truncated"], true);
     let statuses: Vec<Value> = events.iter().filter(|e| matches!(e, UiEvent::Dictation(_))).map(|e| serde_json::to_value(e).unwrap()).collect();
     assert_eq!(statuses.iter().filter(|s| s["has_selection"] == true).count(), 1, "omitted when false");
@@ -4180,6 +4200,7 @@ fn commands_fixture_is_the_wire_form_and_parses_into_every_variant() {
         "HomeProbe",
         "HomeSyncNames",
         "SetupGuideClose",
+        "KeysNoticeDismiss",
     ] {
         assert!(seen.contains(variant), "commands fixture lacks {variant}");
     }

@@ -741,7 +741,13 @@ function phaseLabel(
         tone: HOME_OUTCOME_TONE[homeAnswerOutcome(phase.answer)],
       };
     case "replied":
-      return { text: translate(locale, "dictation.ask.replied"), tone: "ok" };
+      return {
+        text: translate(
+          locale,
+          phase.replacement ? "dictation.ask.rewritten" : "dictation.ask.replied",
+        ),
+        tone: "ok",
+      };
     case "failed":
       return {
         text: translate(

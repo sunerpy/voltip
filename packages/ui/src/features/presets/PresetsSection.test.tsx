@@ -55,6 +55,34 @@ describe("PresetsSection (desktop 润色与问答模型 page and phone settings,
     backend.destroy();
   });
 
+  it("a built-in preset no longer offered stays while it is in use, says so, and goes once another is chosen", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const { settings } = backend.peek();
+    await backend.invoke("settings_set_engines", {
+      engines: { ...settings.engines, refine_preset: "chat" },
+    });
+    renderSection(backend);
+    const section = await screen.findByTestId("presets-section");
+    const builtin = within(section).getByRole("listbox", { name: "内置预设" });
+    await waitFor(() => {
+      expect(within(section).getByTestId("presets-current")).toHaveTextContent("当前：口语聊天");
+    });
+    const chat = within(builtin).getByRole("option", { name: "口语聊天" });
+    expect(chat).toHaveAttribute("aria-selected", "true");
+    expect(chat).toHaveTextContent("此预设已不在列表中提供，改选其他预设后不再显示");
+    expect(within(chat).getByRole("button", { name: "复制为自定义" })).toBeEnabled();
+    expect(within(builtin).queryByRole("option", { name: "中英互译" })).toBeNull();
+    await user.click(within(builtin).getByRole("option", { name: "要点整理" }));
+    await waitFor(() => {
+      expect(within(builtin).queryByRole("option", { name: "口语聊天" })).toBeNull();
+    });
+    expect(backend.peek().settings.engines.refine_preset).toBe("notes");
+    expect(within(builtin).getAllByRole("option")).toHaveLength(4);
+    expect(section).not.toHaveTextContent("此预设已不在列表中提供");
+    backend.destroy();
+  });
+
   it("copies a built-in preset, edits the copy, and deletes it after a confirmation", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend();

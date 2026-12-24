@@ -3,7 +3,6 @@
 // edit, delete after a confirmation), and the editor as a full-screen dialog with 试运行 on a
 // sample text (`presets_try`, nothing saved). The checks are `@voltip/shared`'s and the core's.
 import {
-  BUILTIN_PRESETS,
   type BuiltinPreset,
   type CustomPreset,
   MAX_PRESETS,
@@ -20,6 +19,8 @@ import {
   presetLabel,
   presetProblems,
   sampleProblem,
+  isOfferedPreset,
+  listedPresets,
 } from "@voltip/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -384,12 +385,16 @@ export function PresetsSection() {
         </Text>
       </View>
       <Section title={t("presets.section.builtin")}>
-        {BUILTIN_PRESETS.map((id, i) => (
+        {listedPresets(current).map((id, i) => (
           <View key={id}>
             {i > 0 && <RowDivider />}
             <PresetRow
               title={t(`presets.${id}.name`)}
-              description={presetDescription(id, locale)}
+              description={
+                isOfferedPreset(id)
+                  ? presetDescription(id, locale)
+                  : `${presetDescription(id, locale)} ${t("presets.section.kept")}`
+              }
               selected={current === id}
               onSelect={() => {
                 use(id);

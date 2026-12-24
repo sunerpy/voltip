@@ -31,12 +31,11 @@ const presetErr = (message: string) => new PresetError(`presets: ${message}`);
 export const BUILTIN_PRESET_NAMES: Readonly<Record<BuiltinPreset, string>> = {
   proofread: "校对",
   prompt: "提示词优化",
-  intent: "意图整理",
+  notes: "要点整理",
+  formal: "书面语",
   chat: "口语聊天",
   translate: "中英互译",
-  notes: "要点纪要",
   punctuation: "只加标点",
-  formal: "书面语",
 };
 
 /** Characters (Unicode scalar values), as Rust's `chars().count()`. */
@@ -119,6 +118,7 @@ export function presetTrial(preset: string | null, prompt: string | null): Prese
   if (preset !== null && prompt === null) {
     const id = preset.trim();
     if (id === "default") return { preset: DEFAULT_PRESET };
+    if (id === "intent") return { preset: "notes" };
     if (isBuiltinPreset(id)) return { preset: id };
     if (UUID.test(id)) return { preset: id.toLowerCase() };
     throw presetErr(`没有名为「${preset}」的预设`);

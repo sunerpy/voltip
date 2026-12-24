@@ -10,7 +10,6 @@ import { type Locale, zhT, type TFunction } from "./i18n";
 import { outputModeLabel, presetLabel } from "./labels";
 import { normalizeAppId } from "./scenes";
 import {
-  BUILTIN_PRESETS,
   CHINESE_SCRIPTS,
   type ChineseScript,
   type CustomPreset,
@@ -25,6 +24,7 @@ import {
   type Scene,
   type SceneDraft,
   type SceneOverrides,
+  listedPresets,
 } from "./schema";
 
 /** An override that is either unset (`""`, 跟随全局) or switched on / off. */
@@ -190,8 +190,8 @@ export function sceneRefineChoices(t: TFunction = zhT.t): SceneChoice<SceneSwitc
   ];
 }
 
-/** 跟随全局, the built-in presets, the custom ones, and `current` when it names a custom preset that
- *  was deleted since (it stays selectable, labelled as such). */
+/** 跟随全局, the built-in presets, the custom ones, and `current` when it names a built-in preset that
+ *  is no longer offered or a custom one that was deleted since (labelled as such). */
 export function scenePresetChoices(
   presets: readonly CustomPreset[],
   current: string,
@@ -199,7 +199,7 @@ export function scenePresetChoices(
 ): SceneChoice<string>[] {
   const out: SceneChoice<string>[] = [
     { value: "", label: t("sceneEditor.follow") },
-    ...BUILTIN_PRESETS.map((id) => ({ value: id, label: t(`presets.${id}.name`) })),
+    ...listedPresets(current).map((id) => ({ value: id, label: t(`presets.${id}.name`) })),
     ...presets.map((p) => ({ value: p.id, label: p.name })),
   ];
   if (current !== "" && !out.some((o) => o.value === current))

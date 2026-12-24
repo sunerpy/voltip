@@ -248,7 +248,7 @@ describe("BuiltinUsage", () => {
     const section = await screen.findByTestId("builtin-usage-llm");
     expect(section).toHaveTextContent("今日用途");
     expect(section).toHaveTextContent("共 41 次");
-    expect(section).toHaveTextContent("每次 AI 润色、翻译、语音编辑或提问计 1 次");
+    expect(section).toHaveTextContent("每次 AI 润色、翻译、语音编辑或 AI 助手计 1 次");
     expect(
       within(section)
         .getAllByTestId("usage-share")

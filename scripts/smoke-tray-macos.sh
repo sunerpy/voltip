@@ -152,12 +152,12 @@ if [ "$zh" = 1 ]; then
   labels=("打开 Voltip" "复制上一条结果" "AI 润色" "设置…" "检查更新…" "退出 Voltip")
   title="设置"
   toggle="启用 AI 润色"
-  presets=("校对" "提示词优化" "意图整理" "口语聊天" "中英互译" "要点纪要" "只加标点" "书面语")
+  presets=("校对" "提示词优化" "要点整理" "书面语")
 else
   labels=("Open Voltip" "Copy Last Result" "AI Polish" "Settings…" "Check for Updates…" "Quit Voltip")
   title="Settings"
   toggle="Enable AI Polish"
-  presets=("Proofread" "Prompt optimizer" "Clarify intent" "Casual chat" "Chinese ⇄ English" "Key points" "Punctuation only" "Formal")
+  presets=("Proofread" "Prompt optimizer" "Key points" "Formal")
 fi
 # Copy Last Result (docs/dictation.md §28) is listed, greyed until there is a result.
 open_label=${labels[0]} copy_last_label=${labels[1]} polish_label=${labels[2]} settings_label=${labels[3]} update_label=${labels[4]} quit_label=${labels[5]}

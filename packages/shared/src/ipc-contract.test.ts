@@ -271,6 +271,7 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   refine_retired_close: null,
   refine_reminder: null,
   setup_guide_close: null,
+  keys_notice_dismiss: null,
   core_commit: null,
   usage_refresh: null,
   usage_notice_dismiss: null,
@@ -556,6 +557,7 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
     case "refine_notice_close":
     case "refine_retired_close":
     case "setup_guide_close":
+    case "keys_notice_dismiss":
     case "usage_refresh":
     case "settings_apply_recommended_keys":
       if (args !== null)
@@ -1501,11 +1503,12 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     );
     expect(
       takes.flatMap(({ phase }) =>
-        phase.phase === "replied" ? [[phase.question, phase.truncated]] : [],
+        phase.phase === "replied" ? [[phase.question, phase.truncated, phase.replacement]] : [],
       ),
     ).toEqual([
-      ["听写和语音编辑有什么区别", false],
-      ["听写和语音编辑有什么区别", true],
+      ["听写和语音编辑有什么区别", false, false],
+      ["听写和语音编辑有什么区别", true, false],
+      ["听写和语音编辑有什么区别", false, true],
     ]);
     expect(takes.filter((d) => d.has_selection)).toHaveLength(1);
     expect(takes.flatMap(({ phase }) => (phase.phase === "failed" ? [phase.code] : []))).toEqual([

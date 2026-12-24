@@ -173,7 +173,7 @@ describe("记录 › a computer's copy", () => {
     });
     await renderApp({ mock: { mirrors: [mirror([question])] } });
     const page = within(await openEntry());
-    expect(page.getByText("提问")).toBeOnTheScreen();
+    expect(page.getByText("AI 助手")).toBeOnTheScreen();
     expect(page.getByText("已显示回答")).toBeOnTheScreen();
     await fireEvent.press(page.getByText("问题"));
     expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("几点开会");
@@ -214,7 +214,7 @@ describe("记录 › a computer's copy", () => {
       expect(kinds()).toHaveLength(2);
     });
     expect(kinds()[0]).toHaveTextContent(/翻译$/);
-    expect(kinds()[1]).toHaveTextContent(/提问$/);
+    expect(kinds()[1]).toHaveTextContent(/AI 助手$/);
     await fireEvent.press(screen.getByTestId("history-filter-translate"));
     await waitFor(() => {
       expect(screen.getAllByTestId("phone-history-row")).toHaveLength(1);

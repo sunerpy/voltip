@@ -276,17 +276,17 @@ describe("what the pill says of a take", () => {
       <Pill
         state="inserted"
         kind="ask"
-        tag="提问"
+        tag="AI 助手"
         title="已回答"
         question="几点了？"
         label={"现在三点。\n是下午。"}
-        target="针对选中的文字"
+        target="可修改或询问选中的文字"
         actions={[{ label: "粘贴", primary: true, tone: "ask", onClick: () => undefined }]}
         onDismiss={() => undefined}
       />,
     );
     const box = screen.getByTestId("pill-box");
-    expect(box).toHaveTextContent(/^提问几点了？现在三点。 是下午。针对选中的文字粘贴$/);
+    expect(box).toHaveTextContent(/^AI 助手几点了？现在三点。 是下午。可修改或询问选中的文字粘贴$/);
     // The box scrolls once the window has no more room for it.
     const answer = screen.getByTestId("pill-card-text");
     expect(answer).toHaveAttribute("data-pill-scroll");
@@ -358,7 +358,7 @@ describe("what the pill says of a take", () => {
         state="inserted"
         question="?"
         label="x"
-        target="About the selected text"
+        target="Edit the selection or ask about it"
         note="Cut off at the length limit"
         actions={[{ label: "Paste", onClick: () => undefined }]}
         onDismiss={() => undefined}
@@ -367,7 +367,7 @@ describe("what the pill says of a take", () => {
     wraps("pill-note");
     expect(screen.getByTestId("pill-note").parentElement).toHaveClass("flex-wrap");
     expect(screen.getByTestId("pill-note").parentElement).toContainElement(
-      screen.getByTitle("About the selected text"),
+      screen.getByTitle("Edit the selection or ask about it"),
     );
   });
 

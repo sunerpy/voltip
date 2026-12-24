@@ -43,8 +43,8 @@ pub struct Cli {
     /// were the application in front.
     #[arg(long, value_name = "APP_ID", conflicts_with = "scene")]
     pub app: Option<String>,
-    /// The preset every `voltip` request refines with: a built-in one (proofread, prompt, intent,
-    /// chat, translate, notes, punctuation, formal), a custom preset's name or its id.
+    /// The preset every `voltip` request refines with: a built-in one (proofread, prompt, notes,
+    /// formal; also chat, translate, punctuation), a custom preset's name or its id.
     #[arg(long, value_name = "PRESET")]
     pub preset: Option<String>,
     /// AI polish for every `voltip` request: on or off (default: the settings, or the scene's).

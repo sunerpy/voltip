@@ -2,7 +2,6 @@ import {
   type ExportFormat,
   type PhoneTextView,
   type HistoryEntry as Entry,
-  BUILTIN_PRESETS,
   dayLabel,
   entryExcerpt,
   errorText,
@@ -18,6 +17,7 @@ import {
   sceneLabel,
   shortClockLabel,
   textChars,
+  listedPresets,
 } from "@voltip/shared";
 import {
   Button,
@@ -103,7 +103,7 @@ function LongTools({
               value={preset}
               disabled={running}
               options={[
-                ...BUILTIN_PRESETS.map((id) => ({
+                ...listedPresets(settings.engines.refine_preset, preset).map((id) => ({
                   value: id,
                   label: presetLabel(id, presets, locale),
                 })),

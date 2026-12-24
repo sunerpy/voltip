@@ -1516,7 +1516,7 @@ describe("Overlay translation and question (docs/dictation.md §39)", () => {
       backend.setAskReply({ text: "十点。" });
       renderApp({ path: "/overlay?state=live", backend });
       await screen.findByTestId("overlay-window");
-      expect(await run(backend, "ask")).toBe("提问");
+      expect(await run(backend, "ask")).toBe("AI 助手");
       expect(screen.getByRole("status")).toHaveAttribute("data-state", "inserted");
       expect(screen.getByTestId("pill-card-text")).toHaveTextContent("十点。");
       await act(async () => {
@@ -1535,6 +1535,41 @@ describe("Overlay translation and question (docs/dictation.md §39)", () => {
       expect(screen.getByRole("status")).toHaveTextContent("回答超出长度上限，未完整显示");
       await user.click(screen.getByRole("button", { name: "关闭" }));
       expect(backend.peek().dictation.phase).toEqual({ phase: "idle" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a rewrite of the selection that nobody asked for waits on the card: 替换原文 puts it in, × leaves the text as it is", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const backend = new MockBackend({ now: () => Date.now() });
+      backend.setSelection("会议改到周四十点");
+      backend.setAskReply({ text: "会议改至周四十点。", replace: true, unasked: true });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      expect(await run(backend, "ask")).toBe("AI 助手");
+      const card = screen.getByRole("status");
+      expect(card).toHaveAttribute("data-state", "inserted");
+      expect(card).toHaveTextContent("已改写，未替换原文");
+      expect(card).not.toHaveTextContent("已回答");
+      expect(screen.getByTestId("pill-card-text")).toHaveTextContent("会议改至周四十点。");
+      expect(screen.queryByRole("button", { name: "粘贴" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "替换原文" }));
+      expect(backend.overlayPastes).toEqual(["会议改至周四十点。"]);
+      await waitFor(() => {
+        expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+      });
+      await run(backend, "ask");
+      await user.click(screen.getByRole("button", { name: "关闭" }));
+      expect(backend.overlayPastes).toHaveLength(1);
+      expect(backend.peek().dictation.phase).toEqual({ phase: "idle" });
+      // Nothing selected, nothing to replace: a plain answer.
+      backend.setSelection(null);
+      await run(backend, "ask");
+      expect(screen.getByRole("status")).toHaveTextContent("已回答");
+      expect(screen.getByRole("button", { name: "粘贴" })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -1608,7 +1643,7 @@ describe("Overlay translation and question (docs/dictation.md §39)", () => {
       };
       for (const [purpose, code, text, says] of [
         ["translate", "translate", "几点开会", "翻译失败："],
-        ["ask", "refine", "几点开会", "未能回答："],
+        ["ask", "refine", "几点开会", "未能完成："],
         ["ask", "no_speech", undefined, "没有听到声音"],
       ] as const) {
         await fail(purpose, code, text);
@@ -1845,7 +1880,7 @@ describe("Overlay · the pill's look (docs/dictation.md §39.6)", () => {
     expect(pasted({ context: { app: { id: "word.exe", name: "" } } })).toBe("写入 word.exe");
     expect(pasted({ context, kind: "home" })).toBeUndefined();
     expect(pasted({ context, kind: "ask" })).toBeUndefined();
-    expect(pasted({ context, kind: "ask", has_selection: true })).toBe("针对选中的文字");
+    expect(pasted({ context, kind: "ask", has_selection: true })).toBe("可修改或询问选中的文字");
     expect(pasted({})).toBeUndefined();
     // Nothing is pasted: the text only goes to the clipboard, whatever is in front.
     expect(pasted({ context, retake: true })).toBe("复制到剪贴板");
@@ -1853,7 +1888,7 @@ describe("Overlay · the pill's look (docs/dictation.md §39.6)", () => {
       takeTarget(status(extra), "clipboard_only", t);
     expect(copied({ context })).toBe("复制到剪贴板");
     expect(copied({ context, kind: "home" })).toBeUndefined();
-    expect(copied({ context, kind: "ask", has_selection: true })).toBe("针对选中的文字");
+    expect(copied({ context, kind: "ask", has_selection: true })).toBe("可修改或询问选中的文字");
     expect(pillKindFor(status({ remote: "Pixel 8" }))).toBe("phone");
     expect(pillKindFor(status({ kind: "ask" }))).toBe("ask");
     // One language, or one that is no longer in the list: nothing to change to, or the first.
@@ -1973,7 +2008,7 @@ describe("Overlay · what the pill says is what happens", () => {
   it.each([
     ["edit", "语音编辑需要 AI 服务"],
     ["translate", "翻译需要 AI 服务"],
-    ["ask", "提问需要 AI 服务"],
+    ["ask", "AI 助手需要 AI 服务"],
   ] as const)(
     "regression: without an AI service %s says so on a card whose button opens the page to set one up",
     async (purpose, title) => {
@@ -2007,6 +2042,7 @@ describe("Overlay · what the pill says is what happens", () => {
           question: "怎么装",
           text: "见 [**官方文档**](https://example.com/install)，不是 [这个](file:///etc/passwd)。",
           truncated: false,
+          replacement: false,
         },
       });
     });
@@ -2148,7 +2184,7 @@ describe("Overlay · a refused switch (docs/dictation.md §39.4)", () => {
       // Another key, another reason: it has its own few seconds.
       await edge(backend, { pressed: true, joined: "ask" });
       await pass(SWITCH_NOTICE_MS - 500);
-      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent("提问需要 AI 服务");
+      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent("AI 助手需要 AI 服务");
       await pass(1_000);
       expect(screen.queryByTestId("pill-live-notice")).toBeNull();
       expect(screen.getByRole("status")).toHaveAttribute("data-state", "listening");
@@ -2191,7 +2227,7 @@ describe("Overlay · a refused switch (docs/dictation.md §39.4)", () => {
         backend.simulateSwitchRefused("ask_unavailable");
       });
       await take();
-      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent("提问需要 AI 服务");
+      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent("AI 助手需要 AI 服务");
       // Asked while nothing records at all: there is no take to say it on.
       await act(async () => {
         await backend.invoke("dictation_cancel");
@@ -2253,7 +2289,7 @@ describe("Overlay · a refused switch (docs/dictation.md §39.4)", () => {
       });
       while (backend.peek().dictation.phase.phase === "processing") await pass(50);
       await take();
-      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent("提问需要 AI 服务");
+      expect(screen.getByTestId("pill-live-notice")).toHaveTextContent("AI 助手需要 AI 服务");
       await pass(SWITCH_NOTICE_MS);
       expect(screen.queryByTestId("pill-live-notice")).toBeNull();
     } finally {
