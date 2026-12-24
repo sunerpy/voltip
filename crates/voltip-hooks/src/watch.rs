@@ -48,10 +48,8 @@ impl Recovery {
 /// Whether the low-level hook still sees the input Raw Input sees (Windows). Fed from the hook
 /// thread: [`HookWatch::on_hook`] for every hook callback, [`HookWatch::on_raw`] for every key or
 /// button press Raw Input reports.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HookWatch {
-    /// Injected input (no device) counts too: the tests' `SendInput`.
-    synthetic: bool,
     /// Presses since the last hook callback.
     presses: u32,
     /// When the first of them came.
@@ -64,15 +62,15 @@ pub struct HookWatch {
 }
 
 impl HookWatch {
-    /// A watch that has seen nothing; `synthetic` counts injected presses as the tests need.
-    pub const fn new(synthetic: bool) -> Self {
-        Self { synthetic, presses: 0, first: None, misses: 0, last: None }
+    /// A watch that has seen nothing.
+    pub const fn new() -> Self {
+        Self { presses: 0, first: None, misses: 0, last: None }
     }
 
     /// A hook callback came: the hook is there, and neither the presses before it nor the verdicts
     /// before them say anything.
     pub fn on_hook(&mut self) {
-        *self = Self::new(self.synthetic);
+        *self = Self::new();
     }
 
     /// The hook was installed again (a verdict, a wake, an unlock): the presses so far say nothing
@@ -82,14 +80,12 @@ impl HookWatch {
         self.first = None;
     }
 
-    /// Raw Input reported a press at `now`; `from_device` is false for injected input (no
-    /// device handle). Whether the hook is to be put back: [`LOST_AFTER_PRESSES`] presses no hook
-    /// callback answered, the first of them [`LOST_AFTER`] old, and, when an earlier verdict has
-    /// gone unanswered, [`retry_after`] since it. The verdict starts the count again.
-    pub fn on_raw(&mut self, now: Instant, from_device: bool) -> Option<Recovery> {
-        if !from_device && !self.synthetic {
-            return None;
-        }
+    /// Raw Input reported a press at `now`, a keyboard's or a program's: the hook is called for
+    /// both, and on a remote desktop every press is a program's. Whether the hook is to be put back:
+    /// [`LOST_AFTER_PRESSES`] presses no hook callback answered, the first of them [`LOST_AFTER`]
+    /// old, and, when an earlier verdict has gone unanswered, [`retry_after`] since it. The verdict
+    /// starts the count again.
+    pub fn on_raw(&mut self, now: Instant) -> Option<Recovery> {
         let first = *self.first.get_or_insert(now);
         self.presses = self.presses.saturating_add(1);
         if self.presses < LOST_AFTER_PRESSES || now.saturating_duration_since(first) < LOST_AFTER {
@@ -144,32 +140,32 @@ mod tests {
     #[test]
     fn no_presses_no_judgement() {
         let t0 = Instant::now();
-        let mut watch = HookWatch::new(false);
+        let mut watch = HookWatch::new();
         // Hours without a key: nothing is decided, ever.
         watch.on_hook();
-        assert_eq!(watch, HookWatch::new(false));
+        assert_eq!(watch, HookWatch::new());
         // Two presses the hook missed, however old: not enough.
-        assert_eq!(watch.on_raw(t0, true), None);
-        assert_eq!(watch.on_raw(t0 + 3600 * S, true), None);
+        assert_eq!(watch.on_raw(t0), None);
+        assert_eq!(watch.on_raw(t0 + 3600 * S), None);
     }
 
     #[test]
     fn three_presses_the_hook_missed_over_a_second_mean_it_is_gone() {
         let t0 = Instant::now();
-        let mut watch = HookWatch::new(false);
-        assert_eq!(watch.on_raw(t0, true), None);
-        assert_eq!(watch.on_raw(t0 + 200 * MS, true), None);
+        let mut watch = HookWatch::new();
+        assert_eq!(watch.on_raw(t0), None);
+        assert_eq!(watch.on_raw(t0 + 200 * MS), None);
         // The third press, but the first one is not a second old yet.
-        assert_eq!(watch.on_raw(t0 + 999 * MS, true), None);
+        assert_eq!(watch.on_raw(t0 + 999 * MS), None);
         // A fourth, a second after the first: the hook is gone.
-        assert_eq!(watch.on_raw(t0 + 1000 * MS, true), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 1000 * MS), Some(Recovery::Removed));
         // The verdict starts the count again; the hook put back calls back.
-        assert_eq!(watch.on_raw(t0 + 1100 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 1200 * MS, true), None);
+        assert_eq!(watch.on_raw(t0 + 1100 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 1200 * MS), None);
         watch.on_hook();
-        assert_eq!(watch.on_raw(t0 + 1300 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 1400 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 2300 * MS, true), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 1300 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 1400 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 2300 * MS), Some(Recovery::Removed));
     }
 
     #[test]
@@ -178,11 +174,11 @@ mod tests {
         // it, a window it may not hear): the verdicts back off as `retry_after` does, from the
         // second on, until a hook callback comes.
         let t0 = Instant::now();
-        let mut watch = HookWatch::new(false);
+        let mut watch = HookWatch::new();
         let mut verdicts = Vec::new();
         for i in 0..400 {
             let at = t0 + i * 250 * MS;
-            if watch.on_raw(at, true).is_some() {
+            if watch.on_raw(at).is_some() {
                 verdicts.push(at.duration_since(t0).as_millis());
             }
         }
@@ -191,63 +187,49 @@ mod tests {
         assert_eq!(verdicts, [1000, 3000, 7000, 15_000, 31_000, 63_000]);
         // A hook callback: the hook hears again, and the next removal is judged at once.
         watch.on_hook();
-        assert_eq!(watch.on_raw(t0 + 100 * S, true), None);
-        assert_eq!(watch.on_raw(t0 + 100 * S + 500 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 101 * S, true), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 100 * S), None);
+        assert_eq!(watch.on_raw(t0 + 100 * S + 500 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 101 * S), Some(Recovery::Removed));
     }
 
     #[test]
     fn a_hook_put_back_starts_its_count_afresh() {
         let t0 = Instant::now();
-        let mut watch = HookWatch::new(false);
-        assert_eq!(watch.on_raw(t0, true), None);
-        assert_eq!(watch.on_raw(t0 + 900 * MS, true), None);
+        let mut watch = HookWatch::new();
+        assert_eq!(watch.on_raw(t0), None);
+        assert_eq!(watch.on_raw(t0 + 900 * MS), None);
         // Woken from sleep, the hook installed again: the two presses before say nothing about it.
         watch.on_reinstall();
-        assert_eq!(watch.on_raw(t0 + 1000 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 1100 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 1900 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 2000 * MS, true), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 1000 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 1100 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 1900 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 2000 * MS), Some(Recovery::Removed));
         // A reinstall does not forget the verdicts no callback answered: the backoff stays.
         watch.on_reinstall();
-        assert_eq!(watch.on_raw(t0 + 2100 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 2200 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 3100 * MS, true), None, "the second verdict waits 2 s after the first");
-        assert_eq!(watch.on_raw(t0 + 4000 * MS, true), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 2100 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 2200 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 3100 * MS), None, "the second verdict waits 2 s after the first");
+        assert_eq!(watch.on_raw(t0 + 4000 * MS), Some(Recovery::Removed));
     }
 
     #[test]
     fn a_hook_callback_clears_the_count() {
         let t0 = Instant::now();
-        let mut watch = HookWatch::new(false);
-        assert_eq!(watch.on_raw(t0, true), None);
-        assert_eq!(watch.on_raw(t0 + 600 * MS, true), None);
+        let mut watch = HookWatch::new();
+        assert_eq!(watch.on_raw(t0), None);
+        assert_eq!(watch.on_raw(t0 + 600 * MS), None);
         watch.on_hook();
         // The hook saw a key: the presses before it say nothing, the count starts at the next.
-        assert_eq!(watch.on_raw(t0 + 1500 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 1600 * MS, true), None);
-        assert_eq!(watch.on_raw(t0 + 2000 * MS, true), None, "the first counted press is 0.5 s old");
-        assert_eq!(watch.on_raw(t0 + 2500 * MS, true), Some(Recovery::Removed));
+        assert_eq!(watch.on_raw(t0 + 1500 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 1600 * MS), None);
+        assert_eq!(watch.on_raw(t0 + 2000 * MS), None, "the first counted press is 0.5 s old");
+        assert_eq!(watch.on_raw(t0 + 2500 * MS), Some(Recovery::Removed));
         // A live hook calls back for every key: every press is preceded by its callback.
-        let mut alive = HookWatch::new(false);
+        let mut alive = HookWatch::new();
         for i in 0..100 {
             alive.on_hook();
-            assert_eq!(alive.on_raw(t0 + i * 300 * MS, true), None);
+            assert_eq!(alive.on_raw(t0 + i * 300 * MS), None);
         }
-    }
-
-    #[test]
-    fn injected_presses_count_only_in_synthetic_mode() {
-        let t0 = Instant::now();
-        let mut real = HookWatch::new(false);
-        for i in 0..10 {
-            // Voltip's own paste, another program's SendInput: no device, never a verdict.
-            assert_eq!(real.on_raw(t0 + i * 500 * MS, false), None);
-        }
-        let mut tests = HookWatch::new(true);
-        assert_eq!(tests.on_raw(t0, false), None);
-        assert_eq!(tests.on_raw(t0 + 500 * MS, false), None);
-        assert_eq!(tests.on_raw(t0 + 1000 * MS, false), Some(Recovery::Removed));
     }
 
     #[test]

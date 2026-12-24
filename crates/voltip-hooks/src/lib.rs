@@ -14,9 +14,11 @@
 //! A trigger that is down when its hook starts (the settings page has just recorded it) counts as
 //! held across a gap: it starts no take until it has gone up.
 //!
-//! Only hardware input counts unless `synthetic` is set (the tests): Voltip's own paste and copy
-//! chords never look like a chord. The desktop shell decides which keys a session offers and
-//! forwards the edges; this crate only installs, reports and removes.
+//! Voltip's own paste and copy chords do not count, so they never look like a chord. What other
+//! programs type does on Windows and macOS, since a remote desktop types for the finger at its other
+//! end; X11 cannot tell the two apart and leaves both out. `synthetic` is for the tests, whose input
+//! then stands for a keyboard's. The desktop shell decides which keys a session offers and forwards
+//! the edges; this crate only installs, reports and removes.
 //!
 //! Keeping the hook (docs/dictation.md §29): each backend notices when the system took its hook
 //! away and puts it back (Windows: Raw Input against the hooks, waking and unlocking; macOS: a

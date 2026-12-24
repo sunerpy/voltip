@@ -18,8 +18,8 @@
 //! macOS). [`Recorder`] runs the same hook for the settings page's recorder (docs/dictation.md
 //! §39.9).
 //!
-//! Only hardware input counts: Voltip's own paste and copy chords and other synthetic input are
-//! ignored, so a paste never looks like a chord.
+//! Voltip's own paste and copy chords do not count, so a paste never looks like a chord. A remote
+//! desktop's keys do, although Windows calls them injected.
 //!
 //! The hooks keep themselves alive (docs/dictation.md §29): Windows puts back a hook the system
 //! removed, and does so again after a wake and an unlock; macOS installs a disabled tap again and

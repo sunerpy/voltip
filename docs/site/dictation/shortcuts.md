@@ -45,6 +45,7 @@ When you hold to talk and the release never reaches Voltip (for example because 
 **Single-key trigger** lets a single key start dictation on its own, in addition to the shortcut: Right Ctrl, Right Alt, Right Shift, the right Windows, Command or Super key, the Fn key on a Mac, or the middle, back or forward mouse button. It follows the same recording mode as the shortcut.
 
 - Pressing another key or clicking while you hold it cancels the recording that the press started, so shortcuts such as Right Ctrl + C keep working. The second keys for Translate and the assistant are the exception.
+- The single key also works when you control a Windows computer through remote desktop software.
 - On many European keyboard layouts Right Alt is AltGr, and Right Shift is used for capital letters; the setting warns when you choose one of these.
 - On a Mac, set **When pressing the 🌐 key** to **Do Nothing** under System Settings → Keyboard before using Fn.
 - On a Mac the single key needs the Accessibility permission, which Voltip already asks for to paste.

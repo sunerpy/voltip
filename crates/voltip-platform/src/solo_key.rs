@@ -318,6 +318,16 @@ pub enum SoloInput {
     OtherDown,
 }
 
+/// Who pressed the key a hook saw (docs/dictation.md §13.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoloOrigin {
+    /// A keyboard or a mouse.
+    Device,
+    /// A program, but not Voltip: a remote desktop, which types for the finger at the other end, a key
+    /// remapper, an on-screen keyboard, or one that pastes its own text.
+    Injected,
+}
+
 /// What a hook reports: the edges the core hears (a `HotkeyEdge`), and the hook's own health
 /// (docs/dictation.md §29), which only the shell's status hears.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -413,6 +423,9 @@ pub struct SoloFold {
 /// A second key that joined belongs to the trigger until it goes up: its auto-repeat and its
 /// release are kept from the application too, also when the trigger went up first. One that was
 /// down before the trigger joins nothing.
+///
+/// A program may press the trigger as well as a finger ([`SoloOrigin`]), and then its keys count
+/// for that hold. While a finger holds the trigger, they say nothing ([`Self::hears`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SoloTracker {
     chords: bool,
@@ -423,12 +436,14 @@ pub struct SoloTracker {
     /// The second keys that are down, and those of them that joined the trigger.
     down: ComboSet,
     joined: ComboSet,
+    /// A finger on a device holds the trigger.
+    by_device: bool,
 }
 
 impl SoloTracker {
     /// A tracker for `key`, with nothing held and no second key.
     pub const fn new(key: SoloKey) -> Self {
-        Self { chords: !key.is_mouse(), combos: ComboSet(0), held: false, chorded: false, down: ComboSet(0), joined: ComboSet(0) }
+        Self { chords: !key.is_mouse(), combos: ComboSet(0), held: false, chorded: false, down: ComboSet(0), joined: ComboSet(0), by_device: false }
     }
 
     /// A tracker for `key` that `combos` may join. A key cannot join itself, so that one is left
@@ -448,7 +463,8 @@ impl SoloTracker {
     /// one that is still down goes to the application rather than being kept for good.
     pub const fn resumed(self, down: bool) -> Self {
         // `chorded` is what keeps a release from being reported: the press it ends was never one.
-        Self { held: down, chorded: down, down: ComboSet(0), joined: ComboSet(0), ..self }
+        // Nobody knows who holds it, so whoever lets go of it does.
+        Self { held: down, chorded: down, down: ComboSet(0), joined: ComboSet(0), by_device: false, ..self }
     }
 
     /// Whether the trigger is down, as far as the input says.
@@ -456,13 +472,40 @@ impl SoloTracker {
         self.held
     }
 
-    /// Fold one input; the edge to report, if any.
+    /// Whether input of `origin` counts now: not a program's while a finger holds the trigger.
+    pub const fn hears(&self, origin: SoloOrigin) -> bool {
+        matches!(origin, SoloOrigin::Device) || !(self.held && self.by_device)
+    }
+
+    /// Fold one input of a device or a program.
+    pub fn fold_from(&mut self, origin: SoloOrigin, input: SoloInput) -> SoloFold {
+        if !self.hears(origin) {
+            // Only what it had pressed before the trigger goes up again.
+            if let SoloInput::ComboUp(combo) = input
+                && !self.joined.has(combo)
+            {
+                self.down.remove(combo);
+            }
+            return SoloFold::default();
+        }
+        let fold = self.step(input);
+        if fold.edge == Some(SoloEdge::Press) {
+            self.by_device = matches!(origin, SoloOrigin::Device);
+        }
+        fold
+    }
+
+    /// Fold one input of a device; the edge to report, if any.
     pub fn feed(&mut self, input: SoloInput) -> Option<SoloEdge> {
         self.fold(input).edge
     }
 
-    /// Fold one input: the edge to report and whether the hook keeps the event.
+    /// Fold one input of a device: the edge to report and whether the hook keeps the event.
     pub fn fold(&mut self, input: SoloInput) -> SoloFold {
+        self.fold_from(SoloOrigin::Device, input)
+    }
+
+    fn step(&mut self, input: SoloInput) -> SoloFold {
         let edge = match input {
             SoloInput::ComboDown(combo) if self.combos.has(combo) => return self.combo_down(combo),
             SoloInput::ComboUp(combo) => {
@@ -531,6 +574,53 @@ mod tests {
         );
         // A key held before the trigger went down is no chord.
         assert_eq!(run(SoloKey::RightShift, &[OtherDown, TriggerDown, TriggerUp]), vec![None, Some(Press), Some(Release)]);
+    }
+
+    /// docs/dictation.md §13.1: a remote desktop types for the finger, and Windows calls all of it
+    /// injected. The trigger it presses is a press, and what follows during that hold counts.
+    #[test]
+    fn regression_a_trigger_pressed_by_injected_input_hears_the_injected_keys_after_it() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
+        let mut remote = |input| tracker.fold_from(SoloOrigin::Injected, input).edge;
+        assert_eq!(
+            [TriggerDown, TriggerDown, ComboDown(Space), ComboUp(Space), TriggerUp].map(&mut remote),
+            [Some(Press), None, Some(Joined(Space)), None, Some(Release)]
+        );
+        assert_eq!([TriggerDown, OtherDown, TriggerUp].map(&mut remote), [Some(Press), Some(Chorded), None]);
+        // A remapper made the trigger of another key; the space is the keyboard's own.
+        assert_eq!(remote(TriggerDown), Some(Press));
+        assert_eq!(tracker.fold(ComboDown(Space)).edge, Some(Joined(Space)));
+        assert_eq!(tracker.fold(TriggerUp).edge, Some(Release), "whoever says so");
+    }
+
+    /// docs/dictation.md §13.1: while the finger holds the trigger, what a program types is
+    /// neither a second key, nor a shortcut, nor the release.
+    #[test]
+    fn injected_input_says_nothing_while_the_finger_holds_the_trigger() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
+        // A space a program pressed before, and lets go of during the hold.
+        assert_eq!(tracker.fold_from(SoloOrigin::Injected, ComboDown(Space)), SoloFold::default());
+        assert_eq!(tracker.fold(TriggerDown).edge, Some(Press));
+        assert!(!tracker.hears(SoloOrigin::Injected) && tracker.hears(SoloOrigin::Device));
+        for input in [ComboUp(Space), OtherDown, ComboDown(Space), ComboUp(Space), TriggerUp, TriggerDown] {
+            assert_eq!(tracker.fold_from(SoloOrigin::Injected, input), SoloFold::default(), "{input:?}");
+        }
+        assert!(tracker.held());
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold { edge: Some(Joined(Space)), swallow: true }, "the finger's own space joins");
+        assert_eq!(tracker.fold_from(SoloOrigin::Injected, ComboUp(Space)), SoloFold::default());
+        assert_eq!(tracker.fold(ComboUp(Space)), SoloFold { edge: None, swallow: true });
+        assert_eq!(tracker.fold(TriggerUp).edge, Some(Release));
+        assert!(tracker.hears(SoloOrigin::Injected));
+    }
+
+    /// docs/dictation.md §29: nobody knows who holds a trigger that is down when its hook comes
+    /// back, so either release ends it. Otherwise a remote desktop's trigger would count as held for good.
+    #[test]
+    fn a_trigger_held_when_its_hook_comes_back_is_let_go_by_either_kind_of_input() {
+        for origin in [SoloOrigin::Device, SoloOrigin::Injected] {
+            let mut tracker = SoloTracker::new(SoloKey::RightAlt).resumed(true);
+            assert_eq!([TriggerDown, TriggerUp, TriggerDown, TriggerUp].map(|i| tracker.fold_from(origin, i).edge), [None, None, Some(Press), Some(Release)]);
+        }
     }
 
     /// docs/dictation.md §13.1: the settings, the hotkey status and the interface name the second
