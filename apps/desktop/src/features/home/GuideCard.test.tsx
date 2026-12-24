@@ -100,10 +100,11 @@ describe("the guide card", () => {
     await ready();
     act(() => {
       const { hotkey } = backend.peek();
+      if (hotkey.capabilities === undefined) throw new Error("the desktop reports its keys");
       backend.publish({
         type: "hotkey",
         ...hotkey,
-        capabilities: { ...hotkey.capabilities!, solo_combos: [] },
+        capabilities: { ...hotkey.capabilities, solo_combos: [] },
       });
     });
     await user.click(
