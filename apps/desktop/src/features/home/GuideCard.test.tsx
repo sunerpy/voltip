@@ -715,7 +715,9 @@ describe("the notice of the keys an update gave (docs/dictation.md §39.5)", () 
 
   it("names the keys that work now until it is closed, for good", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ mock: { settings: { ...LONE_KEY, keys_notice: true } } });
+    const { backend } = renderApp({
+      mock: { settings: { ...LONE_KEY, activation: "hold_or_toggle", keys_notice: true } },
+    });
     await ready();
     expect(notice()).toHaveTextContent(
       /^右 Alt 说话，右 Alt \+ 右 Shift 翻译，右 Alt \+ 空格 使用 AI 助手。原有快捷键和录音方式保持不变。$/,
@@ -725,6 +727,17 @@ describe("the notice of the keys an update gave (docs/dictation.md §39.5)", () 
       expect(notice()).toBeNull();
     });
     expect(backend.peek().settings.keys_notice).toBeUndefined();
+  });
+
+  // Whoever held the key to talk now presses it once to start and once to end, and letting go ends
+  // nothing: the notice said that the way of recording had stayed the same.
+  it("regression: says that a press starts and a press ends, and where to go back to holding", async () => {
+    renderApp({ mock: { settings: { ...LONE_KEY, activation: "toggle", keys_notice: true } } });
+    await ready();
+    expect(notice()).toHaveTextContent(
+      /使用 AI 助手。按一下开始，再按一下结束；需要按住说话时，可在设置中更改。原有快捷键保持不变。$/,
+    );
+    expect(screen.getByTestId("home-guide")).toHaveTextContent("按一下 右 Alt 开始说话");
   });
 
   it("更改按键 leads to the keys and closes it", async () => {

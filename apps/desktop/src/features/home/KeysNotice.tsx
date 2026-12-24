@@ -3,7 +3,8 @@ import { Banner, Button, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { useRouter } from "../../app/router";
 
 /** Home's notice of the keys an update gave (docs/dictation.md §39.5): the lone key records where it
- *  did nothing before, so the page names it, and the keys that join it, until the notice is closed.
+ *  did nothing before, so the page names it, the keys that join it and what a press does, until the
+ *  notice is closed.
  *  更改按键 leads to where they are set, and closes it as well. */
 export function KeysNotice() {
   const { backend } = useBackend();
@@ -41,7 +42,9 @@ export function KeysNotice() {
       }
       onDismiss={close}>
       <span data-testid="keys-notice">
-        {t("home.keysNotice.body", { list: list.join(t("home.keysNotice.join")) })}
+        {t(`home.keysNotice.body.${state.settings.activation === "toggle" ? "press" : "kept"}`, {
+          list: list.join(t("home.keysNotice.join")),
+        })}
       </span>
     </Banner>
   );

@@ -842,7 +842,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 | `EngineStatus` | `effective_output_mode` | 本次 `DictationStart` 真正会走的模式（§12） |
 | `HistoryEntry` | `mode`、`segments?`、`live_error?` | 与 `done` 相同语义；旧 `history.json` 读作 `whole_take`（§12） |
 | `DictationPhase::listening` | `locked: bool`（总是序列化；缺省 `false`） | `hold_or_toggle` 短按锁定（§13），胶囊显示锁标 |
-| `Settings` | `activation: "hold" \| "toggle" \| "hold_or_toggle"`（缺省 `hold`；新安装的电脑 `toggle`，§39.5）；`hold_threshold_ms: number`（默认 300）；`extra_recording_ms: number`（新安装 150，§30.4；缺省时 0） | 激活方式（§13）；旧 `settings.json` 缺省可解析 |
+| `Settings` | `activation: "hold" \| "toggle" \| "hold_or_toggle"`（缺省 `hold`；电脑上新安装和更新后是 `toggle`，§39.5）；`hold_threshold_ms: number`（默认 300）；`extra_recording_ms: number`（新安装 150，§30.4；缺省时 0） | 激活方式（§13）；旧 `settings.json` 缺省可解析 |
 | `UiState` | `dictionary: DictionaryEntry[]`、`rules: ReplacementRule[]`（缺省 `[]`） | 个人词典与替换规则（§16） |
 | `HistoryEntry` | `vocabulary?: { corrections: [{ id, count }], rules: [{ id, count }] }` | 本次触发的纠正与规则（§16.3）；都没触发时不上 wire |
 | `EngineSettings` | `chinese_script: "simplified" \| "traditional" \| "as_is"`（默认 `simplified`，总是序列化） | 识别结果的中文字形（§17） |
@@ -1248,7 +1248,7 @@ Internal::LiveInjected { session, idx, result: Result<Injection, DictationError>
 
 ## 13. 激活方式与 CLI 远控（2026-09-26）
 
-`Settings.activation: Activation`（`#[serde(default)]`，wire `"hold"`（缺省）| `"toggle"`（新安装的电脑，§39.5）| `"hold_or_toggle"`）、`Settings.hold_threshold_ms: u32 = 300`、`Settings.extra_recording_ms: u32`（三者 `#[serde(default)]`，旧文件缺省可解析；`extra_recording_ms` 缺省时为 0，新安装为 `DEFAULT_EXTRA_RECORDING_MS` 150，2026-11-01 按 §30.4 的测量改，此前新安装也是 0）。`CoreCommand::SetActivation { activation, hold_threshold_ms, extra_recording_ms }` 持久化、回发 `Settings` 并即时换机器配置；两个毫秒值 > `MAX_ACTIVATION_MS`（5000）以 `CoreError::Invalid` 拒绝。
+`Settings.activation: Activation`（`#[serde(default)]`，wire `"hold"`（缺省）| `"toggle"`（电脑上的默认方式：新安装如此，更新时把 `hold` 改成它一次，§39.5）| `"hold_or_toggle"`）、`Settings.hold_threshold_ms: u32 = 300`、`Settings.extra_recording_ms: u32`（三者 `#[serde(default)]`，旧文件缺省可解析；`extra_recording_ms` 缺省时为 0，新安装为 `DEFAULT_EXTRA_RECORDING_MS` 150，2026-11-01 按 §30.4 的测量改，此前新安装也是 0）。`CoreCommand::SetActivation { activation, hold_threshold_ms, extra_recording_ms }` 持久化、回发 `Settings` 并即时换机器配置；两个毫秒值 > `MAX_ACTIVATION_MS`（5000）以 `CoreError::Invalid` 拒绝。
 
 壳层不再直接把热键边沿映射成 `DictationStart/Stop`，而是发 `CoreCommand::HotkeyEdge { pressed: bool, at_ms: u64, source: EdgeSource /* "hotkey" | "cli" | "ui" */ }`（`at_ms` 用 `voltip_core::now_ms()`，Unix 毫秒；机器只看差值；后来加的 `purpose`、`chorded`、`joined` 见 §19.1、§13.1、§39.4）。核心 `voltip_core::dictation::activation::ActivationMachine` 是纯状态机（无 IO、无时钟；表驱动单测），由运行时持有：
 
@@ -1267,14 +1267,14 @@ impl ActivationMachine {
 
 规则（`crates/voltip-core/src/dictation/activation.rs`）：
 
-- `hold`：press → Start；release 进入 50 ms 宽限（`release_grace_ms`），到点 → Stop。宽限内再来 press 视为 X11 自动重复 / 抖动，取消待决 release、继续录音。
+- `hold`：press → Start；release 进入 50 ms 宽限（`release_grace_ms`），到点 → Stop。宽限内再来 press 视为 X11 自动重复 / 抖动，取消待决 release、继续录音。界面或命令行开始的录音没有按着的键，press → Stop，这一次的 release 不再有作用。
 - release 只结束由这个键的按下开始的录音。界面、手机或命令行开始的录音，这个键松开时不受影响（§39.4）。
 - `toggle`：press 切换 Start / Stop，release 忽略；release 后 50 ms 内的 press 同样视为自动重复而忽略（否则自动重复会把 toggle 翻回去）。
 - `hold_or_toggle`：press → Start；release 到点时按住时长 ≥ `hold_threshold_ms` → Stop，否则 **Lock**（继续录音，`Listening.locked = true`，胶囊显示锁标）；锁定期间 release 忽略，下一次 press → Stop。
 - 去抖：与上一次被接受的 press 间隔 < 30 ms 的 press 丢弃（`Ignore`）。**CLI 边沿豁免**去抖与宽限、不改热键的按键状态：CLI press 在任何模式下都是「切换」（运行中 → Stop，空闲 → Start），CLI release = Cancel（`voltip --cancel` 的边沿写法；`--cancel` 本身直接发 `DictationCancel`）。
 - `Processing` 期间的 press 记为 pending，phase 回到 `Idle`（含 `Done/Failed/Cancelled` 停留）后自动 Start；同键再按抵消 pending。`hold` 下若回 Idle 前键已松开则丢弃（无人按住）；`hold_or_toggle` 下键已松开则 Start + Lock（视为点按）；CLI 的 pending 不看键态。
 - 与引擎对齐：每个 `Dictation` 状态回灌 `on_phase`，UI 按钮 / 自动停止 / 失败结束的运行使机器回到非激活；Start 被拒调用 `on_start_failed()` 回滚到 Idle，随后的 release 无副作用。
-- 每个用途一台机器，配置相同。听写的键是主键：它的下一次按下也结束由其他键开始的录音，条件见 §39.4。
+- 每个用途一台机器，配置相同。听写的键是主键：它的下一次按下结束任何一段录音，不管由哪个键、哪组组合键或哪个按钮开始，条件见 §39.4。
 - `Listening.locked` 由运行时在发出状态时盖上（引擎不知道锁），离开 `Listening` 即清零。
 - `extra_recording_ms > 0`：Stop（热键或 UI 按钮）不立刻关麦，运行时起一个 25 ms 轮询（`EXTRA_RECORDING_POLL`）的可取消任务，到点才 `engine.stop()`；窗口内 `DictationCancel` 连同录音一起丢弃，第二次 Stop 立即关麦；窗口对机器呈现为 `Processing`（此时按键记为 pending）。
 - `DictationStart / Stop / Cancel` 保留给 UI 按钮与旧路径。
@@ -1312,7 +1312,8 @@ TS 侧已接（2026-09-26）：`schema.ts` `CommandArgs` 有 `hotkey_edge: { pre
   - **X11 / XWayland**：原始事件只能观察，按下的空格会同时打进前台应用，所以这里不提供第二键（`solo_combos` 为空），翻译和 AI 助手用各自的组合键。
 - **组合即取消**：按住触发键时又按下其他的键或鼠标键（右 Ctrl + C、右 Ctrl + 点击），壳层发 `HotkeyEdge { chorded: true }`，不再报告它的松开。`ActivationMachine::chorded` 只取消由这一次按下开始的录音（或丢掉它留下的 pending start）；`toggle` 下按下时已经在停止上一段录音、或录音是 CLI / 界面按钮开始的，都不受影响。触发键是鼠标键时，按住期间打字不算组合。
 - **自己发出的按键不算**：Voltip 的粘贴、复制组合键带着自己的标记（`OWN_INPUT`：Windows 的 `dwExtraInfo`，macOS 的 `EVENT_SOURCE_USER_DATA`），钩子只跳过它们，所以粘贴永远不会被当成组合。不用 enigo 的默认标记 100：有的远程桌面软件也用 enigo 发按键。X11 认不出是谁发的，来自 XTEST 设备的输入一律不算。
-- **其他程序发出的按键**：远程桌面、改键工具和屏幕键盘替手指按键，Windows 把它们都标成注入（`LLKHF_INJECTED` / `LLMHF_INJECTED`；用 Amazon DCV 远程操作时，每一次按键、点击和鼠标移动都带这个标记）。这样按下的触发键照常开始录音，按住期间的第二键、组合和松开也照常算。触发键由键盘上的手指按着时，别的程序注入的按键什么都不算：不是第二键，不是组合，也不是松开（`SoloTracker::hears`）；钩子漏掉了手指的松开（例如被管理员权限的窗口收走）、系统已经读到按键抬起时，不再算按着。macOS 不区分两者，都算。
+- **其他程序发出的按键**：远程桌面、改键工具和屏幕键盘替手指按键，Windows 把它们都标成注入（`LLKHF_INJECTED` / `LLMHF_INJECTED`；用 Amazon DCV 远程操作时，每一次按键、点击和鼠标移动都带这个标记）。这样按下的触发键照常开始录音，按住期间的第二键、组合和松开也照常算。触发键由键盘上的手指按着时，别的程序注入的按键什么都不算：不是第二键，不是组合，也不是松开（`SoloTracker::hears`）；macOS 不区分两者，都算。
+- **漏掉的松开之后再按**（Windows，`forget_a_missed_release`）：松开可能被管理员权限的窗口或 UAC 提示收走，钩子以为键还按着，下一次按下就成了自动重复，没有作用。所以触发键再次按下、系统却读到它是抬起的时，算新的一次按下。手指按着而别的程序又按下它时立即这样判断；同一来源再次按下时，距上一次按下不到 1.5 s 的一律是自动重复（系统设置里最长 1 s 开始，之后最多隔 0.5 s）。改键工具在 Voltip 之后收走按键时，系统一直读到抬起，键其实按着，它的自动重复和它发出的其他键都不会让这次按住提前结束。
 - **取消键**：`hold` 下按着右侧修饰键时 Esc 带着这个修饰键，`cancel_shortcuts` 因此也注册「修饰键 + Escape」（右 Shift → `Shift+Escape`）；按 Esc 本身也是组合，同样会取消。
   第二键是 Shift 或 Ctrl 时，再注册一组「触发键 + 第二键 + Escape」。
 - **AltGr**：键盘布局用右 Alt 输入字符时（`HotkeyCapabilities.altgr`），右 Alt 不适合作触发键，推荐按键改用右 Ctrl（§39.5）。Windows 查前台窗口正在用的布局和系统里安装的每一种布局，看有没有要 Ctrl + Alt 才能打出的字符（`VkKeyScanExW`），任何一种有就算；X11 看键码 108 是不是 `ISO_Level3_Shift`，macOS 总是否。每次启动读一次，添加或更换键盘布局后重启 Voltip 才更新。Windows 在 AltGr 前面补的那个左 Ctrl 不算组合。
@@ -4418,7 +4419,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 - `toggle`：不管这一段由哪个键开始、现在是什么用途，按一下主键就结束并处理。
 - `hold_or_toggle`：没有键按着的录音（短按锁定的、命令行或界面开始的）同样由主键结束；还按着的由松开结束。
-- `hold`：只由开始它的那个键结束。
+- `hold`：按着的键由它自己的松开结束。没有键按着的录音（界面的按钮、命令行开始的），按一下主键就结束。手机传来的录音除外，它在手机上结束。
 - 一段录音切换用途后，新用途自己的快捷键也能结束它。其他功能的键在录音时不起作用；它的松开仍会记下，之后不会被当成还按着。
 - 开始录音的键一直驱动这一段（`Activations` 的驱动键），切换用途不改变按住、锁定和 `extra_recording_ms` 的规则。
 
@@ -4453,11 +4454,13 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 - **新安装**从这组按键开始，并立即写进文件，第二次启动不会再算新安装。没有 `settings.json`、没有历史记录、也没有用量记录（`usage.json`，每次识别都写，清空历史不清它）才算新安装，与 AI 润色开关的判断是同一处；从没改过设置又清空过历史的人仍是已有的安装。听写的组合键仍是默认值；语音编辑没有按键（`edit_hotkey` 写成 `null`），AI 助手已经能修改选中的文字。
 - 新安装的设置即使全是默认值也写进文件（手机、`voltip-server` 同样）。没有 `settings.json` 却用过的，是早于这条规则的安装，从没改过设置：主题仍是它一直用的澄空，跟随系统的一对仍是澄空与夜空，不换成现在的默认主题；它不因此写文件。
-- **已有的安装**保留全部设置，包括从来没有选过激活方式的（仍是 `hold`）和语音编辑的按键；缺少的主键以及翻译和 AI 助手的按键会补上一次，规则见下。`UiState.recommended_keys` 为假时界面可以提供「使用推荐按键」。
+- **已有的安装**保留已有的按键，语音编辑的也在内；缺少的主键以及翻译和 AI 助手的按键会补上一次，激活方式同时从 `hold` 改成 `toggle`，规则见下。`UiState.recommended_keys` 为假时界面可以提供「使用推荐按键」。
 - `settings_apply_recommended_keys` 只改激活方式、单键和 39.4 的四项。推荐的组合键已经被别的功能用着时拒绝，设置不变。
 - `UiState.recommended_keys` 表示设置里就是这组按键；变化时发 `recommended_keys { in_force }`。手机、`voltip-server` 和没有报告键盘的壳没有推荐按键，这一项总是真，命令被拒绝。
 
-**更新后补上的按键**（`voltip_core::mode_keys::keys_for_existing`）：设置文件早于这两种用途时，39.4 的四项都是空的。核心启动时补上与新安装相同的按键，立即写进文件，只补一次；激活方式和已有的快捷键都不变。
+**更新后补上的按键**（`voltip_core::mode_keys::keys_for_existing`）：设置文件早于这两种用途时，39.4 的四项都是空的。核心启动时补上与新安装相同的按键，立即写进文件，只补一次；已有的快捷键都不变。
+
+激活方式也在这一次改成与新安装相同：`hold` 是之前版本的默认值，改成 `toggle`；`hold_or_toggle` 只可能是用户选的，按一下同样能开始和结束，保持不变。设置文件分不出 `hold` 是默认还是用户选的，所以提示里写明在哪里改回；改回之后不再改动。
 
 | 会话 | 主键 | 翻译 | AI 助手 |
 |---|---|---|---|
@@ -4467,14 +4470,14 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 - X11 上，这两个组合键中有一个已经被其他功能用着时，只跳过那一个。
 - 四项里已有任何一项，或者 `Settings.mode_keys_given` 为真时不补。`mode_keys_given: bool`（缺省 `false`，为假时不写出）表示翻译和 AI 助手有过按键：新安装写入推荐按键、这里补上、`settings_apply_recommended_keys` 和 `settings_set_mode_keys` 都会记下，所以用户之后更改或清除的按键（包括主键）以用户的为准，下次启动不会再补。
-- 纯 Wayland、手机、`voltip-server` 和没有报告键盘的壳不补。一项也没有补上时不写文件，也不记下；以后启动时条件允许了（例如换到 X11 会话）仍会补。
+- 纯 Wayland、手机、`voltip-server` 和没有报告键盘的壳不补，激活方式也不变。一项也没有补上、激活方式也没有改时不写文件，也不记下；以后启动时条件允许了（例如换到 X11 会话）仍会补。
 - 写文件失败时只记一条警告，这次运行照常使用补上的按键，下次启动再写。
 - 备份文件里没有设置（§4.6），恢复备份不改变这四项和这个标记。用户自己放回的 `settings.json` 与其他设置文件一样，在下次启动时按上面的规则处理。
 
-**「按键已更新」**（`apps/desktop/src/features/home/KeysNotice.tsx`）：主键原来没有作用，更新后按一下就会录音，所以首页用一条提示写明现在的按键。
+**「按键已更新」**（`apps/desktop/src/features/home/KeysNotice.tsx`）：主键原来没有作用，更新后按一下就会录音，松开也不再结束录音，所以首页用一条提示写明现在的按键和用法。
 
 - 补上按键时同时把 `Settings.keys_notice` 设为真；新安装和用户自己更改按键时都不设。
-- 正文列出现在有效的按键（「右 Alt 说话」「右 Alt + 右 Shift 翻译」「右 Alt + 空格 使用 AI 助手」），没有生效的不列，并说明原有快捷键和录音方式保持不变。单键没有生效（macOS 还没有授权）或已被关闭，翻译和 AI 助手也没有可用的按键时不显示：剩下的只是原有的快捷键。提示仍然保留，单键生效后再显示。
+- 正文列出现在有效的按键（「右 Alt 说话」「右 Alt + 右 Shift 翻译」「右 Alt + 空格 使用 AI 助手」），没有生效的不列。激活方式是 `toggle` 时接着写「按一下开始，再按一下结束；需要按住说话时，可在设置中更改。原有快捷键保持不变。」，其余方式写「原有快捷键和录音方式保持不变。」。单键没有生效（macOS 还没有授权）或已被关闭，翻译和 AI 助手也没有可用的按键时不显示：剩下的只是原有的快捷键。提示仍然保留，单键生效后再显示。
 - 「更改按键」打开 设置 › 说话 › 按键的单键一行，并关闭提示；× 只关闭提示。两者都发 `keys_notice_dismiss`，核心清除 `keys_notice`、保存并回发 `settings`，之后不再出现。没有提示时这个命令什么都不做。
 
 ### 39.6 悬浮窗的样子
@@ -4544,8 +4547,8 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 悬浮窗关闭时的回答与失败提示：`apps/desktop/src-tauri/src/overlay.rs@regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else`、`@regression_a_pill_that_is_off_says_that_a_question_or_a_translation_failed`，真实窗口见 `apps/desktop/src-tauri/tests/pill_window.rs`；页面见桌面 `Overlay.test.tsx` 的「with the pill off the page paints the answer alone」和「with the pill off a translation or a question that failed says so in one line」。
 - 悬浮窗的样子（§39.6）：`packages/ui/src/wave/{styles,history,paint}.test.ts` 与 `LevelWave.test.tsx`（同样的输入得到同样的画面、安静时不动、四档音量依次升高、浅色、深色和墨色上的对比度、什么时候停止绘制），`values.test.ts`（每种样式和收成细线的过程与 `values.txt` 里记录的数值一致；手机的波形与 `heat` 一致），`settle.test.ts` 与 `packages/ui/src/components/Pill.settle.test.tsx`（落下、亮光往返、对勾、淡出、减少动态效果，波形和细线在同一张画布上，胶囊不变、按钮照常可用），`packages/ui/src/theme.test.ts` 的「the ink pill」（墨色上文字和图标的对比度），`packages/ui/src/components/{Pill,Pill.look}.test.tsx`；桌面 `Overlay.test.tsx` 的「draws the take in the chosen form, size and colours」和按键提示两条，`OverlayPart.test.tsx`；不认识的取值见 `crates/voltip-core/src/overlay_style.rs@a_command_is_strict_and_a_file_is_read_field_by_field`、`crates/voltip-core/src/settings.rs@an_unknown_second_key_look_or_language_never_sets_the_file_aside`。
 - AI 助手：`crates/voltip-core/src/dictation/asking.rs`（说的话怎么读：`@regression_a_question_about_the_selection_leaves_it_alone`、`@a_request_for_text_of_its_own_leaves_the_selection_alone`、`@a_request_for_a_change_is_the_models_to_judge`、`@regression_a_request_for_a_change_beside_a_question_is_a_request`、`@a_question_that_names_a_change_is_still_a_question`），`crates/voltip-core/src/dictation/engine/tests/modes.rs@regression_a_question_about_the_selection_never_writes_over_it`（模型给出改写而说的是问题：什么都不写入，卡片等用户决定）、`@a_question_about_nothing_selected_is_answered_and_the_answer_stays`、`@regression_a_cut_off_replacement_leaves_the_selection_alone`、`@a_question_in_a_terminal_copies_nothing_and_goes_on`；`crates/voltip-refine/src/ask.rs` 与 `client.rs` 的提示词、首行解析和请求；卡片上的「替换原文」见桌面 `Overlay.test.tsx` 的「a rewrite of the selection that nobody asked for waits on the card」，只写进原来的应用见 `apps/desktop/src-tauri/tests/ipc.rs@regression_a_held_rewrite_goes_only_into_the_application_it_came_from`。
-- 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束、等待中的开始与它的选区、录音时松开的其他键、没有 AI 服务时的第二键、互斥、新安装与已有设置）。
-- 更新后补上的按键与提示（§39.5）：`crates/voltip-core/tests/modes.rs@regression_an_update_gives_the_lone_key_and_its_second_keys_once`（每种主键补什么，其他设置不变，更改或清除后不再回来）、`@the_lone_key_of_an_update_works_the_way_the_user_talks`、`@the_notice_of_new_keys_stays_until_it_is_closed`、`@keys_that_could_not_be_used_wait_for_a_start_where_they_can`、`@a_key_of_the_users_own_is_left_alone`、`@a_chord_another_function_has_is_left_out`、`@cleared_keys_of_a_new_install_do_not_come_back`、`@keys_that_could_not_be_saved_do_not_stop_the_start`、`@a_settings_file_put_back_follows_the_same_rule`；备份见 `crates/voltip-core/tests/backup.rs@a_backup_neither_carries_nor_changes_the_keys_of_translation_and_question`。
+- 按键：`crates/voltip-core/src/dictation/activation.rs@a_second_key_is_about_the_run_of_its_own_press`、`@a_second_key_gives_the_waiting_start_its_kind`，`crates/voltip-core/src/mode_keys.rs`，`crates/voltip-core/tests/activation.rs@regression_in_hold_a_press_of_the_main_key_ends_a_take_no_key_holds`，`crates/voltip-core/tests/modes.rs`（真实核心：三种激活方式、主键结束任何一段录音、等待中的开始与它的选区、录音时松开的其他键、没有 AI 服务时的第二键、互斥、新安装与已有设置）。
+- 更新后补上的按键与提示（§39.5）：`crates/voltip-core/tests/modes.rs@regression_an_update_gives_the_lone_key_and_its_second_keys_once`（每种主键补什么，其他设置不变，更改或清除后不再回来）、`@regression_an_update_starts_and_ends_a_take_with_a_press`（`hold` 改成 `toggle`，选过的方式不变，改回之后不再改动）、`@the_notice_of_new_keys_stays_until_it_is_closed`、`@keys_that_could_not_be_used_wait_for_a_start_where_they_can`、`@a_key_of_the_users_own_is_left_alone`、`@a_chord_another_function_has_is_left_out`、`@cleared_keys_of_a_new_install_do_not_come_back`、`@keys_that_could_not_be_saved_do_not_stop_the_start`、`@a_settings_file_put_back_follows_the_same_rule`；备份见 `crates/voltip-core/tests/backup.rs@a_backup_neither_carries_nor_changes_the_keys_of_translation_and_question`。
 - 不能切换的原因：`crates/voltip-core/tests/long.rs@regression_a_second_key_a_long_or_typed_take_refuses_says_why`、`crates/voltip-core/tests/e2e.rs@regression_a_second_key_during_a_phones_take_says_why`、`crates/voltip-core/tests/modes.rs@a_refused_switch_is_told_once_with_its_code`；桌面 `Overlay.test.tsx` 的「a refused switch」一组（包括不出现在另一段录音上），主窗口的提示见 `Shell.test.tsx` 的「a second key pressed again and again」。
 - 兼容：`crates/voltip-core/src/sync/wire.rs@regression_a_phone_that_knows_no_translation_still_reads_the_history`。
 - 壳与契约：桌面 `tests/ipc.rs@a_translation_and_a_question_run_through_the_command_layer`、`@the_translation_question_and_pill_settings_persist_through_the_command_layer`，`tests/cli.rs`；`packages/shared/src/modes.test.ts`、`ipc-contract.test.ts` 的 §39 用例；桌面 `Overlay.test.tsx`，两个手机应用的 `Mirror.test.tsx`。

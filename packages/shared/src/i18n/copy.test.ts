@@ -101,15 +101,17 @@ const SPEC_SHEET_ONLY: readonly string[] = [
  *  words other programs use. Only the catalogue reads them, and only to compare. */
 const SEARCH_KEYWORDS = "settingsSearch.keywords.";
 
-/** What may speak of holding and releasing: the ways to start and stop a take that hold the key, a
- *  key held for its second key, the recorder and the check of the keys, the pill dragged by hand,
- *  and the phone's button. Everything else is read under every way (按一下开始，再按一下结束 is a
- *  new install's), where a release ends nothing: it says 录音结束后. */
+/** What may speak of holding and releasing: the ways to start and stop a take that hold the key, the
+ *  notice after an update that says where to choose them, a key held for its second key, the
+ *  recorder and the check of the keys, the pill dragged by hand, and the phone's button. Everything
+ *  else is read under every way (按一下开始，再按一下结束 is the default), where a release ends
+ *  nothing: it says 录音结束后. */
 const ABOUT_HOLDING: readonly string[] = [
   "activation.",
   "home.guide.title.hold",
   "home.guide.how.hold",
   "home.guide.finish.release",
+  "home.keysNotice.body.press",
   "onboarding.lede.trial.hold",
   "onboarding.trial.placeholder.hold",
   "onboarding.hotkey.edge",

@@ -442,6 +442,20 @@ describe("one recording, another purpose (docs/dictation.md §39.4)", () => {
     expect(backend.peek().dictation).toMatchObject({ kind: "ask", phase: { phase: "processing" } });
     backend.destroy();
   });
+
+  it("regression: under hold the main key ends a take that no key holds, whatever it is for", async () => {
+    for (const start of ["button", "ask"] as const) {
+      const { backend, edge } = backendWith({ activation: "hold" });
+      if (start === "button") await backend.invoke("dictation_start");
+      else await edge({ pressed: true, purpose: "ask", source: "cli" });
+      listen();
+      await edge({ pressed: true });
+      expect(backend.peek().dictation.phase.phase).toBe("processing");
+      await edge({ pressed: false });
+      expect(backend.peek().dictation.phase.phase).toBe("processing");
+      backend.destroy();
+    }
+  });
 });
 
 describe("the keys and the pill's look (docs/dictation.md §39.4 to 39.6)", () => {

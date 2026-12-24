@@ -924,7 +924,11 @@ export const en: Messages = {
     },
     keysNotice: {
       title: "New keys",
-      body: "{list}. Your shortcuts and recording mode stay as they were.",
+      body: {
+        press:
+          "{list}. Press once to start and again to stop; if you prefer to hold the key while you talk, change it in the settings. Your shortcuts stay as they were.",
+        kept: "{list}. Your shortcuts and recording mode stay as they were.",
+      },
       talk: "{keys} to dictate",
       translate: "{keys} to translate",
       ask: "{keys} for the assistant",

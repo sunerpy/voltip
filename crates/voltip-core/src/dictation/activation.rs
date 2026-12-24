@@ -16,10 +16,11 @@ use super::{DictationPhase, TakeKind};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Activation {
-    /// Press → start, release → stop (default).
+    /// Press → start, release → stop. What a settings file from before there was a choice means; an
+    /// update turns it into `Toggle` once (docs/dictation.md §39.5).
     #[default]
     Hold,
-    /// Every press alternates start / stop; releases are ignored.
+    /// Every press alternates start / stop; releases are ignored. What the app starts with.
     Toggle,
     /// Press → start. A release after `hold_threshold_ms` stops; a shorter press locks the run
     /// (`Listening.locked`) until the next press stops it.
@@ -421,8 +422,10 @@ impl ActivationMachine {
             return vec![Intent::Ignore];
         }
         match self.config.mode {
-            Activation::Hold if self.active => vec![Intent::Ignore],
-            Activation::Toggle | Activation::HoldOrToggle if self.active => {
+            // The key that began the run is held: letting go ends it.
+            Activation::Hold if self.active && self.pressed_at.is_some() => vec![Intent::Ignore],
+            // In `hold` too, a run the interface or the command line began has no key to let go of.
+            Activation::Hold | Activation::Toggle | Activation::HoldOrToggle if self.active => {
                 self.end();
                 vec![Intent::Stop]
             }
@@ -606,8 +609,11 @@ mod tests {
                 poll(1_450, Listening, vec![Stop]),
             ],
         );
-        // A run the press did not start (the UI button, another key) is not its own.
-        run(Hold, vec![phase(Listening, vec![]), press(1_000, Listening, vec![Ignore]), join(Ask, Listening, Joined::Ignored)]);
+        // A run the press did not start (the UI button began one while the key was still down) is
+        // not its own, and neither is one the press ends.
+        let begun_elsewhere = || vec![press(1_000, Idle, vec![Start]), phase(Listening, vec![]), phase(Idle, vec![]), phase(Listening, vec![])];
+        run(Hold, begun_elsewhere().into_iter().chain([join(Ask, Listening, Joined::Ignored)]).collect());
+        run(Hold, vec![phase(Listening, vec![]), press(1_000, Listening, vec![Stop]), join(Ask, Processing, Joined::Ignored)]);
         // The key that joins next to a second key still makes a shortcut of the press.
         run(Hold, vec![press(1_000, Idle, vec![Start]), join(Ask, Listening, Joined::Run), chord(Listening, vec![Cancel])]);
     }
@@ -698,40 +704,49 @@ mod tests {
         assert_eq!(PhaseHint::from(&super::super::fakes::answered(crate::home::HomeAnswerKind::QueryAnswer)), Idle);
     }
 
-    /// docs/dictation.md §39.4: in `hold` only the key that started a recording ends it. A press and
-    /// release of the main key stopped a recording the interface, a phone or the command line had
-    /// started, while the user was still speaking.
+    /// docs/dictation.md §39.4: in `hold` letting go of the key ends the recording its press began,
+    /// and no other. One the interface or the command line had started has no key to let go of: a
+    /// press of the main key ends it, and that press is over with it.
     #[test]
-    fn regression_hold_leaves_a_run_the_key_did_not_start() {
-        // The interface's button, or a phone: the engine listens and no key of this machine began it.
+    fn regression_in_hold_a_press_ends_a_run_no_key_holds() {
+        // The interface's button: the engine listens and no key of this machine began it.
         let m = run(
             Hold,
             vec![
                 phase(Listening, vec![]),
-                press(1_000, Listening, vec![Ignore]),
-                release(1_400, Listening, vec![Ignore]),
-                poll(1_450, Listening, vec![]),
-                // Held longer, and once more: still not this key's run.
-                press(2_000, Listening, vec![Ignore]),
+                press(1_000, Listening, vec![Stop]),
+                phase(Processing, vec![]),
+                release(1_400, Processing, vec![Ignore]),
+                poll(1_450, Processing, vec![]),
+                phase(Idle, vec![]),
+                // The next press holds a run of its own.
+                press(2_000, Idle, vec![Start]),
+                phase(Listening, vec![]),
+                press(2_500, Listening, vec![Ignore]),
                 release(9_000, Listening, vec![Ignore]),
-                poll(9_050, Listening, vec![]),
+                poll(9_050, Listening, vec![Stop]),
+            ],
+        );
+        assert!(!m.is_active() && !m.has_pending_start() && m.deadline_ms().is_none());
+        // The command line started it: the key ends it, and so does the command line.
+        for end in [press(2_000, Listening, vec![Stop]), cli(true, 2_000, Listening, vec![Stop])] {
+            run(Hold, vec![cli(true, 1_000, Idle, vec![Start]), phase(Listening, vec![]), end]);
+        }
+        // A key already held when the interface starts one says nothing about it by going up.
+        let m = run(
+            Hold,
+            vec![
+                press(1_000, Idle, vec![Start]),
+                phase(Listening, vec![]),
+                phase(Processing, vec![]),
+                phase(Idle, vec![]),
+                phase(Listening, vec![]),
+                release(1_800, Listening, vec![Ignore]),
+                poll(1_850, Listening, vec![]),
             ],
         );
         assert!(m.is_active() && m.deadline_ms().is_none());
-        // The command line started it, and the command line ends it.
-        run(
-            Hold,
-            vec![
-                cli(true, 1_000, Idle, vec![Start]),
-                phase(Listening, vec![]),
-                press(2_000, Listening, vec![Ignore]),
-                release(2_400, Listening, vec![Ignore]),
-                poll(2_450, Listening, vec![]),
-                cli(true, 3_000, Listening, vec![Stop]),
-            ],
-        );
-        // A key already held when the interface starts one: letting go says nothing about it, and
-        // `hold_or_toggle` does not lock it; there the next press ends it.
+        // Nor does `hold_or_toggle` lock it then; the next press ends it.
         run(
             HoldOrToggle,
             vec![
@@ -743,21 +758,6 @@ mod tests {
                 release(1_800, Listening, vec![Ignore]),
                 poll(1_850, Listening, vec![]),
                 press(4_000, Listening, vec![Stop]),
-            ],
-        );
-        // The key's own run right after one it did not start.
-        run(
-            Hold,
-            vec![
-                phase(Listening, vec![]),
-                press(1_000, Listening, vec![Ignore]),
-                release(1_400, Listening, vec![Ignore]),
-                phase(Processing, vec![]),
-                phase(Idle, vec![]),
-                press(3_000, Idle, vec![Start]),
-                phase(Listening, vec![]),
-                release(4_000, Listening, vec![Ignore]),
-                poll(4_050, Listening, vec![Stop]),
             ],
         );
     }
@@ -1013,8 +1013,10 @@ mod tests {
                 chord(Processing, vec![Ignore]),
             ],
         );
-        // A run the CLI started survives a chord of the (held, ignored) hotkey press.
-        run(Hold, vec![cli(true, 500, Idle, vec![Start]), phase(Listening, vec![]), press(1_000, Listening, vec![Ignore]), chord(Listening, vec![Ignore])]);
+        // Nor is, in any mode, the press that stopped a run the CLI started.
+        for mode in [Hold, Toggle, HoldOrToggle] {
+            run(mode, vec![cli(true, 500, Idle, vec![Start]), phase(Listening, vec![]), press(1_000, Listening, vec![Stop]), chord(Processing, vec![Ignore])]);
+        }
         // A press remembered during processing is dropped, so nothing starts once idle.
         let m = run(Toggle, vec![phase(Processing, vec![]), press(100, Processing, vec![Ignore]), chord(Processing, vec![Ignore]), phase(Idle, vec![])]);
         assert!(!m.has_pending_start() && !m.is_active());

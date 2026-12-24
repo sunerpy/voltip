@@ -249,6 +249,11 @@ impl Runtime {
         }
     }
 
+    /// A phone's take is the one that is running.
+    pub(super) fn a_phone_drives(&self) -> bool {
+        self.remote_take.as_ref().is_some_and(|rt| rt.session == self.dictation.status().session)
+    }
+
     /// The phone streaming the current take, if one is (its history entry is the phone's).
     pub(super) fn remote_take_name(&self) -> Option<String> {
         self.remote_take.as_ref().map(|rt| rt.name.clone())

@@ -7044,7 +7044,8 @@ export class MockBackend implements Backend {
   }
 
   /** One hotkey edge into the activation machine (docs/dictation.md §13), simplified to what the
-   *  UI can observe: `hold` starts on press and stops on release; `toggle` flips on press and
+   *  UI can observe: `hold` starts on press and stops on release, or on the press that finds a take
+   *  no key holds; `toggle` flips on press and
    *  ignores release; `hold_or_toggle` stops on a release held at least `hold_threshold_ms`,
    *  locks the take on a shorter one (`listening.locked`) and stops on the next press. CLI edges
    *  are exempt from the mode: press toggles, release cancels. Debounce, the release grace and
@@ -7070,9 +7071,7 @@ export class MockBackend implements Backend {
         edge.pressed &&
         listening &&
         (purpose === "dictation" || purpose === this.takeKind) &&
-        (edge.source === "cli" ||
-          activation === "toggle" ||
-          (activation === "hold_or_toggle" && wasHeld === undefined));
+        (edge.source === "cli" || activation === "toggle" || wasHeld === undefined);
       if (ends) this.stopDictation();
       return;
     }
@@ -7084,8 +7083,10 @@ export class MockBackend implements Backend {
     }
     if (edge.pressed) {
       if (phase.phase === "listening") {
-        // The second press ends a toggle or a locked take; under hold it is auto-repeat noise.
-        if (activation === "toggle" || (activation === "hold_or_toggle" && phase.locked))
+        // A press ends the take unless the key is held for it: then it is auto-repeat noise. A
+        // phone's is let go of on the phone.
+        if (activation === "toggle" || phase.locked) this.stopDictation();
+        else if (wasHeld === undefined && this.state.dictation.remote === undefined)
           this.stopDictation();
         return;
       }

@@ -245,10 +245,12 @@ impl RecommendedKeys {
 }
 
 /// `settings` of an install from before the translation and the assistant, with the keys of a new one
-/// (docs/dictation.md §39.5): the lone key recommended for `host`, unless the user has one, and the
-/// keys that start the two with it. How a key drives a take and every chord stay as they are. `None`
-/// where there is nothing to give: they had keys before ([`Settings::mode_keys_given`]), one of the
-/// four is set, or no key would work here.
+/// (docs/dictation.md §39.5): the lone key recommended for `host`, unless the user has one, the keys
+/// that start the two with it, and one press to start a take and one to end it where the key was
+/// held, the default of the earlier versions. `HoldOrToggle` was chosen, and a press starts and ends
+/// a take there as well; it stays, and so does every chord. `None` where there is nothing to give:
+/// they had keys before ([`Settings::mode_keys_given`]), one of the four is set, or no key would work
+/// here.
 pub(crate) fn keys_for_existing(settings: &Settings, host: HostKeys) -> Option<Settings> {
     let recommended = RecommendedKeys::for_host(host);
     if settings.mode_keys_given || !ModeKeys::of(settings).is_empty() || recommended.modes.is_empty() {
@@ -267,10 +269,11 @@ pub(crate) fn keys_for_existing(settings: &Settings, host: HostKeys) -> Option<S
             ..ModeKeys::default()
         }
     };
-    if modes.is_empty() && solo_key == settings.solo_key {
+    let activation = if settings.activation == Activation::Hold { recommended.activation } else { settings.activation };
+    if modes.is_empty() && solo_key == settings.solo_key && activation == settings.activation {
         return None;
     }
-    modes.put_into(&Settings { solo_key, mode_keys_given: true, keys_notice: true, ..settings.clone() }).ok()
+    modes.put_into(&Settings { activation, solo_key, mode_keys_given: true, keys_notice: true, ..settings.clone() }).ok()
 }
 
 #[cfg(test)]

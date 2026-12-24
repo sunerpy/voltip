@@ -366,7 +366,7 @@ home:
       - q: My network needs a proxy
         a: Choose how Voltip connects under Settings → Connections → Network proxy. It follows the system's proxy settings by default, or uses a proxy server you enter. Recognition, polish, model downloads, updates and the connection to your phone all follow this setting.
       - q: Do I have to hold the shortcut the whole time?
-        a: No. On a new installation you press once to start and once more to stop. You can also choose Hold to talk, or Hold or press, where a short press locks the recording. A recording stops on its own at the length you set; Voltip has no wake word and does not stop when it hears silence. See [Shortcuts and recording modes](/dictation/shortcuts).
+        a: No. By default you press once to start and once more to stop. You can also choose Hold to talk, or Hold or press, where a short press locks the recording. A recording stops on its own at the length you set; Voltip has no wake word and does not stop when it hears silence. See [Shortcuts and recording modes](/dictation/shortcuts).
       - q: Are the packages signed?
         a: The Windows installer is not code-signed yet, so SmartScreen warns on the first start. The macOS app is signed with the project's own certificate but not notarized by Apple, so you confirm it once on first opening. Every release comes with SHA256SUMS and build attestations, and the one-line install checks the download against SHA256SUMS. See [Install](/guide/install).
       - q: Is there an iPhone app?

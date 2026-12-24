@@ -45,7 +45,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use voltip_platform::held_key::{self, HeldKey};
 use voltip_platform::key_recorder::{CapturedKeys, KeyRecorder, RecordKey};
@@ -90,6 +90,10 @@ const WM_FORCE_UNHOOK: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_APP
 /// apart.
 const OWN_MARKER: usize = OWN_INPUT as usize;
 
+/// Presses of a held key closer to each other than this are its auto-repeat: Windows waits a second
+/// at most before the first one, and half a second at most between the next ones.
+const AUTO_REPEAT_WITHIN: Duration = Duration::from_millis(1_500);
+
 /// What the input is for.
 enum Listener {
     /// The lone-key trigger.
@@ -102,6 +106,8 @@ enum Listener {
         tx: Sender<SoloEdge>,
         /// [`is_down`]; the tests have no finger on a key.
         reads: fn(&HeldKey) -> Option<bool>,
+        /// When the trigger last went down, its auto-repeat included.
+        pressed_at: Option<Instant>,
     },
     /// The settings page's recorder.
     Recorder { recorder: KeyRecorder, tx: Sender<CapturedKeys> },
@@ -151,14 +157,17 @@ impl Listener {
         Verdict { swallow: fold.swallow, mask }
     }
 
-    /// Before input of `origin` that a finger on the trigger would mute: when Windows says that the
-    /// key is up, the hook missed its release (an elevated window or a UAC prompt took it), and
-    /// nobody holds it. No edge: whoever watches the held key has reported that release.
+    /// Before the trigger goes down again though it counts as held: when Windows says that the key is
+    /// up, the hook missed its release (an elevated window or a UAC prompt took it), and this is a
+    /// new press. A program's press while a finger should be on the key is one; whoever holds it
+    /// repeats it, and is asked only after a pause no auto-repeat makes, because a key that another
+    /// program's hook changes into a different one reads as up while it is held. No edge: whoever
+    /// watches the held key has reported that release.
     fn forget_a_missed_release(&mut self, origin: SoloOrigin) {
-        if let Self::Trigger { key, tracker, reads, .. } = self
-            && !tracker.hears(origin)
-            && reads(&HeldKey::Solo(*key)) == Some(false)
-        {
+        let Self::Trigger { key, tracker, reads, pressed_at, .. } = self else { return };
+        let last = pressed_at.replace(Instant::now());
+        let repeats = !key.is_mouse() && tracker.hears(origin) && last.is_some_and(|at| at.elapsed() < AUTO_REPEAT_WITHIN);
+        if tracker.held() && !repeats && reads(&HeldKey::Solo(*key)) == Some(false) {
             *tracker = tracker.resumed(false);
         }
     }
@@ -175,7 +184,9 @@ impl Listener {
 
     /// A key went down or up.
     fn key(&mut self, code: u32, down: bool, origin: SoloOrigin) -> Verdict {
-        self.forget_a_missed_release(origin);
+        if down && matches!(self, Self::Trigger { vk, .. } if *vk == Some(code)) {
+            self.forget_a_missed_release(origin);
+        }
         match self {
             Self::Trigger { vk, combos, tracker, tx, .. } => {
                 let combo = combos.iter().copied().find(|combo| u32::from(windows_combo_vk(*combo)) == code);
@@ -213,7 +224,9 @@ impl Listener {
 
     /// A mouse button went down or up; `None` is one that can be no trigger.
     fn button(&mut self, which: Option<WindowsButton>, down: bool, origin: SoloOrigin) -> Verdict {
-        self.forget_a_missed_release(origin);
+        if down && which.is_some() && matches!(self, Self::Trigger { button, .. } if *button == which) {
+            self.forget_a_missed_release(origin);
+        }
         match self {
             Self::Trigger { button, tracker, tx, vk, .. } => {
                 if which.is_some() && which == *button {
@@ -312,7 +325,10 @@ impl Backend {
 pub fn start(key: SoloKey, combos: &[SoloCombo], tx: Sender<SoloEdge>, synthetic: bool) -> Result<Backend, String> {
     let combos: Vec<SoloCombo> = combos.iter().copied().filter(|combo| combo.solo_key() != Some(key)).collect();
     let tracker = SoloTracker::with_combos(key, &combos).resumed(is_down(&HeldKey::Solo(key)).unwrap_or(false));
-    spawn(Listener::Trigger { key, vk: windows_vk(key).map(u32::from), button: windows_button(key), combos, tracker, tx, reads: is_down }, synthetic)
+    spawn(
+        Listener::Trigger { key, vk: windows_vk(key).map(u32::from), button: windows_button(key), combos, tracker, tx, reads: is_down, pressed_at: None },
+        synthetic,
+    )
 }
 
 /// Install the hooks for the settings page's recorder (docs/dictation.md §39.9): every set of keys
@@ -749,7 +765,6 @@ pub fn is_down(key: &HeldKey) -> Option<bool> {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use std::time::Duration;
 
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         INPUT_MOUSE, KEYEVENTF_EXTENDEDKEY, KLF_NOTELLSHELL, LoadKeyboardLayoutW, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT, UnloadKeyboardLayout,
@@ -885,7 +900,8 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let tracker = SoloTracker::with_combos(key, combos);
         let (vk, button) = (windows_vk(key).map(u32::from), windows_button(key));
-        let listener = Listener::Trigger { key, vk, button, combos: combos.to_vec(), tracker, tx, reads: |_| Some(FINGER.load(Ordering::SeqCst)) };
+        let listener =
+            Listener::Trigger { key, vk, button, combos: combos.to_vec(), tracker, tx, reads: |_| Some(FINGER.load(Ordering::SeqCst)), pressed_at: None };
         *state() = Some(HookState { listener, synthetic: false, keys: HookWatch::new(), mouse: HookWatch::new() });
         LET_GO.store(false, Ordering::SeqCst);
         FINGER.store(false, Ordering::SeqCst);
@@ -945,6 +961,48 @@ mod tests {
         let remote = |vk, down| hooked(vk, down, LLKHF_INJECTED, 0);
         assert!(!remote(RIGHT_ALT, true) && remote(SPACE, true) && remote(SPACE, false) && !remote(RIGHT_ALT, false));
         assert_eq!(edges(), [SoloEdge::Press, SoloEdge::Joined(SoloCombo::Space), SoloEdge::Release]);
+        *state() = None;
+    }
+
+    /// docs/dictation.md §13.1: the same press seen from one side only. The hook missed the release,
+    /// so the next press passed for the auto-repeat of the first one and did nothing: with 「按一下
+    /// 开始，再按一下结束」 the recording went on. What follows at once is the auto-repeat.
+    #[test]
+    fn regression_the_press_after_a_missed_release_counts() {
+        let _serial = serial();
+        for flags in [0, LLKHF_INJECTED] {
+            let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+            let edges = || rx.try_iter().collect::<Vec<_>>();
+            assert!(!hooked(RIGHT_ALT, true, flags, 0) && !hooked(RIGHT_ALT, true, flags, 0));
+            assert_eq!(edges(), [SoloEdge::Press], "{flags:#x}: the second one is its auto-repeat");
+            let earlier = Instant::now().checked_sub(AUTO_REPEAT_WITHIN).expect("the computer has run for longer");
+            if let Some(HookState { listener: Listener::Trigger { pressed_at, .. }, .. }) = state().as_mut() {
+                *pressed_at = Some(earlier);
+            }
+            assert!(!hooked(RIGHT_ALT, true, flags, 0) && !hooked(RIGHT_ALT, false, flags, 0));
+            assert_eq!(edges(), [SoloEdge::Press, SoloEdge::Release], "{flags:#x}");
+        }
+        *state() = None;
+    }
+
+    /// docs/dictation.md §13.1: a program that turns the trigger into another key keeps the key
+    /// itself from Windows, which goes on saying that it is up, and types the other one. A finger is on
+    /// it all the same: the hold ends with its release, and another key makes it a shortcut.
+    #[test]
+    fn regression_a_key_that_a_program_turns_into_another_is_still_held() {
+        let _serial = serial();
+        let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+        let edges = || rx.try_iter().collect::<Vec<_>>();
+        let other = |down| hooked(RIGHT_CTRL, down, LLKHF_INJECTED, 0);
+        assert!(!hooked(RIGHT_ALT, true, 0, 0) && !other(true));
+        assert!(!hooked(RIGHT_ALT, true, 0, 0) && !other(true), "both repeat");
+        assert!(!hooked(RIGHT_ALT, false, 0, 0) && !other(false));
+        assert_eq!(edges(), [SoloEdge::Press, SoloEdge::Release]);
+
+        assert!(!hooked(RIGHT_ALT, true, 0, 0) && !other(true));
+        assert!(!hooked(CHORD_VK, true, 0, 0) && !hooked(CHORD_VK, false, 0, 0));
+        assert!(!hooked(RIGHT_ALT, false, 0, 0) && !other(false));
+        assert_eq!(edges(), [SoloEdge::Press, SoloEdge::Chorded]);
         *state() = None;
     }
 

@@ -431,9 +431,9 @@ export function defaultEngineSettings(): EngineSettings {
 }
 
 /** How a press / release of the hotkey drives a take (`voltip_core::dictation::activation::Activation`,
- *  docs/dictation.md §13): hold to talk (default), press to start and press again to stop, or hold
- *  with a short press locking the take. */
-export const ACTIVATIONS = ["hold", "toggle", "hold_or_toggle"] as const;
+ *  docs/dictation.md §13): press to start and press again to stop, hold to talk, or hold with a
+ *  short press locking the take. In the order the settings offer them, the default first. */
+export const ACTIVATIONS = ["toggle", "hold", "hold_or_toggle"] as const;
 export const activationSchema = z.enum(ACTIVATIONS);
 export type Activation = z.infer<typeof activationSchema>;
 

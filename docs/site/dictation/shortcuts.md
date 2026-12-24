@@ -4,9 +4,9 @@ description: The dictation keys, the three ways to speak (talk, translate, assis
 
 # Shortcuts and recording modes
 
-Dictation starts with a key that works in any app. On a new installation this is a single key: <kbd>Right Alt</kbd> on Windows and Linux, <kbd>Right Option</kbd> on a Mac. Press it once to start and once more to stop. Where the keyboard layout uses Right Alt as AltGr, the key is <kbd>Right Ctrl</kbd>. The shortcut <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> works as well.
+Dictation starts with a key that works in any app. By default this is a single key: <kbd>Right Alt</kbd> on Windows and Linux, <kbd>Right Option</kbd> on a Mac. Press it once to start and once more to stop. Where the keyboard layout uses Right Alt as AltGr, the key is <kbd>Right Ctrl</kbd>. The shortcut <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd> works as well.
 
-After an update from an earlier version, Voltip adds the keys that are missing, the same ones as on a new installation: the single key if you had none, and the keys for Translate and the assistant (except in a pure Wayland session). If you already dictate with <kbd>Right Shift</kbd>, the second key for Translate is <kbd>Left Shift</kbd>. Your existing shortcuts and the recording mode stay as they were. The **New keys** notice on the home page lists them, and its **Change keys** button opens the settings. The keys are added only once: a key you change or clear later is not added again.
+After an update from an earlier version, Voltip adds the keys that are missing, the same ones as on a new installation: the single key if you had none, and the keys for Translate and the assistant (except in a pure Wayland session). If you already dictate with <kbd>Right Shift</kbd>, the second key for Translate is <kbd>Left Shift</kbd>. Your existing shortcuts stay as they were. Earlier versions recorded while you held the key; after the update you press once to start and once more to stop. To hold the key again, change the [recording mode](#recording-modes); if you had chosen **Hold or press**, it stays. The **New keys** notice on the home page lists the keys, and its **Change keys** button opens the settings. All this happens only once: keys and a recording mode you change later are left alone.
 
 To change the keys, open **Settings → Speaking → Keys**. The page shows whether the key you chose works, and why not if another app holds it. On a pure Wayland session, [bind system shortcuts](#linux-with-wayland) instead.
 
@@ -32,9 +32,11 @@ The three cards on the home page show the current keys; click a key to change it
 
 | Mode | How it works |
 | --- | --- |
-| **Press to start, again to stop** (new installations) | Press once to start and once more to stop. Releasing the key does nothing. |
-| **Hold to talk** (the default in earlier versions) | Hold the key while you speak; releasing it ends the recording and starts recognition. |
+| **Press to start, again to stop** (default) | Press once to start and once more to stop. Releasing the key does nothing. |
+| **Hold to talk** | Hold the key while you speak; releasing it ends the recording and starts recognition. |
 | **Hold or press** | Hold to talk as above; a short press instead locks the recording so you can speak hands-free, and the next press ends it. |
+
+The dictation key is all you need to stop. However a recording started, with a second key, a shortcut or a button in Voltip, and whether it is for Talk, Translate or the assistant, one press of the dictation key ends it; you never repeat the combination you started it with. In Hold to talk, a key you are holding ends its recording when you release it.
 
 Two more settings are under **More options**. For the third mode, **Short-press threshold** sets how long a press may last and still count as short (300 ms by default). In every mode, **Keep recording after stopping** keeps the microphone open for up to five seconds after you stop, so the last word is not cut off. New installs start at 150 ms; 0 stops at once. Measured on a Linux computer with the local Paraformer model (20 Chinese and mixed Chinese-English sentences, three times each): stopping 0.1 seconds before the last word ended cut the last character off about 5% of the sentences, and stopping 0.2 seconds before, about 15%; at 150 ms none lost it. An earlier install keeps its setting, and you can change it to 150 ms here.
 

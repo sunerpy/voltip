@@ -4933,7 +4933,7 @@ describe("MockBackend voice edit (section 19)", () => {
     await editEdge(backend, true, "cli");
     expect(backend.peek().dictation).toMatchObject({ session: 2, kind: "edit" });
     tick(MOCK_COPY_MS + MOCK_MIC_READY_MS);
-    await backend.invoke("hotkey_edge", { pressed: true, source: "hotkey" });
+    await backend.invoke("hotkey_edge", { pressed: true, source: "hotkey", purpose: "home" });
     expect(backend.peek().dictation).toMatchObject({ session: 2, phase: { phase: "listening" } });
     await editEdge(backend, true, "cli");
     expect(backend.peek().dictation.phase).toMatchObject({ phase: "processing" });

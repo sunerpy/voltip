@@ -956,7 +956,11 @@ export const zhTW: Messages = {
     },
     keysNotice: {
       title: "按鍵已更新",
-      body: "{list}。原有快速鍵和錄音方式保持不變。",
+      body: {
+        press:
+          "{list}。按一下開始，再按一下結束；需要按住說話時，可在設定中更改。原有快速鍵保持不變。",
+        kept: "{list}。原有快速鍵和錄音方式保持不變。",
+      },
       talk: "{keys} 說話",
       translate: "{keys} 翻譯",
       ask: "{keys} 使用 AI 助理",

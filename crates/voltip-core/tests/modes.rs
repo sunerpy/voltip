@@ -461,7 +461,8 @@ async fn regression_a_question_that_waited_copies_at_once_when_its_key_is_up() {
 // ---------------- the main key ends everything (§39.4) ----------------
 
 /// In `toggle`, and in `hold_or_toggle` once a short press locked the take, the main key ends
-/// whatever is recording, whichever key started it. It starts nothing.
+/// whatever is recording, whichever key started it; in `hold`, whatever no key is holding. It starts
+/// nothing.
 #[tokio::test]
 async fn the_main_key_ends_a_take_of_any_kind() {
     for activation in [Activation::Toggle, Activation::HoldOrToggle] {
@@ -484,13 +485,20 @@ async fn the_main_key_ends_a_take_of_any_kind() {
             assert_eq!(node.audio.starts(), round + 1, "{what}");
         }
     }
-    // A translation toggled from the command line has no key: the main key ends it too.
-    let mut node = Start::default().existing(Activation::HoldOrToggle).await;
-    node.key(true, EdgeSource::Cli, TRANSLATE, false, None).await;
-    node.recording(TRANSLATE).await;
-    node.press(DICTATE).await;
-    let end = node.ended().await;
-    node.check_end(TRANSLATE, &end, "from the command line");
+    // A translation toggled from the command line has no key: the main key ends it too, and in
+    // `hold` letting go of it does nothing more.
+    for activation in [Activation::HoldOrToggle, Activation::Hold] {
+        let mut node = Start::default().existing(activation).await;
+        node.key(true, EdgeSource::Cli, TRANSLATE, false, None).await;
+        node.recording(TRANSLATE).await;
+        node.press(DICTATE).await;
+        node.release(DICTATE).await;
+        let end = node.ended().await;
+        node.check_end(TRANSLATE, &end, &format!("{activation:?}, from the command line"));
+        node.dismiss().await;
+        node.quiet(Duration::from_millis(150), "the press ended a take, so it starts none").await;
+        assert_eq!(node.audio.starts(), 1, "{activation:?}");
+    }
 }
 
 /// A key that is let go of while another key's take is recording is up all the same: a take that
@@ -843,8 +851,8 @@ async fn a_new_install_translates_into_the_other_language() {
 /// Someone who dictated without ever changing a setting and then cleared the history has neither a
 /// settings file nor an entry. The usage record every recognition writes is what tells them from a
 /// new install, one that could not be read and was set aside too: the keys and the target languages
-/// stay what they were, and the lone key and its second keys are added, as in every install from
-/// before them (docs/dictation.md §39.5). Where the shell reports no keyboard nothing is
+/// stay what they were, and the lone key and its second keys are added and pressed once to start and
+/// once to end, as in every install from before them (docs/dictation.md §39.5). Where the shell reports no keyboard nothing is
 /// written for them.
 #[tokio::test]
 async fn regression_a_cleared_history_keeps_the_keys_and_the_target_languages() {
@@ -858,11 +866,12 @@ async fn regression_a_cleared_history_keeps_the_keys_and_the_target_languages() 
             node.stop().await;
             assert!(!dir.path().join(SETTINGS_FILE_NAME).exists(), "{record}, {start}");
         }
-        let kept = given(&with_solo(&before, SoloKey::RightAlt), combos(SoloCombo::RightShift));
+        let pressed = Settings { activation: Activation::Toggle, ..before };
+        let kept = given(&with_solo(&pressed, SoloKey::RightAlt), combos(SoloCombo::RightShift));
         for start in ["the first start", "the next one"] {
             let node = Start { language: Some(Language::En), ..Start::default() }.over(dir.path()).await;
             assert_eq!(node.ui.settings, kept, "{record}, {start}");
-            assert!(!node.ui.recommended_keys, "{record}, {start}: how a key drives a take is theirs");
+            assert!(node.ui.recommended_keys, "{record}, {start}");
             node.stop().await;
         }
     }
@@ -912,14 +921,14 @@ async fn a_new_install_keeps_its_look_once_it_was_used() {
     }
 }
 
-/// Someone who used the app before keeps every key and language, and how a key drives a take, whatever
-/// is recommended; the lone key and its second keys come on top. Asking for the recommended keys changes
-/// the keys alone, and the interface is told both ways.
+/// Someone who used the app before keeps every key and language, and a way of driving a take they chose,
+/// whatever is recommended; the lone key and its second keys come on top. Asking for the recommended keys
+/// changes the keys alone, and the interface is told both ways.
 #[tokio::test]
 async fn an_existing_install_keeps_its_keys_until_it_asks_for_the_recommended_ones() {
     let dir = tempfile::tempdir().unwrap();
     // A settings file from before any of these settings existed.
-    let old = Settings { hotkey: "Ctrl+Shift+D".into(), solo_key: None, translate_combo: None, ask_combo: None, ..existing(Activation::Hold) };
+    let old = Settings { hotkey: "Ctrl+Shift+D".into(), solo_key: None, translate_combo: None, ask_combo: None, ..existing(Activation::HoldOrToggle) };
     let mut file = serde_json::to_value(&old).unwrap();
     file.as_object_mut().unwrap().retain(|key, _| !key.starts_with("translate_"));
     std::fs::write(dir.path().join(SETTINGS_FILE_NAME), file.to_string()).unwrap();
@@ -1054,20 +1063,35 @@ async fn regression_an_update_gives_the_lone_key_and_its_second_keys_once() {
     }
 }
 
-/// Every way of driving a take stays as it is: someone who holds the key to talk holds the new one
-/// too, and the second key joins it while it is held.
+/// The home page went on saying 「按住 右 Alt 说话」 after an update: holding was the default of the
+/// earlier versions, so it is what nearly every settings file says. With the keys of a new install
+/// comes its way of driving a take, one press to start and one to end. Whoever chose 「按住或按一下」
+/// can press already and keeps it, and holding chosen after the update stays. No chord changes.
 #[tokio::test]
-async fn the_lone_key_of_an_update_works_the_way_the_user_talks() {
-    for activation in [Activation::Hold, Activation::HoldOrToggle, Activation::Toggle] {
+async fn regression_an_update_starts_and_ends_a_take_with_a_press() {
+    for (before, after) in
+        [(Activation::Hold, Activation::Toggle), (Activation::HoldOrToggle, Activation::HoldOrToggle), (Activation::Toggle, Activation::Toggle)]
+    {
+        for solo_key in [None, Some(SoloKey::RightAlt)] {
+            let what = format!("{before:?} with {solo_key:?}");
+            let dir = tempfile::tempdir().unwrap();
+            let old = Settings { solo_key, translate_combo: None, ask_combo: None, ..existing(before) };
+            save(dir.path(), &old);
+            let settings = started(WINDOWS, dir.path()).await;
+            assert_eq!(settings.activation, after, "{what}");
+            assert_eq!((settings.hotkey.as_str(), settings.edit_hotkey.as_deref()), (old.hotkey.as_str(), old.edit_hotkey.as_deref()), "{what}");
+            assert_eq!(settings.solo_key, Some(SoloKey::RightAlt), "{what}");
+            let chosen = Settings { activation: Activation::Hold, ..settings };
+            save(dir.path(), &chosen);
+            assert_eq!(started(WINDOWS, dir.path()).await, chosen, "{what}: holding the key again is the user's choice");
+        }
+    }
+    // Where no key can be given, a take is not driven by one: a phone, a Wayland session.
+    for host in [None, Some(WAYLAND)] {
         let dir = tempfile::tempdir().unwrap();
-        let old = Settings { activation, solo_key: None, translate_combo: None, ask_combo: None, ..existing(activation) };
+        let old = Settings { solo_key: None, translate_combo: None, ask_combo: None, ..existing(Activation::Hold) };
         save(dir.path(), &old);
-        let settings = started(WINDOWS, dir.path()).await;
-        assert_eq!(
-            (settings.activation, settings.hotkey.as_str(), settings.edit_hotkey.as_deref()),
-            (activation, old.hotkey.as_str(), old.edit_hotkey.as_deref())
-        );
-        assert_eq!(settings.solo_key, Some(SoloKey::RightAlt), "{activation:?}");
+        assert_eq!(started(host, dir.path()).await, old, "{host:?}");
     }
 }
 
@@ -1155,6 +1179,11 @@ async fn a_chord_another_function_has_is_left_out() {
     let old = Settings { solo_key: Some(SoloKey::RightCtrl), ..old };
     save(dir.path(), &old);
     assert_eq!(started(X11, dir.path()).await, old);
+
+    // Unless they still hold the key: from now on one press starts and one ends, which is news.
+    let old = Settings { activation: Activation::Hold, ..old };
+    save(dir.path(), &old);
+    assert_eq!(started(X11, dir.path()).await, given(&Settings { activation: Activation::Toggle, ..old }, ModeKeys::default()));
 }
 
 /// A new install was given its keys, and so was whoever asked for the recommended ones: cleared,

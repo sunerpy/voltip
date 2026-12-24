@@ -2700,11 +2700,16 @@ impl Runtime {
     /// ends that take, and while one is processed its press is remembered. The key of the kind a
     /// take turned into does the same to that take. A press ends a take another key drives only in
     /// `toggle`, or when nothing holds that key any more (`hold_or_toggle` after a short press, the
-    /// command line): a key that is held ends its take by going up. Every other edge of a key that
-    /// does not drive the take is dropped.
+    /// interface, the command line): a key that is held ends its take by going up. In `hold` a
+    /// phone's take is let go of on the phone. Every other edge of a key that does not drive the
+    /// take is dropped.
     fn phase_for_edge(&self, purpose: TakeKind, edge: Edge) -> Option<PhaseHint> {
         let hint = self.phase_hint();
         let driver = self.driver();
+        let held_key = self.settings.activation == Activation::Hold && edge.source != EdgeSource::Cli;
+        if held_key && edge.pressed && hint == PhaseHint::Listening && self.a_phone_drives() {
+            return None;
+        }
         if hint == PhaseHint::Idle || purpose == driver {
             return Some(hint);
         }
@@ -2715,12 +2720,7 @@ impl Runtime {
             return Some(hint);
         }
         let ends = edge.pressed
-            && (edge.source == EdgeSource::Cli
-                || match self.settings.activation {
-                    Activation::Toggle => true,
-                    Activation::HoldOrToggle => !self.activation.machine_ref(driver).is_held(),
-                    Activation::Hold => false,
-                });
+            && (edge.source == EdgeSource::Cli || self.settings.activation == Activation::Toggle || !self.activation.machine_ref(driver).is_held());
         ends.then_some(PhaseHint::Listening)
     }
 
@@ -2729,7 +2729,7 @@ impl Runtime {
             return self.key_chorded(edge, purpose);
         }
         let Some(phase) = self.phase_for_edge(purpose, edge) else {
-            tracing::info!(purpose = purpose.as_str(), pressed = edge.pressed, "hotkey edge dropped: a take of another kind is running");
+            tracing::info!(purpose = purpose.as_str(), pressed = edge.pressed, "hotkey edge dropped: it says nothing about the take that is running");
             if !edge.pressed && edge.source != EdgeSource::Cli {
                 // It says nothing about the take, but the key is up: a machine that missed it would
                 // hold on to a press that is over.

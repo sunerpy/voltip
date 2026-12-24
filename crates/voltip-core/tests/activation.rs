@@ -200,11 +200,12 @@ async fn hotkey_edges_drive_hold_toggle_and_lock_through_the_core() {
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
 
-/// docs/dictation.md §39.4: in `hold` only the key that started a recording ends it. A press and
-/// release of the main key while a recording the interface or the command line had started was
-/// running stopped it.
+/// docs/dictation.md §39.4: in `hold` a take that began with the button of the interface or the
+/// command line has no key to let go of, and the main key said nothing about it: only the button or
+/// the same command ended it. Its press ends the take, as in the other modes. Letting go of it does
+/// nothing more, and the next press holds a take of its own.
 #[tokio::test]
-async fn regression_in_hold_a_press_of_the_main_key_leaves_a_take_it_did_not_start() {
+async fn regression_in_hold_a_press_of_the_main_key_ends_a_take_no_key_holds() {
     for source in [EdgeSource::Ui, EdgeSource::Cli] {
         let audio = Arc::new(FakeAudio::speech());
         let mut node = start(audio.clone(), Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)));
@@ -218,17 +219,12 @@ async fn regression_in_hold_a_press_of_the_main_key_leaves_a_take_it_did_not_sta
         }
         wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { ready: true, .. })).await;
         edge(&node, true, EdgeSource::Hotkey).await;
+        wait_phase(&mut node, |p| matches!(p, DictationPhase::Processing { .. })).await;
         edge(&node, false, EdgeSource::Hotkey).await;
-        let what = format!("{source:?}: the main key ended a recording it did not start");
-        assert_no_phase(&mut node, Duration::from_millis(300), |p| !matches!(p, DictationPhase::Listening { .. }), &what).await;
-        // What started it ends it.
-        if source == EdgeSource::Ui {
-            node.handle.send(CoreCommand::DictationStop).await.unwrap();
-        } else {
-            edge(&node, true, EdgeSource::Cli).await;
-        }
         let done = wait_phase(&mut node, DictationPhase::is_terminal).await;
         assert!(matches!(&done, DictationPhase::Done { text, .. } if text == FAKE_TRANSCRIPT), "{source:?}: {done:?}");
+        let what = format!("{source:?}: the press that ended the take started another");
+        assert_no_phase(&mut node, Duration::from_millis(200), |p| matches!(p, DictationPhase::Listening { .. }), &what).await;
         // The key's own take, begun while the last result still shows: letting go ends it.
         edge(&node, true, EdgeSource::Hotkey).await;
         wait_phase(&mut node, |p| matches!(p, DictationPhase::Listening { ready: true, .. })).await;

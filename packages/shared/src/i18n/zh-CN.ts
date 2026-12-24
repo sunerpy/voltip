@@ -976,7 +976,12 @@ export const zhCN = {
     /** The keys an update gave (docs/dictation.md §39.5); `{list}` joins the three parts. */
     keysNotice: {
       title: "按键已更新",
-      body: "{list}。原有快捷键和录音方式保持不变。",
+      /** `press`: a press starts a take and a press ends it; `kept`: the way the user chose. */
+      body: {
+        press:
+          "{list}。按一下开始，再按一下结束；需要按住说话时，可在设置中更改。原有快捷键保持不变。",
+        kept: "{list}。原有快捷键和录音方式保持不变。",
+      },
       talk: "{keys} 说话",
       translate: "{keys} 翻译",
       ask: "{keys} 使用 AI 助手",
