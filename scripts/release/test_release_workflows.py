@@ -353,6 +353,9 @@ class CandidateBuild(unittest.TestCase):
         self.assertNotIn("versionCode", app["android"])
         self.assertEqual(app["android"]["package"], "dev.voltip.mobile")
         self.assertEqual(app["name"], "Voltip")
+        # The history holds what was said: it stays out of the system's cloud backup. Expo's
+        # default is to back the data folder up.
+        self.assertIs(app["android"].get("allowBackup"), False)
 
     def test_regression_the_release_apk_starts_on_a_device_before_it_is_sealed(self) -> None:
         # 2026-10-01: 0.0.18 and 0.0.19 closed at once on the user's phone although every package

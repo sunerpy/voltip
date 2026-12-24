@@ -20,7 +20,7 @@
 ### 保存在哪里
 
 - 数据目录下的 `logs/voltip-<日期>.log`，UTF-8 纯文本，每行是时间、级别、模块和内容。每天一个文件，超过 1 MiB 换到同一天的下一个编号。
-- Android 版（React Native）写在 `noBackupFilesDir/logs/`：`filesDir` 会随系统的云端备份进入用户的账号，日志在用户发送之前只留在手机上。
+- Android 版（React Native）写在 `noBackupFilesDir/logs/`：日志在用户发送之前只留在手机上。整个应用都不进入系统的云端备份（`app.json` 的 `allowBackup`），这个目录连直接传到新手机的数据也不包括。
 - 最多保留 14 天，合计不超过 8 MiB，从最旧的开始删。系统时间调回后，日期晚于明天的文件也删掉。
 - 用户可以随时删除文件或整个文件夹，下一行日志会重新建立它们。
 - 级别：Voltip 自己的 crate 到 `debug`，其他库只记 `warn` 和 `error`；证书校验库 `rustls-platform-verifier` 不记，它的错误带有主机名，Voltip 自己那一行已写明是证书问题。标准错误（Android 上是 logcat）照常输出，级别由 `RUST_LOG` 或各壳的缺省值决定，与文件无关。

@@ -8,6 +8,7 @@
     "backgroundColor": "#ffffff",
     "android": {
       "package": "dev.voltip.mobile",
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundImage": "./assets/adaptive-icon-background.png",
