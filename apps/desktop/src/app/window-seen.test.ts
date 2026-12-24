@@ -129,9 +129,11 @@ describe("useWindowSeen", () => {
 });
 
 describe("currentSeenWindow", () => {
-  it("asks the Tauri window, and hears of its focus and its size", async () => {
+  // Closed from the taskbar's preview, a window that was not in front loses no focus and keeps its
+  // size: neither event came, and the page went on drawing in the tray.
+  it("regression: hears of a window that is closed or opened, and of its focus and size", async () => {
     vi.mocked(core.isTauri).mockReturnValue(true);
-    const off = [vi.fn(), vi.fn()];
+    const off = [vi.fn(), vi.fn(), vi.fn()];
     const on: Record<string, () => void> = {};
     vi.mocked(tauriWindow.getCurrentWindow).mockReturnValue({
       isVisible: () => Promise.resolve(true),
@@ -144,6 +146,10 @@ describe("currentSeenWindow", () => {
         on["resize"] = handler;
         return Promise.resolve(off[1]);
       },
+      listen: (event: string, handler: () => void) => {
+        on[event] = handler;
+        return Promise.resolve(off[2]);
+      },
     } as never);
     const seen = currentSeenWindow();
     if (seen === null) throw new Error("expected a window");
@@ -153,7 +159,8 @@ describe("currentSeenWindow", () => {
     const unlisten = await seen.onChanged(changed);
     on["focus"]?.();
     on["resize"]?.();
-    expect(changed).toHaveBeenCalledTimes(2);
+    on["voltip://window-seen"]?.();
+    expect(changed).toHaveBeenCalledTimes(3);
     unlisten();
     for (const fn of off) expect(fn).toHaveBeenCalledOnce();
   });

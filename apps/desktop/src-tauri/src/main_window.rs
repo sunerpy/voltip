@@ -15,7 +15,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager as _, PhysicalPosition, Runtime, WebviewWindow};
+use tauri::{AppHandle, Emitter as _, Manager as _, PhysicalPosition, Runtime, WebviewWindow};
 use voltip_platform::main_window as steps;
 
 use crate::pill_drag::Rect;
@@ -260,10 +260,23 @@ impl<R: Runtime> steps::MainWindow for Shell<'_, R> {
     }
 }
 
+/// Tells the main window's page that the window was closed into the tray or opened: a page that
+/// nobody sees stops what moves without end (`apps/desktop/src/app/window-seen.ts`). The window's own
+/// events do not tell it all: one that is closed while another window is in front loses no focus and
+/// keeps its size.
+pub const SEEN_EVENT: &str = "voltip://window-seen";
+
+fn tell_the_page<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(e) = app.emit_to(crate::MAIN_WINDOW, SEEN_EVENT, ()) {
+        tracing::warn!(error = %e, "the page was not told about its window");
+    }
+}
+
 /// Close the main window into the tray.
 pub fn close<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
         steps::close(&Shell { app, window: &window });
+        tell_the_page(app);
     }
 }
 
@@ -289,6 +302,7 @@ fn open_now<R: Runtime>(app: &AppHandle<R>) {
     let shell = Shell { app, window: &window };
     let repairs = steps::open(&shell);
     let now = steps::MainWindow::state(&shell);
+    tell_the_page(app);
     if repairs == steps::Repairs::default() {
         tracing::debug!(?now, "main window opened");
     } else {

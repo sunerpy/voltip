@@ -3707,7 +3707,7 @@ export const en: Messages = {
       },
       reduceMotion: "Reduce motion",
       reduceMotionHelp:
-        "Turns off meter fades, panel slides and lamp breathing. Applies automatically when the system has “reduce motion” on.",
+        "Turns off meter fades, panel slides, lamp breathing and other motion. With “reduce motion” on in the system, nothing moves or changes size and only the microphone still brightens and dims; turn this on to stop that too.",
       systemOn: "System setting on",
       scheme: { dark: "dark", light: "light" },
       restore: "Restore defaults",

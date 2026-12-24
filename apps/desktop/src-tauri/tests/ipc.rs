@@ -944,6 +944,24 @@ fn the_settings_window_hands_a_page_over_to_the_main_window() {
     });
 }
 
+/// docs/frontend.md §4: a window that is closed into the tray while another one is in front loses no
+/// focus and keeps its size, so its page heard nothing and went on drawing. The page is told whenever
+/// the window was closed or opened.
+#[test]
+fn regression_the_page_hears_that_its_window_was_closed_and_opened() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let (tx, told) = mpsc::channel::<()>();
+        app.listen_any("voltip://window-seen", move |_| {
+            let _ = tx.send(());
+        });
+        voltip_desktop_lib::main_window::close(app);
+        told.recv_timeout(STEP_TIMEOUT).expect("told that it was closed");
+        voltip_desktop_lib::main_window::bring_up(app);
+        told.recv_timeout(STEP_TIMEOUT).expect("told that it was opened");
+    });
+}
+
 /// docs/dictation.md §39.3: a link of an answer opens in the browser, and nothing but a web address
 /// does: the text comes from an AI service.
 #[test]

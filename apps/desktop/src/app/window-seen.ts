@@ -4,11 +4,16 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { unsubscribeQuietly } from "./window";
 
+/** The shell closed its main window into the tray, or opened it
+ *  (`voltip_desktop_lib::main_window::SEEN_EVENT`). */
+export const SEEN_EVENT = "voltip://window-seen";
+
 /** What a page asks its window to know whether anybody can see it. */
 export interface SeenWindow {
   isVisible: () => Promise<boolean>;
   isMinimized: () => Promise<boolean>;
-  /** Hear of the focus and the size: a window that is closed, minimized or brought back changes one. */
+  /** Hear of the window being closed or opened, and of its focus and size: one that is minimized or
+   *  brought back changes these. Closed while another one is in front, it changes neither. */
   onChanged: (handler: () => void) => Promise<UnlistenFn>;
 }
 
@@ -26,6 +31,9 @@ export function currentSeenWindow(): SeenWindow | null {
             handler();
           }),
           appWindow.onResized(() => {
+            handler();
+          }),
+          appWindow.listen(SEEN_EVENT, () => {
             handler();
           }),
         ]);

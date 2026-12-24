@@ -3693,7 +3693,7 @@ export const zhTW: Messages = {
       },
       reduceMotion: "減少動效",
       reduceMotionHelp:
-        "關閉強度條漸變、面板滑入和狀態燈呼吸效果。系統已開啟「減少動態效果」時自動生效。",
+        "關閉強度條漸變、面板滑入、狀態燈呼吸等動效。系統已開啟「減少動態效果」時，移動和縮放自動停止，只有麥克風保留明暗變化；打開此開關後全部靜止。",
       systemOn: "系統已開啟",
       scheme: { dark: "深色", light: "淺色" },
       restore: "還原預設",

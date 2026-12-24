@@ -269,7 +269,7 @@ export function DisplayPart() {
         summary={
           <SettingsSummary
             items={
-              appearance.local.reduceMotion || appearance.systemReducedMotion
+              appearance.local.reduceMotion
                 ? [{ label: t("settings.appearance.reduceMotion"), value: t("common.on") }]
                 : []
             }
@@ -283,8 +283,7 @@ export function DisplayPart() {
             help={t("settings.appearance.reduceMotionHelp")}
             note={appearance.systemReducedMotion ? t("settings.appearance.systemOn") : undefined}>
             <Toggle
-              checked={appearance.local.reduceMotion || appearance.systemReducedMotion}
-              disabled={appearance.systemReducedMotion}
+              checked={appearance.local.reduceMotion}
               ariaLabel={t("settings.appearance.reduceMotion")}
               onChange={(reduceMotion) => {
                 appearance.setLocal({ reduceMotion });

@@ -194,6 +194,38 @@ describe("Settings · 外观", () => {
     expect(screen.getByTestId("font-size")).toHaveTextContent("14 px");
   });
 
+  // The switch stood at 开 and could not be used where the system asks for less motion, and there the
+  // microphone still brightens and dims: nothing could make the page stand still.
+  it("regression: 减少动效 stops what the system's own setting leaves", async () => {
+    const original = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query === "(prefers-reduced-motion: reduce)",
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }),
+    });
+    try {
+      const user = userEvent.setup();
+      renderApp({ path: "/settings/appearance" });
+      const reduce = await screen.findByRole("switch", { name: "减少动效" });
+      expect(document.documentElement.dataset.reduceMotion).toBe("system");
+      expect(reduce).toBeEnabled();
+      expect(reduce).not.toBeChecked();
+      expect(document.querySelector('[data-setting="reduce_motion"]')).toHaveTextContent(
+        "系统已开启",
+      );
+      await user.click(reduce);
+      expect(document.documentElement.dataset.reduceMotion).toBe("true");
+      expect(reduce).toBeChecked();
+    } finally {
+      if (original === undefined) Reflect.deleteProperty(window, "matchMedia");
+      else Object.defineProperty(window, "matchMedia", original);
+    }
+  });
+
   // The button sat in the strip under 减少动效, cleared the theme and the pill's look without a word,
   // and left the accent as it was.
   it("regression: 恢复外观默认设置 is a row at the end of the page, includes the accent, says so, and 撤销 brings everything back", async () => {
