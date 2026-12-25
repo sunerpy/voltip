@@ -169,10 +169,13 @@ describe("Mobile app flow", () => {
     expect(screen.getAllByText("MacBook Pro").length).toBeGreaterThan(0);
     expect(screen.getAllByText("在线")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "发测试消息" }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
+    expect(backend.textsSent).toEqual([
+      { publicKey: MOCK_PUBLIC_KEYS.laptop, body: "来自手机的测试消息" },
+    ]);
+    act(() => {
+      backend.publish({ type: "message", from: MOCK_PUBLIC_KEYS.laptop, body: "来自电脑的消息" });
     });
-    expect(await screen.findByText("收到消息：来自手机的测试消息")).toBeInTheDocument();
+    expect(await screen.findByText("收到消息：来自电脑的消息")).toBeInTheDocument();
     act(() => {
       backend.simulateIdentityChanged(MOCK_PUBLIC_KEYS.laptop, "00:11:22:33 · 44:55:66:77");
     });
@@ -180,12 +183,12 @@ describe("Mobile app flow", () => {
       await screen.findByText(/出示了不同的身份密钥（00:11:22:33 · 44:55:66:77）/),
     ).toBeInTheDocument();
     expect(screen.getAllByText("身份已变化")).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "忘记 MacBook Pro" }));
+    await user.click(screen.getByRole("button", { name: "与 MacBook Pro 解除配对" }));
     await user.click(screen.getByRole("button", { name: "取消" }));
-    await user.click(screen.getByRole("button", { name: "忘记 MacBook Pro" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "忘记" }));
+    await user.click(screen.getByRole("button", { name: "与 MacBook Pro 解除配对" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "解除配对" }));
     expect(await screen.findByText("尚未配对电脑")).toBeInTheDocument();
-    expect(await screen.findByText("已忘记 MacBook Pro")).toBeInTheDocument();
+    expect(await screen.findByText("已与 MacBook Pro 解除配对")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "配对新电脑" }));
     expect(screen.getByRole("heading", { name: "配对电脑" })).toBeInTheDocument();
     // 2026-10-01 (the phone's own settings, with a tab bar): 返回 leads back to the screen the
@@ -253,6 +256,7 @@ describe("Mobile app flow", () => {
       backupFolderChoose: inner.backupFolderChoose.bind(inner),
       backupFolderOpen: inner.backupFolderOpen.bind(inner),
       meter: inner.meter.bind(inner),
+      takeLevels: inner.takeLevels.bind(inner),
       updateStatus: inner.updateStatus.bind(inner),
       vocabularyPreview: inner.vocabularyPreview.bind(inner),
       vocabularyBacktest: inner.vocabularyBacktest.bind(inner),
@@ -265,14 +269,17 @@ describe("Mobile app flow", () => {
       rulesWarnings: inner.rulesWarnings.bind(inner),
       rulesExport: inner.rulesExport.bind(inner),
       recentApps: inner.recentApps.bind(inner),
+      appIcons: inner.appIcons.bind(inner),
       permissionsStatus: inner.permissionsStatus.bind(inner),
       permissionsRequest: inner.permissionsRequest.bind(inner),
       injectPreflight: inner.injectPreflight.bind(inner),
       pasteText: inner.pasteText.bind(inner),
       overlayCopy: inner.overlayCopy.bind(inner),
       overlayPaste: inner.overlayPaste.bind(inner),
+      askInsert: inner.askInsert.bind(inner),
       overlayDrag: inner.overlayDrag.bind(inner),
       overlayMovable: inner.overlayMovable.bind(inner),
+      overlayResize: inner.overlayResize.bind(inner),
       openHistory: inner.openHistory.bind(inner),
       openSuggestions: inner.openSuggestions.bind(inner),
       openPrivacy: inner.openPrivacy.bind(inner),
@@ -280,6 +287,8 @@ describe("Mobile app flow", () => {
       openSettingsWindow: inner.openSettingsWindow.bind(inner),
       settingsWindowReady: inner.settingsWindowReady.bind(inner),
       openInMain: inner.openInMain.bind(inner),
+      openLink: inner.openLink.bind(inner),
+      pageError: inner.pageError.bind(inner),
       chatThinkingOptions: inner.chatThinkingOptions.bind(inner),
       providerConsoleOpen: inner.providerConsoleOpen.bind(inner),
       projectLinkOpen: inner.projectLinkOpen.bind(inner),
@@ -289,7 +298,9 @@ describe("Mobile app flow", () => {
       modelTermsOpen: inner.modelTermsOpen.bind(inner),
       modelsLocationChoose: inner.modelsLocationChoose.bind(inner),
       feedbackDiagnostics: inner.feedbackDiagnostics.bind(inner),
+      feedbackLog: inner.feedbackLog.bind(inner),
       feedbackSubmit: inner.feedbackSubmit.bind(inner),
+      logsOpen: inner.logsOpen.bind(inner),
       feedbackAttachmentAdd: inner.feedbackAttachmentAdd.bind(inner),
       feedbackAttachmentRemove: inner.feedbackAttachmentRemove.bind(inner),
       feedbackAttachmentsClear: inner.feedbackAttachmentsClear.bind(inner),
@@ -332,6 +343,7 @@ describe("Mobile app flow", () => {
       backupFolderChoose: identityless.backupFolderChoose.bind(identityless),
       backupFolderOpen: identityless.backupFolderOpen.bind(identityless),
       meter: identityless.meter.bind(identityless),
+      takeLevels: identityless.takeLevels.bind(identityless),
       updateStatus: identityless.updateStatus.bind(identityless),
       vocabularyPreview: identityless.vocabularyPreview.bind(identityless),
       vocabularyBacktest: identityless.vocabularyBacktest.bind(identityless),
@@ -344,14 +356,17 @@ describe("Mobile app flow", () => {
       rulesWarnings: identityless.rulesWarnings.bind(identityless),
       rulesExport: identityless.rulesExport.bind(identityless),
       recentApps: identityless.recentApps.bind(identityless),
+      appIcons: identityless.appIcons.bind(identityless),
       permissionsStatus: identityless.permissionsStatus.bind(identityless),
       permissionsRequest: identityless.permissionsRequest.bind(identityless),
       injectPreflight: identityless.injectPreflight.bind(identityless),
       pasteText: identityless.pasteText.bind(identityless),
       overlayCopy: identityless.overlayCopy.bind(identityless),
       overlayPaste: identityless.overlayPaste.bind(identityless),
+      askInsert: identityless.askInsert.bind(identityless),
       overlayDrag: identityless.overlayDrag.bind(identityless),
       overlayMovable: identityless.overlayMovable.bind(identityless),
+      overlayResize: identityless.overlayResize.bind(identityless),
       openHistory: identityless.openHistory.bind(identityless),
       openSuggestions: identityless.openSuggestions.bind(identityless),
       openPrivacy: identityless.openPrivacy.bind(identityless),
@@ -359,6 +374,8 @@ describe("Mobile app flow", () => {
       openSettingsWindow: identityless.openSettingsWindow.bind(identityless),
       settingsWindowReady: identityless.settingsWindowReady.bind(identityless),
       openInMain: identityless.openInMain.bind(identityless),
+      openLink: identityless.openLink.bind(identityless),
+      pageError: identityless.pageError.bind(identityless),
       chatThinkingOptions: identityless.chatThinkingOptions.bind(identityless),
       providerConsoleOpen: identityless.providerConsoleOpen.bind(identityless),
       projectLinkOpen: identityless.projectLinkOpen.bind(identityless),
@@ -368,7 +385,9 @@ describe("Mobile app flow", () => {
       modelTermsOpen: identityless.modelTermsOpen.bind(identityless),
       modelsLocationChoose: identityless.modelsLocationChoose.bind(identityless),
       feedbackDiagnostics: identityless.feedbackDiagnostics.bind(identityless),
+      feedbackLog: identityless.feedbackLog.bind(identityless),
       feedbackSubmit: identityless.feedbackSubmit.bind(identityless),
+      logsOpen: identityless.logsOpen.bind(identityless),
       feedbackAttachmentAdd: identityless.feedbackAttachmentAdd.bind(identityless),
       feedbackAttachmentRemove: identityless.feedbackAttachmentRemove.bind(identityless),
       feedbackAttachmentsClear: identityless.feedbackAttachmentsClear.bind(identityless),

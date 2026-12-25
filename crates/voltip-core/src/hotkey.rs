@@ -5,9 +5,11 @@
 
 use serde::{Deserialize, Serialize};
 
+/// What the shell's recorder heard (docs/dictation.md §39.9).
+pub use voltip_platform::key_recorder::CapturedKeys;
 /// The lone-key trigger (`Settings.solo_key`, docs/dictation.md §13.1); the platform crate owns
 /// the key tables its hooks need.
-pub use voltip_platform::solo_key::{SoloKey, SoloLoss};
+pub use voltip_platform::solo_key::{SoloCombo, SoloKey, SoloLoss};
 
 /// Chord the app ships with.
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+Space";

@@ -3,8 +3,9 @@
 // and its options. The app hands in the real one (Root.tsx), tests a fake; without one 设置 shows no
 // 悬浮球. The bubble's own texts come from the dictionaries like every other (AGENTS.md): the app
 // hands them over with its options, and the service keeps the last ones it was given.
+import { useFocusEffect } from "@react-navigation/native";
 import type { TFunction } from "@voltip/shared";
-import { type ReactNode, createContext, useContext, useEffect } from "react";
+import { type ReactNode, createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import { useI18n } from "./i18n";
 
@@ -330,6 +331,27 @@ export function BubbleProvider({
 /** The bubble, or `undefined` where there is none. */
 export function useBubble(): BubbleControl | undefined {
   return useContext(BubbleContext);
+}
+
+/** Whether the bubble shows, read again whenever the page comes into view. */
+export function useBubbleRunning(control: BubbleControl | undefined): boolean {
+  const [running, setRunning] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (control === undefined) return;
+      let alive = true;
+      control.status().then(
+        (status) => {
+          if (alive) setRunning(status.running);
+        },
+        () => undefined,
+      );
+      return () => {
+        alive = false;
+      };
+    }, [control]),
+  );
+  return running;
 }
 
 /** Bring a bubble the user switched on back with the app, in the app's language: the service

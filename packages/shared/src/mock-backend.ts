@@ -13,6 +13,7 @@
 // Timers are plain `setTimeout`/`setInterval` so fake timers drive it.
 import { z } from "zod";
 import type { Backend, DropListener, EventListener, FrameListener, Unsubscribe } from "./backend";
+import { MOCK_APP_ICONS } from "./fixtures/app-icons";
 import { type SampleHistoryRow, historyEntries } from "./fixtures/history";
 import builtinPresetTexts from "./fixtures/ipc/presets-builtin.json";
 import builtinSceneRows from "./fixtures/ipc/scenes-builtin.json";
@@ -22,6 +23,7 @@ import {
   type ListedModels,
   keyEntry,
   providerSpec,
+  refineRetired,
   resolveEngineStatus,
 } from "./providers";
 import { checkProxySettings, proxyPasswordProblem, proxyProblemCoreText } from "./proxy";
@@ -38,8 +40,11 @@ import {
 import { isMcpWrite, mcpAddress } from "./mcp";
 import { type RetakeModels, applyRetakeModels } from "./audio-cache";
 import { baseName } from "./imports";
+import { applyEnginePatch } from "./engine-patch";
 import { wholeTakeModelInUse } from "./fallback";
+import { polishNeedsSetup, polishService } from "./polish";
 import {
+  type AppIcons,
   type AppRef,
   type ArgsOf,
   AUDIO_CACHE_MAX_KEEP,
@@ -50,6 +55,7 @@ import {
   type KeptRecording,
   type KeptStatus,
   type CommandArgs,
+  type CommittedCommand,
   type ConsolePage,
   type SiteId,
   type DeviceConnection,
@@ -71,6 +77,8 @@ import {
   type VocabularyHits,
   DEFAULT_PRESET,
   type PreviewDraft,
+  type RefineClosing,
+  type RefineRetired,
   type RefineFailure,
   type ReplacementRule,
   type RuleDraft,
@@ -136,6 +144,7 @@ import {
   type TakeContext,
   type Settings,
   type Snapshot,
+  type SwitchRefusal,
   type TakeKind,
   type TakeTiming,
   type TrustedDevice,
@@ -154,8 +163,15 @@ import {
   type HomeSettings,
   type HomeStatus,
   emptyHomeStatus,
+  SOLO_COMBOS,
   SOLO_KEYS,
+  SWITCHABLE_TAKE_KINDS,
+  type SetModeKeysArgs,
+  type SoloCombo,
   type SoloKey,
+  type ProcessingStage,
+  MAX_TRANSLATE_TARGETS,
+  OUTPUT_LANGUAGE_SOURCE,
   type SoloLoss,
   MAX_PHONE_TEXT_CHARS,
   MAX_PASTE_TEXT_CHARS,
@@ -187,6 +203,7 @@ import {
   idleSnapshot,
   idleUpdate,
   MAX_ACTIVATION_MS,
+  MAX_APP_ICON_IDS,
   MAX_EDIT_SELECTION_CHARS,
   notApplicablePermissions,
   uncheckedPreflight,
@@ -223,6 +240,7 @@ import {
   type FeedbackDraft,
   type FeedbackError,
   type FeedbackInfo,
+  type FeedbackLog,
   type FeedbackReceipt,
   type HardwareStatus,
   type PhoneTakeState,
@@ -239,7 +257,11 @@ import {
   type RecordingSource,
   type SegmentProgress,
   type OverlayDragPhase,
+  type OverlayArea,
+  type OverlayExtent,
   type OverlayPosition,
+  OVERLAY_HEIGHT,
+  OVERLAY_MAX_HEIGHT,
   builtinPresetTextSchema,
   isBuiltinPreset,
   type BuiltinScene,
@@ -247,6 +269,10 @@ import {
   builtinSceneSchema,
   isPhone,
   sceneDraftSchema,
+  defaultEngineSettings,
+  providerIdSchema,
+  REFINE_REMINDERS,
+  refineReminderSchema,
 } from "./schema";
 import {
   type PresetTrial,
@@ -259,13 +285,16 @@ import {
 import {
   type ForegroundApp,
   checkScenes,
+  cleanOutputLanguage,
   isTerminalApp,
   matchScene,
+  normalizeAppId,
   sanitizeForegroundApp,
   recentApps as recentAppsOf,
   validateSceneDraft,
 } from "./scenes";
 import { historyHitsOf, historyPageOf, historyStatsOf, recentTextsOf } from "./history-queries";
+export { MOCK_APP_ICONS } from "./fixtures/app-icons";
 export type { MockBackupFile } from "./backup-merge";
 import {
   type MockBackupFile,
@@ -350,6 +379,20 @@ export interface MockBackendOptions {
   /** Which built-in services the preview pretends were compiled in (default: both, with keys);
    *  `{}` is a build without them. */
   builtIn?: { asr?: BuiltInService; llm?: BuiltInService };
+  /** `false`: the built-in recognition without the clean-up (closed, or a build that does not carry
+   *  it, docs/dictation.md §3.19), whatever `builtIn.llm` says; `setBuiltinRefine` switches it while
+   *  the preview runs. */
+  builtinRefine?: boolean;
+  /** The built-in clean-up closes on a day known in advance (docs/dictation.md §3.19): `announced`,
+   *  or `due` once the day has come (default: the preview says nothing about it); `setRefineClosing`
+   *  switches it while the preview runs. */
+  refineClosing?: MockRefineClosing;
+  /** Why the secret store refuses every key written, from the start (`simulateKeyStoreFailure`). */
+  keyStoreFailure?: string;
+  /** Why no engine setting can be written, from the start (`simulateSettingsFailure`). */
+  settingsFailure?: string;
+  /** The command a form waits for in vain, from the start (`simulateUnanswered`). */
+  unanswered?: CommittedCommand["command"];
   /** Providers whose key is already stored (`provider_key_set` adds / removes more). */
   providerKeys?: readonly { provider: ProviderId; kind: ServiceKind }[];
   /** Model ids `provider_probe` answers with; `false` makes every probe fail as `unreachable`. */
@@ -381,6 +424,9 @@ export interface MockBackendOptions {
   /** What the fake foreground probe answers when a take starts (`setForegroundApp` changes it);
    *  `null` (default) = no answer, so no take has a context or a scene. */
   foregroundApp?: ForegroundApp | null;
+  /** The icon each application of the preview's computer has, by its id (docs/dictation.md §18.12;
+   *  `setAppIcons` changes them); defaults to `MOCK_APP_ICONS`. */
+  appIcons?: AppIcons;
   /** What `permissionsStatus` answers (docs/dictation.md §15.1). A value is returned as is (and
    *  a `permissionsRequest` flips that permission to `granted`, playing the user who accepts); a
    *  function is called on every poll and may throw to simulate a failing query. Defaults to
@@ -402,8 +448,11 @@ export interface MockBackendOptions {
   /** How the preview's feedback endpoint answers (docs/feedback.md): `configured` (default) takes
    *  every report after `MOCK_FEEDBACK_MS`, `not_configured` is a build without one, a
    *  `FeedbackError` fails every submission with it (`storage_full` and `attachments` only a
-   *  report that carries files, as the endpoint does; `attachments` still takes the report). */
-  feedback?: "configured" | FeedbackError;
+   *  report that carries files, as the endpoint does; `attachments` still takes the report), and
+   *  `log_lost` takes the report without its log. */
+  feedback?: "configured" | "log_lost" | FeedbackError;
+  /** The log a report would carry (`feedback_log`), `MOCK_LOG` by default; `null` = none yet. */
+  appLog?: FeedbackLog | null;
   /** The phone's clipboard (docs/dictation.md §20.6); `null` = empty. Defaults to
    *  `MOCK_PHONE_CLIPBOARD`. */
   phoneClipboard?: string | null;
@@ -504,7 +553,6 @@ const SAFETY_WORDS = [
 const CREATE_SESSION_MS = 300;
 const KEY_EXCHANGE_MS = 400;
 const RELAY_CONNECT_MS = 500;
-const MESSAGE_ECHO_MS = 150;
 
 /** Simulated pipeline timings (docs/dictation.md §2): ASR, then the optional LLM pass, then the
  *  dwell before the phase returns to idle. */
@@ -512,7 +560,9 @@ export const MOCK_ASR_MS = 400;
 export const MOCK_REFINE_MS = 300;
 /** The detail a turned-down clean-up carries (`simulateRefineFailure`). */
 export const MOCK_REFINE_FAILED = "请求过于频繁：mock: the clean-up was turned down";
-/** `voltip_core::history::process::PART_MAX_CHARS`: the preview's 用 AI 预设处理 counts its parts
+/** What an answer cut off at the output limit fails with (docs/dictation.md §3.12). */
+const MOCK_ANSWER_CUT = "refine: refine answer was cut off at the output limit";
+/** `voltip_core::history::process::PART_MAX_CHARS`: the preview's 用润色预设处理 counts its parts
  *  the same way (docs/dictation.md §22). */
 export const MOCK_PART_MAX_CHARS = 1_500;
 /** Where the preview says an export was saved. */
@@ -803,8 +853,9 @@ export const MOCK_MODEL_TICK_MS = 200;
 export const MOCK_MODEL_TICKS = 4;
 export const MOCK_MODEL_FILE = "model.int8.onnx";
 
-/** `voltip_core::PRESET_TRY_UNCONFIGURED`: a 试一试 while no clean-up is configured. */
-export const PRESET_TRY_UNCONFIGURED = "尚未配置 AI 润色服务，无法试运行预设";
+/** `voltip_core::PRESET_TRY_UNCONFIGURED`: a 试运行 while no clean-up is configured. */
+export const PRESET_TRY_UNCONFIGURED =
+  "尚未配置 AI 服务，无法试运行预设。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 /** The built-in presets' texts (`presets_builtin`), the bytes the desktop shell answers with (the
  *  Rust side keeps the fixture equal to them). */
 export const MOCK_BUILTIN_PRESET_TEXTS: readonly BuiltinPresetText[] = builtinPresetTextSchema
@@ -828,7 +879,7 @@ export const MOCK_BUILTIN_SCENES = z
   )
   .parse(builtinSceneRows);
 
-/** What the preview's clean-up answers 试一试 with for the examples of docs/dictation.md §21. */
+/** What the preview's clean-up answers 试运行 with for the examples of docs/dictation.md §21. */
 export const MOCK_PRESET_SAMPLES: Readonly<
   Partial<Record<BuiltinPreset, { input: string; output: string }>>
 > = {
@@ -837,9 +888,8 @@ export const MOCK_PRESET_SAMPLES: Readonly<
     output: "明天上午十点我们开个会吧，然后把上上周的数据带过来。",
   },
   prompt: {
-    input: "帮我写个脚本就是把那个日志目录里面超过七天的文件删掉然后每天跑一次对了要能在linux上跑",
-    output:
-      "请写一个在 Linux 上运行的脚本：\n1. 删除日志目录中超过 7 天的文件；\n2. 每天自动运行一次。",
+    input: "嗯那个明天上午十点我们开个会吧然后把上周的数据带过来啊不对是上上周的",
+    output: "明天上午 10 点我们开个会，请提前准备好上上周的数据，届时带到会上。",
   },
 };
 /** A CPU-only build on an 8-thread machine: what the desktop shell reports by default. */
@@ -869,6 +919,24 @@ export const MOCK_GPU_HARDWARE: HardwareStatus = {
 export const PHONE_TAKE_UNAVAILABLE = "phone_take: 电脑接收手机的录音，不向其他设备推送";
 /** `voltip_desktop_lib::SHARE_UNAVAILABLE`: 「分享」 is the phone's system share sheet. */
 export const SHARE_UNAVAILABLE = "share: 电脑端没有系统分享";
+const MOCK_LOG_TEXT = `Voltip 0.0.1 · windows 10.0.26200.1742 (25H2) · x86_64
+2026-09-24 14:06:02.118 INFO  voltip_desktop_lib: voltip started version="0.0.1"
+2026-09-24 14:06:02.231 INFO  voltip_desktop_lib::hotkey: hotkeys registered count=3
+2026-09-24 14:31:40.006 INFO  voltip_desktop_lib::hotkey: trigger key edge="press"
+2026-09-24 14:31:40.021 INFO  voltip_core::dictation: take started source="microphone" kind="dictation"
+2026-09-24 14:31:44.870 INFO  voltip_desktop_lib::hotkey: trigger key edge="press"
+2026-09-24 14:31:45.512 WARN  voltip_core::dictation: recognition failed reason="timeout" attempt=1
+2026-09-24 14:31:46.390 INFO  voltip_core::dictation: take delivered via="paste" ms=1508
+`;
+
+/** The preview's log (docs/feedback.md 「运行日志」): the lines a support reader looks for. */
+export const MOCK_LOG: FeedbackLog = {
+  text: MOCK_LOG_TEXT,
+  size: 88_064,
+  from_ms: 1_758_693_962_118,
+  to_ms: 1_758_695_506_390,
+};
+
 /** `feedback::clean_name` in the desktop shell: the last path component, trimmed, control
  *  characters and quotes replaced, at most 120 characters (a longer one keeps its extension);
  *  `undefined` when nothing is left. */
@@ -934,9 +1002,9 @@ export function mockSceneModeFallback(requested: OutputMode, why: MockSceneFallb
     why === "not_ready"
       ? "说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载）"
       : why === "stand_in"
-        ? "当前使用的候补模型只能整段识别"
+        ? "当前使用的备用模型只能整段识别"
         : why === "builtin_stand_in"
-          ? "当前由候补模型代替内置服务"
+          ? "当前由备用模型代替内置服务"
           : why === "whole_take_model"
             ? "当前的本地模型只能整段识别"
             : "此设备不支持实时识别";
@@ -953,7 +1021,8 @@ export const MOCK_DICTATION_BUSY = "已有听写正在进行";
 /** `voltip_core::audio_cache::RECORDING_GONE` (docs/dictation.md §26). */
 export const MOCK_RECORDING_GONE = "这段录音已不在录音缓存中";
 /** A 重新识别 on models that cannot run (no key, not installed): the core names the issue. */
-export const MOCK_RETAKE_NOT_READY = "服务商缺少 API 密钥（在「语音模型」或「AI 模型」页填写）";
+export const MOCK_RETAKE_NOT_READY =
+  "服务商缺少 API 密钥（在「语音模型」或「润色与问答模型」页填写）";
 /** Why a 试识别 is refused: the last one has not ended (`voltip_core::trial::TRIAL_BUSY`). */
 export const MOCK_TRIAL_BUSY = "上一次试识别还没有结束";
 /** A kept recording's size per second: the core's 16 kHz mono 16-bit WAV. */
@@ -996,8 +1065,40 @@ export const MOCK_HOME_NAMES_MS = 300;
 const MOCK_HOME_SAVED_TOKEN = "saved";
 /** The core's texts for the edit refusals (`DictationError` display, §19.4). */
 export const MOCK_NO_SELECTION = "没有选中文本";
-export const MOCK_EDIT_UNAVAILABLE = "edit: 语音编辑需要 AI 润色服务：请先配置润色的 API 密钥";
+export const MOCK_EDIT_UNAVAILABLE =
+  "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 export const MOCK_EDIT_IN_TERMINAL = "终端里不支持语音编辑：终端里的选区不能被替换";
+
+/** What the preview's translation takes insert (docs/dictation.md §39.2): the sample sentence by
+ *  target language; another language gets the sentence under its code. */
+export const MOCK_TRANSLATIONS: Readonly<Record<string, string>> = {
+  en: "Extract this logic into a helper, then reuse it in session_assembly.",
+  zh: MOCK_DICTATION_TEXT,
+  ja: "このロジックを helper に切り出して、session_assembly で再利用します。",
+};
+export function mockTranslation(target: string): string {
+  return MOCK_TRANSLATIONS[target] ?? `[${target}] ${MOCK_DICTATION_TEXT}`;
+}
+/** The preview's question (docs/dictation.md §39.3) and its answer. */
+export const MOCK_ASK_QUESTION = "session assembly 是做什么的";
+export const MOCK_ASK_ANSWER =
+  "**session assembly** 负责组装一次会话：\n\n- 读取设置和词典\n- 建立录音与识别\n- 交还可用的会话";
+/** The core's texts when no AI service is configured (`DictationError` display, §39.2, §39.3). */
+export const MOCK_TRANSLATE_UNAVAILABLE =
+  "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
+export const MOCK_ASK_UNAVAILABLE =
+  "ask: AI 助手需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
+/** Why the recording take cannot become another kind, in the core's words (`SwitchRefusal::text`,
+ *  §39.4). */
+export const MOCK_SWITCH_REFUSALS: Readonly<Record<SwitchRefusal, string>> = {
+  not_listening: "没有正在进行的录音，无法切换用途",
+  other_kind: "语音编辑和家居指令不能切换用途",
+  phone: "来自手机的听写不能切换用途",
+  long: "录音已超过 2 分钟，不能切换用途",
+  typed: "已经输入了一部分文字，不能再切换用途",
+  translate_unavailable: MOCK_TRANSLATE_UNAVAILABLE,
+  ask_unavailable: MOCK_ASK_UNAVAILABLE,
+};
 
 /** Simulated device start-up (docs/dictation.md §11 `CaptureReady`): the first samples arrive this
  *  long after `dictation_start`; `listening.ready` flips and `started_at` is re-taken. */
@@ -1137,9 +1238,124 @@ export const MOCK_HOTKEY_CAPABILITIES: HotkeyCapabilities = {
   toggle_command: "voltip-desktop --toggle",
   edit_toggle_command: "voltip-desktop --edit-toggle",
   home_toggle_command: "voltip-desktop --home-toggle",
+  translate_toggle_command: "voltip-desktop --translate-toggle",
+  ask_toggle_command: "voltip-desktop --ask-toggle",
   // A Windows session's lone keys (docs/dictation.md §13.1): no Fn, which only macOS has.
   solo_keys: SOLO_KEYS.filter((key) => key !== "fn"),
+  solo_combos: [...SOLO_COMBOS],
+  altgr: false,
 };
+
+/** The keys the core recommends in the mock's Windows session (docs/dictation.md §39.5). */
+export const MOCK_RECOMMENDED_KEYS = {
+  activation: "toggle",
+  solo_key: "right_alt",
+  translate_combo: "right_shift",
+  ask_combo: "slash",
+} as const satisfies Partial<Settings>;
+
+/** The assistant's second key next to a lone key (`mode_keys::recommended_ask_combo`). */
+const recommendedAskCombo = (solo: SoloKey): SoloCombo =>
+  solo === "right_ctrl" || solo === "right_shift" ? "space" : "slash";
+
+/** The assistant's second key once the lone key is `next` (`mode_keys::ask_combo_for`). */
+function askComboFor(settings: Settings, next: SoloKey | null): SoloCombo | null | undefined {
+  const { solo_key, translate_combo, ask_combo } = settings;
+  if (solo_key === null || next === null || ask_combo !== recommendedAskCombo(solo_key))
+    return ask_combo;
+  const combo = recommendedAskCombo(next);
+  return combo === translate_combo ? ask_combo : combo;
+}
+
+/** `voltip_core::mode_keys::Chord`: every chord setting, in the order a clash is looked for, and
+ *  what the error names it. */
+const CHORDS = [
+  ["hotkey", "听写快捷键"],
+  ["edit_hotkey", "「语音编辑」的快捷键"],
+  ["copy_last_hotkey", "「复制上一条结果」的快捷键"],
+  ["learn_hotkey", "「从选中文字学习」的快捷键"],
+  ["home_hotkey", "「家居」的快捷键"],
+  ["translate_hotkey", "「翻译」的快捷键"],
+  ["ask_hotkey", "「AI 助手」的快捷键"],
+] as const satisfies readonly (readonly [keyof Settings, string])[];
+type ChordSetting = (typeof CHORDS)[number][0];
+
+/** Why `chord` cannot be the chord `owner` in `settings`: no chord, or another function's
+ *  (`voltip_core::mode_keys::checked_chord`); `undefined` when it can. */
+function chordRefusal(settings: Settings, owner: ChordSetting, chord: string): string | undefined {
+  const problem = mockChordProblem(chord);
+  if (problem !== undefined) return `hotkey: ${chord} ${problem}`;
+  for (const [other, name] of CHORDS) {
+    const set = settings[other];
+    if (other !== owner && set != null && mockSameChord(chord, set))
+      return `${owner}: ${chord} 已用作${name}`;
+  }
+  return undefined;
+}
+
+/** Why the second keys of `settings` do not go with its lone key (`mode_keys::check_combos`). */
+function comboRefusal(settings: Settings, field: string): string | undefined {
+  const { solo_key, translate_combo, ask_combo } = settings;
+  if (translate_combo != null && translate_combo === ask_combo)
+    return `${field}: 「翻译」和「AI 助手」不能使用同一个第二键`;
+  if (solo_key !== null && translate_combo === solo_key)
+    return `${field}: 「翻译」的第二键与主键相同`;
+  if (solo_key !== null && ask_combo === solo_key) return `${field}: 「AI 助手」的第二键与主键相同`;
+  return undefined;
+}
+
+/** `settings` with the four keys of the translation and the question; an unset one is absent. */
+function withModeKeys(settings: Settings, keys: SetModeKeysArgs): Settings {
+  const { translate_combo, ask_combo, translate_hotkey, ask_hotkey, ...rest } = settings;
+  return {
+    ...rest,
+    ...(keys.translateCombo === null ? {} : { translate_combo: keys.translateCombo }),
+    ...(keys.askCombo === null ? {} : { ask_combo: keys.askCombo }),
+    ...(keys.translateHotkey === null ? {} : { translate_hotkey: keys.translateHotkey }),
+    ...(keys.askHotkey === null ? {} : { ask_hotkey: keys.askHotkey }),
+  };
+}
+
+/** `RecommendedKeys::in_force` for the mock's Windows session. */
+function recommendedInForce(settings: Settings): boolean {
+  return (
+    settings.activation === MOCK_RECOMMENDED_KEYS.activation &&
+    settings.solo_key === MOCK_RECOMMENDED_KEYS.solo_key &&
+    settings.translate_combo === MOCK_RECOMMENDED_KEYS.translate_combo &&
+    settings.ask_combo === MOCK_RECOMMENDED_KEYS.ask_combo &&
+    settings.translate_hotkey == null &&
+    settings.ask_hotkey == null
+  );
+}
+
+/** `translation::checked_target`: one language of the list, cleaned, or why it is none. */
+function checkedTarget(raw: string): { code: string } | { refused: string } {
+  const cleaned = cleanOutputLanguage(raw);
+  if (cleaned === undefined) return { refused: "翻译的目标语言不能为空" };
+  if (typeof cleaned !== "string") return cleaned;
+  if (cleaned === OUTPUT_LANGUAGE_SOURCE) return { refused: "翻译的目标语言不能是「跟随原文」" };
+  return { code: cleaned };
+}
+
+/** `translation::checked_targets`: the languages cleaned, a repeated one dropped, or why not. */
+function checkedTargets(
+  targets: readonly string[],
+  current: string,
+): { targets: string[]; current: string } | { refused: string } {
+  const list: string[] = [];
+  for (const raw of targets) {
+    const cleaned = checkedTarget(raw);
+    if ("refused" in cleaned) return cleaned;
+    if (!list.includes(cleaned.code)) list.push(cleaned.code);
+  }
+  if (list.length === 0) return { refused: "至少保留一种翻译的目标语言" };
+  if (list.length > MAX_TRANSLATE_TARGETS)
+    return { refused: `翻译的目标语言最多 ${MAX_TRANSLATE_TARGETS} 种` };
+  const inUse = checkedTarget(current);
+  if ("refused" in inUse) return inUse;
+  if (!list.includes(inUse.code)) return { refused: `「${inUse.code}」不在翻译的目标语言中` };
+  return { targets: list, current: inUse.code };
+}
 
 /** The lone-key half of the mock's hotkey status: watched when the session offers the key. */
 function mockSoloStatus(key: SoloKey | null): Pick<HotkeyStatus, "solo_registered" | "solo_error"> {
@@ -1316,8 +1532,26 @@ export class MockBackend implements Backend {
   private takeKind: TakeKind = "dictation";
   private selection: string | null = null;
   private copiedSelection: string | undefined;
+  /** The key that drives the running take (docs/dictation.md §39.4), whatever the take turned into,
+   *  and the key that is down since the press that started one. */
+  private takeDriver: TakeKind = "dictation";
+  private heldKey: TakeKind | undefined;
+  /** The application in front when the take started: a take that changes its kind matches its
+   *  scene again. */
+  private takeApp: ForegroundApp | undefined;
+  /** A question about the text that was selected (§39.3). */
+  private takeHasSelection = false;
+  /** What the next question is answered with (`setAskReply`). */
+  private askReply: { text: string; replace: boolean; truncated: boolean; unasked: boolean } = {
+    text: MOCK_ASK_ANSWER,
+    replace: false,
+    truncated: false,
+    unasked: false,
+  };
   /** The fake foreground probe's answer (docs/dictation.md §18.2). */
   private foregroundApp: ForegroundApp | null;
+  /** The icons of the preview's applications (docs/dictation.md §18.12). */
+  private icons: AppIcons;
   /** The current take's context and scene (decided at start, like the core; cleared at idle). */
   private takeContext: TakeContext | undefined;
   /** The paired phone the current take's audio comes from (docs/dictation.md §20). */
@@ -1356,6 +1590,10 @@ export class MockBackend implements Backend {
     seq: number;
     pressed?: { x: number; y: number };
   }[] = [];
+  /** Every height the pill's page asked its window for, in order (§39.10; tests). */
+  readonly overlayResizes: number[] = [];
+  /** The parts of the pill's page that take clicks, as it told them last (§39.10). */
+  overlayAreas: readonly OverlayArea[] | undefined;
   /** `overlay_movable`'s answer (§38). */
   private readonly movable: boolean;
   /** `settings_window_supported`'s answer. */
@@ -1366,6 +1604,10 @@ export class MockBackend implements Backend {
   settingsWindowReadies = 0;
   /** Every page handed to the main window (`main_window_navigate`), in order (tests). */
   readonly mainNavigations: string[] = [];
+  /** Every link of an answer handed to the browser (`link_open`), in order (tests). */
+  readonly openedLinks: string[] = [];
+  /** What the pages said they could not draw (`page_error`), in order (tests). */
+  readonly pageErrors: string[] = [];
   /** How often the result card's 打开历史 ran (tests). */
   historyOpens = 0;
   /** How often the learn notice's 查看 and 打开设置 ran (tests). */
@@ -1383,7 +1625,7 @@ export class MockBackend implements Backend {
   private readonly userKeys = new Set<string>();
   /** For a credential of several fields, the set each stored one is of (docs/dictation.md §3.15). */
   private readonly credentialSets: Record<string, string> = {};
-  private readonly builtIn: { asr?: BuiltInService; llm?: BuiltInService };
+  private builtIn: { asr?: BuiltInService; llm?: BuiltInService };
   private readonly probeModels: Partial<Record<ProviderId, readonly string[]>> | false;
   private readonly engineOverrides: Partial<EngineStatus>;
   /** docs/dictation.md §3.5: the selected model of a service that ran out of quota, and when it
@@ -1404,6 +1646,8 @@ export class MockBackend implements Backend {
   modelRefreshes = 0;
   /** `project_link_open` calls, for tests. */
   readonly linksOpened: ProjectLink[] = [];
+  /** What `send_text` sent, for tests. */
+  readonly textsSent: { publicKey: string; body: string }[] = [];
   /** `guide_open` calls (page, language and the provider whose section), for tests. */
   readonly guidesOpened: { page: GuidePage; locale: string; provider?: ProviderId }[] = [];
   /** `model_folder_open` calls (model ids), for tests. */
@@ -1431,7 +1675,10 @@ export class MockBackend implements Backend {
   readonly shared: string[] = [];
   /** The last id a phone text took (`SentTexts::next_id` in the core). */
   private lastTextId = 0;
-  private readonly feedback: "configured" | FeedbackError;
+  private readonly feedback: "configured" | "log_lost" | FeedbackError;
+  private readonly appLog: FeedbackLog | null;
+  /** How often the log was opened (`logs_open`), for tests. */
+  logsOpened = 0;
   private readonly probeTimers = new Set<ReturnType<typeof setTimeout>>();
   /** The models each provider listed for its saved endpoint and key, by `provider:kind`
    *  (docs/dictation.md §3.3): `provider_models_refresh` and a 测试连接 with the saved values. */
@@ -1495,12 +1742,19 @@ export class MockBackend implements Backend {
         key: true,
       },
     };
+    this.builtinLlm = this.builtIn.llm;
+    this.refineClosing = options.refineClosing;
+    if (options.builtinRefine === false) this.builtIn = withoutRefine(this.builtIn);
+    this.keyStoreFailure = options.keyStoreFailure;
+    this.settingsFailure = options.settingsFailure;
+    this.unanswered = options.unanswered;
     for (const { provider, kind } of options.providerKeys ?? []) {
       const entry = keyEntry(provider, kind);
       if (entry !== undefined) this.userKeys.add(entry);
     }
     this.probeModels = options.probeModels ?? {};
     this.feedback = options.feedback ?? "configured";
+    this.appLog = options.appLog === undefined ? MOCK_LOG : options.appLog;
     this.phoneClipboard =
       options.phoneClipboard === undefined ? MOCK_PHONE_CLIPBOARD : options.phoneClipboard;
     this.outputs =
@@ -1513,6 +1767,7 @@ export class MockBackend implements Backend {
           });
     this.engineOverrides = options.engines ?? {};
     this.foregroundApp = options.foregroundApp ?? null;
+    this.icons = options.appIcons ?? MOCK_APP_ICONS;
     const host = hostOsOf(identity.platform);
     this.permissions = options.permissions ?? mockPermissions(host);
     this.preflight = options.injectPreflight ?? uncheckedPreflight(host);
@@ -1552,6 +1807,8 @@ export class MockBackend implements Backend {
       },
       pairing: idleSnapshot(),
       devices: options.devices ?? [],
+      // The phone has no keys to recommend (docs/dictation.md §39.5).
+      recommended_keys: this.role === "phone" || recommendedInForce(settings),
       hotkey: {
         ...emptyHotkeyStatus(),
         registered: options.settings?.hotkey ?? DEFAULT_HOTKEY,
@@ -1563,8 +1820,16 @@ export class MockBackend implements Backend {
         ...(this.role === "phone" || settings.home_hotkey == null
           ? {}
           : { home_registered: settings.home_hotkey }),
+        ...(this.role === "phone" || settings.translate_hotkey == null
+          ? {}
+          : { translate_registered: settings.translate_hotkey }),
+        ...(this.role === "phone" || settings.ask_hotkey == null
+          ? {}
+          : { ask_registered: settings.ask_hotkey }),
         backend: MOCK_HOTKEY_BACKEND,
-        ...(this.role === "phone" ? {} : { capabilities: { ...MOCK_HOTKEY_CAPABILITIES } }),
+        ...(this.role === "phone"
+          ? {}
+          : { capabilities: { ...MOCK_HOTKEY_CAPABILITIES }, cancel_key_active: true }),
       },
       dictation: idleDictation(),
       sent_texts: [],
@@ -1631,6 +1896,7 @@ export class MockBackend implements Backend {
       usage: {
         ...emptyUsageView(),
         builtin: this.builtIn.asr !== undefined || this.builtIn.llm !== undefined,
+        builtin_refine: this.builtIn.llm !== undefined,
         ...structuredClone(options.usage ?? {}),
       },
     };
@@ -1640,6 +1906,65 @@ export class MockBackend implements Backend {
     this.state.models = this.modelsFor(settings.engines);
     this.state.scenes = this.withBuiltinScenes(this.state.scenes);
     this.ignoredBase = [...this.state.vocabulary_ignored];
+    const retired = this.retiredNotice();
+    if (retired !== null) this.state.refine_retired = retired;
+    const closing = this.closingView();
+    if (closing !== null) this.state.refine_closing = closing;
+  }
+
+  /** `UiState.refine_retired` (docs/dictation.md §3.19), as the core works it out: there is the
+   *  built-in recognition without the clean-up (closed, or a build that does not carry it), the
+   *  clean-up is set to it, something asks for it (the switch, or a scene that turns it on by
+   *  itself), and the user did not close the notice. */
+  private retiredNotice(): RefineRetired | null {
+    const { settings } = this.state;
+    if (!refineRetired(this.builtIn) || settings.engines.llm_provider !== "builtin") return null;
+    if (settings.refine_retired_seen === true) return null;
+    const scenes = this.polishingScenes();
+    return settings.engines.refine_enabled || scenes > 0 ? { scenes } : null;
+  }
+
+  /** The enabled scenes that turn the clean-up on by themselves. */
+  private polishingScenes(): number {
+    return this.state.scenes.filter((s) => s.enabled && s.overrides.refine_enabled === true).length;
+  }
+
+  /** Says the notice came, changed or went, once. */
+  private checkRefineRetired() {
+    const notice = this.retiredNotice();
+    const shown = this.state.refine_retired;
+    if (notice?.scenes === shown?.scenes) return;
+    this.emit({ type: "refine_retired", notice });
+  }
+
+  /** `UiState.refine_closing` (docs/dictation.md §3.19), as the core works it out: the clean-up is
+   *  there and its closing is known; whoever is set to it is reminded, with the dialog first and the
+   *  card from then on, and on the day itself not if they never had it on. A phone uses it for its
+   *  takes alone: nobody is reminded there while nothing asks for it. */
+  private closingView(): RefineClosing | null {
+    const { engines, refine_reminder: told = "unseen", refine_retired_seen } = this.state.settings;
+    if (this.refineClosing === undefined || this.builtIn.llm === undefined) return null;
+    const due = this.refineClosing === "due";
+    const closing = { closes_on: MOCK_REFINE_CLOSES_ON, due };
+    if (engines.llm_provider !== "builtin" || refine_retired_seen === true || told === "dismissed")
+      return closing;
+    if (this.role === "phone" && !engines.refine_enabled && this.polishingScenes() === 0)
+      return closing;
+    if (told === "reminded") return { ...closing, reminder: "card" };
+    return due && !engines.refine_enabled ? closing : { ...closing, reminder: "dialog" };
+  }
+
+  /** Says what there is to say about the closing when it changes, once. */
+  private checkRefineClosing() {
+    const closing = this.closingView();
+    const shown = this.state.refine_closing;
+    if (
+      (closing === null) === (shown === undefined) &&
+      closing?.due === shown?.due &&
+      closing?.reminder === shown?.reminder
+    )
+      return;
+    this.emit({ type: "refine_closing", closing });
   }
 
   getState(): Promise<UiState> {
@@ -1672,7 +1997,19 @@ export class MockBackend implements Backend {
    *  frames are those of its own take — streamed to a computer, or recognised on the phone
    *  (§20.7) — so the phone role only sends them while one listens. */
   meter(deviceId: string | undefined, onFrame: FrameListener): Promise<Unsubscribe> {
-    const phone = this.role === "phone";
+    return this.levels(deviceId, this.role === "phone", onFrame);
+  }
+
+  /** The same frames while a take listens, and none between takes. */
+  takeLevels(onFrame: FrameListener): Promise<Unsubscribe> {
+    return this.levels(undefined, true, onFrame);
+  }
+
+  private levels(
+    deviceId: string | undefined,
+    takesOnly: boolean,
+    onFrame: FrameListener,
+  ): Promise<Unsubscribe> {
     const device =
       MOCK_AUDIO_DEVICES.find((d) => d.id === deviceId) ??
       MOCK_AUDIO_DEVICES.find((d) => d.is_default);
@@ -1681,7 +2018,7 @@ export class MockBackend implements Backend {
       const listening =
         this.state.phone_take?.state.state === "listening" ||
         this.state.dictation.phase.phase === "listening";
-      if (phone && !listening) return;
+      if (takesOnly && !listening) return;
       seq += 1;
       const level = mockLevel(seq);
       const frame: LevelFrame = {
@@ -1906,6 +2243,19 @@ export class MockBackend implements Backend {
   async recentApps(): Promise<AppRef[]> {
     await Promise.resolve();
     return recentAppsOf(this.history);
+  }
+
+  /** `app_icons` (docs/dictation.md §18.12): the icons of the applications of `ids` the history
+   *  names. */
+  async appIcons(ids: readonly string[]): Promise<AppIcons> {
+    await Promise.resolve();
+    const named = new Set(this.history.map((entry) => entry.app?.id));
+    return Object.fromEntries(
+      ids.slice(0, MAX_APP_ICON_IDS).flatMap((id) => {
+        const icon = this.icons[id];
+        return named.has(id) && icon !== undefined ? [[id, icon]] : [];
+      }),
+    );
   }
 
   /** `history_query`: the core's filters, search and order over the whole list (the phone's is
@@ -2242,6 +2592,38 @@ export class MockBackend implements Backend {
     this.keyStoreFailure = message ?? undefined;
   }
 
+  /** From now on no engine setting can be written (`null`: they are written again): the core reports
+   *  `message` and keeps what it had (tests and the dev pages). */
+  simulateSettingsFailure(message: string | null) {
+    this.settingsFailure = message ?? undefined;
+  }
+
+  /** From now on `core_commit` gets no answer in time for `command` (`null`: every one is answered
+   *  again), as while the system asks about the keychain: whether it was written stays unknown. Here
+   *  it never is (tests and the dev pages). */
+  simulateUnanswered(command: CommittedCommand["command"] | null) {
+    this.unanswered = command ?? undefined;
+  }
+
+  /** The preview becomes a build with (`true`) or without the built-in clean-up, as an update to or
+   *  from an official build does (tests and the dev pages, docs/dictation.md §3.19). */
+  setBuiltinRefine(on: boolean) {
+    const { llm: _was, ...asr } = this.builtIn;
+    const llm = this.builtinLlm ?? { model: MOCK_ENGINE_BUILTIN.refine_model, key: true };
+    this.builtIn = on ? { ...asr, llm } : asr;
+    this.emit({ type: "usage", ...this.state.usage, builtin_refine: on });
+    this.emit({ type: "engines", ...this.resolveEngines(this.state.settings.engines) });
+    this.checkRefineRetired();
+    this.checkRefineClosing();
+  }
+
+  /** The built-in clean-up's closing is announced, its day has come, or (`null`) nothing is known
+   *  of one any more (tests and the dev pages, docs/dictation.md §3.19). */
+  setRefineClosing(closing: MockRefineClosing | null) {
+    this.refineClosing = closing ?? undefined;
+    this.checkRefineClosing();
+  }
+
   /** From now on another window is in front when a take's text is ready (`false`: the same one
    *  again): with `switched_window = copy_only` the text is copied, and `done`, the history and the
    *  longer dwell say so, as the core does (tests and the dev pages, docs/dictation.md §14.3). */
@@ -2317,6 +2699,11 @@ export class MockBackend implements Backend {
    *  (`null` = no answer). */
   setForegroundApp(app: ForegroundApp | null): void {
     this.foregroundApp = app;
+  }
+
+  /** The icons the preview's computer has from now on (docs/dictation.md §18.12). */
+  setAppIcons(icons: AppIcons): void {
+    this.icons = icons;
   }
 
   updateStatus(): Promise<UpdateStatus> {
@@ -2396,6 +2783,26 @@ export class MockBackend implements Backend {
     return Promise.resolve(structuredClone(this.pasteOutcome));
   }
 
+  /** `ask_insert` (§39.3): the answer on screen goes the way of `overlay_paste`. */
+  askInsert(): Promise<PasteOutcome> {
+    if (this.role === "phone") return pasteFailed("unsupported");
+    const phase = this.state.dictation.phase;
+    return phase.phase === "replied" ? this.overlayPaste(phase.text) : pasteFailed("invalid");
+  }
+
+  /** What the next question is answered with (docs/dictation.md §39.3): text shown, or with
+   *  `replace` put in the selection's place when there is one. A `truncated` one is shown as far as
+   *  it came, and never replaces anything; one that is `unasked` is shown, for the user to put in the
+   *  selection's place. */
+  setAskReply(reply: {
+    text: string;
+    replace?: boolean;
+    truncated?: boolean;
+    unasked?: boolean;
+  }): void {
+    this.askReply = { replace: false, truncated: false, unasked: false, ...reply };
+  }
+
   /** `overlay_drag` (docs/dictation.md §38): the drag's messages are kept; the shell, which this
    *  mock does not have, would move the window and save the place (`simulatePillDropped`). */
   overlayDrag(
@@ -2414,6 +2821,17 @@ export class MockBackend implements Backend {
   /** `overlay_movable` (§38). */
   overlayMovable(): Promise<boolean> {
     return Promise.resolve(this.movable);
+  }
+
+  /** `overlay_resize` (§39.10), answered as on a screen with room for the tallest panel. */
+  overlayResize(height: number, areas?: readonly OverlayArea[]): Promise<OverlayExtent> {
+    if (this.role === "phone") return Promise.reject(new Error("overlay_resize: 手机没有悬浮窗"));
+    this.overlayResizes.push(height);
+    this.overlayAreas = areas ?? this.overlayAreas;
+    return Promise.resolve({
+      height: Math.min(Math.max(Math.ceil(height), OVERLAY_HEIGHT), OVERLAY_MAX_HEIGHT),
+      grows: this.state.settings.overlay === "top" ? "down" : "up",
+    });
   }
 
   /** `settings_window_supported` (docs/frontend.md §4). */
@@ -2440,6 +2858,20 @@ export class MockBackend implements Backend {
     return Promise.resolve();
   }
 
+  /** `link_open`: the shell opens the system's browser, and refuses what is not a web address. */
+  openLink(url: string): Promise<void> {
+    if (!/^https?:\/\/./i.test(url))
+      return Promise.reject(new Error("link_open: not a web address"));
+    this.openedLinks.push(url);
+    return Promise.resolve();
+  }
+
+  /** `page_error`. */
+  pageError(message: string): Promise<void> {
+    this.pageErrors.push(message);
+    return Promise.resolve();
+  }
+
   /** The end of a drag as the desktop shell saves it (`SetOverlayPosition`, §38). */
   simulatePillDropped(position: OverlayPosition): void {
     this.emit({
@@ -2460,18 +2892,6 @@ export class MockBackend implements Backend {
     );
   }
 
-  /** The learn chord (§35) is `hotkey`. */
-  private learnChordIs(hotkey: string): boolean {
-    const learn = this.state.settings.learn_hotkey;
-    return learn != null && mockSameChord(hotkey, learn);
-  }
-
-  /** The home chord (§36) is `hotkey`. */
-  private homeChordIs(hotkey: string): boolean {
-    const home = this.state.settings.home_hotkey;
-    return home != null && mockSameChord(hotkey, home);
-  }
-
   /** Show a learn notice on the pill as the core would after a 从选中文字学习 (§35; the browser
    *  has no selection to copy, so tests and the dev sheet hand it the notice). */
   showLearnNotice(notice: LearnNotice | null): void {
@@ -2490,7 +2910,7 @@ export class MockBackend implements Backend {
     return Promise.resolve();
   }
 
-  /** `open_privacy` (§35): the shell would bring the main window up on 设置 › 隐私. */
+  /** `open_privacy` (§35): the shell would bring the main window up on 设置 › 隐私与数据. */
   openPrivacy(): Promise<void> {
     this.privacyOpens += 1;
     return Promise.resolve();
@@ -2606,9 +3026,7 @@ export class MockBackend implements Backend {
         this.emit({ type: "error", message: "设备当前不在线，消息未发送" });
         return;
       }
-      this.later(MESSAGE_ECHO_MS, () => {
-        this.emit({ type: "message", from: publicKey, body });
-      });
+      this.textsSent.push({ publicKey, body });
     },
     settings_set_relay: (args) => {
       const { url, enabled } = required(args);
@@ -2630,47 +3048,72 @@ export class MockBackend implements Backend {
         follow_system_theme: followSystem,
       });
     },
+    settings_set_system_theme_pair: (args) => {
+      const { pair } = required(args);
+      this.emit({ type: "settings", ...this.state.settings, system_theme_pair: pair });
+    },
     settings_set_hotkey: (args) => {
       const { hotkey } = required(args);
-      // Mirrors voltip_core::Hotkey: at least one modifier and exactly one key; never the edit chord.
-      const problem = mockChordProblem(hotkey);
-      if (problem !== undefined) {
-        this.emit({ type: "error", message: `hotkey: ${hotkey} ${problem}` });
-        return;
-      }
-      const edit = this.state.settings.edit_hotkey;
-      if (edit !== null && mockSameChord(hotkey, edit)) {
-        this.emit({
-          type: "error",
-          message: `hotkey: ${hotkey} 已用作「编辑选中文本」的快捷键`,
-        });
-        return;
-      }
-      const copyLast = this.state.settings.copy_last_hotkey;
-      if (copyLast != null && mockSameChord(hotkey, copyLast)) {
-        this.emit({
-          type: "error",
-          message: `hotkey: ${hotkey} 已用作「复制上一条结果」的快捷键`,
-        });
-        return;
-      }
-      if (this.learnChordIs(hotkey)) {
-        this.emit({ type: "error", message: `hotkey: ${hotkey} 已用作「从选中文字学习」的快捷键` });
-        return;
-      }
-      if (this.homeChordIs(hotkey)) {
-        this.emit({ type: "error", message: `hotkey: ${hotkey} 已用作「家居」的快捷键` });
-        return;
-      }
-      this.emit({ type: "settings", ...this.state.settings, hotkey });
-      this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+      // Mirrors voltip_core::Hotkey: at least one modifier and exactly one key, and no other chord
+      // of the app.
+      this.setChord("hotkey", hotkey);
     },
     settings_set_solo_key: (args) => {
       // Mirrors `SetSoloKey` (docs/dictation.md §13.1): any key is stored; the shell then says
-      // whether this session can watch it.
+      // whether this session can watch it. The second key of a translation or a question is
+      // refused: it cannot join itself. The assistant's follows while it is the recommended one.
       const { key } = required(args);
-      this.emit({ type: "settings", ...this.state.settings, solo_key: key });
+      const askCombo = askComboFor(this.state.settings, key);
+      const next: Settings = {
+        ...this.state.settings,
+        solo_key: key,
+        ...(askCombo === undefined ? {} : { ask_combo: askCombo }),
+      };
+      const refused = comboRefusal(next, "solo_key");
+      if (refused !== undefined) {
+        this.emit({ type: "error", message: refused });
+        return;
+      }
+      this.emit({ type: "settings", ...next });
       this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+    },
+    settings_set_mode_keys: (args) => {
+      // Mirrors `SetModeKeys` (docs/dictation.md §39.4): all four are checked together, so a
+      // clash changes none of them.
+      this.setModeKeys(this.state.settings, required(args));
+    },
+    settings_apply_recommended_keys: () => {
+      // Mirrors `ApplyRecommendedKeys` (§39.5): only the activation, the lone key and the four
+      // keys of the translation and the question change.
+      if (this.role === "phone") {
+        this.emit({ type: "error", message: "hotkey: 此设备没有推荐按键" });
+        return;
+      }
+      const { activation, solo_key, translate_combo, ask_combo } = MOCK_RECOMMENDED_KEYS;
+      this.setModeKeys(
+        { ...this.state.settings, activation, solo_key },
+        {
+          translateCombo: translate_combo,
+          askCombo: ask_combo,
+          translateHotkey: null,
+          askHotkey: null,
+        },
+      );
+    },
+    settings_set_translate_targets: (args) => {
+      const { targets, current } = required(args);
+      this.setTranslateTargets("translate_targets", targets, current);
+    },
+    translate_target_set: (args) => {
+      const { target } = required(args);
+      this.setTranslateTargets("translate_target", this.state.settings.translate_targets, target);
+    },
+    take_switch_kind: (args) => {
+      const refused = this.switchTake(required(args).kind);
+      if (refused !== undefined) this.simulateSwitchRefused(refused);
+    },
+    settings_set_overlay_style: (args) => {
+      this.emit({ type: "settings", ...this.state.settings, overlay_style: required(args).style });
     },
     settings_set_microphone: (args) => {
       // Mirrors `SetMicrophone`: a device id of 1–1024 bytes or `null` (the default input); the
@@ -2721,153 +3164,20 @@ export class MockBackend implements Backend {
       });
     },
     settings_set_edit_hotkey: (args) => {
-      // Mirrors `SetEditHotkey` (docs/dictation.md §19): the same validation, never the dictation
-      // chord, `null` switches the key off.
-      const { hotkey } = required(args);
-      if (hotkey !== null) {
-        const problem = mockChordProblem(hotkey);
-        if (problem !== undefined) {
-          this.emit({ type: "error", message: `hotkey: ${hotkey} ${problem}` });
-          return;
-        }
-        if (mockSameChord(hotkey, this.state.settings.hotkey)) {
-          this.emit({
-            type: "error",
-            message: `edit_hotkey: ${hotkey} 已用作听写快捷键`,
-          });
-          return;
-        }
-        const copyLast = this.state.settings.copy_last_hotkey;
-        if (copyLast != null && mockSameChord(hotkey, copyLast)) {
-          this.emit({
-            type: "error",
-            message: `edit_hotkey: ${hotkey} 已用作「复制上一条结果」的快捷键`,
-          });
-          return;
-        }
-        if (this.learnChordIs(hotkey)) {
-          this.emit({
-            type: "error",
-            message: `edit_hotkey: ${hotkey} 已用作「从选中文字学习」的快捷键`,
-          });
-          return;
-        }
-        if (this.homeChordIs(hotkey)) {
-          this.emit({ type: "error", message: `edit_hotkey: ${hotkey} 已用作「家居」的快捷键` });
-          return;
-        }
-      }
-      this.emit({
-        type: "settings",
-        ...this.state.settings,
-        edit_hotkey: hotkey,
-      });
-      this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+      // Mirrors `SetEditHotkey` (docs/dictation.md §19): `null` switches the key off.
+      this.setChord("edit_hotkey", required(args).hotkey);
     },
     settings_set_copy_last_hotkey: (args) => {
-      // Mirrors `SetCopyLastHotkey` (docs/dictation.md §28): validated like the dictation chord,
-      // never the dictation's or the voice edit's; `null` assigns none.
-      const { hotkey } = required(args);
-      if (hotkey !== null) {
-        const problem = mockChordProblem(hotkey);
-        if (problem !== undefined) {
-          this.emit({ type: "error", message: `hotkey: ${hotkey} ${problem}` });
-          return;
-        }
-        if (mockSameChord(hotkey, this.state.settings.hotkey)) {
-          this.emit({ type: "error", message: `copy_last_hotkey: ${hotkey} 已用作听写快捷键` });
-          return;
-        }
-        const edit = this.state.settings.edit_hotkey;
-        if (edit !== null && mockSameChord(hotkey, edit)) {
-          this.emit({
-            type: "error",
-            message: `copy_last_hotkey: ${hotkey} 已用作「编辑选中文本」的快捷键`,
-          });
-          return;
-        }
-        if (this.learnChordIs(hotkey)) {
-          this.emit({
-            type: "error",
-            message: `copy_last_hotkey: ${hotkey} 已用作「从选中文字学习」的快捷键`,
-          });
-          return;
-        }
-        if (this.homeChordIs(hotkey)) {
-          this.emit({
-            type: "error",
-            message: `copy_last_hotkey: ${hotkey} 已用作「家居」的快捷键`,
-          });
-          return;
-        }
-      }
-      const { copy_last_hotkey: _old, ...rest } = this.state.settings;
-      this.emit({
-        type: "settings",
-        ...rest,
-        ...(hotkey === null ? {} : { copy_last_hotkey: hotkey }),
-      });
-      this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+      // Mirrors `SetCopyLastHotkey` (docs/dictation.md §28): `null` assigns none.
+      this.setChord("copy_last_hotkey", required(args).hotkey);
     },
     settings_set_learn_hotkey: (args) => {
-      // Mirrors `SetLearnHotkey` (docs/dictation.md §35): validated like the dictation chord, never
-      // one of the other three; `null` assigns none.
-      const { hotkey } = required(args);
-      if (hotkey !== null) {
-        const problem = mockChordProblem(hotkey);
-        if (problem !== undefined) {
-          this.emit({ type: "error", message: `hotkey: ${hotkey} ${problem}` });
-          return;
-        }
-        const taken: [string | null | undefined, string][] = [
-          [this.state.settings.hotkey, "听写快捷键"],
-          [this.state.settings.edit_hotkey, "「编辑选中文本」的快捷键"],
-          [this.state.settings.copy_last_hotkey, "「复制上一条结果」的快捷键"],
-          [this.state.settings.home_hotkey, "「家居」的快捷键"],
-        ];
-        const clash = taken.find(([chord]) => chord != null && mockSameChord(hotkey, chord));
-        if (clash !== undefined) {
-          this.emit({ type: "error", message: `learn_hotkey: ${hotkey} 已用作${clash[1]}` });
-          return;
-        }
-      }
-      const { learn_hotkey: _old, ...rest } = this.state.settings;
-      this.emit({
-        type: "settings",
-        ...rest,
-        ...(hotkey === null ? {} : { learn_hotkey: hotkey }),
-      });
-      this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+      // Mirrors `SetLearnHotkey` (docs/dictation.md §35): `null` assigns none.
+      this.setChord("learn_hotkey", required(args).hotkey);
     },
     settings_set_home_hotkey: (args) => {
-      // Mirrors `SetHomeHotkey` (docs/dictation.md §36): validated like the dictation chord, never
-      // one of the other four; `null` assigns none.
-      const { hotkey } = required(args);
-      if (hotkey !== null) {
-        const problem = mockChordProblem(hotkey);
-        if (problem !== undefined) {
-          this.emit({ type: "error", message: `hotkey: ${hotkey} ${problem}` });
-          return;
-        }
-        const taken: [string | null | undefined, string][] = [
-          [this.state.settings.hotkey, "听写快捷键"],
-          [this.state.settings.edit_hotkey, "「编辑选中文本」的快捷键"],
-          [this.state.settings.copy_last_hotkey, "「复制上一条结果」的快捷键"],
-          [this.state.settings.learn_hotkey, "「从选中文字学习」的快捷键"],
-        ];
-        const clash = taken.find(([chord]) => chord != null && mockSameChord(hotkey, chord));
-        if (clash !== undefined) {
-          this.emit({ type: "error", message: `home_hotkey: ${hotkey} 已用作${clash[1]}` });
-          return;
-        }
-      }
-      const { home_hotkey: _old, ...rest } = this.state.settings;
-      this.emit({
-        type: "settings",
-        ...rest,
-        ...(hotkey === null ? {} : { home_hotkey: hotkey }),
-      });
-      this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+      // Mirrors `SetHomeHotkey` (docs/dictation.md §36): `null` assigns none.
+      this.setChord("home_hotkey", required(args).hotkey);
     },
     learn_notice_accept: (args) => {
       // Mirrors `LearnNoticeAccept` (§35): the notice's pairs through the batch 加入词典.
@@ -3096,60 +3406,18 @@ export class MockBackend implements Backend {
       const { session } = required(args);
       if (session !== this.state.dictation.session) return;
       const phase = this.state.dictation.phase.phase;
-      // The terminal phases (`DictationPhase::is_terminal`): a home take's answer is one (§36).
-      if (phase !== "done" && phase !== "answered" && phase !== "failed" && phase !== "cancelled")
-        return;
+      // The terminal phases (`DictationPhase::is_terminal`): a home take's answer (§36) and a
+      // question's (§39.3) are two of them.
+      if (phase === "idle" || phase === "listening" || phase === "processing") return;
       this.clearDictationTimers();
       this.pinned = undefined;
       this.emitPhase({ phase: "idle" });
     },
     settings_set_engines: (args) => {
-      const { engines } = required(args);
-      // Mirrors `SetEngines`: an unknown local model id is refused, nothing changes.
-      if (engines.local_model != null && !this.catalogueRow(engines.local_model)) {
-        this.emit({
-          type: "error",
-          message: `engines: 未知的本地模型 ${engines.local_model}`,
-        });
-        return;
-      }
-      // Mirrors `SetEngines` (docs/dictation.md §3.7): only the custom provider chooses its
-      // clean-up interface.
-      for (const [id, choice] of Object.entries(engines.providers ?? {})) {
-        if (
-          id !== "custom" &&
-          (choice?.llm_api !== undefined || choice?.llm_reasoning !== undefined)
-        ) {
-          this.emit({ type: "error", message: `${id}.llm_api: 只有自定义服务商可以选择接口类型` });
-          return;
-        }
-      }
-      // docs/dictation.md §2: a number of ms the settings page takes, as the core checks; a
-      // number already saved (a settings file edited by hand) stays.
-      if (
-        engines.done_dwell_ms !== this.state.settings.engines.done_dwell_ms &&
-        (engines.done_dwell_ms < DONE_DWELL_MS_RANGE.min ||
-          engines.done_dwell_ms > DONE_DWELL_MS_RANGE.max)
-      ) {
-        this.emit({
-          type: "error",
-          message: `done_dwell_ms: 插入后提示显示时长须在 ${DONE_DWELL_MS_RANGE.min}–${DONE_DWELL_MS_RANGE.max} 毫秒之间`,
-        });
-        return;
-      }
-      const settings: Settings = {
-        ...this.state.settings,
-        engines: { ...engines },
-      };
-      this.emit({ type: "settings", ...settings });
-      this.emit({ type: "engines", ...this.resolveEngines(settings.engines) });
-      this.emit({ type: "models", models: this.modelsFor(settings.engines) });
-      // §28: 识别结果卡片常驻 switched off, a card that stays leaves after its usual time from now.
-      if (!settings.engines.result_cards_stay && this.pinned !== undefined) {
-        const { ms, session } = this.pinned;
-        this.pinned = undefined;
-        this.dwell(ms, session);
-      }
+      this.setEngines(required(args).engines);
+    },
+    settings_patch_engines: (args) => {
+      this.setEngines(applyEnginePatch(this.state.settings.engines, required(args).patch));
     },
     model_download: (args) => {
       this.downloadModel(required(args).id);
@@ -3367,13 +3635,23 @@ export class MockBackend implements Backend {
       }
     },
     settings_set_overlay: (args) => {
-      const { placement } = required(args);
-      // Mirrors `SetOverlay`: a placement clears the place the pill was dragged to (§38).
+      const { placement, position } = required(args);
+      // Mirrors `SetOverlay`: a placement clears the place the pill was dragged to (§38), unless
+      // the command names one.
       const { overlay_position: _dropped, ...settings } = this.state.settings;
-      this.emit({ type: "settings", ...settings, overlay: placement });
+      this.emit({
+        type: "settings",
+        ...settings,
+        overlay: placement,
+        ...(position === undefined ? {} : { overlay_position: structuredClone(position) }),
+      });
     },
     hotkey_edge: (args) => {
-      this.hotkeyEdge(required(args));
+      const edge = required(args);
+      // The shell reports the key as well; what a listener does about a release comes after it.
+      if (edge.pressed) this.keyReported(edge);
+      this.hotkeyEdge(edge);
+      if (!edge.pressed) this.keyReported(edge);
     },
     settings_set_activation: (args) => {
       const { activation, holdThresholdMs, extraRecordingMs } = required(args);
@@ -3777,6 +4055,38 @@ export class MockBackend implements Backend {
       if (this.state.refine_notice !== undefined)
         this.emit({ type: "refine_notice", notice: null });
     },
+    // docs/dictation.md §3.19: closed for good, in `settings.json`; nothing to close otherwise.
+    refine_retired_close: () => {
+      if (this.state.refine_retired === undefined) return;
+      this.emit({ type: "settings", ...this.state.settings, refine_retired_seen: true });
+    },
+    // docs/dictation.md §3.19: only forward, and only with a closing to be reminded of. It is in
+    // `settings.json`, like the engines.
+    refine_reminder: (args) => {
+      const { reminder } = required(args);
+      const { refine_reminder: told = "unseen" } = this.state.settings;
+      const further = REFINE_REMINDERS.indexOf(reminder) > REFINE_REMINDERS.indexOf(told);
+      if (this.state.refine_closing === undefined || !further) return;
+      if (this.settingsFailure !== undefined) {
+        this.emit({ type: "error", message: this.settingsFailure });
+        return;
+      }
+      this.emit({ type: "settings", ...this.state.settings, refine_reminder: reminder });
+    },
+    // docs/dictation.md §15.1: cleared for good; nothing to clear for anyone but a new install.
+    setup_guide_close: () => {
+      if (this.state.settings.setup_guide_pending !== true) return;
+      this.emit({ type: "settings", ...this.state.settings, setup_guide_pending: undefined });
+    },
+    // docs/dictation.md §39.5: closed for good.
+    keys_notice_dismiss: () => {
+      if (this.state.settings.keys_notice !== true) return;
+      this.emit({ type: "settings", ...this.state.settings, keys_notice: undefined });
+    },
+    // docs/dictation.md §3.19: run by `invoke`, which rejects with what the core refused.
+    core_commit: (args) => {
+      this.committing = required(args).command;
+    },
     // docs/dictation.md §27: the preview's service answers at once with what it has.
     usage_refresh: () => {
       this.emit({ type: "usage", ...this.state.usage });
@@ -3984,7 +4294,20 @@ export class MockBackend implements Backend {
 
   /** `simulateRefineFailure`: how the next takes' clean-up fails, if it does. */
   private refineFailure: RefineFailure | undefined;
+  /** A take of this run said that no AI service is set up (`DictationEngine::setup_told`). */
+  private setupTold = false;
   private keyStoreFailure: string | undefined;
+  private settingsFailure: string | undefined;
+  private unanswered: CommittedCommand["command"] | undefined;
+  /** The built-in clean-up `setBuiltinRefine(true)` brings back. */
+  private readonly builtinLlm: BuiltInService | undefined;
+  /** What is known of the built-in clean-up's closing (`setRefineClosing`). */
+  private refineClosing: MockRefineClosing | undefined;
+  /** What the command a form waits for was refused with (`core_commit`): said by the form, not by
+   *  an `error` event. */
+  private refusals: string[] | undefined;
+  /** The command `core_commit` carried, until `invoke` runs it. */
+  private committing: CommittedCommand | undefined;
   private windowSwitched = false;
   private pasteRefused = false;
   private portalUnavailable = false;
@@ -4277,9 +4600,9 @@ export class MockBackend implements Backend {
     };
   }
 
-  /** 试一试 (`presets_try`): refused at once without a clean-up, like the core; otherwise the
+  /** 试运行 (`presets_try`): refused at once without a clean-up, like the core; otherwise the
    *  canned clean-up answers after `MOCK_REFINE_MS`. Nothing is saved or recorded. */
-  /** `CoreCommand::HistoryProcess` (docs/dictation.md §22): a part every `MOCK_REFINE_MS`, 要点纪要
+  /** `CoreCommand::HistoryProcess` (docs/dictation.md §22): a part every `MOCK_REFINE_MS`, 要点整理
    *  one request more when it has several parts, then the result stored with the entry. */
   private processEntry(requestId: number, id: string, preset: string) {
     const event = (state: ProcessState) => {
@@ -4287,7 +4610,7 @@ export class MockBackend implements Backend {
     };
     const entry = this.history.find((e) => e.id === id);
     if (!this.state.engines.refine_ready)
-      return event({ state: "failed", reason: MOCK_PROCESS_UNCONFIGURED });
+      return event({ state: "failed", reason: this.aiPageNamed(MOCK_PROCESS_UNCONFIGURED) });
     if (entry === undefined) return event({ state: "failed", reason: MOCK_PROCESS_ENTRY_GONE });
     const resolved = resolvePreset(preset, this.state.presets).preset;
     const parts = Math.max(1, Math.ceil(Array.from(entry.text).length / MOCK_PART_MAX_CHARS));
@@ -4324,13 +4647,20 @@ export class MockBackend implements Backend {
     });
   }
 
+  /** The core names the page as the platform's app does: a phone has it under its settings. */
+  private aiPageNamed(message: string): string {
+    return this.role === "phone"
+      ? message.replace("「AI 与模型」的", "「设置 › AI 与模型」的")
+      : message;
+  }
+
   private tryPreset(id: number, trial: PresetTrial, text: string) {
     const engines = this.state.engines;
     if (!engines.refine_ready) {
       this.emit({
         type: "preset_try",
         id,
-        outcome: { status: "failed", reason: PRESET_TRY_UNCONFIGURED },
+        outcome: { status: "failed", reason: this.aiPageNamed(PRESET_TRY_UNCONFIGURED) },
       });
       return;
     }
@@ -4347,6 +4677,12 @@ export class MockBackend implements Backend {
       this.emit({ type: "preset_try", id, outcome });
     }, MOCK_REFINE_MS);
     this.probeTimers.add(handle);
+  }
+
+  /** Why a take that asked for the clean-up goes in as recognised: no service can run it, else what
+   *  `simulateRefineFailure` set. */
+  private takeRefineFailure(ready: boolean): RefineFailure | undefined {
+    return ready ? this.refineFailure : "unconfigured";
   }
 
   /** The take's preset as the status and the history name it (the core's `take_preset`): the
@@ -4435,7 +4771,30 @@ export class MockBackend implements Backend {
     if (this.role === "desktop" && name === "phone_share_text") throw new Error(SHARE_UNAVAILABLE);
     const payload: CommandArgs[C] | undefined = args[0];
     this.handlers[name](payload);
+    const { committing } = this;
+    this.committing = undefined;
+    if (committing !== undefined) await this.commit(committing);
     await Promise.resolve();
+  }
+
+  /** `Bridge::commit` (docs/dictation.md §3.19): the command runs through `invoke` (so a test sees
+   *  it there), and what the core refused it with is this call's error. */
+  private async commit(command: CommittedCommand): Promise<void> {
+    if (command.command === this.unanswered) throw new Error(MOCK_UNANSWERED);
+    const refusals: string[] = [];
+    this.refusals = refusals;
+    try {
+      if (command.command === "provider_key_set") {
+        const { command: name, ...args } = command;
+        await this.invoke(name, args);
+      } else {
+        const { command: name, ...args } = command;
+        await this.invoke(name, args);
+      }
+    } finally {
+      this.refusals = undefined;
+    }
+    if (refusals[0] !== undefined) throw new Error(refusals[0]);
   }
 
   // ---- remote-side simulation ------------------------------------------------------------------
@@ -4493,7 +4852,7 @@ export class MockBackend implements Backend {
   }
 
   /** The selected model of `kind` failed and is skipped until `retryAtMs` (docs/dictation.md
-   *  §3.14: 服务出错时也改用候补). */
+   *  §3.14: 服务出错时也改用备用模型). */
   simulateServiceFailed(kind: ServiceKind, retryAtMs: number) {
     this.quotaOut.set(kind, retryAtMs);
     this.failedOut.add(kind);
@@ -4546,6 +4905,12 @@ export class MockBackend implements Backend {
 
   simulateError(message: string) {
     this.emit({ type: "error", message });
+  }
+
+  /** A second key or the pill asked for another purpose and did not get it (§39.4): the one event
+   *  the core sends for it. */
+  simulateSwitchRefused(reason: SwitchRefusal) {
+    this.emit({ type: "error", message: MOCK_SWITCH_REFUSALS[reason], switch_refused: reason });
   }
 
   /** Stop every timer; call from test teardown or when the app unmounts. */
@@ -5110,6 +5475,11 @@ export class MockBackend implements Backend {
     });
   }
 
+  /** `feedback_log`. */
+  feedbackLog(): Promise<FeedbackLog | null> {
+    return Promise.resolve(this.appLog === null ? null : { ...this.appLog });
+  }
+
   feedbackSubmit(draft: FeedbackDraft): Promise<FeedbackReceipt> {
     const message = draft.message.trim();
     const contact = draft.contact?.trim() ?? "";
@@ -5128,7 +5498,7 @@ export class MockBackend implements Backend {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.probeTimers.delete(timer);
-        if (failure !== "configured" && failure !== "attachments") {
+        if (failure !== "configured" && failure !== "attachments" && failure !== "log_lost") {
           reject(new Error(failure));
           return;
         }
@@ -5140,7 +5510,11 @@ export class MockBackend implements Backend {
         // The report went out: the shell forgets its files, uploaded or not.
         for (const id of ids) void this.feedbackAttachmentRemove(id);
         if (failure === "attachments") reject(new Error(failure));
-        else resolve({ id: `feedback-${this.feedbackSent.length}` });
+        else
+          resolve({
+            id: `feedback-${this.feedbackSent.length}`,
+            log: !(failure === "log_lost" && draft.log === true),
+          });
       }, MOCK_FEEDBACK_MS);
       this.probeTimers.add(timer);
     });
@@ -5183,6 +5557,12 @@ export class MockBackend implements Backend {
   /** `feedback_attachments_clear`. */
   feedbackAttachmentsClear(): Promise<void> {
     this.feedbackStaged.length = 0;
+    return Promise.resolve();
+  }
+
+  /** `logs_open`. */
+  logsOpen(): Promise<void> {
+    this.logsOpened += 1;
     return Promise.resolve();
   }
 
@@ -5295,6 +5675,66 @@ export class MockBackend implements Backend {
 
   // ---- dictation simulation ----------------------------------------------------------------------
 
+  /** Mirrors `SetEngines`, which `PatchEngines` ends in too: the checks, then the new settings with
+   *  what follows from them. */
+  private setEngines(engines: EngineSettings) {
+    if (this.settingsFailure !== undefined) {
+      this.emit({ type: "error", message: this.settingsFailure });
+      return;
+    }
+    // Mirrors `SetEngines`: an unknown local model id is refused, nothing changes.
+    if (engines.local_model != null && !this.catalogueRow(engines.local_model)) {
+      this.emit({
+        type: "error",
+        message: `engines: 未知的本地模型 ${engines.local_model}`,
+      });
+      return;
+    }
+    // Mirrors `SetEngines` (docs/dictation.md §3.7): only the custom provider chooses its
+    // clean-up interface.
+    for (const [id, choice] of Object.entries(engines.providers ?? {})) {
+      if (
+        id !== "custom" &&
+        (choice?.llm_api !== undefined || choice?.llm_reasoning !== undefined)
+      ) {
+        this.emit({ type: "error", message: `${id}.llm_api: 只有自定义服务商可以选择接口类型` });
+        return;
+      }
+    }
+    // Mirrors `SetEngines` (docs/dictation.md §21.7): 输出语言 is a language code or `source`.
+    const output = cleanOutputLanguage(engines.output_language ?? "");
+    if (typeof output === "object") {
+      this.emit({ type: "error", message: `output_language: ${output.refused}` });
+      return;
+    }
+    // docs/dictation.md §2: a number of ms the settings page takes, as the core checks; a
+    // number already saved (a settings file edited by hand) stays.
+    if (
+      engines.done_dwell_ms !== this.state.settings.engines.done_dwell_ms &&
+      (engines.done_dwell_ms < DONE_DWELL_MS_RANGE.min ||
+        engines.done_dwell_ms > DONE_DWELL_MS_RANGE.max)
+    ) {
+      this.emit({
+        type: "error",
+        message: `done_dwell_ms: 写入后提示显示时长须在 ${DONE_DWELL_MS_RANGE.min}–${DONE_DWELL_MS_RANGE.max} 毫秒之间`,
+      });
+      return;
+    }
+    const settings: Settings = {
+      ...this.state.settings,
+      engines: { ...engines },
+    };
+    this.emit({ type: "settings", ...settings });
+    this.emit({ type: "engines", ...this.resolveEngines(settings.engines) });
+    this.emit({ type: "models", models: this.modelsFor(settings.engines) });
+    // §28: 识别结果卡片常驻 switched off, a card that stays leaves after its usual time from now.
+    if (!settings.engines.result_cards_stay && this.pinned !== undefined) {
+      const { ms, session } = this.pinned;
+      this.pinned = undefined;
+      this.dwell(ms, session);
+    }
+  }
+
   /** Resolve the settings against the pretend built-in service and the stored keys, exactly as
    *  the core reports them (`resolveEngineStatus`, shared with nothing else: the real app asks
    *  the core). */
@@ -5351,6 +5791,7 @@ export class MockBackend implements Backend {
       this.takeSource = undefined;
       this.takeRecording = undefined;
       this.takeRetake = false;
+      this.takeHasSelection = false;
     }
     if (phase.phase !== "listening" && phase.phase !== "processing") this.takeSegments = undefined;
     const context = this.takeContext === undefined ? {} : { context: this.takeContext };
@@ -5360,6 +5801,7 @@ export class MockBackend implements Backend {
     const segments = this.takeSegments === undefined ? {} : { segments: this.takeSegments };
     const recording = this.takeRecording === undefined ? {} : { recording: this.takeRecording };
     const retake = this.takeRetake ? { retake: true } : {};
+    const hasSelection = this.takeHasSelection ? { has_selection: true } : {};
     this.emit({
       type: "dictation",
       session,
@@ -5372,6 +5814,7 @@ export class MockBackend implements Backend {
       ...segments,
       ...recording,
       ...retake,
+      ...hasSelection,
     });
   }
 
@@ -5763,6 +6206,7 @@ export class MockBackend implements Backend {
       duration_ms: durationMs,
       bytes: Math.max(44, Math.round((durationMs / 1000) * perSecond)),
       ...(long ? { format: "opus" as const } : {}),
+      ...(this.takeKind === "dictation" ? {} : { kind: this.takeKind }),
       ...(app === undefined ? {} : { app }),
       status: { kind: "pending" },
     };
@@ -5830,6 +6274,8 @@ export class MockBackend implements Backend {
     this.pinned = undefined;
     const session = this.state.dictation.session + 1;
     this.takeKind = "dictation";
+    this.takeDriver = "dictation";
+    this.takeHasSelection = false;
     this.takeMode = "whole_take";
     this.injectedChars = 0;
     this.takeModeError = undefined;
@@ -5848,12 +6294,21 @@ export class MockBackend implements Backend {
       recording.app === undefined
         ? undefined
         : { app: recording.app, ...(scene === undefined ? {} : { scene: sceneRefOf(scene) }) };
+    // §39.2: a translation's recording is translated again, unless no clean-up was chosen for it.
+    const target =
+      recording.kind === "translate" && models.refine?.kind !== "off"
+        ? this.state.settings.translate_target
+        : undefined;
+    if (target !== undefined) this.takeKind = "translate";
     // A chosen clean-up (or none) wins over the scene's, as a chosen model does (§26.4).
     const refine =
-      models.refine === undefined
+      target !== undefined ||
+      (models.refine === undefined
         ? (scene?.overrides.refine_enabled ?? engines.refine_enabled)
-        : models.refine.kind === "remote";
-    const refineFailure = refine ? this.refineFailure : undefined;
+        : models.refine.kind === "remote");
+    const refineFailure = refine
+      ? this.takeRefineFailure(engines.refine_ready || models.refine !== undefined)
+      : undefined;
     const polished = refine && refineFailure === undefined;
     const startedAt = this.now();
     this.emitPhase(
@@ -5869,10 +6324,20 @@ export class MockBackend implements Backend {
       if (this.state.dictation.session !== session) return;
       const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
       const corrected = vocabulary.correct(MOCK_DICTATION_RAW);
-      const refined = polished ? vocabulary.correct(MOCK_DICTATION_TEXT).text : corrected.text;
+      const written =
+        target === undefined
+          ? vocabulary.correct(MOCK_DICTATION_TEXT).text
+          : mockTranslation(target);
+      const refined = polished ? written : corrected.text;
       const ruled = vocabulary.applyRules(refined);
       const text = ruled.text;
       const preset = polished ? this.resolveTakePreset() : undefined;
+      if (target !== undefined && !polished) {
+        const { asr_model } = engines;
+        const ms = recording.duration_ms;
+        this.failTranslation(corrected.text, MOCK_DICTATION_RAW, { asr_model }, ms, refineFailure);
+        return;
+      }
       const hits = { corrections: corrected.hits, rules: ruled.hits };
       const entry: HistoryEntry = {
         id: this.uuid(),
@@ -5886,6 +6351,7 @@ export class MockBackend implements Backend {
         ...(refineFailure === "rate_limited" ||
         refineFailure === "quota" ||
         refineFailure === "truncated" ||
+        refineFailure === "closed" ||
         refineFailure === "failed"
           ? { refine_error: MOCK_REFINE_FAILED }
           : {}),
@@ -5898,7 +6364,8 @@ export class MockBackend implements Backend {
         ...(this.takeContext === undefined ? {} : { app: this.takeContext.app }),
         ...(scene === undefined ? {} : { scene: this.takeContext?.scene ?? sceneRefOf(scene) }),
         ...(preset === undefined ? {} : { preset }),
-        kind: "dictation",
+        ...(target === undefined ? {} : { output_language: target }),
+        kind: this.takeKind,
       };
       this.recordHistory(entry);
       this.settleRecording({ kind: "recognized", entry: entry.id });
@@ -5915,14 +6382,17 @@ export class MockBackend implements Backend {
         ...(polished ? { refine_ms: MOCK_REFINE_MS } : {}),
         ...(refineFailure === undefined
           ? {}
-          : { refine_failure: refineFailure, refine_error: MOCK_REFINE_FAILED }),
+          : {
+              refine_failure: refineFailure,
+              ...(refineFailure === "unconfigured" ? {} : { refine_error: MOCK_REFINE_FAILED }),
+            }),
       });
-      // 重新识别 copies on purpose: it stays as long as 插入后提示显示时长 says (§2), as in the core.
-      this.dwell(this.doneDwellMs(), session);
+      // 重新识别 copies on purpose: it stays as long as 写入后提示显示时长 says (§2), as in the core.
+      this.dwell(this.doneDwellMs(refineFailure), session);
     };
     this.laterDictation(MOCK_ASR_MS, () => {
       if (this.state.dictation.session !== session) return;
-      if (!refine) {
+      if (!refine || refineFailure === "unconfigured") {
         finish();
         return;
       }
@@ -5984,11 +6454,7 @@ export class MockBackend implements Backend {
           : "whole_take";
     const liveInject = wanted && mode === "live_inject";
     const refine = wanted && !liveInject;
-    const refineFailure = !refine
-      ? undefined
-      : engines.refine_ready
-        ? this.refineFailure
-        : ("unconfigured" as const);
+    const refineFailure = !refine ? undefined : this.takeRefineFailure(engines.refine_ready);
     const polished = refine && refineFailure === undefined;
     const startedAt = this.now();
     this.emit({
@@ -6066,23 +6532,79 @@ export class MockBackend implements Backend {
     });
   }
 
+  /** One of the chord settings (`SetHotkey` and its siblings): validated as a chord and never the
+   *  chord of another function; `null` assigns none (the dictation's always has one). */
+  private setChord(owner: ChordSetting, chord: string | null) {
+    const { settings } = this.state;
+    const refused = chord === null ? undefined : chordRefusal(settings, owner, chord);
+    if (refused !== undefined) {
+      this.emit({ type: "error", message: refused });
+      return;
+    }
+    // The voice edit's is always sent, `null` while it is off; the others are absent then.
+    const next: Settings = { ...settings };
+    if (owner === "edit_hotkey") next.edit_hotkey = chord;
+    else if (chord !== null) next[owner] = chord;
+    else if (owner !== "hotkey") delete next[owner];
+    this.emit({ type: "settings", ...next });
+    this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+  }
+
+  /** `ModeKeys::put_into`: the keys of the translation and the question over `settings`. */
+  private setModeKeys(settings: Settings, keys: SetModeKeysArgs) {
+    const next = withModeKeys(settings, keys);
+    const chord = (owner: "translate_hotkey" | "ask_hotkey") => {
+      const set = next[owner];
+      return set == null ? undefined : chordRefusal(next, owner, set);
+    };
+    const refused =
+      comboRefusal(next, "ask_combo") ?? chord("translate_hotkey") ?? chord("ask_hotkey");
+    if (refused !== undefined) {
+      this.emit({ type: "error", message: refused });
+      return;
+    }
+    this.emit({ type: "settings", ...next });
+    this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
+  }
+
+  /** `SetTranslateTargets` / `SetTranslateTarget` (docs/dictation.md §39.2). */
+  private setTranslateTargets(field: string, targets: readonly string[], current: string) {
+    const checked = checkedTargets(targets, current);
+    if ("refused" in checked) {
+      this.emit({ type: "error", message: `${field}: ${checked.refused}` });
+      return;
+    }
+    this.emit({
+      type: "settings",
+      ...this.state.settings,
+      translate_targets: checked.targets,
+      translate_target: checked.current,
+    });
+  }
+
   /** What the desktop shell reports after (re)registering both chords: the dictation chord, and the
    *  edit chord while it is on; nothing while the recorder holds the keyboard. */
   private hotkeyStatus(capturing: boolean): HotkeyStatus {
     const { hotkey, edit_hotkey, solo_key, copy_last_hotkey, learn_hotkey, home_hotkey } =
       this.state.settings;
+    const { translate_hotkey, ask_hotkey } = this.state.settings;
     return {
       ...(capturing ? {} : { registered: hotkey }),
       ...(capturing || edit_hotkey === null ? {} : { edit_registered: edit_hotkey }),
       ...(capturing || copy_last_hotkey == null ? {} : { copy_last_registered: copy_last_hotkey }),
       ...(capturing || learn_hotkey == null ? {} : { learn_registered: learn_hotkey }),
       ...(capturing || home_hotkey == null ? {} : { home_registered: home_hotkey }),
+      ...(capturing || translate_hotkey == null ? {} : { translate_registered: translate_hotkey }),
+      ...(capturing || ask_hotkey == null ? {} : { ask_registered: ask_hotkey }),
       ...(capturing ? {} : mockSoloStatus(solo_key)),
       pressed: false,
       capturing,
+      // The browser has no input hook: the page records chords by itself.
+      capture_hook: false,
       backend: MOCK_HOTKEY_BACKEND,
       capabilities: { ...MOCK_HOTKEY_CAPABILITIES },
       solo_pressed: false,
+      cancel_key_active: !capturing,
     };
   }
 
@@ -6135,6 +6657,8 @@ export class MockBackend implements Backend {
    *  partials follow (§11), shown in the pill while `preview_source` names whose words they are
    *  (§11.10). */
   private startDictation(kind: TakeKind) {
+    this.takeDriver = kind;
+    this.takeHasSelection = false;
     this.clearDictationTimers();
     this.pinned = undefined;
     this.clearLiveTimers();
@@ -6146,8 +6670,10 @@ export class MockBackend implements Backend {
     this.copiedSelection = undefined;
     // Like the core, the output mode is decided when the take starts (§12) — by the scene the
     // foreground app matches, if any (§18.4): its overrides apply to this take only. A voice edit
-    // (§19) is always one whole take and matches no scene; it keeps the app as its context. A home
-    // take (§36) is one whole take too, asks for no app and matches no scene.
+    // (§19) is always one whole take and matches no scene; it keeps the app as its context, as a
+    // question does (§39.3). A home take (§36) is one whole take too, asks for no app and matches
+    // no scene. A translation (§39.2) is one whole take with its scene, whose output mode it
+    // leaves aside.
     this.takeMode = kind === "dictation" ? this.state.engines.effective_output_mode : "whole_take";
     this.homeSent = false;
     this.injectedChars = 0;
@@ -6163,22 +6689,20 @@ export class MockBackend implements Backend {
     this.takePresetId = this.state.settings.engines.refine_preset;
     this.takePresets = this.state.presets;
     this.takePreset = undefined;
-    // §22: a voice edit's instruction and a home take's command are spoken into the microphone.
-    this.takeSource = kind === "dictation" ? this.state.settings.recording.source : "microphone";
+    // §22: what is typed for the user may come from the computer's sound; an instruction, a home
+    // command and a question are spoken into the microphone.
+    const dictated = kind === "dictation" || kind === "translate";
+    this.takeSource = dictated ? this.state.settings.recording.source : "microphone";
     this.takeSegments = undefined;
     this.takeRecording = undefined;
     this.takeRetake = false;
-    if (kind === "edit" && !this.state.engines.refine_ready) {
-      // §19.4: no LLM, no edit — refused at the press, the microphone never opens.
-      this.emitPhase(
-        {
-          phase: "failed",
-          message: MOCK_EDIT_UNAVAILABLE,
-          code: "edit_unavailable",
-        },
-        session,
-      );
-      this.dwell(MOCK_DICTATION_DWELL_MS, session);
+    const unavailable = this.unavailable(kind);
+    if (unavailable !== undefined) {
+      // §19.4, §39: no LLM, no edit, translation or answer — refused at the press, the microphone
+      // never opens.
+      this.emitPhase({ phase: "failed", ...unavailable }, session);
+      // The pill's card has a button that opens the page where one is set up (§28).
+      this.dwell(MOCK_DICTATION_FAILED_DWELL_MS, session);
       return;
     }
     if (kind === "home" && !this.homeReady()) {
@@ -6196,8 +6720,8 @@ export class MockBackend implements Backend {
       this.foregroundApp === null || kind === "home"
         ? undefined
         : sanitizeForegroundApp(this.foregroundApp);
-    const host = hostOsOf(this.state.identity?.platform ?? "other");
-    if (kind === "edit" && app !== undefined && isTerminalApp(host, app.id)) {
+    this.takeApp = app;
+    if (kind === "edit" && this.inTerminal()) {
       // §19.2: the copy chord is a terminal's interrupt; refused once the probe answered — no
       // copy, no microphone, nothing recorded.
       this.emitPhase(
@@ -6217,24 +6741,8 @@ export class MockBackend implements Backend {
       this.dwell(MOCK_DICTATION_DWELL_MS, session);
       return;
     }
-    // The phone has no probe: its takes run with the scene the user picked
-    // (`settings.pinned_scene`) while the list still has it, like the core (user decision
-    // 2026-10-01).
-    const scene =
-      kind !== "dictation"
-        ? undefined
-        : app !== undefined
-          ? matchScene(this.state.scenes, app)
-          : this.role === "phone"
-            ? this.state.scenes.find((s) => s.id === this.state.settings.pinned_scene)
-            : undefined;
-    this.takeScene = scene;
-    if (app !== undefined)
-      this.takeContext = {
-        app: { id: app.id, name: app.name },
-        ...(scene === undefined ? {} : { scene: sceneRefOf(scene) }),
-      };
-    const mode = scene?.overrides.output_mode;
+    const scene = this.matchTakeScene(kind);
+    const mode = kind === "dictation" ? scene?.overrides.output_mode : undefined;
     if (mode != null) {
       // docs/dictation.md §10.10: a local model that takes whole recordings only serves none of
       // the streaming modes.
@@ -6278,7 +6786,7 @@ export class MockBackend implements Backend {
       },
       session,
     );
-    if (kind === "edit") this.copySelection(session);
+    if (kind === "edit" || (kind === "ask" && !this.inTerminal())) this.copySelection(session);
     this.laterLive(MOCK_MIC_READY_MS, () => {
       if (!this.listeningIn(session)) return;
       const current = this.state.dictation.phase;
@@ -6373,12 +6881,111 @@ export class MockBackend implements Backend {
     });
   }
 
-  /** The edit take's copy at the press (§19.2): nothing (or only blanks) selected and a selection
-   *  over the limit end the take at once, before anything is uploaded. */
+  /** Why a take of `kind` cannot run for want of an AI service, or `undefined`. */
+  private unavailable(kind: TakeKind): { code: DictationFailureCode; message: string } | undefined {
+    if (!polishNeedsSetup(polishService(this.state.engines))) return undefined;
+    switch (kind) {
+      case "edit":
+        return { code: "edit_unavailable", message: MOCK_EDIT_UNAVAILABLE };
+      case "translate":
+        return { code: "translate_unavailable", message: MOCK_TRANSLATE_UNAVAILABLE };
+      case "ask":
+        return { code: "ask_unavailable", message: MOCK_ASK_UNAVAILABLE };
+      case "dictation":
+      case "home":
+        return undefined;
+    }
+  }
+
+  /** A terminal was in front when the take started: its selection is program output (§19.2). */
+  private inTerminal(): boolean {
+    const host = hostOsOf(this.state.identity?.platform ?? "other");
+    return this.takeApp !== undefined && isTerminalApp(host, this.takeApp.id);
+  }
+
+  /** The scene a take of `kind` runs with, by the application it started in, and the context that
+   *  names both. The phone has no probe: its takes run with the scene the user picked
+   *  (`settings.pinned_scene`) while the list still has it, like the core. */
+  private matchTakeScene(kind: TakeKind): Scene | undefined {
+    const app = this.takeApp;
+    const scene =
+      kind !== "dictation" && kind !== "translate"
+        ? undefined
+        : app !== undefined
+          ? matchScene(this.state.scenes, app)
+          : this.role === "phone"
+            ? this.state.scenes.find((s) => s.id === this.state.settings.pinned_scene)
+            : undefined;
+    this.takeScene = scene;
+    if (app !== undefined)
+      this.takeContext = {
+        app: { id: app.id, name: app.name },
+        ...(scene === undefined ? {} : { scene: sceneRefOf(scene) }),
+      };
+    return scene;
+  }
+
+  /** Why the take cannot become one of `kind` (`DictationEngine::check_switch`); `undefined` when it
+   *  can, or is one already. */
+  private switchRefusal(kind: TakeKind): SwitchRefusal | undefined {
+    const phase = this.state.dictation.phase;
+    if (phase.phase !== "listening") return "not_listening";
+    const from = this.takeKind;
+    if (from === kind) return undefined;
+    const switchable: readonly TakeKind[] = SWITCHABLE_TAKE_KINDS;
+    if (!switchable.includes(from) || !switchable.includes(kind)) return "other_kind";
+    if (this.takeRemote !== undefined) return "phone";
+    if (this.now() - phase.started_at > MOCK_IN_MEMORY_MS) return "long";
+    if (this.takeTyped > 0) return "typed";
+    if (this.unavailable(kind) === undefined) return undefined;
+    return kind === "translate" ? "translate_unavailable" : "ask_unavailable";
+  }
+
+  /** `DictationEngine::retarget` (docs/dictation.md §39.4): the recording goes on in the same
+   *  session, for another purpose; the refusal when it cannot, with the take as it was. */
+  private switchTake(kind: TakeKind): SwitchRefusal | undefined {
+    const refused = this.switchRefusal(kind);
+    const phase = this.state.dictation.phase;
+    if (refused !== undefined || phase.phase !== "listening" || this.takeKind === kind)
+      return refused;
+    this.takeKind = kind;
+    this.copiedSelection = undefined;
+    this.takeHasSelection = false;
+    this.matchTakeScene(kind);
+    // A translation and a question take their text from the whole recording; a take that turns back
+    // into a dictation keeps that.
+    if (kind !== "dictation") {
+      this.takeMode = "whole_take";
+      this.takeModeError = undefined;
+      this.takeStreams = false;
+    }
+    const live = phase.live;
+    this.emitPhase(
+      live === undefined
+        ? phase
+        : { ...phase, live: { ...live, streaming: this.takeStreams && live.streaming } },
+    );
+    if (kind === "ask" && !this.inTerminal()) this.copySelection(this.state.dictation.session);
+    return undefined;
+  }
+
+  /** A second key joined the held key (§39.4): the recording its press started turns into `kind`. When
+   *  it cannot, it goes on as it was and the page is told why, as for its own switch; so it is for a
+   *  take this press did not start and that goes on (a phone's, under `hold`). */
+  private keyJoined(purpose: TakeKind, kind: TakeKind) {
+    const own = this.heldKey === purpose && this.takeDriver === purpose;
+    const refused = own ? this.switchTake(kind) : this.switchRefusal(kind);
+    if (refused !== undefined && refused !== "not_listening") this.simulateSwitchRefused(refused);
+  }
+
+  /** The copy of the selection at the press (§19.2): a selection over the limit ends the take at
+   *  once, before anything is uploaded, and so does nothing (or only blanks) selected for a voice
+   *  edit; a question goes on without one (§39.3). */
   private copySelection(session: number) {
     const selection = this.selection;
     this.laterDictation(MOCK_COPY_MS, () => {
-      if (!this.listeningIn(session)) return;
+      const asked = this.takeKind === "ask";
+      if (!this.listeningIn(session) || (!asked && this.takeKind !== "edit")) return;
       const refuse = (code: DictationFailureCode, message: string) => {
         this.clearLiveTimers();
         this.clearExtraStop();
@@ -6386,6 +6993,7 @@ export class MockBackend implements Backend {
         this.dwell(MOCK_DICTATION_DWELL_MS, session);
       };
       if (selection === null || selection.trim().length === 0) {
+        if (asked) return;
         refuse("no_selection", MOCK_NO_SELECTION);
         return;
       }
@@ -6399,6 +7007,10 @@ export class MockBackend implements Backend {
         return;
       }
       this.copiedSelection = selection;
+      if (asked) {
+        this.takeHasSelection = true;
+        this.emitPhase(this.state.dictation.phase);
+      }
     });
   }
 
@@ -6483,8 +7095,16 @@ export class MockBackend implements Backend {
     if (this.takeMode === "streaming_final" || this.takeTyped === 0) this.takeStreams = false;
   }
 
+  /** `pressed` and `solo_pressed` as the desktop shell keeps them: the dictation's own keys. */
+  private keyReported({ source, purpose, joined, pressed }: HotkeyEdgeArgs) {
+    if (source !== "hotkey" || (purpose ?? "dictation") !== "dictation" || joined != null) return;
+    const key = this.state.settings.solo_key === null ? "pressed" : "solo_pressed";
+    this.emit({ type: "hotkey", ...this.state.hotkey, [key]: pressed });
+  }
+
   /** One hotkey edge into the activation machine (docs/dictation.md §13), simplified to what the
-   *  UI can observe: `hold` starts on press and stops on release; `toggle` flips on press and
+   *  UI can observe: `hold` starts on press and stops on release, or on the press that finds a take
+   *  no key holds; `toggle` flips on press and
    *  ignores release; `hold_or_toggle` stops on a release held at least `hold_threshold_ms`,
    *  locks the take on a shorter one (`listening.locked`) and stops on the next press. CLI edges
    *  are exempt from the mode: press toggles, release cancels. Debounce, the release grace and
@@ -6493,27 +7113,45 @@ export class MockBackend implements Backend {
     const at = edge.atMs ?? this.now();
     const phase = this.state.dictation.phase;
     const listening = phase.phase === "listening";
-    // docs/dictation.md §19: one take at a time — while a take of the other kind runs, this key's
-    // edges are dropped (no stop, no pending start).
     const purpose = edge.purpose ?? "dictation";
+    if (edge.joined != null) {
+      this.keyJoined(purpose, edge.joined);
+      return;
+    }
+    const { activation, hold_threshold_ms } = this.state.settings;
+    const wasHeld = this.heldKey;
+    if (!edge.pressed && this.heldKey === purpose) this.heldKey = undefined;
+    // docs/dictation.md §19, §39.4: one take at a time. The key that drives the take ends it; the
+    // main key's press, and the press of the key of the kind the take turned into, end one that no
+    // held key drives. Every other key's edges are dropped (no stop, no pending start).
     const busy = listening || phase.phase === "processing";
-    if (busy && this.state.dictation.kind !== purpose) return;
+    if (busy && this.takeDriver !== purpose) {
+      const ends =
+        edge.pressed &&
+        listening &&
+        (purpose === "dictation" || purpose === this.takeKind) &&
+        (edge.source === "cli" || activation === "toggle" || wasHeld === undefined);
+      if (ends) this.stopDictation();
+      return;
+    }
     if (edge.source === "cli") {
       if (!edge.pressed) this.cancelDictation();
       else if (listening) this.stopDictation();
       else if (phase.phase !== "processing") this.startDictation(purpose);
       return;
     }
-    const { activation, hold_threshold_ms } = this.state.settings;
     if (edge.pressed) {
       if (phase.phase === "listening") {
-        // The second press ends a toggle or a locked take; under hold it is auto-repeat noise.
-        if (activation === "toggle" || (activation === "hold_or_toggle" && phase.locked))
+        // A press ends the take unless the key is held for it: then it is auto-repeat noise. A
+        // phone's is let go of on the phone.
+        if (activation === "toggle" || phase.locked) this.stopDictation();
+        else if (wasHeld === undefined && this.state.dictation.remote === undefined)
           this.stopDictation();
         return;
       }
       if (phase.phase === "processing") return;
       this.pressedAt = at;
+      this.heldKey = purpose;
       this.startDictation(purpose);
       return;
     }
@@ -6571,6 +7209,13 @@ export class MockBackend implements Backend {
       this.finishHome(current.started_at);
       return;
     }
+    if (this.takeKind === "ask") {
+      this.finishAsk(current.started_at);
+      return;
+    }
+    // §39.2: a translation is a dictation whose clean-up always runs and writes in the target
+    // language, the one in use when the recording ends.
+    const target = this.takeKind === "translate" ? this.state.settings.translate_target : undefined;
     this.clearLiveTimers();
     const startedAt = current.started_at;
     const session = this.state.dictation.session;
@@ -6578,11 +7223,15 @@ export class MockBackend implements Backend {
     const stoppedAt = this.now();
     const releasedAt = this.releasedAt ?? stoppedAt;
     this.releasedAt = undefined;
-    // The preview follows the take into processing until the final text replaces it (§11); a
+    // The preview follows the take into processing until the recognised text replaces it (§11); a
     // streaming take's text is what recognised it while it was spoken, also unseen (§11.10).
     const shownLive = current.live;
     const shownText = shownLive === undefined ? "" : livePreviewText(shownLive);
     const carried = shownText.length > 0 ? { preview: shownText } : {};
+    // What was recognised, then what is written, on a pill that shows the words of the take.
+    const shows = engines.preview_source !== undefined;
+    const shownNow = (text: string) =>
+      shows && text.trim().length > 0 ? { preview: text } : carried;
     const live = this.takeLive ?? shownLive;
     const preview = live === undefined ? "" : livePreviewText(live);
     const requested = this.takeMode;
@@ -6598,9 +7247,10 @@ export class MockBackend implements Backend {
     const context = this.takeContext;
     const modeError = this.takeModeError;
     const refine =
-      (scene?.overrides.refine_enabled ?? engines.refine_enabled) && mode !== "live_inject";
+      target !== undefined ||
+      ((scene?.overrides.refine_enabled ?? engines.refine_enabled) && mode !== "live_inject");
     // docs/dictation.md §3.6: a clean-up that ran and was turned down keeps the raw text.
-    const refineFailure = refine ? this.refineFailure : undefined;
+    const refineFailure = refine ? this.takeRefineFailure(engines.refine_ready) : undefined;
     const polished = refine && refineFailure === undefined;
     const asrMs = streaming ? MOCK_FINALIZE_MS : MOCK_ASR_MS;
     const raw = streaming ? preview : MOCK_DICTATION_RAW;
@@ -6650,7 +7300,11 @@ export class MockBackend implements Backend {
       // glossary terms, the rules run last; an emptied text is no speech, nothing is inserted.
       const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
       const corrected = vocabulary.correct(raw);
-      const refined = polished ? vocabulary.correct(MOCK_DICTATION_TEXT).text : corrected.text;
+      const written =
+        target === undefined
+          ? vocabulary.correct(MOCK_DICTATION_TEXT).text
+          : mockTranslation(target);
+      const refined = polished ? written : corrected.text;
       const ruled = vocabulary.applyRules(refined);
       const text = ruled.text;
       // `live_inject` (§12, §14.3): what was not typed goes to the clipboard on its own when
@@ -6679,6 +7333,10 @@ export class MockBackend implements Backend {
         });
         this.settleRecording({ kind: "failed", code: "no_speech", message: MOCK_NO_SPEECH });
         this.dwell(MOCK_DICTATION_DWELL_MS, session);
+        return;
+      }
+      if (target !== undefined && !polished) {
+        this.failTranslation(corrected.text, raw, recognisedBy, durationMs, refineFailure);
         return;
       }
       const hits = { corrections: corrected.hits, rules: ruled.hits };
@@ -6722,7 +7380,10 @@ export class MockBackend implements Backend {
         ...extra,
         ...(refineFailure === undefined
           ? {}
-          : { refine_failure: refineFailure, refine_error: MOCK_REFINE_FAILED }),
+          : {
+              refine_failure: refineFailure,
+              ...(refineFailure === "unconfigured" ? {} : { refine_error: MOCK_REFINE_FAILED }),
+            }),
         ...(switched ? { clipboard_code: "target_changed" as const } : {}),
         ...(refused ? { clipboard_code: "remote_denied" as const } : {}),
         ...(unavailable ? { clipboard_code: "remote_unavailable" as const } : {}),
@@ -6742,6 +7403,7 @@ export class MockBackend implements Backend {
         ...(refineFailure === "rate_limited" ||
         refineFailure === "quota" ||
         refineFailure === "truncated" ||
+        refineFailure === "closed" ||
         refineFailure === "failed"
           ? { refine_error: MOCK_REFINE_FAILED }
           : {}),
@@ -6761,17 +7423,24 @@ export class MockBackend implements Backend {
         ...(context === undefined ? {} : { app: context.app }),
         ...(scene === undefined ? {} : { scene: context?.scene ?? sceneRefOf(scene) }),
         ...(preset === undefined || !polished ? {} : { preset }),
-        kind: "dictation",
+        ...(target === undefined ? {} : { output_language: target }),
+        kind: this.takeKind,
       };
       this.recordHistory(entry);
       this.settleRecording({ kind: "recognized", entry: entry.id });
       if (this.role === "phone") this.phoneClipboard = text;
       this.emitPhase(done);
       const card = switched || refused || unavailable || check === "not_written";
-      this.dwellOrPin(card ? MOCK_DICTATION_FAILED_DWELL_MS : this.doneDwellMs(), session, card);
+      this.dwellOrPin(
+        card ? MOCK_DICTATION_FAILED_DWELL_MS : this.doneDwellMs(refineFailure),
+        session,
+        card,
+      );
     };
     this.laterDictation(asrMs, () => {
       if (this.state.dictation.session !== session) return;
+      const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+      const recognised = vocabulary.correct(raw).text;
       if (mode === "live_inject") {
         // The tail is the last paste; nothing is refined (§12).
         this.emitPhase({
@@ -6779,11 +7448,12 @@ export class MockBackend implements Backend {
           stage: "inserting",
           started_at: stoppedAt,
           stage_started_at: this.now(),
+          ...shownNow(vocabulary.applyRules(recognised).text),
         });
         this.laterDictation(MOCK_FINALIZE_MS, finish);
         return;
       }
-      if (!refine) {
+      if (!refine || refineFailure === "unconfigured") {
         finish();
         return;
       }
@@ -6792,9 +7462,150 @@ export class MockBackend implements Backend {
         stage: "refining",
         started_at: stoppedAt,
         stage_started_at: this.now(),
-        ...carried,
+        ...shownNow(recognised),
       });
       this.laterDictation(MOCK_REFINE_MS, finish);
+    });
+  }
+
+  /** A translation the AI service did not write (docs/dictation.md §39.2): nothing is inserted; the
+   *  failure carries what was said, and the history keeps it with the reason. */
+  private failTranslation(
+    text: string,
+    raw: string,
+    recognisedBy: Pick<HistoryEntry, "asr_model" | "asr_provider">,
+    durationMs: number,
+    failure: RefineFailure | undefined,
+  ) {
+    const context = this.takeContext;
+    const entry: HistoryEntry = {
+      id: this.uuid(),
+      at_ms: this.now(),
+      raw_text: raw,
+      text,
+      refined: false,
+      ...recognisedBy,
+      ...(failure === undefined ? {} : { refine_failure: failure }),
+      duration_ms: durationMs,
+      asr_ms: MOCK_ASR_MS,
+      outcome: { kind: "failed", reason: `translate: ${MOCK_REFINE_FAILED}` },
+      starred: false,
+      mode: "whole_take",
+      ...(context === undefined ? {} : { app: context.app }),
+      ...(context?.scene === undefined ? {} : { scene: context.scene }),
+      kind: "translate",
+    };
+    this.recordHistory(entry);
+    this.settleRecording({ kind: "recognized", entry: entry.id });
+    this.emitPhase({
+      phase: "failed",
+      message: `translate: ${MOCK_REFINE_FAILED}`,
+      code: "translate",
+      text,
+    });
+    this.dwellOrPin(MOCK_DICTATION_FAILED_DWELL_MS, this.state.dictation.session, true);
+  }
+
+  /** A question's pipeline (docs/dictation.md §39.3): transcribing (the question, the dictionary's
+   *  corrections) → refining (the answer) → replied, which stays until it is closed or the next
+   *  take starts; or, when the answer takes the selection's place, inserting → done. A
+   *  `kind: ask` history row either way; no recording is kept. A replacement that was cut off
+   *  changes nothing: failed with `refine`, without a row. */
+  private finishAsk(startedAt: number) {
+    this.clearLiveTimers();
+    const session = this.state.dictation.session;
+    const engines = this.state.engines;
+    const context = this.takeContext;
+    const stoppedAt = this.now();
+    this.releasedAt = undefined;
+    const durationMs = Math.max(0, stoppedAt - startedAt);
+    const stage = (name: ProcessingStage) => {
+      this.emitPhase({
+        phase: "processing",
+        stage: name,
+        started_at: stoppedAt,
+        stage_started_at: this.now(),
+      });
+    };
+    stage("transcribing");
+    this.laterDictation(MOCK_ASR_MS, () => {
+      if (this.state.dictation.session !== session) return;
+      const selection = this.copiedSelection;
+      this.copiedSelection = undefined;
+      const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+      const question = vocabulary.correct(MOCK_ASK_QUESTION);
+      if (question.text.trim().length === 0) {
+        this.emitPhase({ phase: "failed", message: MOCK_NO_SPEECH, code: "no_speech" });
+        this.dwell(MOCK_DICTATION_DWELL_MS, session);
+        return;
+      }
+      stage("refining");
+      this.laterDictation(MOCK_REFINE_MS, () => {
+        if (this.state.dictation.session !== session) return;
+        const { text, replace, truncated, unasked } = this.askReply;
+        // Nothing to replace: the text is shown. So is a rewrite nobody clearly asked for.
+        const replacement = replace && unasked && selection !== undefined;
+        const replaced = replace && !replacement && selection !== undefined;
+        if (replaced && truncated) {
+          // Half a rewrite never replaces a whole selection: the take fails and keeps nothing.
+          this.emitPhase({ phase: "failed", message: MOCK_ANSWER_CUT, code: "refine" });
+          this.dwell(MOCK_DICTATION_FAILED_DWELL_MS, session);
+          return;
+        }
+        const row = (outcome: HistoryEntry["outcome"]): HistoryEntry => ({
+          id: this.uuid(),
+          at_ms: this.now(),
+          raw_text: MOCK_ASK_QUESTION,
+          text,
+          refined: true,
+          asr_model: engines.asr_model,
+          refine_model: engines.refine_model,
+          duration_ms: durationMs,
+          asr_ms: MOCK_ASR_MS,
+          refine_ms: MOCK_REFINE_MS,
+          outcome,
+          starred: false,
+          mode: "whole_take",
+          ...(question.hits.length > 0
+            ? { vocabulary: { corrections: question.hits, rules: [] } }
+            : {}),
+          kind: "ask",
+          ...(replaced && selection !== undefined
+            ? { edit: { instruction: question.text, selection } }
+            : {}),
+          ...(context === undefined ? {} : { app: context.app }),
+        });
+        if (!replaced) {
+          this.recordHistory(row({ kind: "answered" }));
+          this.emitPhase({
+            phase: "replied",
+            question: question.text,
+            text,
+            truncated,
+            replacement,
+          });
+          return;
+        }
+        stage("inserting");
+        this.laterDictation(MOCK_FINALIZE_MS, () => {
+          if (this.state.dictation.session !== session) return;
+          const via = engines.inject === "clipboard_only" ? "clipboard" : "paste";
+          this.recordHistory(row({ kind: "inserted", via }));
+          this.emitPhase({
+            phase: "done",
+            text,
+            raw_text: MOCK_ASK_QUESTION,
+            chars: Array.from(text).length,
+            via,
+            refined: true,
+            duration_ms: durationMs,
+            asr_ms: MOCK_ASR_MS,
+            refine_ms: MOCK_REFINE_MS,
+            mode: "whole_take",
+          });
+          this.dwell(this.doneDwellMs(), session);
+        });
+      });
     });
   }
 
@@ -6994,7 +7805,8 @@ export class MockBackend implements Backend {
     // §26.3: a dictation take cancelled while it records keeps its copy once it is long.
     const phase = this.state.dictation.phase;
     const listenedMs = phase.phase === "listening" ? this.now() - phase.started_at : 0;
-    if (this.takeKind === "dictation" && listenedMs > MOCK_IN_MEMORY_MS) {
+    const dictated = this.takeKind === "dictation" || this.takeKind === "translate";
+    if (dictated && listenedMs > MOCK_IN_MEMORY_MS) {
       this.keepTakeRecording(listenedMs);
     }
     // `live_inject` does not take back what it pasted (§12); every other mode reports 0.
@@ -7044,9 +7856,15 @@ export class MockBackend implements Backend {
     this.dwell(ms, session);
   }
 
-  /** How long a paste, or a copy on purpose, stays (docs/dictation.md §2, `voltip_core::done_dwell`). */
-  private doneDwellMs(): number {
-    return doneDwellMs(this.state.settings.engines.done_dwell_ms);
+  /** How long a paste, or a copy on purpose, stays (docs/dictation.md §2, `voltip_core::done_dwell`):
+   *  the usual dwell at least when the pill also says why the text was not polished — once in a run
+   *  when no AI service is set up (§3.19). */
+  private doneDwellMs(refineFailure?: RefineFailure): number {
+    const chosen = doneDwellMs(this.state.settings.engines.done_dwell_ms);
+    if (refineFailure === undefined) return chosen;
+    const told = refineFailure === "unconfigured" && this.setupTold;
+    if (refineFailure === "unconfigured") this.setupTold = true;
+    return told ? chosen : Math.max(chosen, MOCK_DICTATION_DWELL_MS);
   }
 
   private dwell(ms: number, session: number) {
@@ -7327,6 +8145,10 @@ export class MockBackend implements Backend {
   }
 
   private emit(event: UiEvent) {
+    if (event.type === "error" && this.refusals !== undefined) {
+      this.refusals.push(event.message);
+      return;
+    }
     const glossaryInput = event.type === "dictionary" || event.type === "scenes";
     const hadGlossary = glossaryInput && this.hasGlossary();
     this.state = applyEvent(this.state, event);
@@ -7337,7 +8159,26 @@ export class MockBackend implements Backend {
     if (glossaryInput && hadGlossary !== this.hasGlossary()) {
       this.emit({ type: "engines", ...this.resolveEngines(this.state.settings.engines) });
     }
+    // docs/dictation.md §3.19: the settings and the scenes decide whether the notice is there, and
+    // how the user is reminded of the closing.
+    if (event.type === "settings" || event.type === "scenes") {
+      this.checkRefineRetired();
+      this.checkRefineClosing();
+    }
+    // docs/dictation.md §39.5: the settings hold the recommended keys, or no longer do.
+    if (event.type === "settings" && this.role !== "phone") {
+      const in_force = recommendedInForce(this.state.settings);
+      if (in_force !== this.state.recommended_keys)
+        this.emit({ type: "recommended_keys", in_force });
+    }
   }
+}
+
+/** `builtIn` with the recognition alone (docs/dictation.md §3.19). */
+function withoutRefine(builtIn: { asr?: BuiltInService; llm?: BuiltInService }): {
+  asr?: BuiltInService;
+} {
+  return builtIn.asr === undefined ? {} : { asr: builtIn.asr };
 }
 
 /** What an import job was asked for and how far it got (docs/dictation.md §31). */
@@ -7377,7 +8218,7 @@ function pasteFailed(reason: PasteFailure): Promise<PasteOutcome> {
   return Promise.resolve({ kind: "failed", reason });
 }
 
-/** The canned clean-up of 试一试: the examples of the built-in presets give their outputs, any other
+/** The canned clean-up of 试运行: the examples of the built-in presets give their outputs, any other
  *  text comes back without its fillers and with a closing full stop. */
 function mockPresetOutput(preset: PresetId | undefined, text: string): string {
   // An unsaved instruction (`preset` undefined) answers any example with its output.
@@ -7394,7 +8235,8 @@ function mockPresetOutput(preset: PresetId | undefined, text: string): string {
 }
 
 /** `voltip_core::history::process::PROCESS_UNCONFIGURED`. */
-export const MOCK_PROCESS_UNCONFIGURED = "尚未配置 AI 润色服务，无法用预设处理";
+export const MOCK_PROCESS_UNCONFIGURED =
+  "尚未配置 AI 服务，无法用预设处理。请在「AI 与模型」的「润色与问答模型」页添加并设为当前";
 /** `voltip_core::history::process::PROCESS_ENTRY_GONE`. */
 export const MOCK_PROCESS_ENTRY_GONE = "这条记录已删除";
 
@@ -7555,6 +8397,98 @@ export function sampleDevices(now = Math.floor(Date.now() / 1000)): DeviceView[]
  *  board 11): under 80 %, from 80 % on, at the limit, the counting period, unknown. */
 export type SampleUsageState = "ok" | "near" | "out" | "count" | "unknown";
 
+/** The parameters of a dev page's address that shape its preview (docs/dictation.md §3.19), as
+ *  options for the `MockBackend` it opens with; the ones not named keep the preview's own:
+ *  - `start=new`: a new install's first start, which opens the setup guide (docs/dictation.md §15.1);
+ *  - `refine=announced`, `refine=due`: the built-in clean-up closes on a known day, or that day has
+ *    come and it still answers: the dialog, the home card, the tags beside the service;
+ *  - `reminder=reminded`, `reminder=dismissed`: the dialog was answered, or the card closed, before;
+ *  - `refine=closed` (or `retired`): the built-in recognition without the built-in clean-up: the
+ *    notice, the reason on the 润色与问答模型 page, the row of the fallback models;
+ *  - `keys=groq,aliyun`: these providers' keys are saved already;
+ *  - `llm=groq`: the clean-up is set to this provider;
+ *  - `polish=off`: the AI polish is off;
+ *  - `scenes=polish`: one enabled scene turns the AI polish on by itself;
+ *  - `keystore=fail`: the secret store refuses every key;
+ *  - `settings=fail`: no engine setting can be written. */
+export function mockOptionsFromQuery(
+  query: Pick<URLSearchParams, "get">,
+): Pick<
+  MockBackendOptions,
+  | "builtinRefine"
+  | "refineClosing"
+  | "providerKeys"
+  | "settings"
+  | "scenes"
+  | "keyStoreFailure"
+  | "settingsFailure"
+> {
+  const named = (query.get("keys") ?? "")
+    .split(",")
+    .flatMap((id) => providerIdSchema.safeParse(id.trim()).data ?? []);
+  const llm = providerIdSchema.safeParse(query.get("llm")).data;
+  const off = query.get("polish") === "off";
+  const refine = query.get("refine");
+  const reminder = refineReminderSchema.safeParse(query.get("reminder")).data;
+  const engines = {
+    ...defaultEngineSettings(),
+    ...(llm === undefined ? {} : { llm_provider: llm }),
+    ...(off ? { refine_enabled: false } : {}),
+  };
+  const settings: MockBackendOptions["settings"] = {
+    ...(query.get("start") === "new" ? { setup_guide_pending: true } : {}),
+    ...(query.get("start") === "updated"
+      ? {
+          keys_notice: true,
+          solo_key: "right_alt" as const,
+          translate_combo: "right_shift" as const,
+          ask_combo: "slash" as const,
+        }
+      : {}),
+    ...(reminder === undefined ? {} : { refine_reminder: reminder }),
+    ...(llm === undefined && !off ? {} : { engines }),
+  };
+  return {
+    ...(refine === "retired" || refine === "closed" ? { builtinRefine: false } : {}),
+    ...(refine === "announced" || refine === "due" ? { refineClosing: refine } : {}),
+    ...(named.length === 0
+      ? {}
+      : {
+          providerKeys: named.flatMap((provider) => BOTH_KINDS.map((kind) => ({ provider, kind }))),
+        }),
+    ...(Object.keys(settings).length === 0 ? {} : { settings }),
+    ...(query.get("scenes") === "polish" ? { scenes: [polishingScene()] } : {}),
+    ...(query.get("keystore") === "fail" ? { keyStoreFailure: MOCK_KEY_STORE_FAILURE } : {}),
+    ...(query.get("settings") === "fail" ? { settingsFailure: MOCK_SETTINGS_FAILURE } : {}),
+  };
+}
+
+const BOTH_KINDS: readonly ServiceKind[] = ["asr", "llm"];
+/** The closing day of the preview, the core's own (`voltip_core::closing::REFINE_CLOSES_ON`; the
+ *  contract test holds the two together). */
+export const MOCK_REFINE_CLOSES_ON = "2027-01-15";
+/** What the preview knows of the built-in clean-up's closing (docs/dictation.md §3.19). */
+export type MockRefineClosing = "announced" | "due";
+/** What a locked keychain makes the core say (`IdentityError::StoreUnavailable`). */
+export const MOCK_KEY_STORE_FAILURE = "secret store unavailable: the keychain is locked";
+/** What a full disk makes the core say (`CoreError::Settings`). */
+export const MOCK_SETTINGS_FAILURE = "settings: No space left on device (os error 28)";
+/** What a write without an answer in time is reported with (`BridgeError::Unanswered`). */
+export const MOCK_UNANSWERED = "unanswered: 保存没有在规定时间内完成";
+
+/** An enabled scene that turns the AI polish on by itself. */
+function polishingScene(): Scene {
+  return {
+    id: "9d3c1f52-6b7a-4e0c-9a51-2f8e4c7b1a90",
+    name: "邮件",
+    enabled: true,
+    match: { apps: ["thunderbird"], title_contains: [] },
+    overrides: { refine_enabled: true },
+    created_at_ms: 0,
+    updated_at_ms: 0,
+  };
+}
+
 /** A week of built-in use on this computer and today's report in `state`, for demos and screenshots:
  *  recognition in minutes and clean-ups, against 60 minutes and 100 a day. */
 export function sampleUsage(
@@ -7632,7 +8566,7 @@ function sampleRowOutcome(row: SampleHistoryRow): HistoryEntry["outcome"] {
     case "inserted":
       return { kind: "inserted", via: "paste" };
     case "lost":
-      return { kind: "failed", reason: "目标窗口已丢失" };
+      return { kind: "failed", reason: "目标窗口已关闭" };
     case "staged":
     case "returned":
     case "unfocused":
@@ -7737,6 +8671,53 @@ export function sampleBackup(nowMs: number): MockBackupFile {
   };
 }
 
+const VOCABULARY_IDS = "00000000-0000-4000-b000-";
+
+/** A dictionary and rules in use for a while, which the core has in hand from its start: the
+ *  sidebar counts both on every page. */
+export function sampleVocabulary(nowMs: number): {
+  dictionary: DictionaryEntry[];
+  rules: ReplacementRule[];
+} {
+  const made = nowMs - 20 * DAY_MS;
+  const saved = (i: number) => ({
+    id: `${VOCABULARY_IDS}${String(i).padStart(12, "0")}`,
+    enabled: true,
+    created_at_ms: made,
+    updated_at_ms: made,
+  });
+  const terms: [string, string[]][] = [
+    ["Coze", ["扣子", "抠子"]],
+    ["Kubernetes", ["酷伯内特斯", "库伯内提斯"]],
+    ["林晓", ["林小", "林筱"]],
+    ["session_assembly", ["session assembly"]],
+    ["Qwen", ["千问", "圈文"]],
+    ["Voltip", ["沃尔提普"]],
+    ["Option", ["奥普申"]],
+  ];
+  const rules: [string, "literal" | "regex", string, string][] = [
+    ["换行", "literal", "另起一行", "\n"],
+    ["周报标题", "literal", "周报标题", "【周报】"],
+    ["版本号", "regex", "版本([0-9]+)点([0-9]+)", "v$1.$2"],
+    ["去掉语气词", "regex", "^(嗯|呃)[，,]?", ""],
+  ];
+  return {
+    dictionary: terms.map(([term, heard_as], i) =>
+      dictionaryEntrySchema.parse({ ...saved(i + 1), term, heard_as, source: { kind: "manual" } }),
+    ),
+    rules: rules.map(([name, kind, pattern, replacement], i) =>
+      replacementRuleSchema.parse({
+        ...saved(100 + i),
+        name,
+        kind,
+        pattern,
+        replacement,
+        case_sensitive: true,
+      }),
+    ),
+  };
+}
+
 /** Polished takes from three days ago and before, newest first, for the screenshots of the
  *  dictionary's learning suggestions (docs/dictation.md §16.10): after `sampleHistory`, they make
  *  four suggestions seen twice or more (维他命 → Voltip four times, 库伯内提斯 → Kubernetes three,
@@ -7835,6 +8816,7 @@ export function sampleHistory(nowMs: number): HistoryEntry[] {
         asr_ms: row.timing.asr,
         outcome: sampleRowOutcome(row),
         starred: row.starred,
+        app: { id: normalizeAppId(row.process), name: row.app },
         mode: "whole_take" as const,
         kind: "dictation" as const,
       };

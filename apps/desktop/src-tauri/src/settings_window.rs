@@ -1,25 +1,26 @@
 //! 设置 in a window of its own (docs/frontend.md §4). User request 2026-12-02: 「让设置框可以拖拽移动，
 //! 不能再与主窗口一起移动。」 Settings were a dialog in the main window: its header dragged the main
-//! window along (the report of 2026-11-19), and in a window of the default size the dialog had
+//! window along (the report of 2026-11-19), and in a window of 1152 × 720, its size then, the dialog had
 //! about 24 px to move in. On Windows and Linux they now open in a frameless window that drags by
 //! the page's drag regions (its title row and header), while the main window stays where it is and
 //! stays usable. On Windows the main window owns it: it stays above the main window and goes with it
 //! when that is minimised, but moves on its own; on Linux it is transient for the main window. On
 //! macOS 设置 stays the dialog this round, as the pill's drag does (docs/dictation.md §38).
 //!
-//! The window is made hidden, centred over the main window on that window's screen, and shown once
-//! its page has painted its state (`settings_window_ready`), or after [`SHOW_AFTER`] if the page
-//! never says so; the page says so only once it listens for [`SECTION_EVENT`]. Asked again while it
-//! is open, it is brought forward and told to show the group asked for ([`SECTION_EVENT`]). Asked
-//! while its page has not painted, it stays hidden (unless the fallback has shown it) and the group
-//! is kept: `settings_window_ready` answers it. One open at a time makes a window
-//! ([`SettingsWindowSlot`]). When the window goes, the shell drops the level meters its page
-//! started and ends a chord recording it started (`window_gone` in lib.rs).
+//! The window is made hidden, where the user last left it, or over the main window until they have
+//! moved or resized it (`settings_place.rs`). It is shown once its page has painted its state
+//! (`settings_window_ready`), or after [`SHOW_AFTER`] if the page never says so; the page says so
+//! only once it listens for [`SECTION_EVENT`]. Asked again while it is open, it is brought forward
+//! and told to show the group asked for ([`SECTION_EVENT`]). Asked while its page has not painted,
+//! it stays hidden (unless the fallback has shown it) and the group is kept: `settings_window_ready`
+//! answers it. One open at a time makes a window ([`SettingsWindowSlot`]). When the window goes, the
+//! shell drops the level meters its page started and ends a chord recording it started
+//! (`window_gone` in lib.rs).
 
 use std::time::Duration;
 
 use serde_json::json;
-use tauri::{AppHandle, Emitter as _, Manager as _, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter as _, Manager as _, PhysicalSize, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::pill_drag::{Rect, clamp_origin};
 
@@ -27,9 +28,12 @@ use crate::pill_drag::{Rect, clamp_origin};
 pub const SETTINGS_WINDOW: &str = "settings";
 /// Sent to an open settings window for another group (`apps/desktop/src/app/settings-window.ts`).
 pub const SECTION_EVENT: &str = "voltip://settings-section";
-/// The groups the page has (`SETTINGS_SECTIONS` in apps/desktop/src/app/router.tsx).
-pub const SECTIONS: [&str; 12] =
-    ["general", "hotkey", "dictation", "microphone", "scene", "privacy", "service", "mcp", "smart_home", "network", "appearance", "about"];
+/// The settings' pages (`SETTINGS_SECTION_IDS` in packages/shared/src/settings-catalog.ts): the
+/// groups, then 关于与更新.
+pub const SECTIONS: [&str; 6] = ["speak", "ai", "general", "data", "connect", "about"];
+/// The longest place in the settings taken from the page: a group, a page inside it and the setting
+/// to show (`connect/service?focus=service.port`).
+const PLACE_MAX: usize = 96;
 /// Its size in logical pixels: the dialog's (SettingsDialog.tsx, at most 1120 × 660).
 pub const SIZE: (f64, f64) = (1120.0, 660.0);
 /// The smallest it can be made: the 200 px groups beside a form that still reads.
@@ -46,6 +50,15 @@ const PATH_MAX: usize = 256;
 /// Whether 设置 opens in a window of its own here: Windows and Linux.
 pub fn supported() -> bool {
     cfg!(any(target_os = "windows", target_os = "linux"))
+}
+
+/// Whether `place` is one of the settings': a group of [`SECTIONS`], with a page inside it and the
+/// setting to show if any, at most [`PLACE_MAX`] bytes, in the characters such a place is made of.
+pub fn is_place(place: &str) -> bool {
+    let group = place.split(['/', '?']).next().unwrap_or_default();
+    SECTIONS.contains(&group)
+        && place.len() <= PLACE_MAX
+        && place.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.' | b'/' | b'?' | b'='))
 }
 
 /// The page the window loads for `section`.
@@ -70,7 +83,7 @@ pub fn main_path(path: &str) -> Result<&str, String> {
     }
 }
 
-fn pixels(logical: f64, scale: f64, room: u32, margin: f64) -> u32 {
+pub(crate) fn pixels(logical: f64, scale: f64, room: u32, margin: f64) -> u32 {
     let room = (f64::from(room) - 2.0 * margin * scale).max(0.0);
     // Window sizes are far inside u32; the clamp keeps the conversion defined.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -82,8 +95,13 @@ fn pixels(logical: f64, scale: f64, room: u32, margin: f64) -> u32 {
 /// [`SIZE`] (smaller where the work area less [`MARGIN`] is smaller), centred over `over` (the main
 /// window), or over the work area when there is none, and held inside the work area.
 pub fn placement(over: Option<Rect>, work_area: Rect, scale: f64) -> Rect {
+    place_in(SIZE, MARGIN, over, work_area, scale)
+}
+
+/// [`placement`] for a window of `size` that leaves `margin` to the edges, both in logical pixels.
+pub(crate) fn place_in(size: (f64, f64), margin: f64, over: Option<Rect>, work_area: Rect, scale: f64) -> Rect {
     let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
-    let size = (pixels(SIZE.0, scale, work_area.width, MARGIN), pixels(SIZE.1, scale, work_area.height, MARGIN));
+    let size = (pixels(size.0, scale, work_area.width, margin), pixels(size.1, scale, work_area.height, margin));
     let centre = |r: Rect| (i64::from(r.x) + i64::from(r.width) / 2, i64::from(r.y) + i64::from(r.height) / 2);
     let (cx, cy) = centre(over.unwrap_or(work_area));
     let origin = |c: i64, size: u32| i32::try_from(c - i64::from(size) / 2).unwrap_or(if c < 0 { i32::MIN } else { i32::MAX });
@@ -110,30 +128,6 @@ pub fn size_request(to: Rect, scale: f64) -> tauri::Size {
         tauri::LogicalSize::new(f64::from(to.width) / scale, f64::from(to.height) / scale).into()
     } else {
         PhysicalSize::new(to.width, to.height).into()
-    }
-}
-
-/// Size and place `window` over `main` on its screen. Nothing where no screen is known (the mock
-/// runtime): the builder's size stands. On Wayland the system places the window and ignores the
-/// position; the size still applies.
-fn place<R: Runtime>(window: &WebviewWindow<R>, main: Option<&WebviewWindow<R>>) {
-    let over = main.filter(|m| m.is_visible().unwrap_or(false) && !m.is_minimized().unwrap_or(false)).and_then(|m| {
-        let at = m.outer_position().ok()?;
-        let size = m.outer_size().ok()?;
-        Some(Rect { x: at.x, y: at.y, width: size.width, height: size.height })
-    });
-    let monitor = main.and_then(|m| m.current_monitor().ok().flatten()).or_else(|| window.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else { return };
-    let work = monitor.work_area();
-    let area = Rect { x: work.position.x, y: work.position.y, width: work.size.width, height: work.size.height };
-    let to = placement(over, area, monitor.scale_factor());
-    // Position first: a move to a screen of another scale makes the system resize the window to
-    // that scale, and the size set after it is the one that stays.
-    if let Err(e) = window.set_position(PhysicalPosition::new(to.x, to.y)) {
-        tracing::warn!(error = %e, "settings window position failed");
-    }
-    if let Err(e) = window.set_size(size_request(to, monitor.scale_factor())) {
-        tracing::warn!(error = %e, "settings window size failed");
     }
 }
 
@@ -307,7 +301,7 @@ impl<R: Runtime> Host for AppHost<'_, R> {
             None => make(),
         };
         let window = builder.build().map_err(|e| format!("settings_window_open: {e}"))?;
-        place(&window, main.as_ref());
+        crate::settings_place::put(self.app, &window, main.as_ref());
         Ok(window)
     }
 
@@ -333,7 +327,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, section: &str, title: &str, owned: b
     if !supported() {
         return Ok(false);
     }
-    if !SECTIONS.contains(&section) {
+    if !is_place(section) {
         return Err(format!("settings_window_open: no such group: {section:?}"));
     }
     let Some(slot) = app.try_state::<SettingsWindowSlot>() else {
@@ -379,9 +373,36 @@ mod tests {
     /// The groups are the page's, each a route of its own.
     #[test]
     fn every_group_has_its_route() {
-        assert_eq!(route_for("dictation"), "index.html#/settings-window/dictation");
+        assert_eq!(route_for("speak"), "index.html#/settings-window/speak");
+        assert_eq!(route_for("connect/service?focus=service.port"), "index.html#/settings-window/connect/service?focus=service.port");
         assert!(SECTIONS.contains(&"general") && SECTIONS.contains(&"about"));
         assert!(!SECTIONS.contains(&"engines"), "a former group is not one");
+    }
+
+    /// A place is a group, with a page inside it and the setting to show when there are any; the
+    /// page maps the names of former groups before it asks, so the shell refuses those too.
+    #[test]
+    fn only_a_place_in_the_settings_is_opened() {
+        for place in SECTIONS.into_iter().chain(["connect/service", "speak?focus=echo", "connect?focus=proxy.mode"]) {
+            assert!(is_place(place), "{place:?}");
+        }
+        let long = format!("general?focus={}", "x".repeat(PLACE_MAX));
+        for place in [
+            "",
+            "engines",
+            "hotkey",
+            "recording",
+            "network/service",
+            "service",
+            "/general",
+            "connect/../x y",
+            "general#x",
+            "general?focus=<b>",
+            "general?focus=a&b=c",
+            &long,
+        ] {
+            assert!(!is_place(place), "{place:?}");
+        }
     }
 
     /// The window opens at the dialog's size, centred over the main window, inside the work area.
@@ -444,15 +465,15 @@ mod tests {
         assert_eq!(size_request(to, f64::NAN), PhysicalSize::new(2240_u32, 1320_u32).into(), "an unknown scale");
     }
 
-    /// The groups are the page's: `SETTINGS_SECTIONS` in router.tsx, in its order. A group added
+    /// The pages are the catalogue's: `SETTINGS_SECTION_IDS` there, in its order. A group added
     /// there and not here would be refused, and 设置 would be the dialog for the rest of the run
     /// (review of 2026-12-03).
     #[test]
     fn the_groups_are_the_pages() {
-        let router = include_str!("../../src/app/router.tsx");
-        let start = router.find("export const SETTINGS_SECTIONS").expect("router.tsx lists SETTINGS_SECTIONS");
-        let list = &router[start..];
-        let list = &list[..list.find("];").expect("the list closes")];
+        let catalog = include_str!("../../../../packages/shared/src/settings-catalog.ts");
+        let start = catalog.find("export const SETTINGS_SECTION_IDS").expect("the catalogue lists SETTINGS_SECTION_IDS");
+        let list = &catalog[start..];
+        let list = &list[..list.find("]").expect("the list closes")];
         let groups: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
         assert_eq!(groups, SECTIONS);
     }
@@ -527,7 +548,7 @@ mod tests {
         let host = std::sync::Arc::new(FakeHost::new(Duration::from_millis(200)));
         let slot = std::sync::Arc::new(SettingsWindowSlot::default());
         let start = std::sync::Arc::new(std::sync::Barrier::new(2));
-        let opens: Vec<_> = ["general", "hotkey"]
+        let opens: Vec<_> = ["general", "recording"]
             .into_iter()
             .map(|section| {
                 let (host, slot, start) = (host.clone(), slot.clone(), start.clone());
@@ -551,11 +572,11 @@ mod tests {
     fn regression_an_open_while_the_page_loads_waits_for_it_and_keeps_the_group() {
         let host = FakeHost::new(Duration::ZERO);
         let slot = SettingsWindowSlot::default();
-        assert_eq!(open_with(&host, &slot, "appearance", "t"), Ok(Opened::Made { window: 1, made: 1 }));
-        assert_eq!(open_with(&host, &slot, "hotkey", "t"), Ok(Opened::Found));
+        assert_eq!(open_with(&host, &slot, "general", "t"), Ok(Opened::Made { window: 1, made: 1 }));
+        assert_eq!(open_with(&host, &slot, "recording", "t"), Ok(Opened::Found));
         assert!(host.revealed.lock().is_empty(), "shown before the page painted");
         assert!(host.asked.lock().is_empty(), "asked a page that is not listening yet");
-        assert_eq!(ready_with(&host, &slot), Some("hotkey".to_owned()));
+        assert_eq!(ready_with(&host, &slot), Some("recording".to_owned()));
         assert_eq!(*host.revealed.lock(), vec![1]);
         // Painted: an open asks the page and brings the window forward.
         assert_eq!(open_with(&host, &slot, "network", "t"), Ok(Opened::Found));

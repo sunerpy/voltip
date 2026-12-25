@@ -15,16 +15,20 @@ async function pane() {
 }
 
 describe("Settings · AI 工具接入", () => {
-  it("sits right after 本机服务 and opens its guide in the interface's language", async () => {
+  it("sits right after 本机服务 in 连接 and opens its guide in the interface's language", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend();
-    renderApp({ path: "/settings/mcp", backend });
+    renderApp({ path: "/settings/connect", backend });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
-    const tabs = within(dialog)
-      .getAllByRole("tab")
-      .map((tab) => tab.textContent ?? "");
-    expect(tabs.indexOf("AI 工具接入")).toBe(tabs.indexOf("本机服务") + 1);
-    expect(within(dialog).getByRole("tab", { name: "AI 工具接入", selected: true })).toBeVisible();
+    const rows = within(await screen.findByTestId("part-integrations"))
+      .getAllByRole("button")
+      .map((row) => row.textContent ?? "");
+    const at = (name: string) => rows.findIndex((row) => row.startsWith(name));
+    expect(at("本机服务")).toBeGreaterThanOrEqual(0);
+    expect(at("AI 工具接入")).toBe(at("本机服务") + 1);
+    await user.click(within(dialog).getByRole("button", { name: /^AI 工具接入/ }));
+    expect(within(dialog).getByRole("tab", { name: "连接", selected: true })).toBeVisible();
+    expect(within(dialog).getByTestId("settings-heading")).toHaveTextContent("AI 工具接入");
     await user.click(within(await pane()).getByRole("button", { name: "使用指南" }));
     expect(backend.guidesOpened).toEqual([{ page: "mcp", locale: "zh-CN" }]);
   });
@@ -168,7 +172,7 @@ describe("Settings · AI 工具接入", () => {
     });
     await user.click(within(write).getByRole("radio", { name: "也可以直接启用规则" }));
     let confirm = screen.getByRole("dialog", { name: "允许外部工具直接启用规则？" });
-    expect(confirm).toHaveTextContent("可能改动插入到其他应用里的文字");
+    expect(confirm).toHaveTextContent("可能改动写入其他应用的文字");
     await user.click(within(confirm).getByRole("button", { name: "取消" }));
     expect(backend.peek().settings.mcp.write).toBe("read_only");
     expect(within(write).getByRole("radio", { name: "只读" })).toBeChecked();

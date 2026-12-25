@@ -155,12 +155,12 @@ pub fn normalize_base_url(raw: &str) -> Result<String, AsrError> {
     if raw.is_empty() {
         return Err(AsrError::InvalidConfig("base_url is empty".into()));
     }
-    let mut url = Url::parse(raw).map_err(|e| AsrError::InvalidConfig(format!("base_url {raw:?}: {e}")))?;
+    let mut url = Url::parse(raw).map_err(|e| AsrError::bad_base_url(raw, &e.to_string()))?;
     if !matches!(url.scheme(), "http" | "https") {
-        return Err(AsrError::InvalidConfig(format!("base_url {raw:?}: scheme must be http or https")));
+        return Err(AsrError::bad_base_url(raw, "scheme must be http or https"));
     }
     if url.host_str().is_none() {
-        return Err(AsrError::InvalidConfig(format!("base_url {raw:?}: missing host")));
+        return Err(AsrError::bad_base_url(raw, "missing host"));
     }
     let mut path = url.path().trim_end_matches('/').to_string();
     if !path.ends_with("/v1") {

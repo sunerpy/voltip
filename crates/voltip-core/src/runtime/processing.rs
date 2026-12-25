@@ -9,6 +9,7 @@ use super::{CoreEvent, Runtime, now_ms};
 use crate::dictation::RefineHints;
 use crate::history::ProcessedText;
 use crate::history::process::{self, PROCESS_ENTRY_GONE, PROCESS_UNCONFIGURED, ProcessState};
+use crate::logged;
 use crate::presets::{PresetId, PresetRef, resolve};
 use crate::vocabulary::Vocabulary;
 
@@ -18,21 +19,36 @@ pub(super) struct Processed {
     request_id: u64,
     id: Uuid,
     preset: PresetRef,
-    result: Result<String, String>,
+    result: Result<String, ProcessFailure>,
+}
+
+/// Why a request came to nothing: the interface's words and the log's.
+type ProcessFailure = logged::Told;
+
+/// What the log says of an entry that was deleted meanwhile.
+const ENTRY_GONE: &str = "entry_gone";
+
+fn told(shown: impl Into<String>, logged: impl Into<String>) -> ProcessFailure {
+    ProcessFailure { shown: shown.into(), logged: logged.into() }
+}
+
+/// The state of a request that failed, with its line.
+fn failed(request_id: u64, why: ProcessFailure) -> ProcessState {
+    tracing::warn!(request_id, failure = %why.logged, "processing a history entry failed");
+    ProcessState::Failed { reason: why.shown }
 }
 
 impl Runtime {
     /// Start processing entry `id` with `preset`; the answers are [`CoreEvent::HistoryProcess`].
     pub(super) fn process_entry(&mut self, request_id: u64, id: Uuid, preset: PresetId) {
-        let failed = |reason: String| CoreEvent::HistoryProcess { request_id, id, state: ProcessState::Failed { reason } };
+        let refused = |why: ProcessFailure| CoreEvent::HistoryProcess { request_id, id, state: failed(request_id, why) };
         let Some(refiner) = self.dictation.refiner() else {
-            self.emit(failed(PROCESS_UNCONFIGURED.to_owned()));
-            return;
+            return self.emit(refused(told(PROCESS_UNCONFIGURED, "no_ai_service")));
         };
         let text = match self.history.get(id) {
             Ok(Some(entry)) => entry.text,
-            Ok(None) => return self.emit(failed(PROCESS_ENTRY_GONE.to_owned())),
-            Err(e) => return self.emit(failed(e.to_string())),
+            Ok(None) => return self.emit(refused(told(PROCESS_ENTRY_GONE, ENTRY_GONE))),
+            Err(e) => return self.emit(refused(told(e.to_string(), logged::core(&e)))),
         };
         let (preset, missing) = resolve(preset, self.presets.presets());
         if missing {
@@ -51,7 +67,7 @@ impl Runtime {
             let progress = |done: u32, total: u32| {
                 let _ = evt.send(CoreEvent::HistoryProcess { request_id, id, state: ProcessState::Running { done, total } });
             };
-            let result = process::run(refiner.as_ref(), &hints, &text, progress).await.map_err(|e| e.to_string());
+            let result = process::run(refiner.as_ref(), &hints, &text, progress).await.map_err(|e| told(e.to_string(), logged::failure(&e)));
             let _ = done.send(Processed { request_id, id, preset: preset.to_ref(), result }).await;
         });
         if let Some((_, earlier)) = self.processing.insert(request_id, (id, task)) {
@@ -75,17 +91,19 @@ impl Runtime {
         }
         let state = match result {
             Ok(text) => {
+                let chars = text.chars().count();
                 let processed = ProcessedText { text, preset, at_ms: now_ms() };
                 match self.history.set_processed(id, processed.clone()) {
                     Ok(true) => {
+                        tracing::info!(request_id, chars, "a history entry is processed");
                         self.emit_history();
                         ProcessState::Done { processed }
                     }
-                    Ok(false) => ProcessState::Failed { reason: PROCESS_ENTRY_GONE.to_owned() },
-                    Err(e) => ProcessState::Failed { reason: e.to_string() },
+                    Ok(false) => failed(request_id, told(PROCESS_ENTRY_GONE, ENTRY_GONE)),
+                    Err(e) => failed(request_id, told(e.to_string(), logged::core(&e))),
                 }
             }
-            Err(reason) => ProcessState::Failed { reason },
+            Err(why) => failed(request_id, why),
         };
         self.emit(CoreEvent::HistoryProcess { request_id, id, state });
     }

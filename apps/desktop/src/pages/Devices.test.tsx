@@ -32,6 +32,22 @@ function mount(options: { devices?: ReturnType<typeof sampleDevices> } = {}) {
   return renderApp({ path: "/devices", backend });
 }
 
+/** 设置 › 连接, where the phones' page leads for the relay and 常开配对: opened from the page
+ *  (`from`, a 「在设置中更改」), or with Ctrl+, while the page only says the relay is on. */
+async function deviceSettings(user: ReturnType<typeof userEvent.setup>, from?: HTMLElement) {
+  if (from !== undefined) {
+    await user.click(within(from).getByRole("button", { name: "在设置中更改" }));
+  } else {
+    await user.keyboard("{Control>},{/Control}");
+    await user.click(screen.getByRole("tab", { name: "连接" }));
+  }
+  return screen.findByTestId("part-phones");
+}
+
+/** 开始配对 of the pairing panel; the empty device list has one of its own. */
+const startButton = async () =>
+  within(await screen.findByTestId("pairing-panel")).getByRole("button", { name: /^开始配对/ });
+
 describe("Devices page", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -40,15 +56,110 @@ describe("Devices page", () => {
     vi.useRealTimers();
   });
 
+  // With no phone paired nothing on the page said where the app comes from, and the empty list
+  // pointed at a QR code that was not there yet.
+  it("regression: without a phone the page says where to install the app, what to press on it, and starts the pairing from the list too", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const { backend } = mount({ devices: [] });
+    const steps = within(await screen.findByTestId("pairing-steps")).getAllByRole("listitem");
+    expect(steps).toHaveLength(3);
+    const [install, open, scan] = steps as [HTMLElement, HTMLElement, HTMLElement];
+    expect(install).toHaveTextContent("在手机上安装 Voltip");
+    const code = within(install).getByRole("img", { name: "手机应用下载页的二维码" });
+    expect(code).toHaveAttribute("width", "120");
+    await user.click(within(install).getByRole("button", { name: "打开下载页" }));
+    expect(backend.guidesOpened).toEqual([{ page: "phone", locale: "zh-CN" }]);
+    expect(open).toHaveTextContent("打开手机上的 Voltip，点「连接电脑」");
+    expect(within(scan).getByRole("button", { name: /^开始配对/ })).toBeEnabled();
+    const list = screen.getByTestId("paired-devices");
+    expect(list).toHaveTextContent("尚未配对手机");
+    expect(list).not.toHaveTextContent("上方二维码");
+    await user.click(within(list).getByRole("button", { name: "开始配对" }));
+    expect(screen.getByTestId("pairing-panel")).toHaveAttribute("data-phase", "creating_session");
+    // While a code is on screen the list points at it.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(within(list).queryByRole("button", { name: "开始配对" })).toBeNull();
+    expect(list).toHaveTextContent("用手机扫描上方的二维码");
+  });
+
+  it("a page with a phone keeps the short introduction and still opens the install page", async () => {
+    mount();
+    await screen.findByText("Pixel 8 · Android");
+    const panel = screen.getByTestId("pairing-panel");
+    expect(within(panel).queryByTestId("pairing-steps")).toBeNull();
+    expect(within(panel).getByRole("button", { name: "打开下载页" })).toBeInTheDocument();
+  });
+
+  // The right column was a level meter with its scale, the audio format, a table of six rows, the
+  // cipher suite and four limits marked × like errors; the operation on top was lost beside them.
+  it("regression: the right column holds the phone microphone in one line and the check; privacy and limits are folded away", async () => {
+    mount();
+    const panel = await screen.findByTestId("live-panel");
+    await within(panel).findByText("Pixel 8 在线 · 在手机上按住「按住说话」");
+    expect(within(panel).queryByRole("meter")).toBeNull();
+    expect(panel.textContent).not.toMatch(/dBFS|Opus/);
+    const about = screen.getByTestId("devices-privacy");
+    expect(about.tagName).toBe("DETAILS");
+    expect(about).not.toHaveAttribute("open");
+    expect(within(about).getByText("隐私与限制")).toBeInTheDocument();
+    expect(about.textContent).toContain("Noise XX · X25519 · ChaCha20-Poly1305");
+    expect(about.textContent).toContain("手机不是输入法");
+    expect(about.textContent).not.toContain("×");
+    expect(panel.parentElement).not.toContainElement(about);
+  });
+
+  it("regression: a code says how long it lasts once", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    mount();
+    await user.click(await startButton());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1300);
+    });
+    const panel = screen.getByTestId("pairing-panel");
+    expect(panel.textContent?.match(/01:59/g)).toHaveLength(1);
+    expect(panel).toHaveTextContent("剩余 01:59");
+    expect(panel).not.toHaveTextContent(/有效期|120 秒/);
+  });
+
+  // At a font size of 18 px the two buttons ran out of a column of 68 px, and 「..」 stood after them.
+  it("regression: the column of a phone's actions is as wide as they are", async () => {
+    mount();
+    await screen.findByText("Pixel 8 · Android");
+    const [forget] = screen.getAllByRole("button", { name: "解除配对" });
+    expect(forget?.closest("td")).toHaveStyle({ width: "1%" });
+    expect(forget?.closest("td")?.style.maxWidth).toBe("");
+  });
+
+  // 「忘记」, 「忘记设备」 and 「解除配对」 were one operation, with a dustbin for its icon.
+  it("regression: ending a pairing is called 解除配对 everywhere", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    mount();
+    await screen.findByText("Pixel 8 · Android");
+    const [first] = screen.getAllByRole("button", { name: "解除配对" });
+    expect(first?.querySelector("svg")).toHaveAttribute("data-icon", "unlink");
+    await user.click(first as HTMLElement);
+    const dialog = screen.getByRole("dialog", { name: "与「Pixel 8」解除配对？" });
+    await user.click(within(dialog).getByRole("button", { name: "解除配对" }));
+    expect(await screen.findByText("已与 Pixel 8 解除配对")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("忘记");
+  });
+
   it("regression: devices is fluid (no fixed-width panels)", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     mount();
     const page = await screen.findByTestId("page-devices");
-    expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1440px]", "p-6", "grid-cols-1");
-    expect(page.className).toMatch(/lg:grid-cols-\[minmax\(0,1fr\)_minmax\(300px,380px\)\]/);
+    expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1440px]", "p-6");
+    // Two columns where the page has room for them, whatever the text size.
+    const split = page.querySelector(".grid");
+    expect(split).toHaveClass("grid-cols-1");
+    expect(split?.className).toMatch(
+      /@min-\[56rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(300px,380px\)\]/,
+    );
     expect(fixedSizeOffenders(page)).toEqual([]);
     // The pairing panel's QR / code / countdown state and the key-exchange state are fluid too.
-    await user.click(screen.getByRole("button", { name: /^开始配对/ }));
+    await user.click(await startButton());
     expect(fixedSizeOffenders(page)).toEqual([]);
     expect(page.querySelector('[aria-label="正在生成二维码"]')).toHaveClass("w-[168px]");
     await act(async () => {
@@ -91,7 +202,7 @@ describe("Devices page", () => {
     expect(screen.getByText("2 台已配对 · 1 在线")).toBeInTheDocument();
     expect(screen.getByText("Pixel 8 在线 · 在手机上按住「按住说话」")).toBeInTheDocument();
     expect(screen.getByText("手机与电脑之间传输的内容")).toBeInTheDocument();
-    expect(screen.getByText("限制")).toBeInTheDocument();
+    expect(screen.getByText("使用限制")).toBeInTheDocument();
   });
 
   it("regression: the transfer panel lists the synced history and the phone's uploads, and no longer says the history stays here", async () => {
@@ -99,17 +210,18 @@ describe("Devices page", () => {
     // 电脑上」 while a phone with Sync on received them.
     mount();
     await screen.findByText("手机与电脑之间传输的内容");
-    const rows = screen
-      .getAllByRole("row")
+    // The rows are in the page while it is folded: the webview's own find opens it.
+    const rows = within(screen.getByTestId("devices-privacy"))
+      .getAllByRole("listitem", { hidden: true })
       .map((r) => r.textContent ?? "")
-      .filter((text) => text.includes("端到端加密") || text.includes("两边都删除记录"));
+      .slice(0, 6);
     expect(rows).toEqual([
-      "文本消息手机 ⇄ 电脑端到端加密",
-      "手机录音手机 → 电脑Opus 音频 · 端到端加密",
-      "识别结果电脑 → 手机端到端加密",
-      "历史记录与设置电脑 → 手机端到端加密 · 手机上只读",
-      "手机识别的记录手机 → 电脑端到端加密 · 上传副本",
-      "解除配对手机 ⇄ 电脑两边都删除记录",
+      "文本消息：手机 ⇄ 电脑 · 端到端加密",
+      "手机录音：手机 → 电脑 · Opus 音频 · 端到端加密",
+      "识别结果：电脑 → 手机 · 端到端加密",
+      "历史记录与设置：电脑 → 手机 · 端到端加密 · 手机上只读",
+      "手机识别的记录：手机 → 电脑 · 端到端加密 · 上传副本",
+      "解除配对：手机 ⇄ 电脑 · 两边都删除记录",
     ]);
     expect(
       screen.getByText(/历史记录和设置只同步到开启「同步」的手机，在手机上只能查看。/),
@@ -168,7 +280,7 @@ describe("Devices page", () => {
     // Forgetting the offline phone: its copy of this computer stays until it forgets the computer.
     const row = within(crowded).getByText("Pixel 8 · Android").closest("tr");
     if (row === null) throw new Error("row");
-    await user.click(within(row).getByRole("button", { name: "忘记" }));
+    await user.click(within(row).getByRole("button", { name: "解除配对" }));
     expect(
       await screen.findByText(/这部手机现在不在线，它上面这台电脑的记录不会删除/),
     ).toBeInTheDocument();
@@ -178,9 +290,7 @@ describe("Devices page", () => {
     const { backend } = mount();
     const panel = await screen.findByTestId("live-panel");
     await within(panel).findByText("Pixel 8 在线 · 在手机上按住「按住说话」");
-    const meter = within(panel).getByRole("meter", { name: "来自手机的声音强度" });
-    expect(meter).toHaveAttribute("aria-valuenow", "0");
-    expect(within(panel).getByText("Opus · 16 kHz 单声道")).toBeInTheDocument();
+    expect(within(panel).queryByRole("meter")).toBeNull();
     act(() => {
       backend.simulatePhoneTake("Pixel 8");
     });
@@ -189,7 +299,11 @@ describe("Devices page", () => {
     // The meter shows the phone's audio while it records (the shell feeds its levels).
     await waitFor(() => {
       expect(
-        Number(within(panel).getByRole("meter").getAttribute("aria-valuenow")),
+        Number(
+          within(panel)
+            .getByRole("meter", { name: "来自手机的声音强度" })
+            .getAttribute("aria-valuenow"),
+        ),
       ).toBeGreaterThan(0);
     });
     act(() => {
@@ -197,18 +311,17 @@ describe("Devices page", () => {
     });
     expect(await within(panel).findByText("Pixel 8 · 正在识别")).toBeInTheDocument();
     expect(
-      await within(panel).findByText(/^Pixel 8 · 已插入 \d+ 字$/, {}, { timeout: 5000 }),
+      await within(panel).findByText(/^Pixel 8 · 已写入 \d+ 字$/, {}, { timeout: 5000 }),
     ).toBeInTheDocument();
     // Opus used to be promised for a later phase; the phone streams it now (docs/dictation.md §20),
-    // so the readout above names it and only the placeholder wording is banned.
+    // so the list of what travels names it and only the placeholder wording is banned.
     expect(document.body.textContent).not.toMatch(/尚未接入|计划|第二阶段/);
     expect(screen.queryByTestId("deferred-badge")).toBeNull();
     // The channel carries text, the phone's audio and the recognised text, and since 2026-10-02
     // the synced history (see the regression test on the transfer panel below).
-    expect(screen.getByText("手机录音")).toBeInTheDocument();
-    expect(screen.getByText("识别结果")).toBeInTheDocument();
-    expect(screen.getByText("解除配对")).toBeInTheDocument();
-    expect(screen.getByText("两边都删除记录")).toBeInTheDocument();
+    const travels = screen.getByTestId("devices-privacy");
+    for (const what of ["手机录音", "识别结果", "解除配对", "两边都删除记录"])
+      expect(travels).toHaveTextContent(what);
     mount({ devices: [] });
     expect((await screen.findAllByText("当前没有手机在线")).length).toBeGreaterThan(0);
   });
@@ -250,7 +363,7 @@ describe("Devices page", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     const { backend } = mount({ devices: [] });
     expect(await screen.findByText("尚未配对手机")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /^开始配对/ }));
+    await user.click(await startButton());
     expect(screen.getByTestId("pairing-panel")).toHaveAttribute("data-phase", "creating_session");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
@@ -258,12 +371,11 @@ describe("Devices page", () => {
     expect(screen.getByTestId("pairing-panel")).toHaveAttribute("data-phase", "waiting_for_peer");
     expect(screen.getByTestId("pairing-code")).toHaveTextContent(/^\d{3} \d{3}$/);
     expect(screen.getByRole("img", { name: "配对二维码" })).toBeInTheDocument();
-    expect(screen.getByTestId("pairing-countdown")).toHaveTextContent("02:00 / 02:00");
-    expect(screen.getByText(/剩余 02:00/)).toBeInTheDocument();
+    expect(screen.getByTestId("pairing-countdown")).toHaveTextContent("剩余 02:00");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(13_000);
     });
-    expect(screen.getByTestId("pairing-countdown")).toHaveTextContent("01:47 / 02:00");
+    expect(screen.getByTestId("pairing-countdown")).toHaveTextContent("剩余 01:47");
 
     act(() => {
       backend.simulatePeerJoined();
@@ -296,7 +408,7 @@ describe("Devices page", () => {
     // The phone's user confirmed, nobody clicked on the computer, and the pairing ran out.
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     const { backend } = mount({ devices: [] });
-    await user.click(await screen.findByRole("button", { name: /^开始配对/ }));
+    await user.click(await startButton());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -324,16 +436,16 @@ describe("Devices page", () => {
   it("regression: countdown reaching zero shows the expired state with a 重新生成 action that restarts", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     mount({ devices: [] });
-    await user.click(await screen.findByRole("button", { name: /^开始配对/ }));
+    await user.click(await startButton());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300 + 119_000);
     });
-    expect(screen.getByTestId("pairing-countdown")).toHaveTextContent("00:01 / 02:00");
+    expect(screen.getByTestId("pairing-countdown")).toHaveTextContent("剩余 00:01");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
     expect(screen.getByTestId("pairing-panel")).toHaveAttribute("data-phase", "expired");
-    expect(screen.getByTestId("pairing-countdown")).toHaveTextContent("00:00 / 02:00");
+    expect(screen.queryByTestId("pairing-countdown")).toBeNull();
     expect(screen.getAllByText("已过期").length).toBeGreaterThan(0);
     expect(screen.getByRole("img", { name: "配对二维码" })).toHaveClass("opacity-40");
     await user.click(screen.getByRole("button", { name: /^重新生成/ }));
@@ -351,7 +463,7 @@ describe("Devices page", () => {
     const panel = () => screen.getByTestId("pairing-panel");
     // With the shell's shortcut footer gone (board 01, 0.1.1) the buttons the key presses show it.
     expect(
-      within(screen.getByRole("button", { name: /^开始配对/ })).getByLabelText("Ctrl R"),
+      within(within(panel()).getByRole("button", { name: /^开始配对/ })).getByLabelText("Ctrl R"),
     ).toBeInTheDocument();
     await user.keyboard("{Control>}r{/Control}");
     expect(panel()).toHaveAttribute("data-phase", "creating_session");
@@ -371,7 +483,7 @@ describe("Devices page", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
-    expect(screen.getByTestId("pairing-countdown")).toHaveTextContent("02:00 / 02:00");
+    expect(screen.getByTestId("pairing-countdown")).toHaveTextContent("剩余 02:00");
     expect(screen.getByTestId("pairing-code").textContent).not.toBe(code);
     act(() => {
       backend.simulatePeerJoined();
@@ -387,7 +499,7 @@ describe("Devices page", () => {
   it("regression: rejection ends the session and the peer's rejection is reflected too", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     const { backend } = mount({ devices: [] });
-    await user.click(await screen.findByRole("button", { name: /^开始配对/ }));
+    await user.click(await startButton());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -420,7 +532,7 @@ describe("Devices page", () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     mount({ devices: [] });
-    await user.click(await screen.findByRole("button", { name: /^开始配对/ }));
+    await user.click(await startButton());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -459,7 +571,7 @@ describe("Devices page", () => {
     act(() => {
       backend.simulateIdentityChanged(MOCK_PUBLIC_KEYS.laptop, "AA:BB");
     });
-    await user.click(await screen.findByRole("button", { name: "忘记设备" }));
+    await user.click(await screen.findByTestId("identity-unpair"));
     await user.click(
       screen.getByRole("dialog").querySelector("button[data-variant='danger']") as HTMLElement,
     );
@@ -468,7 +580,7 @@ describe("Devices page", () => {
         backend.peek().devices.some((d) => d.device.public_key === MOCK_PUBLIC_KEYS.laptop),
       ).toBe(false);
     });
-    expect(await screen.findByText("已忘记 MacBook Pro")).toBeInTheDocument();
+    expect(await screen.findByText("已与 MacBook Pro 解除配对")).toBeInTheDocument();
   });
 
   it("below the relay's minimum version the page says which version it needs and pairing waits for the update (docs/pairing.md 「最低版本」)", async () => {
@@ -522,10 +634,15 @@ describe("Devices page", () => {
       backend.simulateRelay({ state: "connected", attempts: 0 });
     });
     expect((await screen.findAllByText("中继 · 已连接")).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("switch", { name: /允许经中继连接/ }));
+    // The page itself has no second switch (docs/frontend.md §4).
+    expect(screen.queryByRole("switch", { name: /中继/ })).toBeNull();
+    const settings = await deviceSettings(user);
+    await user.click(within(settings).getByRole("switch", { name: /允许经中继连接/ }));
     await waitFor(() => {
       expect(backend.peek().settings.relay_enabled).toBe(false);
     });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     expect(screen.getAllByText("中继 · 未配置").length).toBeGreaterThan(0);
   });
 
@@ -534,37 +651,52 @@ describe("Devices page", () => {
     const { backend } = mount();
     await screen.findByRole("table", { name: "已配对设备" });
     expect(screen.queryByRole("switch", { name: /局域网发现/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: /^开始配对/ }));
+    await user.click(await startButton());
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
     expect(screen.queryByTestId("pairing-lan-note")).toBeNull();
     expect(screen.queryByTestId("devices-relay-off-note")).toBeNull();
-    await user.click(screen.getByRole("switch", { name: /允许经中继连接/ }));
+    const settings = await deviceSettings(user);
+    await user.click(within(settings).getByRole("switch", { name: /允许经中继连接/ }));
     await waitFor(() => {
       expect(backend.peek().settings.relay_enabled).toBe(false);
     });
-    expect(screen.getByTestId("devices-relay-off-note")).toHaveTextContent(
-      "关闭中继后，手机无法与这台电脑配对或连接。",
-    );
+    await user.keyboard("{Escape}");
+    const note = screen.getByTestId("devices-relay-off-note");
+    expect(note).toHaveTextContent("关闭中继后，手机无法与这台电脑配对或连接。");
+    // The note leads back to the switch.
+    await user.click(within(note).getByRole("button", { name: "在设置中更改" }));
+    expect(
+      await screen.findByRole("switch", { name: /允许经中继连接/, checked: false }),
+    ).toHaveFocus();
     expect(document.body.textContent).not.toMatch(/局域网|附近的电脑/);
   });
 
-  it("regression: always-on pairing keeps the window open: the switch drives settings, the code renews before it lapses, the switch replaces 取消, and turning it off closes the window", async () => {
+  it("regression: always-on pairing keeps the window open: the switch drives settings, the code renews before it lapses, always-on replaces 取消, and turning it off closes the window", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     const { backend } = mount();
-    const panel = await screen.findByTestId("pairing-panel");
-    expect(panel).toHaveAttribute("data-phase", "idle");
-    await user.click(within(panel).getByRole("switch", { name: "常开配对" }));
+    await screen.findByTestId("pairing-panel");
+    // Read anew each time: opening the settings over the page mounts it again.
+    const panel = () => screen.getByTestId("pairing-panel");
+    expect(panel()).toHaveAttribute("data-phase", "idle");
+    const line = () => within(panel()).getByTestId("pairing-always-on");
+    expect(line()).toHaveTextContent("常开配对 · 关");
+    let settings = await deviceSettings(user, line());
+    await user.click(within(settings).getByRole("switch", { name: "常开配对" }));
     await waitFor(() => {
       expect(backend.peek().settings.pairing_always_on).toBe(true);
+    });
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(line()).toHaveTextContent("常开配对 · 开");
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
-    expect(panel).toHaveAttribute("data-phase", "waiting_for_peer");
-    expect(within(panel).getByText(/^常开 · 本码剩余 /)).toBeInTheDocument();
-    expect(within(panel).queryByRole("button", { name: "取消" })).toBeNull();
+    expect(panel()).toHaveAttribute("data-phase", "waiting_for_peer");
+    expect(within(panel()).getByText(/^常开 · 本码剩余 /)).toBeInTheDocument();
+    expect(within(panel()).queryByRole("button", { name: "取消" })).toBeNull();
     const first = backend.peek().pairing.session_id;
     // 120 s session, renewed with 10 s left: a new code, never the expired screen.
     await act(async () => {
@@ -573,7 +705,7 @@ describe("Devices page", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
-    expect(panel).toHaveAttribute("data-phase", "waiting_for_peer");
+    expect(panel()).toHaveAttribute("data-phase", "waiting_for_peer");
     expect(backend.peek().pairing.session_id).not.toBe(first);
     // A phone pairs; the safety code is still confirmed here, then the next window opens.
     act(() => {
@@ -582,22 +714,24 @@ describe("Devices page", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400);
     });
-    await user.click(within(panel).getByRole("button", { name: "确认配对" }));
+    await user.click(within(panel()).getByRole("button", { name: "确认配对" }));
     act(() => {
       backend.simulatePeerConfirmed();
     });
-    expect(panel).toHaveAttribute("data-phase", "trusted");
-    expect(within(panel).getByText("常开配对：稍后自动开始下一次配对。")).toBeInTheDocument();
+    expect(panel()).toHaveAttribute("data-phase", "trusted");
+    expect(within(panel()).getByText("常开配对：稍后自动开始下一次配对。")).toBeInTheDocument();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4_300);
     });
-    expect(panel).toHaveAttribute("data-phase", "waiting_for_peer");
-    await user.click(within(panel).getByRole("switch", { name: "常开配对" }));
+    expect(panel()).toHaveAttribute("data-phase", "waiting_for_peer");
+    settings = await deviceSettings(user, line());
+    await user.click(within(settings).getByRole("switch", { name: "常开配对" }));
+    await user.keyboard("{Escape}");
     await waitFor(() => {
-      expect(panel).toHaveAttribute("data-phase", "idle");
+      expect(panel()).toHaveAttribute("data-phase", "idle");
     });
     expect(backend.peek().settings.pairing_always_on).toBe(false);
-    expect(within(panel).queryByText("常开配对已打开，连上中继后自动开始。")).toBeNull();
+    expect(within(panel()).queryByText("常开配对已打开，连上中继后自动开始。")).toBeNull();
   });
 
   it("sends a test message to an online device and forgets through the confirm dialog", async () => {
@@ -608,16 +742,41 @@ describe("Devices page", () => {
     const sendButtons = screen.getAllByRole("button", { name: "发测试消息" });
     expect(sendButtons).toHaveLength(2);
     expect(sendButtons[1]).toBeDisabled();
+    // The speech bubble stands for 反馈 in the sidebar and in 关于.
+    expect(sendButtons[0]?.querySelector("svg")).toHaveAttribute("data-icon", "send");
     await user.click(sendButtons[0] as HTMLElement);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
-    expect(await screen.findByText("Pixel 8：来自电脑的测试消息")).toBeInTheDocument();
-    const forgetButtons = screen.getAllByRole("button", { name: "忘记" });
+    expect(backend.textsSent).toEqual([
+      { publicKey: MOCK_PUBLIC_KEYS.phone, body: "来自电脑的测试消息" },
+    ]);
+    // Said by this computer about what it sent; 「Pixel 8：…」 reads like a message from the phone.
+    expect(await screen.findByText("已向 Pixel 8 发送测试消息")).toBeInTheDocument();
+    expect(screen.queryByText(/Pixel 8：/)).toBeNull();
+    const forgetButtons = screen.getAllByRole("button", { name: "解除配对" });
     await user.click(forgetButtons[1] as HTMLElement);
-    expect(screen.getByRole("dialog", { name: "忘记「MacBook Pro」？" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "与「MacBook Pro」解除配对？" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "取消" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(backend.peek().devices).toHaveLength(2);
+  });
+
+  it("regression: a test message that was not sent says why, and nothing claims it was", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    const { backend } = mount();
+    await screen.findByRole("table", { name: "已配对设备" });
+    const [send] = await screen.findAllByRole("button", { name: "发测试消息" });
+    // The phone drops off between the drawing of the row and the press.
+    vi.spyOn(backend, "invoke").mockImplementation(async () => {
+      await Promise.resolve();
+      backend.publish({ type: "error", message: "设备当前不在线，消息未发送" });
+    });
+    await user.click(send as HTMLElement);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(screen.getByText(/设备当前不在线，消息未发送/)).toBeInTheDocument();
+    expect(screen.queryByText("已向 Pixel 8 发送测试消息")).toBeNull();
   });
 });

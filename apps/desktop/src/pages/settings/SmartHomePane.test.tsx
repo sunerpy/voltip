@@ -26,7 +26,8 @@ describe("Settings · 智能家居 (docs/dictation.md section 36)", () => {
     const { backend } = renderApp({ path: "/settings/smart_home" });
     const pane = await screen.findByTestId("smart-home-pane");
     const dialog = screen.getByRole("dialog", { name: "设置" });
-    expect(within(dialog).getByRole("tab", { name: /智能家居/, selected: true })).toBeVisible();
+    expect(within(dialog).getByRole("tab", { name: "连接", selected: true })).toBeVisible();
+    expect(within(dialog).getByTestId("settings-heading")).toHaveTextContent("智能家居");
     expect(within(pane).getByTestId("smart-home-names-status")).toHaveTextContent(
       "保存地址和令牌后自动同步",
     );

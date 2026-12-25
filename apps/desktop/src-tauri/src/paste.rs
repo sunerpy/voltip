@@ -70,6 +70,17 @@ pub fn target_after(found: Option<ForegroundApp>) -> PasteTarget {
     found.map_or(PasteTarget::CopyOnly(CopyReason::Timeout), PasteTarget::App)
 }
 
+/// `target` for a rewrite that takes the place of text selected in the application `from`
+/// (docs/dictation.md §39.3): another application gets nothing written into it. `None`: the take
+/// did not learn where it was.
+pub fn only_into(target: PasteTarget, from: Option<&str>) -> PasteTarget {
+    let elsewhere = |app: &ForegroundApp| from.is_some_and(|from| app.clone().sanitized().is_none_or(|app| app.app_id != from));
+    match target {
+        PasteTarget::App(app) if elsewhere(&app) => PasteTarget::CopyOnly(CopyReason::TargetChanged),
+        target => target,
+    }
+}
+
 /// Voltip comes back unless the text went into the other window.
 pub fn bring_back(outcome: PasteOutcome) -> bool {
     outcome != PasteOutcome::Pasted
@@ -178,6 +189,11 @@ fn come_back<R: Runtime>(app: &AppHandle<R>) {
 /// The `overlay_paste` command from start to end (docs/dictation.md §28): refused like a paste
 /// from the history; then the window in front, asked once, decides ([`card_paste`]).
 pub async fn overlay_paste<R: Runtime>(app: &AppHandle<R>, text: String) -> PasteOutcome {
+    paste_from_card(app, text, None).await
+}
+
+/// [`overlay_paste`]; `from`: only into this application ([`only_into`]).
+async fn paste_from_card<R: Runtime>(app: &AppHandle<R>, text: String, from: Option<&str>) -> PasteOutcome {
     let Some(bridge) = app.try_state::<Bridge>().map(|b| b.inner().clone()) else {
         return PasteOutcome::Failed { reason: PasteFailure::Timeout };
     };
@@ -192,8 +208,31 @@ pub async fn overlay_paste<R: Runtime>(app: &AppHandle<R>, text: String) -> Past
         None => None,
     };
     match card_paste(front) {
-        CardPaste::Deliver(target) => bridge.paste(text, target, ANSWER_WITHIN).await,
-        CardPaste::StepAside => paste_text(app, text).await,
+        CardPaste::Deliver(target) => bridge.paste(text, only_into(target, from), ANSWER_WITHIN).await,
+        CardPaste::StepAside => paste_behind(app, text, from).await,
+    }
+}
+
+/// The `ask_insert` command (docs/dictation.md §39.3): the answer on screen, as the core has it,
+/// the way of [`overlay_paste`]; refused when no answer is shown any more. A rewrite of the selection
+/// goes only into the application the text was selected in.
+pub async fn ask_insert<R: Runtime>(app: &AppHandle<R>) -> PasteOutcome {
+    let Some(dictation) = app.try_state::<Bridge>().map(|bridge| bridge.state().dictation) else {
+        return PasteOutcome::Failed { reason: PasteFailure::Timeout };
+    };
+    let Some(text) = shown_answer(&dictation.phase).map(str::to_owned) else {
+        return PasteOutcome::Failed { reason: PasteFailure::Invalid };
+    };
+    let replaces = matches!(dictation.phase, DictationPhase::Replied { replacement: true, .. });
+    let from = dictation.context.filter(|_| replaces).map(|context| context.app.id);
+    paste_from_card(app, text, from.as_deref()).await
+}
+
+/// The answer a question's card shows, if one is on screen.
+pub fn shown_answer(phase: &DictationPhase) -> Option<&str> {
+    match phase {
+        DictationPhase::Replied { text, .. } => Some(text),
+        _ => None,
     }
 }
 
@@ -209,6 +248,11 @@ pub async fn overlay_copy<R: Runtime>(app: &AppHandle<R>, text: String) -> Resul
 
 /// The `paste_text` command from start to end.
 pub async fn paste_text<R: Runtime>(app: &AppHandle<R>, text: String) -> PasteOutcome {
+    paste_behind(app, text, None).await
+}
+
+/// [`paste_text`]; `from`: only into this application ([`only_into`]).
+async fn paste_behind<R: Runtime>(app: &AppHandle<R>, text: String, from: Option<&str>) -> PasteOutcome {
     let Some(bridge) = app.try_state::<Bridge>().map(|b| b.inner().clone()) else {
         return PasteOutcome::Failed { reason: PasteFailure::Timeout };
     };
@@ -220,7 +264,7 @@ pub async fn paste_text<R: Runtime>(app: &AppHandle<R>, text: String) -> PasteOu
         (FirstStep::FindTarget, None) => (PasteTarget::CopyOnly(CopyReason::NoProbe), false),
         (FirstStep::FindTarget, Some(probe)) => {
             let nudge = step_aside(app);
-            (target_after(wait_for_target(probe, PROBE_EVERY, FIND_TARGET_WITHIN, nudge).await), true)
+            (only_into(target_after(wait_for_target(probe, PROBE_EVERY, FIND_TARGET_WITHIN, nudge).await), from), true)
         }
     };
     let outcome = bridge.paste(text, target, ANSWER_WITHIN).await;
@@ -262,6 +306,16 @@ mod tests {
         assert!(take_running(&DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false }));
     }
 
+    /// docs/dictation.md §39.3: only an answer on screen can be inserted, and it is no running take.
+    #[test]
+    fn the_answer_on_screen_is_what_is_inserted() {
+        let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
+        assert_eq!(shown_answer(&replied), Some("十点。"));
+        assert!(!take_running(&replied), "the card's own paste is not refused as busy");
+        assert_eq!(shown_answer(&DictationPhase::Idle), None);
+        assert_eq!(shown_answer(&DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false }), None);
+    }
+
     /// docs/dictation.md §28: the result card's 粘贴 pastes into the window in front without moving
     /// any window (the pill never takes the focus); Voltip in front takes the history's way; a
     /// probe that fails, or none, only copies.
@@ -271,6 +325,16 @@ mod tests {
         assert_eq!(card_paste(Some(Ok(None))), CardPaste::StepAside, "Voltip is in front");
         assert_eq!(card_paste(Some(Err("no display".into()))), CardPaste::Deliver(PasteTarget::CopyOnly(CopyReason::NoProbe)));
         assert_eq!(card_paste(None), CardPaste::Deliver(PasteTarget::CopyOnly(CopyReason::NoProbe)), "no probe (the headless wiring)");
+    }
+
+    /// docs/dictation.md §39.3: 「替换原文」 writes into the application the text was selected in.
+    #[test]
+    fn a_rewrite_goes_only_into_the_application_it_came_from() {
+        let word = || PasteTarget::App(app("winword"));
+        assert_eq!(only_into(word(), Some("winword")), word());
+        assert_eq!(only_into(PasteTarget::App(app("slack")), Some("winword")), PasteTarget::CopyOnly(CopyReason::TargetChanged));
+        assert_eq!(only_into(word(), None), word(), "an ordinary answer, or a take that did not learn where it was");
+        assert_eq!(only_into(PasteTarget::CopyOnly(CopyReason::NoProbe), Some("winword")), PasteTarget::CopyOnly(CopyReason::NoProbe));
     }
 
     #[test]

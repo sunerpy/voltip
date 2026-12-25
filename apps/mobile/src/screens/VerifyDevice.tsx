@@ -44,10 +44,10 @@ export function VerifyDevice() {
   return (
     <div className={`${PAGE} min-h-full`}>
       <Panel eyebrow={t("mobile.verify.peer")} bodyClassName="flex flex-col gap-1">
-        <div className="text-[18px] font-semibold break-words text-fg" data-user-text>
+        <div className="text-section font-semibold break-words text-fg" data-user-text>
           {pairing.peer?.name ?? t("mobile.verify.computer")}
         </div>
-        <div className="text-[12px] text-fg-muted">
+        <div className="text-aux text-fg-muted">
           {t("mobile.verify.handshake", {
             platform: pairing.peer ? platformLabel(pairing.peer.platform, locale) : "—",
           })}
@@ -56,7 +56,7 @@ export function VerifyDevice() {
       <Panel eyebrow={t("mobile.verify.safetyCode")} bodyClassName="flex flex-col gap-4">
         {/* A scanned QR code: the computer confirms by itself (docs/pairing.md 「扫码配对只在手机上
             确认」), so this phone's confirmation finishes the pairing. */}
-        <p className="text-[13px] leading-5 text-fg-muted">
+        <p className="text-body leading-normal text-fg-muted">
           {pairing.scanned ? t("mobile.verify.scannedNote") : t("mobile.verify.note")}
         </p>
         {pairing.safety_code && <SafetyCodeView code={pairing.safety_code} size="sm" />}

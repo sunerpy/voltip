@@ -78,10 +78,10 @@ export function ImportDialog({
       }>
       <div className="flex flex-col gap-4" data-testid="import-dialog">
         <div className="flex flex-col gap-1">
-          <span className="text-[12px] text-fg-muted">
+          <span className="text-aux text-fg-muted">
             {t("history.imports.dialog.files", { n: paths.length })}
           </span>
-          <ul className="flex flex-col gap-0.5 text-[13px] text-fg" data-testid="import-files">
+          <ul className="flex flex-col gap-0.5 text-body text-fg" data-testid="import-files">
             {paths.slice(0, SHOWN_FILES).map((path) => (
               <li key={path} className="truncate" title={path} data-user-text>
                 {baseName(path)}
@@ -89,23 +89,21 @@ export function ImportDialog({
             ))}
           </ul>
           {hidden > 0 && (
-            <span className="text-[12px] text-fg-subtle">
+            <span className="text-aux text-fg-subtle">
               {t("history.imports.dialog.more", { n: hidden })}
             </span>
           )}
           {skipped.length > 0 && (
-            <span className="text-[12px] text-fg-muted" data-testid="import-skipped">
+            <span className="text-aux text-fg-muted" data-testid="import-skipped">
               {skippedFilesText(skipped, t)}
             </span>
           )}
         </div>
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
-          <span className="text-[13px] text-fg-muted">{t("history.imports.dialog.speech")}</span>
+          <span className="text-body text-fg-muted">{t("history.imports.dialog.speech")}</span>
           {options.speech.length === 0 ? (
             <div className="flex flex-col items-start gap-1" data-testid="import-no-speech">
-              <span className="text-[12px] text-fg-muted">
-                {t("history.imports.dialog.noSpeech")}
-              </span>
+              <span className="text-aux text-fg-muted">{t("history.imports.dialog.noSpeech")}</span>
               <Button
                 size="sm"
                 variant="text"
@@ -126,7 +124,7 @@ export function ImportDialog({
               data-testid="import-speech"
             />
           )}
-          <label htmlFor={languageId} className="text-[13px] text-fg-muted">
+          <label htmlFor={languageId} className="text-body text-fg-muted">
             {t("history.imports.dialog.language")}
           </label>
           <Select
@@ -137,13 +135,13 @@ export function ImportDialog({
             onChange={setLanguage}
             data-testid="import-language"
           />
-          <span className="text-[13px] text-fg-muted">{t("history.imports.dialog.polish")}</span>
+          <span className="text-body text-fg-muted">{t("history.imports.dialog.polish")}</span>
           <Toggle
             checked={polishOn}
             onChange={setPolishOn}
             ariaLabel={t("history.imports.dialog.polish")}
             label={
-              <span className="text-[12px] text-fg-subtle">
+              <span className="text-aux text-fg-subtle">
                 {t("history.imports.dialog.polishHint")}
               </span>
             }
@@ -151,12 +149,12 @@ export function ImportDialog({
           />
           {polishOn && (
             <>
-              <span className="text-[13px] text-fg-muted">
+              <span className="text-body text-fg-muted">
                 {t("history.imports.dialog.polishModel")}
               </span>
               {options.polish.length === 0 ? (
                 <div className="flex flex-col items-start gap-1" data-testid="import-no-polish">
-                  <span className="text-[12px] text-fg-muted">
+                  <span className="text-aux text-fg-muted">
                     {t("history.imports.dialog.noPolish")}
                   </span>
                   <Button
@@ -182,9 +180,7 @@ export function ImportDialog({
             </>
           )}
         </div>
-        <p className="text-[12px] leading-[18px] text-fg-subtle">
-          {t("history.imports.dialog.note")}
-        </p>
+        <p className="text-aux leading-normal text-fg-subtle">{t("history.imports.dialog.note")}</p>
       </div>
     </Dialog>
   );

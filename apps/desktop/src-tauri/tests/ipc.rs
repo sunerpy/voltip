@@ -18,13 +18,15 @@ use voltip_core::dictation::{DictationPorts, fakes};
 use voltip_core::import::{ImportState, ImportsView};
 use voltip_core::ui::{UI_EVENT_NAME, UiState, UpdateStatus};
 use voltip_core::{
-    Activation, ContextSharing, CoreConfig, DictationPhase, EdgeSource, FailureCode, InjectMode, LiveSource, Locale, ModelInstallState, SecretSource, Settings,
-    SettingsStore, TakeKind, ThemeId,
+    Activation, ContextSharing, CoreConfig, DictationPhase, EdgeSource, FailureCode, ForegroundApp, InjectMode, LiveSource, Locale, ModelInstallState,
+    SecretSource, Settings, SettingsStore, TakeKind, ThemeId,
 };
+use voltip_desktop_lib::app_names::AppNames;
+use voltip_desktop_lib::dictation::ShellPorts;
 use voltip_desktop_lib::keychain_notice::{self, KeychainUnavailable, MainWindow};
 use voltip_desktop_lib::update::{NOT_CONFIGURED, UpdateSlot};
 use voltip_desktop_lib::{
-    COMMANDS, DEV_SECRET_STORE_ENV, KEYCHAIN_SERVICE, MAIN_WINDOW, ShellOptions, build_app, data_dir, dev_memory_store_requested, secret_store,
+    COMMANDS, DEV_SECRET_STORE_ENV, KEYCHAIN_SERVICE, MAIN_WINDOW, ShellOptions, build_app, data_dir, dev_memory_store_requested, secret_store, web_link,
 };
 use voltip_identity::{IdentityError, MemorySecretStore, SecretStore};
 use voltip_pairing::PairingState;
@@ -180,13 +182,13 @@ fn run_app(
     configure: impl FnOnce(&mut CoreConfig),
     body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static,
 ) {
-    run_shell(relay_url, voltip_desktop_lib::dictation::ShellPorts::headless(ports), configure, body);
+    run_shell(relay_url, ShellPorts::headless(ports), configure, body);
 }
 
 /// [`run_app`] on the shell's own ports: a level-meter hub of the test's choosing.
 fn run_shell(
     relay_url: Option<&str>,
-    ports: voltip_desktop_lib::dictation::ShellPorts,
+    ports: ShellPorts,
     configure: impl FnOnce(&mut CoreConfig),
     body: impl FnOnce(&AppHandle<MockRuntime>, &WebviewWindow<MockRuntime>, &mpsc::Receiver<String>) + Send + 'static,
 ) {
@@ -258,7 +260,7 @@ fn regression_an_unavailable_keychain_shows_the_notice_instead_of_panicking() {
             offline_config(dir.path()),
             Arc::new(UnavailableStore(reason)),
             ShellOptions::HEADLESS,
-            voltip_desktop_lib::dictation::ShellPorts::headless(fakes::ports()),
+            ShellPorts::headless(fakes::ports()),
         )
         .build(mock_context(noop_assets()))
         .unwrap();
@@ -314,6 +316,26 @@ fn core_state_reports_identity_and_the_setup_hook_forwards_events() {
         let ev = wait_event(rx, "state", |e| e["type"] == "state");
         assert_eq!(ev["identity"]["name"], DEVICE_NAME);
         assert!(ev["identity"]["public_key"].as_str().unwrap().len() == 64, "keys are hex on the wire");
+    });
+}
+
+/// docs/dictation.md §15.1: the desktop shell asks the core for the setup guide of a new install, so
+/// a start on a directory nobody used says so with the first state, and the command the page sends
+/// when the guide is left clears it, on the disk too. Someone who used the app before never sees it.
+#[test]
+fn a_new_install_opens_the_setup_guide_until_the_page_says_it_was_left() {
+    let fresh = |config: &mut CoreConfig| std::fs::remove_file(config.data_dir.join(voltip_core::SETTINGS_FILE_NAME)).unwrap();
+    run_app(None, fakes::ports(), fresh, |_, webview, rx| {
+        let state = wait_event(rx, "state", |e| e["type"] == "state");
+        assert_eq!(state["settings"]["setup_guide_pending"], true);
+        assert!(wait_state(webview, |s| s.identity.is_some()).settings.setup_guide_pending);
+        assert_eq!(invoke(webview, "setup_guide_close", json!({})), Ok(Value::Null));
+        let settings = wait_event(rx, "settings", |e| e["type"] == "settings");
+        assert_eq!(settings.get("setup_guide_pending"), None);
+        assert!(!wait_state(webview, |s| !s.settings.setup_guide_pending).settings.setup_guide_pending);
+    });
+    with_running_app(|_, webview, _| {
+        assert!(!wait_state(webview, |s| s.identity.is_some()).settings.setup_guide_pending);
     });
 }
 
@@ -431,6 +453,27 @@ fn settings_set_locale_persists_and_refuses_unknown_locales() {
     });
 }
 
+/// docs/dictation.md §18.2: the probe names the applications in the interface's language, from the
+/// first take on and after every change of it.
+#[test]
+fn applications_are_named_in_the_language_of_the_interface() {
+    let names = AppNames::with(|_, hint| Some(hint.language.unwrap_or("system").to_owned()));
+    let ports = ShellPorts { names: names.clone(), ..ShellPorts::headless(fakes::ports()) };
+    let english = |config: &mut CoreConfig| {
+        let store = SettingsStore::new(&config.data_dir);
+        store.save(&Settings { locale: Locale::En, ..store.load().unwrap() }).unwrap();
+    };
+    run_shell(None, ports, english, move |_, webview, _| {
+        let app = ForegroundApp { app_id: "winword".into(), name: "WINWORD".into(), title: None, window: None };
+        let named = |want: &str| wait_for(|| (names.name(app.clone(), None, Duration::ZERO).name == want).then_some(()));
+        named("en");
+        assert_eq!(invoke(webview, "settings_set_locale", json!({ "locale": "zh-tw" })), Ok(Value::Null));
+        named("zh-TW");
+        assert_eq!(invoke(webview, "settings_set_locale", json!({ "locale": "system" })), Ok(Value::Null));
+        named("system");
+    });
+}
+
 /// 「加入自动更新开关…默认关闭」: the toggle is off by default, persists through the core and
 /// echoes as `settings`. This test build has no update source (the mock runtime never registers
 /// the plugin), so `update_status` answers `disabled`, `core_state().update` agrees from the first
@@ -506,7 +549,7 @@ fn settings_set_edit_hotkey_persists_validates_and_switches_off() {
         // The dictation hotkey may not take the edit chord either.
         assert_eq!(invoke(webview, "settings_set_hotkey", json!({ "hotkey": "Ctrl+Shift+Alt+E" })), Ok(Value::Null));
         let ev = wait_event(rx, "error (dictation = edit)", |e| e["type"] == "error");
-        assert!(ev["message"].as_str().is_some_and(|m| m.contains("已用作「编辑选中文本」的快捷键")), "{ev}");
+        assert!(ev["message"].as_str().is_some_and(|m| m.contains("已用作「语音编辑」的快捷键")), "{ev}");
         assert_eq!(invoke(webview, "settings_set_edit_hotkey", json!({ "hotkey": null })), Ok(Value::Null));
         let st = wait_state(webview, |s| s.settings.edit_hotkey.is_none());
         assert_eq!(st.settings.hotkey, voltip_core::DEFAULT_HOTKEY, "the refused dictation change did not land");
@@ -518,10 +561,12 @@ fn settings_set_edit_hotkey_persists_validates_and_switches_off() {
 /// The lone-key trigger (docs/dictation.md §13.1) through the command layer: off by default, a
 /// key persists under its wire name and comes back as `settings`, `null` switches it off, an
 /// unknown key is refused at the IPC layer. `hotkey_edge` takes the `chorded` flag: a chorded
-/// edge after a press cancels that press's take.
+/// edge after a press ends that press's take, and the interface is idle again at once.
 #[test]
 fn settings_set_solo_key_persists_and_a_chorded_edge_cancels_its_take() {
-    with_running_app(|_, webview, rx| {
+    // However late a busy machine sends the edge.
+    let at_once = |cfg: &mut CoreConfig| cfg.lone_key_times.shortcut = Duration::from_secs(600);
+    run_app(None, fakes::ports(), at_once, |_, webview, rx| {
         let st = wait_state(webview, |s| s.identity.is_some());
         assert_eq!(st.settings.solo_key, None);
         assert_eq!(invoke(webview, "settings_set_solo_key", json!({ "key": "right_ctrl" })), Ok(Value::Null));
@@ -534,7 +579,10 @@ fn settings_set_solo_key_persists_and_a_chorded_edge_cancels_its_take() {
         assert_eq!(invoke(webview, "hotkey_edge", json!({ "pressed": true, "source": "hotkey" })), Ok(Value::Null));
         wait_event(rx, "listening", |e| e["type"] == "dictation" && e["phase"]["phase"] == "listening");
         assert_eq!(invoke(webview, "hotkey_edge", json!({ "pressed": false, "source": "hotkey", "chorded": true })), Ok(Value::Null));
-        wait_event(rx, "cancelled", |e| e["type"] == "dictation" && e["phase"]["phase"] == "cancelled");
+        wait_event(rx, "idle", |e| {
+            assert_ne!(e["phase"]["phase"], "cancelled", "nobody asked for a take");
+            e["type"] == "dictation" && e["phase"]["phase"] == "idle"
+        });
     });
 }
 
@@ -654,7 +702,7 @@ fn regression_a_destroyed_window_takes_its_level_meter_and_its_chord_recording_a
         let backend = voltip_audio::FakeBackend::new();
         voltip_audio::Meter::start_with(&backend, voltip_audio::MeterConfig::default(), move |f| sink(f)).map_err(|e| e.to_string())
     })));
-    let ports = voltip_desktop_lib::dictation::ShellPorts { dictation: fakes::ports(), hub: hub.clone() };
+    let ports = ShellPorts { hub: hub.clone(), ..ShellPorts::headless(fakes::ports()) };
     run_shell(
         None,
         ports,
@@ -677,6 +725,42 @@ fn regression_a_destroyed_window_takes_its_level_meter_and_its_chord_recording_a
             assert!(!registry.capturing(), "the destroyed window had suspended the hotkeys");
             assert_eq!(invoke(webview, "audio_meter_stop", json!({ "id": kept })), Ok(Value::Null));
             assert!(!hub.is_running());
+        },
+    );
+}
+
+/// docs/dictation.md §22: while a take of the computer's sound alone ended, the pill's meter was still
+/// subscribed for a moment, and the hub opened the microphone for it; the home page showed no loudness
+/// at all rather than do that. A meter that asks for takes only gets every take's frames, whatever it
+/// records, and never has the microphone opened for it: not before the take, not after it.
+#[test]
+fn regression_a_meter_for_takes_never_opens_the_microphone() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let opened = Arc::new(AtomicUsize::new(0));
+    let count = opened.clone();
+    let hub = Arc::new(voltip_desktop_lib::audio::AudioHub::with_opener(Box::new(move |_, sink| {
+        count.fetch_add(1, Ordering::SeqCst);
+        let backend = voltip_audio::FakeBackend::new();
+        voltip_audio::Meter::start_with(&backend, voltip_audio::MeterConfig::default(), move |f| sink(f)).map_err(|e| e.to_string())
+    })));
+    let ports = ShellPorts { hub: hub.clone(), ..ShellPorts::headless(fakes::ports()) };
+    run_shell(
+        None,
+        ports,
+        |_| {},
+        move |_, webview, _| {
+            wait_state(webview, |s| s.identity.is_some());
+            let id =
+                invoke(webview, "audio_meter_start", json!({ "deviceId": null, "onFrame": "__CHANNEL__:1", "takesOnly": true })).expect("a meter for takes");
+            assert_eq!(hub.subscriber_count(), 1);
+            assert_eq!(opened.load(Ordering::SeqCst), 0, "no take records: nothing to meter");
+            hub.enter_capture();
+            assert!(hub.following_capture());
+            hub.leave_capture();
+            assert!(!hub.is_running(), "the take is over and nothing else listens");
+            assert_eq!(opened.load(Ordering::SeqCst), 0, "the microphone was opened for a meter of takes");
+            assert_eq!(invoke(webview, "audio_meter_stop", json!({ "id": id })), Ok(Value::Null));
+            assert_eq!(hub.subscriber_count(), 0);
         },
     );
 }
@@ -776,6 +860,10 @@ fn settings_set_overlay_clears_the_place_the_pill_was_dragged_to() {
         wait_state(webview, |s| s.settings.overlay_position.as_ref() == Some(&dragged));
         assert_eq!(invoke(webview, "settings_set_overlay", json!({ "placement": "bottom" })), Ok(Value::Null));
         wait_state(webview, |s| s.settings.overlay_position.is_none());
+        // Unless the command names the place: the appearance put back as it was.
+        let back = json!({ "placement": "top", "position": { "x": 100, "y": 200 } });
+        assert_eq!(invoke(webview, "settings_set_overlay", back), Ok(Value::Null));
+        wait_state(webview, |s| s.settings.overlay == voltip_core::OverlayPlacement::Top && s.settings.overlay_position.as_ref() == Some(&dragged));
     });
 }
 
@@ -805,7 +893,7 @@ fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
         wait_state(webview, |s| s.identity.is_some());
         let supported = voltip_desktop_lib::settings_window::supported();
         assert_eq!(invoke(webview, "settings_window_supported", json!({})), Ok(Value::Bool(supported)));
-        let opened = invoke(webview, "settings_window_open", json!({ "section": "dictation", "title": "设置 - Voltip" }));
+        let opened = invoke(webview, "settings_window_open", json!({ "section": "speak", "title": "设置 - Voltip" }));
         assert_eq!(opened, Ok(Value::Bool(supported)));
         if !supported {
             assert!(app.get_webview_window("settings").is_none(), "no window where 设置 is the dialog");
@@ -813,7 +901,7 @@ fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
         }
         let window = app.get_webview_window("settings").expect("the settings window");
         let url = window.url().unwrap();
-        assert!(url.as_str().ends_with("#/settings-window/dictation"), "{url}");
+        assert!(url.as_str().ends_with("#/settings-window/speak"), "{url}");
 
         let (tx, sections) = mpsc::channel::<String>();
         app.listen_any("voltip://settings-section", move |ev| {
@@ -821,13 +909,18 @@ fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
         });
         // Asked again while its page is loading: the group waits for the page, which gets it once
         // it has painted.
-        assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "network", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
-        assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(json!("network")));
+        assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "connect", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
+        assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(json!("connect")));
         assert_eq!(invoke(webview, "settings_window_ready", json!({})), Ok(Value::Null), "handed over once");
         // Painted: the open window is asked for the group.
         assert_eq!(invoke(webview, "settings_window_open", json!({ "section": "about", "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
         let request: Value = serde_json::from_str(&sections.recv_timeout(STEP_TIMEOUT).expect("the open window is asked")).unwrap();
         assert_eq!(request, json!({ "section": "about" }));
+        // A page inside a group, and the setting to show on it.
+        let place = "connect/service?focus=service.port";
+        assert_eq!(invoke(webview, "settings_window_open", json!({ "section": place, "title": "设置 - Voltip" })), Ok(Value::Bool(true)));
+        let request: Value = serde_json::from_str(&sections.recv_timeout(STEP_TIMEOUT).expect("the open window is asked")).unwrap();
+        assert_eq!(request, json!({ "section": place }));
         let refused = invoke(webview, "settings_window_open", json!({ "section": "engines", "title": "x" }));
         assert!(refused.as_ref().is_err_and(|e| e.to_string().contains("engines")), "{refused:?}");
         // The mock event loop ends when its last window closes (`run_app`): this one goes first.
@@ -855,6 +948,60 @@ fn the_settings_window_hands_a_page_over_to_the_main_window() {
     });
 }
 
+/// docs/frontend.md §4: a window that is closed into the tray while another one is in front loses no
+/// focus and keeps its size, so its page heard nothing and went on drawing. The page is told whenever
+/// the window was closed or opened.
+#[test]
+fn regression_the_page_hears_that_its_window_was_closed_and_opened() {
+    with_running_app(|app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let (tx, told) = mpsc::channel::<()>();
+        app.listen_any("voltip://window-seen", move |_| {
+            let _ = tx.send(());
+        });
+        voltip_desktop_lib::main_window::close(app);
+        told.recv_timeout(STEP_TIMEOUT).expect("told that it was closed");
+        voltip_desktop_lib::main_window::bring_up(app);
+        told.recv_timeout(STEP_TIMEOUT).expect("told that it was opened");
+    });
+}
+
+/// docs/dictation.md §39.3: a link of an answer opens in the browser, and nothing but a web address
+/// does: the text comes from an AI service.
+#[test]
+fn a_link_of_an_answer_is_a_web_address_or_it_is_refused() {
+    for url in ["https://docs.example.com/a?b=c#d", "http://127.0.0.1:8080/", "HTTPS://example.com"] {
+        assert!(web_link(url).is_ok(), "{url}");
+    }
+    let refused = [
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "ms-settings:privacy",
+        "data:text/html,x",
+        "smb://host/share",
+        "example.com",
+        "/usr/bin/env",
+        "https://",
+        "",
+    ];
+    for url in refused {
+        assert!(web_link(url).is_err(), "{url}");
+    }
+    with_running_app(move |_, webview, _| {
+        for url in refused {
+            assert!(invoke(webview, "link_open", json!({ "url": url })).is_err(), "{url}");
+        }
+    });
+}
+
+/// docs/frontend.md §4: what a page could not draw reaches the log (`voltip_logs::page_error_line`).
+#[test]
+fn a_page_that_failed_to_draw_says_so_in_the_log() {
+    with_running_app(|_, webview, _| {
+        assert_eq!(invoke(webview, "page_error", json!({ "message": "TypeError: x is undefined" })), Ok(Value::Null));
+    });
+}
+
 /// docs/dictation.md §38: the drag's three messages on the command layer, where the mock runtime
 /// has no monitor and no cursor: nothing breaks, and nothing is saved.
 #[test]
@@ -868,6 +1015,26 @@ fn overlay_drag_without_a_monitor_or_a_cursor_does_nothing() {
         assert!(invoke(webview, "overlay_drag", json!({ "phase": "fly", "id": 1, "seq": 3 })).is_err(), "an unknown phase");
         assert!(!app.state::<voltip_desktop_lib::overlay::OverlaySlot>().dragging());
         assert_eq!(core_state(webview).settings.overlay_position, None);
+    });
+}
+
+/// docs/dictation.md §39.10: the page's request for a height on the command layer. Without the
+/// pill's window it is answered all the same, inside the limits; what the window does is in
+/// tests/pill_window.rs.
+#[test]
+fn overlay_resize_answers_with_a_height_inside_the_limits() {
+    with_running_app(|_, webview, _| {
+        for (asked, height) in [(212.4, 213), (64.0, 64), (0.0, 64), (-20.0, 64), (4_000.0, 460)] {
+            assert_eq!(invoke(webview, "overlay_resize", json!({ "height": asked })), Ok(json!({ "height": height, "grows": "up" })), "{asked}");
+        }
+        // Where the pill is in the window goes with it.
+        let area = json!({ "x": 136.0, "y": 226.0, "width": 208.0, "height": 44.0 });
+        for areas in [json!([area]), json!([]), Value::Null] {
+            assert_eq!(invoke(webview, "overlay_resize", json!({ "height": 280, "areas": areas })), Ok(json!({ "height": 280, "grows": "up" })), "{areas}");
+        }
+        assert!(invoke(webview, "overlay_resize", json!({ "height": 280, "areas": [{ "x": 1 }] })).is_err(), "half an area");
+        assert!(invoke(webview, "overlay_resize", json!({})).is_err(), "no height");
+        assert!(invoke(webview, "overlay_resize", json!({ "height": "300" })).is_err(), "a height that is no number");
     });
 }
 
@@ -1134,8 +1301,17 @@ fn engine_settings_and_history_commands_change_state() {
         let bad = json!({ "asr_provider": "custom", "providers": { "custom": { "asr_url": "ftp://nope" } } });
         assert_eq!(invoke(webview, "settings_set_engines", json!({ "engines": bad })), Ok(Value::Null));
         wait_event(rx, "error (bad asr_url)", |e| e["type"] == "error" && e["message"].as_str().is_some_and(|m| m.contains("custom.asr_url")));
+        // One setting of a window that holds an older copy: the others stay as the core holds them.
+        assert_eq!(invoke(webview, "settings_patch_engines", json!({ "patch": { "refine_enabled": true, "language": null } })), Ok(Value::Null));
+        let st = wait_state(webview, |s| s.settings.engines.refine_enabled);
+        assert_eq!((st.settings.engines.language.as_deref(), st.settings.engines.inject), (None, InjectMode::ClipboardOnly));
+        assert_eq!(st.engines.asr_host, "asr.example.test");
+        assert_eq!(invoke(webview, "settings_patch_engines", json!({ "patch": { "local_threads": 0 } })), Ok(Value::Null));
+        wait_event(rx, "error (bad local_threads)", |e| e["type"] == "error" && e["message"].as_str().is_some_and(|m| m.contains("local_threads")));
         // Missing / malformed arguments are refused before the core sees them.
         assert!(invoke(webview, "settings_set_engines", json!({})).is_err());
+        assert!(invoke(webview, "settings_patch_engines", json!({})).is_err());
+        assert!(invoke(webview, "settings_patch_engines", json!({ "patch": { "refine": false } })).unwrap_err().as_str().unwrap().contains("refine"));
         assert!(invoke(webview, "history_star", json!({ "id": "not-a-uuid", "starred": true })).unwrap_err().as_str().unwrap().contains("UUID"));
         assert!(invoke(webview, "history_delete", json!({ "id": "nope" })).is_err());
 
@@ -1559,6 +1735,10 @@ fn feedback_attachments_are_staged_from_a_raw_body_and_refused_by_name() {
         }
         assert_eq!(add("3.png", "image/png", vec![1]), refused("attachment_too_many"), "the removed one no longer counts");
         assert_eq!(invoke(webview, "feedback_attachments_clear", json!({})), Ok(Value::Null));
+        // docs/feedback.md 「运行日志」: no log was opened in this process, so there is none to
+        // send along and no folder to show.
+        assert_eq!(invoke(webview, "feedback_log", json!({})), Ok(Value::Null));
+        assert_eq!(invoke(webview, "logs_open", json!({})), Err(json!("no log is kept")));
         add("again.png", "image/png", vec![1]).unwrap();
         let report = json!({ "kind": "bug", "message": "hi", "contact": null, "locale": "en", "attachments": ["not-staged"] });
         let expected = if voltip_desktop_lib::feedback::feedback_url().is_none() { "not_configured" } else { "invalid" };
@@ -1700,7 +1880,7 @@ fn with_model_library_the_catalogue_is_listed_and_local_mode_reports_readiness()
 fn live_preview_events_carry_partials_and_the_processing_preview() {
     let dir = tempfile::tempdir().unwrap();
     let streaming = Arc::new(fakes::FakeStreaming::script());
-    let ports = voltip_desktop_lib::dictation::ShellPorts::headless(fakes::ports_live(streaming.clone()));
+    let ports = ShellPorts::headless(fakes::ports_live(streaming.clone()));
     let app = build_app(mock_builder(), offline_config(dir.path()), Arc::new(MemorySecretStore::new()), ShellOptions::HEADLESS, ports)
         .build(mock_context(noop_assets()))
         .unwrap();
@@ -1739,12 +1919,13 @@ fn live_preview_events_carry_partials_and_the_processing_preview() {
             assert_eq!(ev["phase"]["live"]["committed"][0]["text"], "你好，世界。");
             assert_eq!(ev["phase"]["live"]["committed"][0]["start_ms"], 0);
             assert_eq!(ev["phase"]["live"]["committed"][0]["end_ms"], 400);
-            let st = wait_state(&webview, |s| matches!(&s.dictation.phase, DictationPhase::Listening { live: Some(l), .. } if l.current == "今天"));
+            // The script's last word: held back at first, it goes out once its time comes, and nothing follows it.
+            let st = wait_state(&webview, |s| matches!(&s.dictation.phase, DictationPhase::Listening { live: Some(l), .. } if l.current == "今天天气"));
             assert!(matches!(&st.dictation.phase, DictationPhase::Listening { ready: true, .. }));
             assert_eq!(invoke(&webview, "dictation_stop", json!({})), Ok(Value::Null));
             let ev = wait_event(&rx, "dictation/processing", |e| e["type"] == "dictation" && e["phase"]["phase"] == "processing");
             assert_eq!(ev["phase"]["stage"], "transcribing");
-            assert_eq!(ev["phase"]["preview"], "你好，世界。今天", "committed + current carried into processing: {ev}");
+            assert_eq!(ev["phase"]["preview"], "你好，世界。今天天气", "committed + current carried into processing: {ev}");
             let st = wait_state(&webview, |s| s.dictation.phase.is_terminal());
             assert!(matches!(&st.dictation.phase, DictationPhase::Done { text, .. } if text == fakes::FAKE_TRANSCRIPT), "{:?}", st.dictation.phase);
             assert_eq!(streaming.opens(), 1);
@@ -1819,10 +2000,13 @@ fn overlay_pill_and_hotkey_edges_follow_the_dictation_contract() {
     assert_eq!(pill_for(&done), Some("inserted"));
     // docs/dictation.md §36: a home take's answer is a card of its own, nothing inserted.
     assert_eq!(pill_for(&voltip_core::dictation::fakes::answered(voltip_core::home::HomeAnswerKind::ActionDone)), Some("answered"));
+    // docs/dictation.md §39.3: a question's answer, likewise.
+    let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
+    assert_eq!(pill_for(&replied), Some("replied"));
     let before = voltip_core::now_ms();
     for (pressed, purpose) in [(true, TakeKind::Dictation), (false, TakeKind::Edit)] {
         match voltip_desktop_lib::hotkey::edge_command(pressed, EdgeSource::Hotkey, purpose) {
-            voltip_tauri_bridge::UiCommand::HotkeyEdge { pressed: p, at_ms, source: EdgeSource::Hotkey, purpose: q, chorded: false } => {
+            voltip_tauri_bridge::UiCommand::HotkeyEdge { pressed: p, at_ms, source: EdgeSource::Hotkey, purpose: q, chorded: false, joined: None } => {
                 assert_eq!((p, q), (pressed, purpose));
                 assert!(at_ms >= before && at_ms <= voltip_core::now_ms(), "stamped with the core's clock: {at_ms}");
             }
@@ -2046,7 +2230,7 @@ fn settings_set_home_hotkey_persists_and_the_five_chords_stay_apart() {
         assert_eq!(invoke(webview, "settings_set_home_hotkey", json!({ "hotkey": "control + alt + h" })), Ok(Value::Null));
         wait_state(webview, |s| s.settings.home_hotkey.as_deref() == Some("Ctrl+Alt+H"));
         wait_event(rx, "settings (home chord)", |e| e["type"] == "settings" && e["home_hotkey"] == "Ctrl+Alt+H");
-        for (bad, needle) in [("H", "至少需要一个修饰键"), ("Ctrl+Alt+Space", "已用作听写快捷键"), ("Ctrl+Alt+E", "已用作「编辑选中文本」的快捷键")]
+        for (bad, needle) in [("H", "至少需要一个修饰键"), ("Ctrl+Alt+Space", "已用作听写快捷键"), ("Ctrl+Alt+E", "已用作「语音编辑」的快捷键")]
         {
             assert_eq!(invoke(webview, "settings_set_home_hotkey", json!({ "hotkey": bad })), Ok(Value::Null), "{bad}");
             let ev = wait_event(rx, "error (home chord)", |e| e["type"] == "error");
@@ -2190,15 +2374,201 @@ fn a_home_edge_hands_the_command_to_home_assistant_through_the_command_layer() {
     );
 }
 
+/// The settings of the translation, the question and the pill (docs/dictation.md §39) through the
+/// command layer: named arguments arrive as the page sends them, each lands in `settings`, an
+/// unknown name is refused at the IPC layer, and a refusal of the core is an `error` event.
+#[test]
+fn the_translation_question_and_pill_settings_persist_through_the_command_layer() {
+    with_running_app(|_, webview, rx| {
+        wait_state(webview, |s| s.identity.is_some());
+        assert_eq!(invoke(webview, "settings_set_solo_key", json!({ "key": "right_ctrl" })), Ok(Value::Null));
+        let keys = json!({ "translateCombo": "right_shift", "askCombo": null, "translateHotkey": "alt+control+t", "askHotkey": "Ctrl+Alt+A" });
+        assert_eq!(invoke(webview, "settings_set_mode_keys", keys), Ok(Value::Null));
+        let st = wait_state(webview, |s| s.settings.translate_combo.is_some());
+        assert_eq!((st.settings.translate_combo, st.settings.ask_combo), (Some(voltip_core::SoloCombo::RightShift), None));
+        assert_eq!((st.settings.translate_hotkey.as_deref(), st.settings.ask_hotkey.as_deref()), (Some("Ctrl+Alt+T"), Some("Ctrl+Alt+A")));
+        assert!(invoke(webview, "settings_set_mode_keys", json!({ "translateCombo": "caps_lock" })).is_err());
+
+        assert_eq!(invoke(webview, "settings_set_translate_targets", json!({ "targets": ["en", "ja"], "current": "en" })), Ok(Value::Null));
+        wait_state(webview, |s| s.settings.translate_targets == ["en", "ja"] && s.settings.translate_target == "en");
+        assert_eq!(invoke(webview, "translate_target_set", json!({ "target": "ja" })), Ok(Value::Null));
+        wait_state(webview, |s| s.settings.translate_target == "ja");
+        wait_event(rx, "settings (target)", |e| e["type"] == "settings" && e["translate_target"] == "ja");
+
+        for (wave, surface) in [("dots", "dark"), ("prism", "ink")] {
+            let style = json!({ "layout": "minimal", "wave": wave, "color": "#12ab34", "surface": surface, "size": "large", "text": "off" });
+            assert_eq!(invoke(webview, "settings_set_overlay_style", json!({ "style": style })), Ok(Value::Null));
+            wait_state(webview, |s| serde_json::to_value(s.settings.overlay_style).unwrap() == style);
+        }
+
+        // This shell has named no keys to recommend, and nothing is recording: both are said.
+        assert_eq!(invoke(webview, "settings_apply_recommended_keys", json!({})), Ok(Value::Null));
+        wait_event(rx, "error (no recommended keys)", |e| e["type"] == "error");
+        assert_eq!(invoke(webview, "take_switch_kind", json!({ "kind": "ask" })), Ok(Value::Null));
+        wait_event(rx, "error (nothing recording)", |e| e["type"] == "error");
+        assert!(invoke(webview, "take_switch_kind", json!({ "kind": "sing" })).is_err());
+    });
+}
+
+/// docs/dictation.md §39: `voltip --translate-toggle` twice records and inserts a translation; a
+/// recording the pill turns into a question keeps going, and its answer stays on screen as
+/// `replied` until it is closed. 插入 pastes that answer and nothing else, and without an answer
+/// it is refused.
+#[test]
+fn a_translation_and_a_question_run_through_the_command_layer() {
+    const ANSWER: &str = "十点开会。";
+    let audio = Arc::new(fakes::FakeAudio::speech());
+    let injector = Arc::new(fakes::FakeInjector::paste());
+    let refiner = Arc::new(fakes::FakeRefiner::ok(ANSWER));
+    let ports = fakes::ports_with(audio.clone(), Arc::new(fakes::FakeTranscriber::ok("几点开会")), Some(refiner), injector.clone());
+    with_running_app_on(ports, move |app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let argv = |a: &[&str]| std::iter::once("voltip").chain(a.iter().copied()).map(str::to_owned).collect::<Vec<_>>();
+        let recording = |kind: TakeKind| {
+            wait_state(webview, move |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }) && s.dictation.kind == kind)
+        };
+        assert_eq!(invoke(webview, "ask_insert", json!({})), Ok(json!({ "kind": "failed", "reason": "invalid" })), "no answer on screen");
+        voltip_desktop_lib::on_second_instance(app, &argv(&["--translate-toggle"]));
+        recording(TakeKind::Translate);
+        std::thread::sleep(EDGE_GAP);
+        voltip_desktop_lib::on_second_instance(app, &argv(&["--translate-toggle"]));
+        let st = wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Done { .. }));
+        assert_eq!(st.dictation.kind, TakeKind::Translate);
+        assert_eq!(injector.injected().len(), 1, "the translation is inserted");
+        assert_eq!(invoke(webview, "dictation_cancel", json!({})), Ok(Value::Null));
+        wait_state(webview, |s| s.dictation.phase == DictationPhase::Idle);
+
+        std::thread::sleep(EDGE_GAP);
+        voltip_desktop_lib::on_second_instance(app, &argv(&["--toggle"]));
+        let session = recording(TakeKind::Dictation).dictation.session;
+        assert_eq!(invoke(webview, "take_switch_kind", json!({ "kind": "ask" })), Ok(Value::Null));
+        assert_eq!(recording(TakeKind::Ask).dictation.session, session, "the same take");
+        assert_eq!(audio.starts(), 2, "one microphone per take");
+        std::thread::sleep(EDGE_GAP);
+        voltip_desktop_lib::on_second_instance(app, &argv(&["--ask-toggle"]));
+        let st = wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Replied { .. }));
+        let DictationPhase::Replied { question, text, .. } = &st.dictation.phase else { unreachable!() };
+        assert_eq!((question.as_str(), text.as_str()), ("几点开会", ANSWER));
+        assert_eq!(injector.injected().len(), 1, "an answer is not inserted by itself");
+        let outcome = invoke(webview, "ask_insert", json!({})).unwrap();
+        assert_ne!(outcome, json!({ "kind": "failed", "reason": "invalid" }), "the answer is what goes to the paste path");
+
+        // The history lists each kind on its own.
+        wait_state(webview, |s| s.history_total == 2);
+        for (kind, raw) in [("translate", "几点开会"), ("ask", "几点开会")] {
+            let page = invoke(webview, "history_query", json!({ "kind": kind, "limit": 10 })).unwrap();
+            assert_eq!((&page["matching"], &page["total"]), (&json!(1), &json!(2)), "{page}");
+            assert_eq!((&page["entries"][0]["kind"], &page["entries"][0]["raw_text"]), (&json!(kind), &json!(raw)));
+        }
+    });
+}
+
+/// 「替换原文」 was pressed after another application had come to the front: the rewrite was pasted
+/// there, and the card closed as if the original had been replaced. It goes into the application
+/// the text was selected in and nowhere else; an ordinary answer still goes into the window in front.
+#[test]
+fn regression_a_held_rewrite_goes_only_into_the_application_it_came_from() {
+    const REWRITE: &str = "劳驾，下周一给我回复。";
+    let injector = Arc::new(fakes::FakeInjector::paste().with_selection("下周一给我回复"));
+    let refiner = Arc::new(fakes::FakeRefiner::ok(REWRITE).replacing());
+    let probe = Arc::new(fakes::FakeProbe::app("winword", "Word", None));
+    let mut ports =
+        fakes::ports_with(Arc::new(fakes::FakeAudio::speech()), Arc::new(fakes::FakeTranscriber::ok("语气会不会太重")), Some(refiner), injector.clone());
+    ports.probe = Some(probe.clone());
+    with_running_app_on(ports, move |app, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        let ask = |app: &AppHandle<MockRuntime>| {
+            voltip_desktop_lib::on_second_instance(app, &["voltip".to_owned(), "--ask-toggle".to_owned()]);
+        };
+        ask(app);
+        wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }) && s.dictation.context.is_some());
+        std::thread::sleep(EDGE_GAP);
+        ask(app);
+        wait_state(webview, |s| matches!(&s.dictation.phase, DictationPhase::Replied { text, replacement: true, .. } if text == REWRITE));
+        assert!(injector.injected().is_empty(), "the rewrite waits for the user");
+
+        probe.set_app("slack", "Slack", None);
+        assert_eq!(invoke(webview, "ask_insert", json!({})), Ok(json!({ "kind": "copied", "reason": "target_changed" })));
+        assert!(injector.injected().is_empty(), "nothing is written into the other application");
+        assert_eq!(injector.clipboard_copies().last().map(String::as_str), Some(REWRITE));
+
+        probe.set_app("winword", "Word", None);
+        assert_eq!(invoke(webview, "ask_insert", json!({})), Ok(json!({ "kind": "pasted" })));
+        assert_eq!(injector.injected(), [REWRITE]);
+    });
+}
+
+/// The icons of the applications in the history (docs/dictation.md §18.12) through the command
+/// layer: a take in Code has the icon asked for, `app_icons` answers it as a data URL for the ids
+/// the history names, and clearing the history takes it away.
+#[test]
+fn app_icons_answers_for_the_applications_of_the_history() {
+    let source = fakes::FakeIcons::new();
+    for id in ["code", "bank"] {
+        source.set(id, fakes::png_icon([255, 0, 0, 255]));
+    }
+    let probe = Arc::new(fakes::FakeProbe::app("Code.exe", "Code", None));
+    probe.set_window(Some(42));
+    let port = source.clone();
+    run_app(
+        None,
+        DictationPorts { probe: Some(probe), ..fakes::ports() },
+        move |cfg| cfg.app_icons = Some(voltip_core::app_icons::AppIcons::new(&cfg.data_dir, port)),
+        move |_, webview, _| {
+            wait_state(webview, |s| s.identity.is_some());
+            let ask = || invoke(webview, "app_icons", json!({ "ids": ["code", "bank", ""] })).unwrap();
+            assert_eq!(ask(), json!({}), "the history names none of them");
+            assert_eq!(invoke(webview, "dictation_start", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }));
+            assert_eq!(invoke(webview, "dictation_stop", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| s.history_recent.len() == 1);
+            let answer = ask();
+            assert_eq!(answer.as_object().map(|icons| icons.len()), Some(1), "{answer}");
+            assert!(answer["code"].as_str().is_some_and(|url| url.starts_with("data:image/png;base64,iVBOR")), "{answer}");
+            assert_eq!(source.asked(), [("code".to_owned(), Some(42))]);
+            assert_eq!(invoke(webview, "history_clear", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| s.history_total == 0);
+            assert_eq!(ask(), json!({}));
+            assert!(invoke(webview, "app_icons", json!({})).is_err(), "the ids are required");
+        },
+    );
+}
+
+/// The shell's own lookup answers through the same command: an application it finds no icon of is
+/// left out.
+#[test]
+fn an_application_without_an_icon_is_left_out() {
+    use voltip_core::app_icons::AppIconSource as _;
+    assert_eq!(voltip_desktop_lib::app_icons::SystemIcons.icon("dev.voltip.no-such-app", None), Ok(None));
+    let probe = Arc::new(fakes::FakeProbe::app("dev.voltip.no-such-app", "Nothing", None));
+    run_app(
+        None,
+        DictationPorts { probe: Some(probe), ..fakes::ports() },
+        |cfg| cfg.app_icons = Some(voltip_desktop_lib::app_icons::kept_in(&cfg.data_dir)),
+        |_, webview, _| {
+            wait_state(webview, |s| s.identity.is_some());
+            assert_eq!(invoke(webview, "dictation_start", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }));
+            assert_eq!(invoke(webview, "dictation_stop", json!({})), Ok(Value::Null));
+            wait_state(webview, |s| s.history_recent.len() == 1);
+            let ask = || invoke(webview, "app_icons", json!({ "ids": ["dev.voltip.no-such-app"] })).unwrap();
+            // `null` until this computer has answered.
+            let answer = wait_for(|| Some(ask()).filter(|answer| *answer != json!({ "dev.voltip.no-such-app": null })));
+            assert_eq!(answer, json!({}));
+        },
+    );
+}
+
 /// docs/dictation.md §36: the shell's own client (`home_client`: voltip-home over the shell's
 /// network) answers 测试连接 through the command layer. An address on this computer where nothing
 /// listens is reached directly and refuses: unreachable, by kind, with neither the address nor the
 /// token in the answer.
 #[test]
 fn the_shells_home_client_answers_a_probe_without_a_home_assistant() {
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://127.0.0.1:{}", closed.local_addr().unwrap().port());
-    drop(closed);
+    // Nobody listening: bound without `listen`, so no other test's server takes the port.
+    let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+    refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let url = format!("http://127.0.0.1:{}", refusing.local_addr().unwrap().port());
     run_app(
         None,
         fakes::ports(),
@@ -2338,6 +2708,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "vocabulary_suggestions_undo",
             "rules_warnings",
             "recent_apps",
+            "app_icons",
             "history_query",
             "history_entry",
             "history_stats",
@@ -2351,8 +2722,10 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "paste_text",
             "overlay_copy",
             "overlay_paste",
+            "ask_insert",
             "overlay_drag",
             "overlay_movable",
+            "overlay_resize",
             "open_history",
             "open_suggestions",
             "open_privacy",
@@ -2360,6 +2733,8 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "settings_window_open",
             "settings_window_ready",
             "main_window_navigate",
+            "link_open",
+            "page_error",
             "chat_thinking_options",
             "provider_console_open",
             "project_link_open",
@@ -2369,10 +2744,12 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "model_terms_open",
             "models_location_choose",
             "feedback_diagnostics",
+            "feedback_log",
             "feedback_submit",
             "feedback_attachment_add",
             "feedback_attachment_remove",
             "feedback_attachments_clear",
+            "logs_open",
             "phone_clipboard_read",
             "presets_builtin",
             "scenes_builtin",

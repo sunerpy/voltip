@@ -1,4 +1,4 @@
-import { render, renderHook, screen } from "@testing-library/react";
+import { render, renderHook, screen, within } from "@testing-library/react";
 import { CommandPalette } from "../components/CommandPalette";
 import { Dialog } from "../components/Dialog";
 import {
@@ -56,6 +56,7 @@ describe("I18nProvider", () => {
           groups={[{ title: "Workspace", items: [{ id: "home", label: "Home", icon: "home" }] }]}
           activeId="home"
           onNavigate={() => undefined}
+          onSearch={() => undefined}
         />
         <Dialog
           open
@@ -66,8 +67,8 @@ describe("I18nProvider", () => {
         </Dialog>
         <CommandPalette open items={[]} onClose={() => undefined} />
         <Pill state="armed" />
-        <Pill state="listening" levels={[0.2]} />
-        <Pill state="locked" levels={[0.2]} onStop={() => undefined} />
+        <Pill state="listening" />
+        <Pill state="locked" onStop={() => undefined} />
         <Pill state="error" onCopy={() => undefined} />
         <LiveCaption committed="" tail="" tier="failed" elapsed="00:01" engine="e" queueDepth={2} />
         <SafetyCodeView code={{ words: ["a", "b", "c", "d"], fingerprint: "AA" }} />
@@ -76,16 +77,22 @@ describe("I18nProvider", () => {
       </I18nProvider>,
     );
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Status")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("button", {
+        name: /^Search or /,
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Delete?" })).toHaveTextContent("Cancel");
     expect(screen.getByRole("dialog", { name: "Command menu" })).toHaveTextContent(
       "No matching command",
     );
-    expect(screen.getByPlaceholderText("Type a command or page…")).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("Search commands, pages, settings or history…"),
+    ).toBeInTheDocument();
     expect(screen.getByText("0 results")).toBeInTheDocument();
     expect(
       screen.getByRole("img", {
-        name: /Ready · hold to talk · Ctrl Alt Space · Local/,
+        name: /Ready · press the shortcut to talk · Ctrl Alt Space · Local/,
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Stop recording" })).toBeInTheDocument();
@@ -97,7 +104,7 @@ describe("I18nProvider", () => {
     expect(screen.getByText("Search or type a command…")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(CJK);
     // The default-locale constants keep the Chinese wording for callers that never mount a provider.
-    expect(PILL_DEFAULT_LABEL.armed).toBe("就绪 · 按住说话");
+    expect(PILL_DEFAULT_LABEL.armed).toBe("就绪 · 按快捷键说话");
     expect(PILL_CAPTIONS.blocked).toMatch(/^blocked · /);
     expect(pillCaption("armed", (key) => key)).toBe("ui.pill.caption.armed");
   });

@@ -90,7 +90,7 @@ pub use clip::{ClipFormat, ClipSnapshot, MAX_SNAPSHOT_BYTES, TEXT_FORMAT};
 pub use fake::FakeInjector;
 pub use injector::{
     ClipboardOnlyInjector, ClipboardPasteInjector, ClipboardPort, DEFAULT_RESTORE_DELAY, Delivered, DeliveryError, KeystrokePort, PASTE_DELAY,
-    PASTE_DELAY_AFTER, PASTE_SETTLE, PasteOptions, check_display, paste_chord, paste_chord_for, puts_back,
+    PASTE_DELAY_AFTER, PASTE_SETTLE, PasteOptions, ToolFailure, check_display, paste_chord, paste_chord_for, puts_back,
 };
 pub use platform::{EnigoBackend, EnigoError, SystemClipboard, SystemKeys, display_available, resolve_backend};
 pub use restore::{MemoryRestoreTokens, RestoreTokens};

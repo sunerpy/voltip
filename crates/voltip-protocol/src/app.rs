@@ -612,7 +612,7 @@ mod tests {
             AppMessage::take_status(7, TakeState::Processing),
             AppMessage::take_status(7, TakeState::done("把 fetchUser 改成 async", true)),
             AppMessage::take_status(7, TakeState::failed(TakeFailure::Busy, "正在听写")),
-            AppMessage::take_status(7, TakeState::not_inserted("inject: keystroke: refused", "未能插入的这句话")),
+            AppMessage::take_status(7, TakeState::not_inserted("inject: keystroke: refused", "未能写入的这句话")),
             AppMessage::take_status(7, TakeState::Cancelled),
         ] {
             let bytes = m.encode().unwrap();

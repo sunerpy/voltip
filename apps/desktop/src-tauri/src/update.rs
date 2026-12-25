@@ -616,35 +616,30 @@ async fn run<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, slot: &Arc<UpdateS
         slot.publish(bridge, ready);
     }
     slot.publish(bridge, UpdateStatus::Installing { version: version.clone() });
+    // On Windows the installer ends this process: no line after this one is certain.
+    tracing::info!(version, "installing the update");
     let Pending { update, bytes } = pending;
     let bytes = bytes.unwrap_or_default();
-    #[cfg(target_os = "macos")]
-    let entries = app.try_state::<crate::restart::Restart>().and_then(|restart| restart.handoff_state());
-    #[cfg(not(target_os = "macos"))]
-    let entries = None;
+    let handle = app.clone();
     // Windows: the installer is launched and the process exits inside `install`; macOS / Linux: the
     // bundle is replaced and the app has to relaunch itself. The automatic backup goes first.
     let backup = bridge.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        backup_then_install(
+        install_steps(
+            bytes,
             || backup.backup_auto(AutoKind::Update),
-            || {
-                prepare_then_install(
-                    bytes,
-                    entries,
-                    |package, entries| {
-                        #[cfg(target_os = "macos")]
-                        {
-                            crate::keychain_handoff::prepare_update(package, entries)?;
-                            tracing::info!(entries = entries.len(), "staged update persisted the keychain hand-over");
-                        }
-                        #[cfg(not(target_os = "macos"))]
-                        let _ = (package, entries);
-                        Ok(())
-                    },
-                    |package| update.install(package).map_err(|e| describe(&e)),
-                )
+            || keychain_entries(&handle),
+            |package, entries| {
+                #[cfg(target_os = "macos")]
+                {
+                    crate::keychain_handoff::prepare_update(package, entries)?;
+                    tracing::info!(entries = entries.len(), "staged update persisted the keychain hand-over");
+                }
+                #[cfg(not(target_os = "macos"))]
+                let _ = (package, entries);
+                Ok(())
             },
+            |package| update.install(package).map_err(|e| describe(&e)),
         )
     })
     .await
@@ -653,6 +648,32 @@ async fn run<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, slot: &Arc<UpdateS
     tracing::info!(version, "update installed; restarting");
     crate::restart::after_update(app);
     Ok(None)
+}
+
+/// What the staged build must have in its own keychain items before it is installed
+/// ([`crate::restart::Restart::handoff_state`]).
+#[cfg(target_os = "macos")]
+fn keychain_entries<R: Runtime>(app: &AppHandle<R>) -> Option<Entries> {
+    app.try_state::<crate::restart::Restart>().and_then(|restart| restart.handoff_state())
+}
+
+/// Every build reads the same store: nothing to hand over.
+#[cfg(not(target_os = "macos"))]
+const fn keychain_entries<R: Runtime>(_app: &AppHandle<R>) -> Option<Entries> {
+    None
+}
+
+/// The steps of an install, in their order: the automatic backup, the hand-over of what the
+/// keychain keeps (`entries`, on macOS) to the staged build, and the installer. The entries are read
+/// after the backup, which takes as long as the history does: a key saved meanwhile goes along.
+fn install_steps(
+    package: Vec<u8>,
+    backup: impl FnOnce() -> AutoOutcome,
+    entries: impl FnOnce() -> Option<Entries>,
+    prepare: impl FnOnce(&[u8], &Entries) -> Result<(), String>,
+    install: impl FnOnce(Vec<u8>) -> Result<(), String>,
+) -> Result<(), String> {
+    backup_then_install(backup, || prepare_then_install(package, entries(), prepare, install))
 }
 
 /// The automatic backup before an update (docs/dictation.md §4.6.1), then `install`. The backup
@@ -841,6 +862,29 @@ mod tests {
             ),
             Err("persistence failed".into())
         );
+    }
+
+    /// The backup takes as long as the history does, and the window stays usable meanwhile: a key
+    /// saved in that time is the one the new version has to start with.
+    #[test]
+    fn regression_a_key_saved_while_the_backup_is_written_is_handed_over() {
+        let kept = std::sync::Mutex::new("old key");
+        let handed_over = std::sync::Mutex::new(Vec::new());
+        install_steps(
+            vec![7],
+            || {
+                *kept.lock().unwrap() = "new key";
+                written()
+            },
+            || Some(vec![("provider-key.openai".into(), Some(kept.lock().unwrap().as_bytes().to_vec().into()))]),
+            |_, entries| {
+                handed_over.lock().unwrap().extend(entries.iter().filter_map(|(_, value)| value.as_ref().map(|value| value.to_vec())));
+                Ok(())
+            },
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(*handed_over.lock().unwrap(), [b"new key".to_vec()]);
     }
 
     fn written() -> AutoOutcome {

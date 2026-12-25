@@ -56,7 +56,7 @@ pub fn download_model(store: &ModelStore, id: &str, terms: TermsRule<'_>, out: &
                 return ExitCode::BadInput;
             }
             TermsRule::AgreedIn(data_dir) if !voltip_core::model_terms::accepted(data_dir, kind) => {
-                let _ = writeln!(err, "voltip: {id}: 需要先同意该模型的使用条款：在 Voltip 的「语音模型 › 本机」里下载它时阅读并同意");
+                let _ = writeln!(err, "voltip: {id}: 需要先同意该模型的使用条款：在 Voltip 的「AI 与模型 › 语音模型 › 本机」里下载它时阅读并同意");
                 return ExitCode::Failed;
             }
             TermsRule::AgreedIn(_) => {}

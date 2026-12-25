@@ -21,15 +21,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use voltip_asr::{AsrClient, AsrConfig, AudioUpload, DashscopeMode};
-use voltip_core::dictation::{DictationError, RefineHints, Refined, Refiner, ServiceProbe, Transcriber, Transcript};
+use voltip_asr::{AsrClient, AsrConfig, AsrError, AudioUpload, DashscopeMode};
+use voltip_core::dictation::{AskRoute, Asked, DictationError, RefineHints, Refined, Refiner, ServiceProbe, Transcriber, Transcript};
 use voltip_core::providers::is_dashscope;
-use voltip_core::usage::{AUDIO_MS_HEADER, AsrCall, Metering, PURPOSE_HEADER, QuotaReport, UsageProbe};
+use voltip_core::usage::{AUDIO_MS_HEADER, AsrCall, Metering, PURPOSE_HEADER, QuotaReport, UsageProbe, UsagePurpose};
 use voltip_core::{AsrProtocol, BuiltinPreset, ProbeError, ProbeFailure, ProviderId, RemoteService, ResolvedEngines, ServiceKind, TakePreset};
 
 use crate::dashscope::DashscopeTranscriber;
 use voltip_net::Network;
-use voltip_refine::{PromptContext, PromptHints, RefineClient, RefineConfig};
+use voltip_refine::{PromptContext, PromptHints, RefineClient, RefineConfig, RefineError};
 
 /// HTTP request deadline for one transcription (long recordings on a slow link).
 pub const ASR_TIMEOUT: Duration = Duration::from_secs(90);
@@ -46,7 +46,11 @@ pub struct HttpTranscriber {
 impl HttpTranscriber {
     /// Build the client; fails on an unusable configuration (bad URL, empty model).
     pub fn new(config: AsrConfig) -> Result<Self, DictationError> {
-        Ok(Self { client: AsrClient::new(config).map_err(asr_error)? })
+        Self::build(config).map_err(asr_failure)
+    }
+
+    fn build(config: AsrConfig) -> Result<Self, AsrError> {
+        Ok(Self { client: AsrClient::new(config)? })
     }
 }
 
@@ -68,7 +72,12 @@ impl Transcriber for HttpTranscriber {
             ],
             None => Vec::new(),
         };
-        let t = self.client.transcribe_with_headers(wav, language, prompt.as_deref(), &headers).await.map_err(asr_error)?;
+        // A preview is the sentence so far, sent again as it grows (docs/dictation.md §11.8).
+        let t = match call.purpose {
+            UsagePurpose::Preview => self.client.transcribe_growing(wav, language, prompt.as_deref(), &headers).await,
+            _ => self.client.transcribe_with_headers(wav, language, prompt.as_deref(), &headers).await,
+        }
+        .map_err(asr_error)?;
         Ok(Transcript {
             text: t.text,
             latency_ms: t.latency_ms,
@@ -78,6 +87,10 @@ impl Transcriber for HttpTranscriber {
             fallback: None,
             glossary_sent: prompt.is_some(),
         })
+    }
+
+    async fn connect(&self) {
+        self.client.connect().await;
     }
 }
 
@@ -109,7 +122,11 @@ pub struct HttpRefiner {
 impl HttpRefiner {
     /// Build the client (the take's language, style and context arrive with every request).
     pub fn new(config: RefineConfig) -> Result<Self, DictationError> {
-        Ok(Self { client: RefineClient::new(config).map_err(refine_error)? })
+        Self::build(config).map_err(refine_failure)
+    }
+
+    fn build(config: RefineConfig) -> Result<Self, RefineError> {
+        Ok(Self { client: RefineClient::new(config)? })
     }
 }
 
@@ -141,7 +158,6 @@ pub fn refine_preset(preset: &TakePreset) -> voltip_refine::Preset<'_> {
         TakePreset::Builtin(builtin) => match builtin {
             BuiltinPreset::Proofread => Preset::Proofread,
             BuiltinPreset::Prompt => Preset::Prompt,
-            BuiltinPreset::Intent => Preset::Intent,
             BuiltinPreset::Chat => Preset::Chat,
             BuiltinPreset::Translate => Preset::Translate,
             BuiltinPreset::Notes => Preset::Notes,
@@ -164,6 +180,8 @@ pub fn prompt_hints(hints: &RefineHints) -> PromptHints<'_> {
             window_title: hints.context.window_title.as_deref(),
             instruction: hints.context.instruction.as_deref(),
         },
+        output_language: hints.output_language.as_deref(),
+        reads_as_question: hints.reads_as_question,
     }
 }
 
@@ -183,13 +201,40 @@ impl Refiner for HttpRefiner {
         let r = self.client.edit(selection, instruction, &prompt_hints(hints)).await.map_err(refine_error)?;
         Ok(Refined { text: r.text, latency_ms: r.latency_ms, model: r.model, provider: None, fallback: None })
     }
+
+    /// A spoken question (docs/dictation.md §39.3) through the same client: the ask prompt uses the
+    /// app block of the hints and what the words read as alone; a rewrite that was cut off is an error, an answer that was is
+    /// marked.
+    async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError> {
+        let r = self.client.ask(question, selection, &prompt_hints(hints)).await.map_err(refine_error)?;
+        let route = match r.route {
+            voltip_refine::AskRoute::Replace => AskRoute::Replace,
+            voltip_refine::AskRoute::Answer => AskRoute::Answer,
+        };
+        let answer = Refined { text: r.text, latency_ms: r.latency_ms, model: r.model, provider: None, fallback: None };
+        Ok(Asked { route, truncated: r.truncated, answer })
+    }
+}
+
+/// The core's error for a recognition request that failed ([`asr_failure`]), with its line in the
+/// log.
+pub fn asr_error(error: AsrError) -> DictationError {
+    log_asr_failure(&error);
+    asr_failure(error)
+}
+
+/// The log's line about a failed recognition request: what tells the failures apart, without a
+/// word of the service's answer.
+pub(crate) fn log_asr_failure(error: &AsrError) {
+    let retry_after_ms = error.retry_after_ms();
+    tracing::warn!(kind = error.kind(), status = error.status(), code = error.code(), cause = error.cause(), retry_after_ms, "recognition request failed");
 }
 
 /// The core's error for a failed recognition (docs/dictation.md §3.5, §3.14): a used-up quota, a
 /// rate limit, a busy service (503), another server error, the network and a timeout keep their
 /// kind, so a fallback model list can move on for them; anything else is `Asr` with the reason.
 /// Every kind reads as the client's words, as before.
-pub fn asr_error(error: voltip_asr::AsrError) -> DictationError {
+pub(crate) fn asr_failure(error: AsrError) -> DictationError {
     use voltip_asr::AsrError as A;
     use voltip_core::dictation::Outage;
     let detail = error.to_string();
@@ -204,11 +249,30 @@ pub fn asr_error(error: voltip_asr::AsrError) -> DictationError {
     }
 }
 
+/// A realtime service that has not sent its last sentence within `waited` of the take's end
+/// (docs/dictation.md §3.14): a timeout.
+pub(crate) fn no_last_sentence(waited: Duration) -> DictationError {
+    log_asr_failure(&AsrError::Timeout);
+    DictationError::Unreachable {
+        service: ServiceKind::Asr,
+        cause: voltip_core::dictation::Outage::Timeout,
+        detail: format!("realtime model: no last sentence within {} s", waited.as_secs()),
+    }
+}
+
+/// The core's error for a clean-up, edit or question whose request failed ([`refine_failure`]),
+/// with its line in the log.
+pub fn refine_error(error: RefineError) -> DictationError {
+    let retry_after_ms = error.retry_after_ms();
+    tracing::warn!(kind = error.kind(), status = error.status(), code = error.code(), cause = error.cause(), retry_after_ms, "text request failed");
+    refine_failure(error)
+}
+
 /// The core's error for a failed clean-up or edit: a used-up quota (docs/dictation.md §3.5), a
 /// rate limit and an overloaded service (§3.6), another server error, the network and a timeout
-/// (§3.14) and an answer cut off at the output limit (§3.12) keep their kind; anything else is
-/// `Refine` with the reason.
-pub fn refine_error(error: voltip_refine::RefineError) -> DictationError {
+/// (§3.14), an answer cut off at the output limit (§3.12), a clean-up that has closed (§3.19) and
+/// another refusal's status keep their kind; anything else is `Refine` with the reason.
+fn refine_failure(error: RefineError) -> DictationError {
     use voltip_core::dictation::Outage;
     use voltip_refine::RefineError as R;
     let detail = error.to_string();
@@ -220,6 +284,10 @@ pub fn refine_error(error: voltip_refine::RefineError) -> DictationError {
         R::Network(_) => DictationError::Unreachable { service: ServiceKind::Llm, cause: Outage::Network, detail },
         R::Timeout => DictationError::Unreachable { service: ServiceKind::Llm, cause: Outage::Timeout, detail },
         R::Truncated => DictationError::RefineTruncated { detail },
+        R::Closed { .. } => DictationError::RefineClosed { detail },
+        // Of 401 and 403 the client keeps one kind: the credentials were refused.
+        R::Unauthorized { .. } => DictationError::RefineRefused { status: 401, detail },
+        R::Server { status, .. } => DictationError::RefineRefused { status, detail },
         _ => DictationError::Refine(detail),
     }
 }
@@ -242,6 +310,10 @@ impl Refiner for Unconfigured {
     }
 
     async fn edit(&self, _selection: &str, _instruction: &str, _hints: &RefineHints) -> Result<Refined, DictationError> {
+        Err(DictationError::Refine(self.0.clone()))
+    }
+
+    async fn ask(&self, _question: &str, _selection: Option<&str>, _hints: &RefineHints) -> Result<Asked, DictationError> {
         Err(DictationError::Refine(self.0.clone()))
     }
 }
@@ -315,19 +387,20 @@ fn transcriber_with(
         .with_metering(metering)
         .with_network(network);
     let built = match protocol {
-        AsrProtocol::OpenaiTranscriptions => HttpTranscriber::new(config).map(|t| Arc::new(t) as Arc<dyn Transcriber>),
-        AsrProtocol::DashscopeChat => DashscopeTranscriber::new(config, DashscopeMode::Chat).map(|t| Arc::new(t) as Arc<dyn Transcriber>),
-        AsrProtocol::DashscopeMultimodal => DashscopeTranscriber::new(config, DashscopeMode::Multimodal).map(|t| Arc::new(t) as Arc<dyn Transcriber>),
-        AsrProtocol::DashscopeDuplex => DashscopeTranscriber::new(config, DashscopeMode::Duplex).map(|t| Arc::new(t) as Arc<dyn Transcriber>),
+        AsrProtocol::OpenaiTranscriptions => HttpTranscriber::build(config).map(|t| Arc::new(t) as Arc<dyn Transcriber>),
+        AsrProtocol::DashscopeChat => DashscopeTranscriber::build(config, DashscopeMode::Chat).map(|t| Arc::new(t) as Arc<dyn Transcriber>),
+        AsrProtocol::DashscopeMultimodal => DashscopeTranscriber::build(config, DashscopeMode::Multimodal).map(|t| Arc::new(t) as Arc<dyn Transcriber>),
+        AsrProtocol::DashscopeDuplex => DashscopeTranscriber::build(config, DashscopeMode::Duplex).map(|t| Arc::new(t) as Arc<dyn Transcriber>),
         AsrProtocol::DashscopeUnsupported => return Arc::new(Unconfigured(unsupported_model(&remote.model))),
         other => match vendor::vendor_of(other) {
-            Some(vendor) => vendor::VendorTranscriber::new(vendor, config).map(|t| Arc::new(t) as Arc<dyn Transcriber>),
+            Some(vendor) => vendor::VendorTranscriber::build(vendor, config).map(|t| Arc::new(t) as Arc<dyn Transcriber>),
             None => return Arc::new(Unconfigured(format!("识别服务配置无效：{other:?}"))),
         },
     };
     built.unwrap_or_else(|e| {
-        tracing::warn!(error = %e, ?protocol, "ASR client not built");
-        Arc::new(Unconfigured(format!("识别服务配置无效：{e}")))
+        // The error's text names the address the user typed; the log gets the cause alone.
+        tracing::warn!(kind = e.kind(), cause = e.cause(), ?protocol, "ASR client not built");
+        Arc::new(Unconfigured(format!("识别服务配置无效：{}", asr_failure(e))))
     })
 }
 
@@ -362,11 +435,11 @@ pub fn refiner(engines: &ResolvedEngines, network: &Arc<Network>) -> Option<Arc<
         // Only the built-in service is told who asks (docs/dictation.md §27).
         let metering = engines.metering.as_ref().filter(|_| builtin).map(refine_metering);
         let config = refine_config(remote, builtin, network).with_metering(metering);
-        match HttpRefiner::new(config) {
+        match HttpRefiner::build(config) {
             Ok(r) => Arc::new(r) as Arc<dyn Refiner>,
             Err(e) => {
-                tracing::warn!(error = %e, "refine client not built");
-                Arc::new(Unconfigured(format!("润色服务配置无效：{e}"))) as Arc<dyn Refiner>
+                tracing::warn!(kind = e.kind(), cause = e.cause(), "refine client not built");
+                Arc::new(Unconfigured(format!("润色服务配置无效：{}", refine_failure(e)))) as Arc<dyn Refiner>
             }
         }
     })
@@ -502,11 +575,11 @@ impl ServiceProbe for HttpServiceProbe {
             let status = |status: u16, said: String| ProbeError { reason: ProbeFailure::HttpStatus, status: Some(status), detail: None }.with_detail(said);
             match e {
                 E::InvalidConfig(_) => ProbeError::new(ProbeFailure::InvalidUrl),
-                E::Unauthorized { message } => ProbeError::new(ProbeFailure::Unauthorized).with_detail(message),
-                E::RateLimited { message, .. } => status(429, message),
-                E::Overloaded { message } => status(503, message),
-                E::Server { status: code, body } => status(code, body),
-                E::Network(message) => ProbeError::new(ProbeFailure::Unreachable).with_detail(message),
+                E::Unauthorized { message } => ProbeError::new(ProbeFailure::Unauthorized).with_detail(message.to_string()),
+                E::RateLimited { message, .. } => status(429, message.to_string()),
+                E::Overloaded { message } => status(503, message.to_string()),
+                E::Server { status: code, body } => status(code, body.to_string()),
+                E::Network(message) => ProbeError::new(ProbeFailure::Unreachable).with_detail(message.to_string()),
                 E::Timeout => ProbeError::new(ProbeFailure::Timeout),
                 other => ProbeError::new(ProbeFailure::BadResponse).with_detail(other.to_string()),
             }
@@ -531,16 +604,16 @@ fn probe_error(error: voltip_asr::AsrError) -> ProbeError {
     match error {
         A::InvalidConfig(message) if message.starts_with("base_url") => ProbeError::new(ProbeFailure::InvalidUrl),
         A::InvalidConfig(message) if message.starts_with("the credential") => ProbeError::new(ProbeFailure::KeyMissing),
-        A::Unauthorized { message } => ProbeError::new(ProbeFailure::Unauthorized).with_detail(message),
-        A::RateLimited { message, .. } => status(429, message),
-        A::Server { status: code, body } => status(code, body),
-        A::Network(message) => ProbeError::new(ProbeFailure::Unreachable).with_detail(message),
+        A::Unauthorized { message } => ProbeError::new(ProbeFailure::Unauthorized).with_detail(message.to_string()),
+        A::RateLimited { message, .. } => status(429, message.to_string()),
+        A::Server { status: code, body } => status(code, body.to_string()),
+        A::Network(message) => ProbeError::new(ProbeFailure::Unreachable).with_detail(message.to_string()),
         A::Timeout => ProbeError::new(ProbeFailure::Timeout),
         A::Service { code, message } | A::QuotaExhausted { code, message, .. } => {
             let said = if message.is_empty() {
                 code
             } else if code.is_empty() {
-                message
+                message.to_string()
             } else {
                 format!("{code}: {message}")
             };
@@ -718,7 +791,7 @@ mod tests {
         // docs/dictation.md §3.6: a clean-up's 429 keeps its kind (the interface says the service is
         // busy), and it is not a used-up quota: only 服务出错时也改用候补 (§3.14) moves on for it, and
         // it carries how long the service asked to wait.
-        let busy = refine_error(RefineError::RateLimited { retry_after_ms: Some(355_000), message: String::new() });
+        let busy = refine_error(RefineError::RateLimited { retry_after_ms: Some(355_000), message: "".into() });
         assert_eq!(
             busy,
             DictationError::RateLimited {
@@ -737,7 +810,7 @@ mod tests {
         assert!(!overloaded.is_quota_exhausted());
         // docs/dictation.md §3.14 (changed from `Asr`): a recognition's 429 keeps its kind too, so a
         // fallback model list with 服务出错时也改用候补 on moves on for it; it reads as before.
-        let limited = asr_error(AsrError::RateLimited { retry_after_ms: None, message: String::new() });
+        let limited = asr_error(AsrError::RateLimited { retry_after_ms: None, message: "".into() });
         assert_eq!(limited, DictationError::RateLimited { service: ServiceKind::Asr, detail: "ASR rate limited".into(), retry_after_ms: None });
         assert_eq!(limited.to_string(), "asr: ASR rate limited");
 
@@ -884,17 +957,17 @@ mod tests {
             (A::InvalidConfig("bad url".into()), DictationError::Asr("invalid ASR configuration: bad url".into())),
             (A::Unauthorized { message: "nope".into() }, DictationError::Asr("ASR rejected the credentials: nope".into())),
             (
-                A::RateLimited { retry_after_ms: Some(5_000), message: String::new() },
+                A::RateLimited { retry_after_ms: Some(5_000), message: "".into() },
                 DictationError::RateLimited { service: ServiceKind::Asr, detail: "ASR rate limited (retry after 5000 ms)".into(), retry_after_ms: Some(5_000) },
             ),
             (A::Server { status: 500, body: "boom".into() }, unreachable(ServiceKind::Asr, Outage::Server(500), "ASR server error 500: boom")),
-            (A::Server { status: 502, body: String::new() }, unreachable(ServiceKind::Asr, Outage::Server(502), "ASR server error 502")),
+            (A::Server { status: 502, body: "".into() }, unreachable(ServiceKind::Asr, Outage::Server(502), "ASR server error 502")),
             (
                 A::Server { status: 503, body: "busy".into() },
                 DictationError::Overloaded { service: ServiceKind::Asr, detail: "ASR server error 503: busy".into(), retry_after_ms: None },
             ),
             (A::Server { status: 400, body: "bad audio".into() }, DictationError::Asr("ASR server error 400: bad audio".into())),
-            (A::Server { status: 404, body: String::new() }, DictationError::Asr("ASR server error 404".into())),
+            (A::Server { status: 404, body: "".into() }, DictationError::Asr("ASR server error 404".into())),
             (A::Network("connection reset".into()), unreachable(ServiceKind::Asr, Outage::Network, "ASR network error: connection reset")),
             (A::Timeout, unreachable(ServiceKind::Asr, Outage::Timeout, "ASR request timed out")),
             (A::BadResponse("not json".into()), DictationError::Asr("ASR returned an unexpected response: not json".into())),
@@ -913,9 +986,13 @@ mod tests {
         }
         let refine = [
             (R::InvalidConfig("bad url".into()), DictationError::Refine("invalid refine configuration: bad url".into()), "refine: "),
-            (R::Unauthorized { message: String::new() }, DictationError::Refine("refine service rejected the credentials".into()), "refine: "),
             (
-                R::RateLimited { retry_after_ms: Some(9_000), message: String::new() },
+                R::Unauthorized { message: "".into() },
+                DictationError::RefineRefused { status: 401, detail: "refine service rejected the credentials".into() },
+                "refine: ",
+            ),
+            (
+                R::RateLimited { retry_after_ms: Some(9_000), message: "".into() },
                 DictationError::RateLimited {
                     service: ServiceKind::Llm,
                     detail: "refine service rate limited (retry after 9000 ms)".into(),
@@ -924,12 +1001,17 @@ mod tests {
                 "请求过于频繁：",
             ),
             (
-                R::Overloaded { message: String::new() },
+                R::Overloaded { message: "".into() },
                 DictationError::Overloaded { service: ServiceKind::Llm, detail: "refine service overloaded (HTTP 503)".into(), retry_after_ms: None },
                 "服务繁忙：",
             ),
-            (R::Server { status: 500, body: String::new() }, unreachable(ServiceKind::Llm, Outage::Server(500), "refine server error 500"), "refine: "),
-            (R::Server { status: 422, body: "bad".into() }, DictationError::Refine("refine server error 422: bad".into()), "refine: "),
+            (R::Server { status: 500, body: "".into() }, unreachable(ServiceKind::Llm, Outage::Server(500), "refine server error 500"), "refine: "),
+            (
+                R::Server { status: 422, body: "bad".into() },
+                DictationError::RefineRefused { status: 422, detail: "refine server error 422: bad".into() },
+                "refine: ",
+            ),
+            (R::Closed { message: "gone".into() }, DictationError::RefineClosed { detail: "refine service closed: gone".into() }, "内置 AI 润色已关闭："),
             (R::Network("reset".into()), unreachable(ServiceKind::Llm, Outage::Network, "refine network error: reset"), "refine: "),
             (R::Timeout, unreachable(ServiceKind::Llm, Outage::Timeout, "refine request timed out"), "refine: "),
             (R::BadResponse("x".into()), DictationError::Refine("refine service returned an unexpected response: x".into()), "refine: "),

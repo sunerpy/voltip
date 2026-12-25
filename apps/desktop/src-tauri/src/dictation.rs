@@ -15,6 +15,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::app_names::AppNames;
 use crate::audio::AudioHub;
 
 use parking_lot::Mutex;
@@ -118,12 +119,11 @@ impl AudioSource for RecorderAudioSource {
             Err(e) => {
                 // Give the microphone back to the meter subscribers.
                 self.hub.leave_capture();
+                tracing::warn!(kind = e.kind(), source = options.source.as_str(), live, long = options.long, "the recording did not start");
                 return Err(DictationError::Audio(e.to_string()));
             }
         };
         tracing::info!(
-            device = %recorder.device().name,
-            output = ?recorder.output_device().map(|d| d.name.as_str()),
             source = options.source.as_str(),
             live,
             long = options.long,
@@ -142,7 +142,7 @@ pub fn connected_or_default(backend: &dyn Backend, device_id: Option<&str>) -> O
     let id = device_id?;
     match backend.input_devices() {
         Ok(devices) if !devices.iter().any(|d| d.id == id) => {
-            tracing::warn!(device = %id, "the chosen microphone is not connected; recording from the default input");
+            tracing::warn!("the chosen microphone is not connected; recording from the default input");
             None
         }
         _ => Some(id.to_owned()),
@@ -155,7 +155,7 @@ pub fn output_or_default(backend: &dyn Backend, device_id: Option<&str>) -> Opti
     let id = device_id?;
     match backend.output_devices() {
         Ok(devices) if !devices.iter().any(|d| d.id == id) => {
-            tracing::warn!(device = %id, "the chosen output device is not connected; recording the default output");
+            tracing::warn!("the chosen output device is not connected; recording the default output");
             None
         }
         _ => Some(id.to_owned()),
@@ -169,7 +169,11 @@ struct RecorderCapture {
 
 impl Capture for RecorderCapture {
     fn stop(self: Box<Self>) -> Result<Recording, DictationError> {
-        let result = self.recorder.stop().map_err(|e| DictationError::Audio(e.to_string()));
+        let result = self
+            .recorder
+            .stop()
+            .inspect_err(|e| tracing::warn!(kind = e.kind(), "the recording did not end as it should"))
+            .map_err(|e| DictationError::Audio(e.to_string()));
         // The device is free again whatever happened to the recording.
         self.hub.leave_capture();
         let recording = result?;
@@ -568,8 +572,8 @@ impl Injector for NativeInjector {
 /// [`LocalTranscriber`] pointed at the selected model (the loaded recogniser survives settings
 /// changes that keep the model) with `vad_trim` applied (docs/dictation.md §12); the cloud services
 /// come from `voltip-cloud`, which reports a provider that is not ready, or a configuration the
-/// client refuses, on use. No ready clean-up provider means no refiner (the core then explains
-/// "润色未配置").
+/// client refuses, on use. No ready clean-up provider means no refiner (the core then says that no
+/// AI service is set up, `steps::REFINE_UNCONFIGURED`).
 pub fn build_clients(
     engines: &ResolvedEngines,
     local: &LocalTranscriber,
@@ -639,13 +643,16 @@ pub struct ShellPorts {
     pub dictation: DictationPorts,
     /// Owner of the microphone level stream (managed as Tauri state).
     pub hub: Arc<AudioHub>,
+    /// What the probe calls the applications; the shell tells it the interface's language.
+    pub names: AppNames,
 }
 
 impl ShellPorts {
     /// Any core ports (tests hand in `voltip_core::dictation::fakes::ports()`) with a hub whose
     /// device meter cannot open (no microphone on the mock runtime).
     pub fn headless(dictation: DictationPorts) -> Self {
-        Self { dictation, hub: Arc::new(AudioHub::with_opener(Box::new(|_, _| Err("no audio device on this runtime".into())))) }
+        let hub = Arc::new(AudioHub::with_opener(Box::new(|_, _| Err("no audio device on this runtime".into()))));
+        Self { dictation, hub, names: AppNames::default() }
     }
 }
 
@@ -676,6 +683,7 @@ fn ports_with(
     tokens: Arc<dyn RestoreTokens>,
 ) -> ShellPorts {
     let prefs = InsertPrefs::shared(InjectMode::default());
+    let names = AppNames::default();
     let store = ModelStore::new(models_root).with_network(network);
     // One folder for every part of the library: a move switches them all (docs/dictation.md §10.9).
     let root = store.shared_root();
@@ -686,10 +694,10 @@ fn ports_with(
         segmenter: Some(Arc::new(VadSegmenterFactory::new(root.clone(), Some(store.clone())))),
         models: Some(Arc::new(store)),
         streaming: Some(Arc::new(LocalStreamingTranscriber::new(root))),
-        probe: Some(Arc::new(crate::platform::PlatformProbe::new())),
+        probe: Some(Arc::new(crate::platform::PlatformProbe::new(names.clone()))),
         service_probe: Some(Arc::new(HttpServiceProbe::new(network))),
     };
-    ShellPorts { dictation, hub }
+    ShellPorts { dictation, hub, names }
 }
 
 #[cfg(test)]

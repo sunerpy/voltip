@@ -5,6 +5,7 @@ import {
   SettingsPane,
   SettingsRows,
   StatusRow,
+  Toggle,
   useBackend,
   useI18n,
   useUiState,
@@ -14,10 +15,11 @@ import { useRouter } from "../../app/router";
 import { useShell } from "../../app/shell-context";
 import { UpdateControls } from "./General";
 
-/** Settings · 关于: the version the core reports (`state.app_version`, the shells' package
- *  version), the license, where the catalogue's local models come from, the updater, and the
- *  project's repository (opened by the shell, `project_link_open`), and the way to the 反馈
- *  dialog. */
+/** 设置 › 关于与更新 (docs/frontend.md §4): the version the core reports (`state.app_version`, the
+ *  shells' package version), automatic updates (`settings_set_auto_update`) and the updater, the
+ *  way to the 反馈 dialog, the folder of the app's log (docs/feedback.md 「运行日志」), the project's
+ *  repository (opened by the shell, `project_link_open`),
+ *  the licence, and where the catalogue's local models come from. */
 export function AboutPane() {
   const { t } = useI18n();
   const state = useUiState();
@@ -29,14 +31,12 @@ export function AboutPane() {
   };
   const sources = [...new Set(state.models.map(modelSource).filter((r) => r.length > 0))];
   return (
-    <SettingsPane
-      title={t("settings.brief.about.title")}
-      lede={t("settings.brief.about.lede")}
-      data-testid="about-pane">
+    <SettingsPane data-testid="about-pane">
       <SettingsRows>
         <StatusRow
           label={t("settings.brief.about.version")}
-          help={t("settings.brief.about.versionHelp")}>
+          help={t("settings.brief.about.versionHelp")}
+          anchor="version">
           <Readout
             label=""
             value={state.app_version.length > 0 ? state.app_version : "—"}
@@ -44,37 +44,63 @@ export function AboutPane() {
           />
         </StatusRow>
         <StatusRow
-          label={t("settings.brief.about.licence")}
-          help={t("settings.brief.about.licenceHelp")}>
-          <Readout label="" value={APP_LICENSE} size="sm" />
-        </StatusRow>
-        <StatusRow
-          label={t("settings.brief.about.models")}
-          help={t("settings.brief.about.modelsHelp")}>
-          {sources.length === 0 ? (
-            <span className="text-[12px] text-fg-muted">
-              {t("settings.brief.about.modelsNone")}
-            </span>
-          ) : (
-            <ul
-              className="mono flex flex-col items-end gap-0.5 text-[11px] text-fg"
-              data-testid="model-sources">
-              {sources.map((repo) => (
-                <li key={repo} className="max-w-full truncate" title={repo}>
-                  {repo}
-                </li>
-              ))}
-            </ul>
-          )}
+          label={t("settings.general.autoUpdate")}
+          help={t("settings.general.autoUpdateHelp")}
+          anchor="auto_update">
+          <Toggle
+            checked={state.settings.auto_update}
+            ariaLabel={t("settings.general.autoUpdate")}
+            onChange={(enabled) => {
+              void backend.invoke("settings_set_auto_update", { enabled });
+            }}
+          />
         </StatusRow>
         <StatusRow
           label={t("settings.brief.about.update")}
-          help={t("settings.brief.about.updateHelp")}>
-          <UpdateControls compact />
+          anchor="update_check"
+          data-testid="update-section">
+          <UpdateControls />
+        </StatusRow>
+        {/* The same 反馈 dialog the sidebar opens, in this dialog's place: feedback
+            needs no GitHub account. */}
+        <StatusRow
+          label={t("settings.brief.about.feedback")}
+          help={t("settings.brief.about.feedbackHelp")}
+          anchor="feedback">
+          <Button
+            size="sm"
+            icon="chat"
+            data-testid="about-feedback"
+            onClick={() => {
+              navigate({ name: "feedback" });
+            }}>
+            {t("settings.brief.about.writeFeedback")}
+          </Button>
+        </StatusRow>
+        <StatusRow
+          label={t("settings.brief.about.logs")}
+          help={t("settings.brief.about.logsHelp")}
+          anchor="logs">
+          <Button
+            size="sm"
+            icon="folder"
+            data-testid="about-logs"
+            onClick={() => {
+              backend.logsOpen().catch(() => {
+                shell.toast({
+                  message: t("settings.brief.about.logsFailed"),
+                  duration: 4000,
+                  tone: "danger",
+                });
+              });
+            }}>
+            {t("settings.brief.about.logsOpen")}
+          </Button>
         </StatusRow>
         <StatusRow
           label={t("settings.brief.about.source")}
-          help={t("settings.brief.about.sourceHelp")}>
+          help={t("settings.brief.about.sourceHelp")}
+          anchor="source_code">
           <Button
             size="sm"
             icon="external"
@@ -85,20 +111,29 @@ export function AboutPane() {
             {t("settings.brief.about.open")}
           </Button>
         </StatusRow>
-        {/* The same 反馈 dialog the sidebar opens, in this dialog's place (user feedback and
-            decision 2026-09-28: this row used to send people to GitHub instead). */}
         <StatusRow
-          label={t("settings.brief.about.feedback")}
-          help={t("settings.brief.about.feedbackHelp")}>
-          <Button
-            size="sm"
-            icon="chat"
-            data-testid="about-feedback"
-            onClick={() => {
-              navigate({ name: "feedback" });
-            }}>
-            {t("settings.brief.about.writeFeedback")}
-          </Button>
+          label={t("settings.brief.about.licence")}
+          help={t("settings.brief.about.licenceHelp")}
+          anchor="licence">
+          <Readout label="" value={APP_LICENSE} size="sm" />
+        </StatusRow>
+        <StatusRow
+          label={t("settings.brief.about.models")}
+          help={t("settings.brief.about.modelsHelp")}
+          anchor="model_sources">
+          {sources.length === 0 ? (
+            <span className="text-aux text-fg-muted">{t("settings.brief.about.modelsNone")}</span>
+          ) : (
+            <ul
+              className="mono flex flex-col items-end gap-0.5 text-caption text-fg"
+              data-testid="model-sources">
+              {sources.map((repo) => (
+                <li key={repo} className="max-w-full truncate" title={repo}>
+                  {repo}
+                </li>
+              ))}
+            </ul>
+          )}
         </StatusRow>
       </SettingsRows>
     </SettingsPane>

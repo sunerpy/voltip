@@ -21,7 +21,7 @@ use voltip_rn::update::{InstallSource, NOTHING_TO_INSTALL, PACKAGE, UpdateConfig
 const STEP_TIMEOUT: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(20);
 /// Commands of the shared contract that only the desktop registers (docs/dictation.md §4.6.1,
-/// §16.10, §23.6, §25, §26, §28, §31, §35, §36).
+/// §16.10, §23.6, §25, §26, §28, §31, §35, §36, §39).
 const DESKTOP_ONLY: &[&str] = &[
     "settings_set_serve",
     "serve_copy_token",
@@ -45,6 +45,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "overlay_paste",
     "overlay_drag",
     "overlay_movable",
+    "overlay_resize",
     "open_history",
     // Importing audio and video files (docs/dictation.md §31) is the desktop's.
     "import_add",
@@ -70,6 +71,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_window_open",
     "settings_window_ready",
     "main_window_navigate",
+    // A link of an answer (docs/dictation.md §39.3): the desktop's cards and history detail.
+    "link_open",
     // The automatic backups (docs/dictation.md §4.6.1) are the desktop's.
     "settings_set_backup",
     "backup_folder_choose",
@@ -81,6 +84,18 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_set_home",
     "home_probe",
     "home_sync_names",
+    // Translation and assistant (docs/dictation.md §39): the desktop's keys, pill and answer card.
+    "settings_set_mode_keys",
+    "settings_apply_recommended_keys",
+    "settings_set_translate_targets",
+    "translate_target_set",
+    "take_switch_kind",
+    "settings_set_overlay_style",
+    "ask_insert",
+    // The setup guide (docs/dictation.md §15.1) is the desktop's.
+    "setup_guide_close",
+    // So is the notice of new keys (docs/dictation.md §39.5).
+    "keys_notice_dismiss",
 ];
 
 fn repo_root() -> PathBuf {
@@ -486,6 +501,8 @@ fn a_take_on_the_phone_meters_lands_on_the_clipboard_and_shares_its_export() {
     assert_eq!(running.host.clipboard().as_deref(), Some(text.as_str()), "the result is on the phone's clipboard");
     assert!(running.host.calls().contains(&HostCall::ClipboardWrite(text.clone())));
 
+    // The core says `done` before it writes the entry.
+    running.wait(|s| s["history_recent"].as_array().is_some_and(|recent| !recent.is_empty()));
     let page = running.invoke("history_query", json!({ "limit": 10 })).unwrap();
     assert_eq!((page["total"].as_u64(), page["entries"][0]["text"].as_str()), (Some(1), Some(text.as_str())), "{page}");
     let id = page["entries"][0]["id"].clone();

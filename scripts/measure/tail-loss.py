@@ -133,7 +133,9 @@ def settings(extra_ms: int) -> dict:
         "follow_system_theme": False,
         "relay_enabled": False,
         "auto_update": False,
+        # Held: `mode_keys_given` keeps the start from changing it to a press (docs/dictation.md §39.5).
         "activation": "hold",
+        "mode_keys_given": True,
         "extra_recording_ms": extra_ms,
         "history": {"enabled": True, "keep": 2000},
         "audio_cache": {"enabled": False, "keep": 20, "max_mb": 200},

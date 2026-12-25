@@ -10,5 +10,7 @@ body,
 
 /* The overlay window is transparent; only the pill paints. */
 body[data-window="overlay"] {
+  /* The pill keeps its size whatever the 字号 setting is. */
+  --type-scale: 1;
   background: transparent;
 }

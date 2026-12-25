@@ -1,13 +1,13 @@
 // Choosing one of a few values (docs/mobile-rn.md §5): a field, or a settings row, that opens
-// Material 3's modal bottom sheet with the choices, the current one checked (user request
-// 2026-10-09: 下拉框都应优化为底部弹出的抽屉). The sheet slides up over a scrim; a choice, a tap on
-// the scrim, a swipe down on its handle or Android's back closes it, and back closes nothing else.
+// Material 3's modal bottom sheet with the choices, the current one checked. The sheet slides up
+// over a scrim; a choice, a tap on the scrim, a swipe down on its handle or Android's back closes it, and back closes nothing else.
 // Never Android's old dialog of radio buttons.
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Icon, List, Text, TouchableRipple } from "react-native-paper";
 
-import { Chip, useAppTheme } from "./kit";
+import { RowTile, type TileHue } from "./IconTile";
+import { Chip, INNER_RADIUS, ROW_TITLE, RowEnd, useAppTheme } from "./kit";
 import { BottomSheet, useBackCloses } from "./Sheet";
 
 export interface SelectOption<V extends string> {
@@ -173,7 +173,7 @@ export function SelectField<V extends string>(props: SelectProps<V>) {
         style={{
           borderWidth: 1,
           borderColor: open ? theme.colors.primary : theme.colors.outline,
-          borderRadius: 12,
+          borderRadius: INNER_RADIUS,
           // The ripple and Android's focus highlight follow the corners, not the bounding box.
           overflow: "hidden",
           paddingHorizontal: 16,
@@ -238,21 +238,27 @@ export function SelectChip<V extends string>(props: SelectProps<V> & { icon?: st
 }
 
 /** A settings row: the title, the chosen value under it; the choices open in a sheet. */
-export function SelectRow<V extends string>(props: SelectProps<V> & { icon?: string }) {
-  const { label, options, disabled, testID, icon } = props;
+export function SelectRow<V extends string>(
+  props: SelectProps<V> & { icon?: string; hue?: TileHue },
+) {
+  const { label, options, disabled, testID, icon, hue } = props;
   const { open, openSheet, close, current, choose } = usePicker(props);
   return (
     <>
       <List.Item
         testID={testID}
         title={label}
+        titleStyle={ROW_TITLE}
+        // Not cut: at a large font size a row takes the lines it needs.
+        titleNumberOfLines={0}
         description={current?.label}
+        descriptionNumberOfLines={0}
         disabled={disabled}
         onPress={openSheet}
         accessibilityRole="button"
         accessibilityState={{ expanded: open, disabled: disabled === true }}
-        left={icon === undefined ? undefined : (p) => <List.Icon {...p} icon={icon} />}
-        right={(p) => <List.Icon {...p} icon="chevron-down" />}
+        left={icon === undefined ? undefined : () => <RowTile icon={icon} hue={hue} />}
+        right={(p) => <RowEnd {...p} icon="chevron-down" />}
       />
       <OptionSheet
         open={open && disabled !== true}

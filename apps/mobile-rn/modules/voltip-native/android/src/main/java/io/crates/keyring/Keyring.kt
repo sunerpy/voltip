@@ -21,17 +21,3 @@ class Keyring {
         external fun initializeNdkContext(context: Context)
     }
 }
-
-/** The store's logcat subscriber (`android-log` feature): every `tracing` event of the shell, by target. */
-@Keep
-class KeyringLog {
-    companion object {
-        init {
-            System.loadLibrary("voltip_rn")
-        }
-
-        /** Install the subscriber with an `EnvFilter` directive; a second call keeps the first. */
-        @Keep
-        external fun setLog(filter: String)
-    }
-}

@@ -176,7 +176,7 @@ function Gate(props: FrameProps) {
         className="flex h-full flex-col items-center justify-center gap-4 bg-canvas p-6 text-center text-fg"
         role="status">
         <Logo size={40} />
-        <span className="text-[13px] text-fg-muted">
+        <span className="text-body text-fg-muted">
           {error ? t("mobile.connectFailed", { error }) : t("mobile.connecting")}
         </span>
       </div>
@@ -358,7 +358,7 @@ function Frame({
                   className={cx(TOUCH_ICON, "rotate-180 active:bg-inset")}
                 />
               )}
-              <h1 className="flex min-w-0 flex-1 items-center gap-2 text-[16px] font-semibold text-fg">
+              <h1 className="flex min-w-0 flex-1 items-center gap-2 text-section font-semibold text-fg">
                 {screen === "welcome" ? (
                   <>
                     <Logo size={22} />

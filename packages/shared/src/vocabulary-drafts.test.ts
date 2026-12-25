@@ -114,7 +114,7 @@ describe("the dictionary and rules helpers (desktop and phone)", () => {
         [],
       ),
     ).toEqual({
-      heard: "最多 10 个曾听成（当前 11）",
+      heard: "最多 10 个误识别写法（当前 11）",
     });
     expect(dictionaryDraftProblem("a", ["y".repeat(65)], [], EN)).toEqual({
       heard: "Up to 64 characters (currently 65)",

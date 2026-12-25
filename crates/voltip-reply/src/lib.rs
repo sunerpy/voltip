@@ -12,10 +12,14 @@
 //! * [`clean`] — whitespace collapsed, keys, tokens and account ids masked, cut to
 //!   [`MAX_SUMMARY_CHARS`]. A refusal reaches the interface and the history, and the built-in
 //!   service's account must not.
+//! * [`reason::Reason`] — those words in an error, and beside them what a log line may say of the
+//!   failure without quoting the service or the user.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+pub mod reason;
 
 use std::sync::LazyLock;
 

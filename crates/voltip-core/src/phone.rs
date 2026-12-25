@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub use voltip_protocol::app::{MAX_PHONE_TEXT_CHARS, PhoneTextFailure, PhoneTextSource, PhoneTextState, TAKE_SAMPLE_RATE_HZ, TakeFailure, TakeState};
 
 use crate::dictation::{DictationPhase, FailureCode, Via};
+use crate::logged;
 
 /// Why the phone's take ended without delivering. The first four come from the desktop
 /// ([`TakeFailure`]); the last two are the phone's own.
@@ -232,7 +233,7 @@ impl SentTexts {
                 None
             }
             Err(e) => {
-                tracing::warn!(error = %e, "sent texts: unreadable file; starting empty");
+                tracing::warn!(error = %logged::json(&e), "sent texts: unreadable file; starting empty");
                 None
             }
         });
@@ -334,9 +335,9 @@ pub fn take_state_for(phase: &DictationPhase) -> Option<TakeState> {
             Some(TakeState::failed(failure, message))
         }
         DictationPhase::Cancelled { .. } => Some(TakeState::Cancelled),
-        // Not a phone's: a home take (docs/dictation.md §36) records this computer's microphone and
-        // reports nothing to a phone.
-        DictationPhase::Answered { .. } => None,
+        // Not a phone's: a home take (docs/dictation.md §36) and a question (§39.3) record this
+        // computer's microphone and report nothing to a phone.
+        DictationPhase::Answered { .. } | DictationPhase::Replied { .. } => None,
     }
 }
 

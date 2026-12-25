@@ -201,6 +201,25 @@ fn the_language_comes_from_the_flag_the_scene_the_request_and_the_settings_in_th
     assert_eq!(script(&Defaults { script: Some(ChineseScript::Traditional), ..Defaults::default() }), ChineseScript::Traditional);
 }
 
+/// docs/dictation.md §21.7 in the local speech service: the output language is the scene's (its
+/// `source` keeps the speaker's language), else the settings', as a take's would be.
+#[test]
+fn the_output_language_comes_from_the_scene_and_the_settings() {
+    let mut lists = Lists::new();
+    let output = |lists: &Lists, model: &str| {
+        resolve_recipe(&Defaults::default(), &parse_model(Some(model)).unwrap(), None, lists.catalog()).unwrap().hints.output_language
+    };
+    assert_eq!(output(&lists, "voltip"), None, "the speaker's language by default");
+    lists.settings.engines.output_language = Some("en".into());
+    let japanese = user_scene("Japanese", &["x"], SceneOverrides { output_language: Some("ja".into()), ..SceneOverrides::default() });
+    let source =
+        user_scene("Source", &["y"], SceneOverrides { output_language: Some(crate::scenes::OUTPUT_LANGUAGE_SOURCE.into()), ..SceneOverrides::default() });
+    lists.scenes = vec![japanese, source];
+    assert_eq!(output(&lists, "voltip"), Some("en".into()), "the settings");
+    assert_eq!(output(&lists, "voltip:scene=Japanese"), Some("ja".into()), "the scene over the settings");
+    assert_eq!(output(&lists, "voltip:scene=Source"), None, "a scene that keeps the speaker's language");
+}
+
 #[test]
 fn the_host_choices_are_checked_against_the_lists_it_starts_with() {
     let presets = vec![custom("周报", "整理成周报")];
@@ -242,13 +261,23 @@ fn regression_localized_scene_and_preset_names_work_in_the_local_service() {
     let coding = builtin(BuiltinScene::Coding);
     let scenes = std::slice::from_ref(&coding);
     assert_eq!(find_scene(" 編程開發 ", scenes).map(|s| s.id), Some(coding.id));
-    assert_eq!(find_preset(" 重點紀要 ", &[]), Some(PresetId::Builtin(BuiltinPreset::Notes)));
+    assert_eq!(find_preset(" 重點整理 ", &[]), Some(PresetId::Builtin(BuiltinPreset::Notes)));
+    // What an earlier version called it, and what it replaced.
+    for former in ["重點紀要", "要点纪要", "意图整理", "clarify intent", "intent"] {
+        assert_eq!(find_preset(former, &[]), Some(PresetId::Builtin(BuiltinPreset::Notes)), "{former}");
+    }
 
     let mine = user_scene("編程開發", &[], SceneOverrides::default());
     let personal = custom("重點紀要", "整理會議內容");
     let scenes = [coding, mine];
     assert_eq!(find_scene("編程開發", &scenes).map(|s| s.id), Some(scenes[1].id));
     assert_eq!(find_preset("重點紀要", std::slice::from_ref(&personal)), Some(PresetId::Custom(personal.id)));
+    // Names a built-in had in an earlier version are the user's to take.
+    for name in ["default", "intent"] {
+        let named = custom(name, "只改错别字");
+        assert_eq!(find_preset(name, std::slice::from_ref(&named)), Some(PresetId::Custom(named.id)), "{name}");
+    }
+    assert_eq!(find_preset("default", &[]), Some(PresetId::Builtin(BuiltinPreset::Proofread)));
 }
 
 /// A new translation must not accidentally select a different built-in with the same label.
@@ -273,7 +302,7 @@ fn every_listed_model_selects_what_it_names() {
     lists.presets = vec![custom("周报", "整理成周报")];
     lists.scenes = vec![user_scene("会议", &["zoom"], SceneOverrides::default()), builtin(BuiltinScene::Coding)];
     let models = model_list(&lists.presets, &lists.scenes);
-    assert_eq!(models.len(), 2 + BuiltinPreset::ALL.len() + 1 + 2);
+    assert_eq!(models.len(), 2 + BuiltinPreset::OFFERED.len() + 1 + 2);
     assert_eq!(models[0].id, "voltip");
     for model in &models {
         let profile = parse_model(Some(&model.id)).unwrap();
@@ -387,9 +416,12 @@ async fn a_failed_clean_up_keeps_the_text_and_recognition_errors_are_typed() {
     let out = r.service.transcribe(&pcm(r.dir.path(), &tone(2.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap();
     assert_eq!((out.text.as_str(), out.refined), ("你好", false));
     assert!(out.refine_error.is_some());
+    // docs/dictation.md §3.19: this build carries the built-in recognition alone; recognition
+    // answers as before, and the reason says why no clean-up ran and what to do.
     let unconfigured = rig(FakeTranscriber::ok("你好"), None);
     let out = unconfigured.service.transcribe(&pcm(unconfigured.dir.path(), &tone(2.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap();
-    assert_eq!(out.refine_error.as_deref(), Some(crate::dictation::steps::REFINE_UNCONFIGURED));
+    assert_eq!((out.text.as_str(), out.refine_failure), ("你好", Some(crate::dictation::RefineFailure::Unconfigured)));
+    assert_eq!(out.refine_error.as_deref(), Some(crate::EngineIssue::BuiltinRetired.message(crate::ServiceKind::Llm)));
     let quota = rig(FakeTranscriber::quota(), None);
     let err = quota.service.transcribe(&pcm(quota.dir.path(), &tone(2.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap_err();
     assert!(matches!(err, ServeError::Quota(_)), "{err:?}");
@@ -499,6 +531,17 @@ async fn a_long_text_past_two_thousand_characters_is_not_cleaned_up() {
     assert!(out.raw_text.chars().count() > crate::dictation::long::REFINE_MAX_CHARS);
     assert_eq!(out.refine_error.as_deref(), Some(crate::dictation::long::REFINE_SKIPPED));
     assert_eq!(r.refiner.as_ref().unwrap().calls(), 0);
+}
+
+/// A long text with no service to clean it up was said to be over the built-in service's 2000
+/// characters, which this build does not have: the caller could not tell that one has to be set up.
+#[tokio::test]
+async fn regression_a_long_text_without_a_service_says_the_built_in_clean_up_stopped() {
+    let r = rig(FakeTranscriber::numbered(500, &[], std::time::Duration::ZERO), None);
+    let out = r.service.transcribe(&pcm(r.dir.path(), &tone(150.0, 3000.0)), &request("voltip"), &CancelToken::new()).await.unwrap();
+    assert!(out.raw_text.chars().count() > crate::dictation::long::REFINE_MAX_CHARS);
+    assert_eq!((out.refined, out.refine_failure), (false, Some(crate::dictation::RefineFailure::Unconfigured)));
+    assert_eq!(out.refine_error.as_deref(), Some(crate::EngineIssue::BuiltinRetired.message(crate::ServiceKind::Llm)));
 }
 
 // Issue #299: a long transcript skipped the caller's own LLM in the local service as well.
@@ -723,10 +766,124 @@ async fn the_servers_takes_are_metered_as_the_servers() {
         .iter()
         .filter_map(|n| match n {
             UsageNote::Used(e) => Some((e.provider, e.purpose, e.amount, e.origin.clone())),
-            UsageNote::Quota(_) => None,
+            UsageNote::Quota(_) | UsageNote::Refine(_) => None,
         })
         .collect();
     assert_eq!(used, [(crate::providers::ProviderId::Builtin, UsagePurpose::Take, 3000, UsageOrigin::Serve)]);
+}
+
+/// The server over `dir` with a built-in service whose clean-up is `refiner`, at the time `clock` holds,
+/// and what its clients report to.
+fn metered_service(
+    dir: &std::path::Path,
+    refiner: &Arc<FakeRefiner>,
+    clock: &Arc<std::sync::atomic::AtomicU64>,
+) -> (Service, Arc<parking_lot::Mutex<Option<crate::usage::Metering>>>) {
+    use crate::usage::{Metering, UsageOrigin};
+    let (port, reports) = (refiner.clone(), Arc::new(parking_lot::Mutex::new(None)));
+    let seen = reports.clone();
+    let factory: crate::dictation::EngineFactory = Arc::new(move |engines: &ResolvedEngines| {
+        *seen.lock() = engines.metering.clone();
+        (Arc::new(FakeTranscriber::ok("你好")) as Arc<dyn Transcriber>, engines.refine.as_ref().map(|_| port.clone() as Arc<dyn Refiner>))
+    });
+    let clock = clock.clone();
+    let metering = Metering::new("6f1c2d3e-0000-4000-8000-000000000001", "voltip/test (linux; server)", UsageOrigin::Serve, |_| {})
+        .with_clock(move || clock.load(std::sync::atomic::Ordering::SeqCst));
+    let (source, _) = FileSource::open(FileSourceConfig {
+        data_dir: dir.to_path_buf(),
+        platform: Platform::Linux,
+        overrides: EngineOverrides::default(),
+        secrets: UserSecrets::default(),
+        built_in: BuiltIn { refine_url: Some("https://llm.test/v1"), ..BUILT_IN },
+        models: None,
+        factory,
+        segmenter: None,
+        network: voltip_net::Network::new(),
+        proxy_password: None,
+        metering: Some(metering),
+    })
+    .unwrap();
+    (Service::new(Arc::new(source), Defaults::default()), reports)
+}
+
+/// docs/dictation.md §3.19: the server learns that the built-in clean-up has closed from its own
+/// requests and from the app's file, whichever was told last. The take that finds out keeps its
+/// text; the next one asks nobody and says why.
+#[tokio::test]
+async fn the_server_stops_asking_a_clean_up_that_has_closed() {
+    use crate::closing::{CLOSED_FILE_NAME, ClosedRecord, Word};
+    use crate::dictation::{DictationError, RefineFailure};
+    /// Before the closing day.
+    const NOW: u64 = 1_798_000_000_000;
+    let dir = tempfile::tempdir().unwrap();
+    let refiner = Arc::new(FakeRefiner::failing(DictationError::RefineClosed { detail: "gone".into() }));
+    let (service, reports) = metered_service(dir.path(), &refiner, &Arc::new(NOW.into()));
+    let take = pcm(dir.path(), &tone(3.0, 3000.0));
+    let transcribe = async || {
+        let out = service.transcribe(&take, &request("voltip"), &CancelToken::new()).await.unwrap();
+        assert_eq!(out.text, "你好");
+        (out.refine_failure.unwrap(), out.refine_error.unwrap())
+    };
+    let (failure, reason) = transcribe().await;
+    assert_eq!((failure, reason.starts_with("内置 AI 润色已关闭")), (RefineFailure::Closed, true), "{reason}");
+    let (failure, reason) = transcribe().await;
+    assert_eq!((failure, reason.starts_with("内置 AI 润色已停止提供")), (RefineFailure::Unconfigured, true), "{reason}");
+    assert_eq!(refiner.calls(), 1);
+    assert!(!dir.path().join(CLOSED_FILE_NAME).exists(), "the server writes nothing");
+
+    // The service's report opens it again, then the app's file closes it, and its end opens it.
+    let report = |closed: u8| {
+        let metering = reports.lock().clone().expect("the clients are metered");
+        metering.report(&format!("mode=count; basis=device; day=2026-12-23; reset=1; asr=1/-; refine=1/-; refine-closed={closed}"));
+    };
+    report(0);
+    assert_eq!(transcribe().await.0, RefineFailure::Closed);
+    report(0);
+    let mut app = ClosedRecord::open(dir.path());
+    app.hear(Word::Closed, NOW);
+    assert_eq!(transcribe().await.0, RefineFailure::Unconfigured);
+    assert_eq!(refiner.calls(), 2);
+    app.hear(Word::Open, NOW);
+    assert!(service.state().refiner.is_some());
+    report(1);
+    assert!(service.state().refiner.is_none());
+}
+
+/// The server asks nobody whether the clean-up has closed: a single 503 past the closing day kept it
+/// off for a week. The service's word that it is open stands over the failure; without one the
+/// clean-up is tried again an hour later, also when the app's file says so.
+#[tokio::test]
+async fn regression_a_failure_past_the_day_does_not_close_the_servers_clean_up_for_a_week() {
+    use crate::closing::{CONCLUDED_FOR_MS, ClosedRecord, OPEN_FOR_MS, Word};
+    use crate::dictation::{DictationError, RefineFailure};
+    /// 2027-01-16 in Beijing, the day after the closing day.
+    const NOW: u64 = 1_800_100_000_000;
+    let dir = tempfile::tempdir().unwrap();
+    let busy = DictationError::Overloaded { service: crate::providers::ServiceKind::Llm, detail: "503".into(), retry_after_ms: None };
+    let refiner = Arc::new(FakeRefiner::failing(busy));
+    let clock = Arc::new(std::sync::atomic::AtomicU64::new(NOW));
+    let at = |now: u64| clock.store(now, std::sync::atomic::Ordering::SeqCst);
+    let (service, reports) = metered_service(dir.path(), &refiner, &clock);
+    let take = pcm(dir.path(), &tone(3.0, 3000.0));
+    let transcribe = async || service.transcribe(&take, &request("voltip"), &CancelToken::new()).await.unwrap().refine_failure.unwrap();
+
+    let metering = reports.lock().clone().expect("the clients are metered");
+    metering.report("mode=count; basis=device; day=2027-01-16; reset=1; asr=1/-; refine=1/-; refine-closed=0");
+    assert_eq!(transcribe().await, RefineFailure::RateLimited, "busy, as it was before the day");
+    assert_eq!(transcribe().await, RefineFailure::RateLimited);
+
+    let later = NOW + OPEN_FOR_MS;
+    at(later);
+    assert_eq!(transcribe().await, RefineFailure::Closed);
+    assert_eq!((transcribe().await, refiner.calls()), (RefineFailure::Unconfigured, 3));
+    at(later + CONCLUDED_FOR_MS);
+    assert_eq!((transcribe().await, refiner.calls()), (RefineFailure::Closed, 4), "tried again");
+
+    let mut app = ClosedRecord::open(dir.path());
+    app.hear(Word::Failed, later + CONCLUDED_FOR_MS);
+    assert!(service.state().refiner.is_none());
+    at(later + 2 * CONCLUDED_FOR_MS);
+    assert!(service.state().refiner.is_some());
 }
 
 #[test]

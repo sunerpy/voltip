@@ -63,6 +63,23 @@ pub enum DictationError {
         /// The adapter's explanation.
         detail: String,
     },
+    /// The clean-up service refused the request with this HTTP status (a wrong key, a page that is
+    /// not there) and named none of the kinds below. Reads as a clean-up's failure always did.
+    #[error("refine: {detail}")]
+    RefineRefused {
+        /// The status.
+        status: u16,
+        /// The adapter's explanation.
+        detail: String,
+    },
+    /// The built-in clean-up has closed (docs/dictation.md §3.19): the service said so itself, or it
+    /// refused past its closing day ([`crate::closing::says_closed`]). The raw text goes on, and
+    /// the next request has no built-in clean-up to go to.
+    #[error("内置 AI 润色已关闭：{detail}")]
+    RefineClosed {
+        /// The adapter's explanation.
+        detail: String,
+    },
     /// The service said the model's quota is used up (docs/dictation.md §3.5): a fallback model
     /// list moves on to its next model; with none left the take fails with `FailureCode::Quota`
     /// (a refinement still injects the raw text).
@@ -153,6 +170,22 @@ pub enum DictationError {
     /// answer Home Assistant gave, 「没听懂」 included, is no failure.
     #[error("home: {0}")]
     Home(crate::home::HomeError),
+    /// A translation (docs/dictation.md §39.2) cannot run: no AI service is configured. Refused
+    /// before the microphone opens.
+    #[error("translate: {0}")]
+    TranslateUnavailable(String),
+    /// A translation came to nothing: the AI service failed, answered nothing or was cut off; the
+    /// service's own words. The text that was said is never inserted instead.
+    #[error("translate: {0}")]
+    Translate(String),
+    /// A question (docs/dictation.md §39.3) cannot run: no AI service is configured. Refused before
+    /// the microphone opens.
+    #[error("ask: {0}")]
+    AskUnavailable(String),
+    /// The running take cannot turn into another kind (docs/dictation.md §39.4), and why. It goes on
+    /// as it was.
+    #[error("{}", .0.text())]
+    Switch(super::SwitchRefusal),
     /// A start arrived while a recording or a pipeline run is in progress.
     #[error("已有听写正在进行")]
     Busy,
@@ -187,6 +220,11 @@ impl DictationError {
     /// always moves on for it (docs/dictation.md §3.5).
     pub fn is_quota_exhausted(&self) -> bool {
         matches!(self, Self::QuotaExhausted { .. })
+    }
+
+    /// The built-in clean-up has closed ([`DictationError::RefineClosed`]).
+    pub fn is_closed(&self) -> bool {
+        matches!(self, Self::RefineClosed { .. })
     }
 
     /// When a used-up quota is back, when the service said.
@@ -578,6 +616,12 @@ pub trait Transcriber: Send + Sync {
     /// default does nothing: a remote client has nothing to load.
     fn warm(&self, _language: Option<&str>) {}
 
+    /// Open the connection the next [`Transcriber::transcribe`] will use, sending no audio: a take
+    /// about to be recognised in pieces does not wait for it with its first words
+    /// (docs/dictation.md §11.8). A failure only logs; the request itself connects again. The
+    /// default does nothing: there may be no connection to open.
+    async fn connect(&self) {}
+
     /// The same service as a [`StreamingTranscriber`], when it recognises while the audio arrives
     /// (a realtime model, docs/dictation.md §11.9), hinted with `glossary` as a take is. The engine
     /// then streams the take to it and takes its sentences as the take's text. `None` (the
@@ -678,6 +722,11 @@ pub trait StreamingTranscriber: Send + Sync {
     /// Called when live preview becomes ready and on every hotkey press; must return at once and
     /// only log when the load fails.
     fn warm(&self);
+
+    /// Samples the decode thread collects before each [`StreamingSession::feed`].
+    fn chunk_samples(&self) -> usize {
+        LIVE_CHUNK_SAMPLES
+    }
 }
 
 /// One recording's streaming session, driven from the decode thread: [`StreamingSession::feed`]
@@ -768,9 +817,15 @@ pub struct RefineHints {
     pub preset: TakePreset,
     /// Where the text is going and what the scene asks for.
     pub context: RefineContext,
+    /// The language the answer is written in (docs/dictation.md §21.7): the scene's, else the
+    /// engines' 输出语言; `None` keeps the speaker's language.
+    pub output_language: Option<String>,
     /// Where the take came from, for the usage record (docs/dictation.md §27); `None`: the
     /// metering's default (this device, or the local speech service).
     pub origin: Option<crate::usage::UsageOrigin>,
+    /// The spoken words read as a question, or as a request for text of its own (docs/dictation.md
+    /// §39.3): of use to [`Refiner::ask`] about a selection alone.
+    pub reads_as_question: bool,
 }
 
 /// LLM clean-up of the raw transcript, and the rewrite of a voice edit.
@@ -788,6 +843,33 @@ pub trait Refiner: Send + Sync {
     /// spoken instruction decides how the selection changes). The answer replaces the selection as
     /// it is: an empty or cut-off answer must be an error, never an empty `text`.
     async fn edit(&self, selection: &str, instruction: &str, hints: &RefineHints) -> Result<Refined, DictationError>;
+
+    /// Answer the spoken `question` (docs/dictation.md §39.3; already corrected by the dictionary),
+    /// about `selection` when the user selected something. Of the hints only the application in
+    /// front and what the words read as are used. The model says whether the text replaces the selection or is shown
+    /// ([`AskRoute`]); without a selection it is always shown. A replacement that was cut off must
+    /// be an error; an answer that was says so in [`Asked::truncated`].
+    async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError>;
+}
+
+/// Where the answer to a question goes (docs/dictation.md §39.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskRoute {
+    /// The user asked to change the selected text: the answer takes its place.
+    Replace,
+    /// Everything else: the answer is shown.
+    Answer,
+}
+
+/// What [`Refiner::ask`] returns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    /// Where the text goes.
+    pub route: AskRoute,
+    /// The answer stopped at the model's output limit; never set for [`AskRoute::Replace`].
+    pub truncated: bool,
+    /// The text (never empty) with the round trip and the model that wrote it.
+    pub answer: Refined,
 }
 
 /// The application that had the focus when a take started (docs/dictation.md §18.2). `Debug`
@@ -796,7 +878,8 @@ pub trait Refiner: Send + Sync {
 pub struct ForegroundApp {
     /// Normalised id (`slack`, `code`, `com.microsoft.vscode`; see `scenes::normalize_app_id`).
     pub app_id: String,
-    /// Display name (`slack`, `WINWORD`, `Code`, `Visual Studio Code`).
+    /// Display name, for people only and never compared: what the system calls the application
+    /// (`Microsoft Word`, `Visual Studio Code`), else its file or window class (`WINWORD`, `Code`).
     pub name: String,
     /// Window title, where the platform tells (not on macOS).
     pub title: Option<String>,
@@ -1181,14 +1264,15 @@ pub const MIN_RECORDING: Duration = Duration::from_millis(300);
 pub const MAX_EDIT_SELECTION_CHARS: usize = super::long::REFINE_MAX_CHARS;
 /// How long a terminal state (`Done` / `Cancelled` / `Failed` without text) stays before `Idle`.
 pub const DWELL: Duration = Duration::from_millis(2500);
-/// The shortest 设置 › 听写「插入后提示显示时长」 takes for a `Done` that was pasted, or copied on
+/// The shortest 设置 › 说话「插入后提示显示时长」 takes for a `Done` that was pasted, or copied on
 /// purpose, in ms (`EngineSettings.done_dwell_ms`, docs/dictation.md §2).
 pub const MIN_DONE_DWELL_MS: u32 = 300;
 /// The longest it takes: any number of ms in between is the user's to set (user request
 /// 2026-12-02; until then seven fixed choices from 0.3 to 4 s).
 pub const MAX_DONE_DWELL_MS: u32 = 10_000;
-/// The default of `EngineSettings.done_dwell_ms`: the usual [`DWELL`].
-pub const DEFAULT_DONE_DWELL_MS: u32 = 2500;
+/// The default of `EngineSettings.done_dwell_ms`. Shorter than [`DWELL`]: a take that worked is in
+/// the text already, and the pill is in the way of it.
+pub const DEFAULT_DONE_DWELL_MS: u32 = 1500;
 /// How long a `Done` that was pasted, or copied on purpose, stays (docs/dictation.md §2): `ms`,
 /// held to [`MIN_DONE_DWELL_MS`]–[`MAX_DONE_DWELL_MS`]. `SetEngines` takes only a number in that
 /// range, but a settings file edited by hand may hold any number.
@@ -1199,7 +1283,8 @@ pub fn done_dwell(ms: u32) -> Duration {
 pub const DWELL_WITH_TEXT: Duration = Duration::from_secs(6);
 /// Minimum interval between two `Listening.live` updates from partial results (12.5 Hz).
 pub const PARTIAL_THROTTLE: Duration = Duration::from_millis(80);
-/// Samples per decode step of the live worker (100 ms at 16 kHz).
+/// Samples per decode step of the live worker (100 ms at 16 kHz), unless the recogniser asks for
+/// another ([`StreamingTranscriber::chunk_samples`]).
 pub const LIVE_CHUNK_SAMPLES: usize = 1600;
 /// Sample rate of the live tap.
 pub const LIVE_SAMPLE_RATE_HZ: u32 = 16_000;
@@ -1211,12 +1296,13 @@ pub const PROBE_DEADLINE: Duration = Duration::from_millis(100);
 mod tests {
     use super::*;
 
-    /// docs/dictation.md §2: 插入后提示显示时长 defaults to the usual dwell and takes any number of
+    /// docs/dictation.md §2: 插入后提示显示时长 defaults to 1.5 s and takes any number of
     /// ms from 0.3 to 10 s (user request 2026-12-02: 「让时长可以自定义，而不是写死」); a number
     /// from a hand-edited settings file is held to that range.
     #[test]
-    fn the_done_dwell_defaults_to_the_usual_one_and_holds_a_stored_number_to_its_range() {
-        assert_eq!(done_dwell(DEFAULT_DONE_DWELL_MS), DWELL);
+    fn the_done_dwell_defaults_to_a_short_one_and_holds_a_stored_number_to_its_range() {
+        assert_eq!(done_dwell(DEFAULT_DONE_DWELL_MS), Duration::from_millis(1500));
+        assert!(done_dwell(DEFAULT_DONE_DWELL_MS) < DWELL, "a take that failed or was cancelled stays longer");
         assert!((MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS).contains(&DEFAULT_DONE_DWELL_MS));
         assert_eq!(done_dwell(50), Duration::from_millis(300));
         assert_eq!(done_dwell(300), Duration::from_millis(300));

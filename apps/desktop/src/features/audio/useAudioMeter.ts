@@ -80,7 +80,5 @@ export function useAudioMeter(active: boolean, deviceId?: string): AudioMeterSta
   return { devices, device, missing, frame, error };
 }
 
-/** dBFS → 0…1 for a bar meter (−60 dBFS is silence, 0 dBFS full scale). */
-export function levelFraction(dbfs: number): number {
-  return Math.min(1, Math.max(0, (dbfs + 60) / 60));
-}
+// One scale for every display of the voice; it lives with the waveform.
+export { levelFraction } from "@voltip/ui";

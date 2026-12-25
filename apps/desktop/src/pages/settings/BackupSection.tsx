@@ -14,6 +14,7 @@ import {
   formatCount,
   formatDateTime,
   platformLabel,
+  changedSettings,
 } from "@voltip/shared";
 import {
   Badge,
@@ -21,6 +22,9 @@ import {
   Dialog,
   Icon,
   Segmented,
+  SettingsAdvanced,
+  SettingsSummary,
+  SettingsPart,
   SettingsRows,
   SettingsSection,
   StatusRow,
@@ -29,7 +33,7 @@ import {
   useI18n,
   useUiState,
 } from "@voltip/ui";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useShell } from "../../app/shell-context";
 
 const TOAST_MS = 5000;
@@ -52,13 +56,16 @@ function countOf(t: TFunction, part: BackupPart, n: number): string {
   return t(`settings.brief.privacy.backup.count.${part}`, { n, count: formatCount(n) });
 }
 
-/** Settings · 隐私与历史 · 备份与迁移 (docs/dictation.md §4.6): 导出备份 through the shell's save
- *  dialog, and 导入备份 through its open dialog, a preview of what the file holds, the parts and
- *  the mode chosen, then what each part restored; then the automatic backups (§4.6.1). */
-export function BackupSection() {
+/** 设置 › 隐私与数据 › 备份 (docs/dictation.md §4.6): 导出备份 through the shell's save dialog, and
+ *  导入备份 through its open dialog, a preview of what the file holds, the parts and the mode chosen,
+ *  then what each part restored. 更多选项 holds the automatic backups (§4.6.1) and `children`; it
+ *  unfolds by itself when the last automatic backup failed. */
+export function BackupPart({ children }: { children?: ReactNode }) {
   const { backend } = useBackend();
   const shell = useShell();
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
+  const state = useUiState();
   const [busy, setBusy] = useState(false);
   const [opened, setOpened] = useState<{ token: string; manifest: BackupManifest } | undefined>(
     undefined,
@@ -107,14 +114,15 @@ export function BackupSection() {
   };
   return (
     <>
-      <SettingsSection
-        title={t("settings.brief.privacy.backup.title")}
-        description={t("settings.brief.privacy.backup.note")}
-        data-testid="privacy-backup">
+      <SettingsPart
+        id="backup"
+        title={t("settings.part.backup")}
+        description={t("settings.brief.privacy.backup.note")}>
         <SettingsRows>
           <StatusRow
             label={t("settings.brief.privacy.backup.export")}
-            help={t("settings.brief.privacy.backup.exportHelp")}>
+            help={t("settings.brief.privacy.backup.exportHelp")}
+            anchor="backup_export">
             <Button
               size="sm"
               variant="outline"
@@ -128,7 +136,8 @@ export function BackupSection() {
           </StatusRow>
           <StatusRow
             label={t("settings.brief.privacy.backup.import")}
-            help={t("settings.brief.privacy.backup.importHelp")}>
+            help={t("settings.brief.privacy.backup.importHelp")}
+            anchor="backup_import">
             <Button
               size="sm"
               variant="outline"
@@ -141,8 +150,14 @@ export function BackupSection() {
             </Button>
           </StatusRow>
         </SettingsRows>
-      </SettingsSection>
-      <AutoBackupSection />
+        <SettingsAdvanced
+          summary={<SettingsSummary items={changedSettings(["auto_backup"], state, i18n)} />}
+          alert={state.auto_backup.available && state.auto_backup.failure !== null}
+          data-testid="backup-advanced">
+          <AutoBackupSection />
+          {children}
+        </SettingsAdvanced>
+      </SettingsPart>
       {opened !== undefined && (
         <BackupImportDialog
           token={opened.token}
@@ -156,7 +171,7 @@ export function BackupSection() {
   );
 }
 
-/** Settings · 隐私与历史 · 自动备份 (docs/dictation.md §4.6.1): the weekly switch, where the
+/** 设置 › 隐私与数据 › 备份 › 自动备份 (docs/dictation.md §4.6.1): the weekly switch, where the
  *  automatic backups go (更改… through the shell's folder dialog and a trial file, 打开文件夹,
  *  恢复默认位置) and what a synced folder there does (user decision D23: each computer manages its
  *  own backups, named by its tag), this computer's newest one, and the last failure until one is
@@ -205,7 +220,8 @@ function AutoBackupSection() {
       <SettingsRows>
         <StatusRow
           label={t("settings.brief.privacy.backup.auto.weekly")}
-          help={t("settings.brief.privacy.backup.auto.weeklyHelp")}>
+          help={t("settings.brief.privacy.backup.auto.weeklyHelp")}
+          anchor="auto_backup">
           <Toggle
             checked={state.settings.backup.weekly}
             ariaLabel={t("settings.brief.privacy.backup.auto.weekly")}
@@ -215,6 +231,7 @@ function AutoBackupSection() {
           />
         </StatusRow>
         <StatusRow
+          anchor="auto_backup_folder"
           label={
             <span className="flex items-center gap-2">
               {t("settings.brief.privacy.backup.auto.folder")}
@@ -276,7 +293,7 @@ function AutoBackupSection() {
           </div>
         </StatusRow>
         <StatusRow label={t("settings.brief.privacy.backup.auto.last")}>
-          <span className="text-[13px] text-fg-muted" data-testid="auto-backup-last">
+          <span className="text-body text-fg-muted" data-testid="auto-backup-last">
             {auto.last === null
               ? t("settings.brief.privacy.backup.auto.none")
               : t("settings.brief.privacy.backup.auto.lastValue", {
@@ -289,7 +306,7 @@ function AutoBackupSection() {
       {failure !== null && (
         <p
           role="status"
-          className="mt-2 flex items-start gap-1.5 text-[12px] leading-[18px] break-words text-danger"
+          className="mt-2 flex items-start gap-1.5 text-aux leading-normal break-words text-danger"
           data-testid="auto-backup-failure">
           <Icon name="alert" size={13} className="mt-[2px] shrink-0" />
           <span className="flex min-w-0 flex-col">
@@ -382,7 +399,7 @@ function BackupImportDialog({
         </ul>
         {report.snapshot !== undefined && (
           <p
-            className="mt-3 text-[12px] leading-4 break-all text-fg-muted select-text"
+            className="mt-3 text-aux leading-normal break-all text-fg-muted select-text"
             data-testid="backup-snapshot">
             {t("settings.brief.privacy.backup.result.snapshot", { path: report.snapshot })}
           </p>
@@ -421,7 +438,7 @@ function BackupImportDialog({
         </>
       }>
       <div className="flex flex-col gap-4">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body">
           <dt className="text-fg-muted">{t("settings.brief.privacy.backup.dialog.source")}</dt>
           <dd className="min-w-0 truncate text-fg">
             {platform === undefined
@@ -447,7 +464,7 @@ function BackupImportDialog({
           </dd>
         </dl>
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-[13px] font-medium text-fg">
+          <legend className="mb-1 text-body font-medium text-fg">
             {t("settings.brief.privacy.backup.dialog.parts")}
           </legend>
           {BACKUP_PARTS.map((part) => {
@@ -467,20 +484,20 @@ function BackupImportDialog({
                     setParts((p) => ({ ...p, [part]: on }));
                   }}
                 />
-                <span className="mono text-[12px] text-fg-muted">
+                <span className="mono text-aux text-fg-muted">
                   {n === 0 ? t("settings.brief.privacy.backup.dialog.none") : countOf(t, part, n)}
                 </span>
               </div>
             );
           })}
           {parts.history && wouldKeep > keep && (
-            <p className="text-[12px] leading-4 text-fg-subtle" data-testid="backup-keep-note">
+            <p className="text-aux leading-normal text-fg-subtle" data-testid="backup-keep-note">
               {t("settings.brief.privacy.backup.dialog.keepNote", { keep: formatCount(keep) })}
             </p>
           )}
         </fieldset>
         <div className="flex flex-col gap-2">
-          <span className="text-[13px] font-medium text-fg">
+          <span className="text-body font-medium text-fg">
             {t("settings.brief.privacy.backup.dialog.mode")}
           </span>
           <Segmented
@@ -494,14 +511,14 @@ function BackupImportDialog({
               { value: "replace", label: t("settings.brief.privacy.backup.dialog.replace") },
             ]}
           />
-          <p className="text-[12px] leading-4 text-fg-subtle">
+          <p className="text-aux leading-normal text-fg-subtle">
             {mode === "merge"
               ? t("settings.brief.privacy.backup.dialog.mergeHelp")
               : t("settings.brief.privacy.backup.dialog.replaceHelp")}
           </p>
         </div>
         {error !== undefined && (
-          <p className="text-[12px] text-danger" role="alert" data-testid="backup-import-error">
+          <p className="text-aux text-danger" role="alert" data-testid="backup-import-error">
             {error}
           </p>
         )}
@@ -521,29 +538,29 @@ function PartResult({ report }: { report: BackupPartReport }) {
     );
   return (
     <li className="flex flex-col gap-0.5" data-testid={`backup-result-${report.part}`}>
-      <span className="text-[13px] font-medium text-fg">
+      <span className="text-body font-medium text-fg">
         {t(`settings.brief.privacy.backup.part.${report.part}`)}
       </span>
       {report.error === undefined ? (
         <>
-          <span className="text-[12px] text-fg-muted">
+          <span className="text-aux text-fg-muted">
             {t("settings.brief.privacy.backup.result.restored", { count: count(report.restored) })}
           </span>
           {reasons.length > 0 && (
-            <span className="text-[12px] text-fg-muted">
+            <span className="text-aux text-fg-muted">
               {t("settings.brief.privacy.backup.result.skipped", {
                 reasons: reasons.join(t("settings.brief.privacy.backup.result.separator")),
               })}
             </span>
           )}
           {report.removed > 0 && (
-            <span className="text-[12px] text-fg-muted">
+            <span className="text-aux text-fg-muted">
               {t("settings.brief.privacy.backup.result.removed", { count: count(report.removed) })}
             </span>
           )}
         </>
       ) : (
-        <span className="text-[12px] text-danger">
+        <span className="text-aux text-danger">
           {t(`settings.brief.privacy.backup.result.error.${report.error}`)}
         </span>
       )}

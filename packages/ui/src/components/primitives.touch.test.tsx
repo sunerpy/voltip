@@ -42,7 +42,7 @@ function Controls() {
       <Textarea label="正文" />
       <Menu
         trigger="校对"
-        label="AI 预设"
+        label="润色预设"
         triggerClassName="h-8 px-2"
         onSelect={vi.fn()}
         sections={[
@@ -66,7 +66,7 @@ describe("controls under the touch presentation", () => {
   it("are unchanged without a provider and under the native presentation", async () => {
     const user = userEvent.setup();
     const plain = render(<Controls />);
-    await user.click(screen.getByRole("button", { name: "AI 预设" }));
+    await user.click(screen.getByRole("button", { name: "润色预设" }));
     const html = plain.container.innerHTML;
     const touchOnly = [...plain.container.querySelectorAll("[class]")]
       .map((el) => el.getAttribute("class") ?? "")
@@ -85,7 +85,7 @@ describe("controls under the touch presentation", () => {
         <Controls />
       </PresentationProvider>,
     );
-    await user.click(screen.getByRole("button", { name: "AI 预设" }));
+    await user.click(screen.getByRole("button", { name: "润色预设" }));
     // React's generated ids differ between the two renders; nothing else does.
     const ids = /_r_[0-9a-z]+_/g;
     expect(native.container.innerHTML.replaceAll(ids, "")).toBe(html.replaceAll(ids, ""));
@@ -98,9 +98,9 @@ describe("controls under the touch presentation", () => {
       </PresentationProvider>,
     );
     const save = screen.getByRole("button", { name: "保存" });
-    expect(save).toHaveClass("h-8", "touch-manipulation", TAP, ...TARGET, "active:bg-inset2");
+    expect(save).toHaveClass("h-control", "touch-manipulation", TAP, ...TARGET, "active:bg-inset2");
     const create = screen.getByRole("button", { name: "新建" });
-    expect(create).toHaveClass("h-7", ...TARGET, "active:opacity-80");
+    expect(create).toHaveClass("h-control-sm", ...TARGET, "active:opacity-80");
     expect(screen.getByRole("button", { name: "编辑" })).toHaveClass("active:opacity-60");
     // Nothing to press on a button that does nothing.
     for (const name of ["不可用", "处理中"]) {
@@ -121,9 +121,10 @@ describe("controls under the touch presentation", () => {
       </PresentationProvider>,
     );
     const on = screen.getByRole("switch", { name: "开" });
-    expect(on).toHaveClass("h-[19px]", "w-8", ...TARGET, "active:opacity-80");
+    expect(on).toHaveStyle({ width: "40px", height: "23px" });
+    expect(on).toHaveClass(...TARGET, "active:opacity-80");
     expect(on.closest("label")).toHaveClass("touch-manipulation", TAP, "select-none");
-    expect(screen.getByRole("switch", { name: "关" })).toHaveClass("active:bg-fg/20");
+    expect(screen.getByRole("switch", { name: "关" })).toHaveClass("active:opacity-80");
     expect(screen.getByRole("switch", { name: "锁定" }).className).not.toMatch(/active:/);
     const group = screen.getByRole("radiogroup", { name: "来源" });
     expect(group).toHaveClass("touch-manipulation", TAP, "select-none");
@@ -147,7 +148,7 @@ describe("controls under the touch presentation", () => {
         <Controls />
       </PresentationProvider>,
     );
-    const trigger = screen.getByRole("button", { name: "AI 预设" });
+    const trigger = screen.getByRole("button", { name: "润色预设" });
     expect(trigger).toHaveClass("h-8", "px-2", ...TARGET, "enabled:active:opacity-70");
     expect(trigger.parentElement).toHaveClass("touch-manipulation", TAP, "select-none");
     await user.click(trigger);
@@ -178,7 +179,12 @@ describe("controls under the touch presentation", () => {
     );
     const input = screen.getByLabelText("名称");
     const field = input.parentElement as HTMLElement;
-    expect(field).toHaveClass("h-8", "touch-manipulation", "relative", "before:h-[max(100%,44px)]");
+    expect(field).toHaveClass(
+      "h-control",
+      "touch-manipulation",
+      "relative",
+      "before:h-[max(100%,44px)]",
+    );
     // Drawn over the field's target, so the input itself gets the taps on it.
     expect(input).toHaveClass("relative");
     expect(input.closest(".flex-col")).toHaveClass(TAP);

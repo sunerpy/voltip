@@ -2,13 +2,32 @@
 // serde output documented in docs/frontend.md §3; events that fail validation are
 // dropped by the backends rather than half-applied.
 import { z } from "zod";
+import type { EngineSettingsPatch } from "./engine-patch";
 import { LOCALE_SETTINGS } from "./i18n/catalog.generated";
 
-/** The built-in themes, in the order 设置 › 外观 and the theme menu list them: 澄空 (the default
- *  since 0.1.1) and its dark twin 夜空 first. */
-export const THEME_IDS = ["glass", "glass_dark", "light", "dark", "warm", "graphite"] as const;
+/** The built-in themes, in the order 设置 › 通用与外观 and the theme menu list them: the four pairs of a
+ *  light theme and its dark one, 明亮 (a new install's) and 暗黑 first, then the two that stand
+ *  alone. */
+export const THEME_IDS = [
+  "light",
+  "dark",
+  "glass",
+  "glass_dark",
+  "dawn",
+  "dusk",
+  "mint",
+  "deepsea",
+  "warm",
+  "graphite",
+] as const;
 export const themeIdSchema = z.enum(THEME_IDS);
 export type ThemeId = z.infer<typeof themeIdSchema>;
+
+/** The pairs 跟随系统 can switch between, named after their light theme
+ *  (`voltip_core::SystemThemePair`). */
+export const SYSTEM_THEME_PAIRS = ["light", "glass", "dawn", "mint"] as const;
+export const systemThemePairSchema = z.enum(SYSTEM_THEME_PAIRS);
+export type SystemThemePair = z.infer<typeof systemThemePairSchema>;
 
 export const platformSchema = z.enum(["windows", "macos", "linux", "android", "ios", "other"]);
 export type Platform = z.infer<typeof platformSchema>;
@@ -85,6 +104,13 @@ export type ServiceKind = z.infer<typeof serviceKindSchema>;
 export const keyPolicySchema = z.enum(["builtin", "required", "optional", "none"]);
 export type KeyPolicy = z.infer<typeof keyPolicySchema>;
 
+/** How far the user has been reminded that the built-in clean-up closes
+ *  (`voltip_core::settings::RefineReminder`, docs/dictation.md §3.19): not yet, the dialog was
+ *  answered, the home page's card was closed. */
+export const REFINE_REMINDERS = ["unseen", "reminded", "dismissed"] as const;
+export const refineReminderSchema = z.enum(REFINE_REMINDERS);
+export type RefineReminder = z.infer<typeof refineReminderSchema>;
+
 /** Where on-device models run (`voltip_core::engines::LocalDevice`, docs/dictation.md §10.4). */
 export const LOCAL_DEVICES = ["auto", "cpu", "gpu"] as const;
 export const localDeviceSchema = z.enum(LOCAL_DEVICES);
@@ -92,7 +118,8 @@ export type LocalDevice = z.infer<typeof localDeviceSchema>;
 /** `voltip_core::engines::MAX_LOCAL_THREADS`. */
 export const MAX_LOCAL_THREADS = 256;
 
-/** Why a service cannot run (`voltip_core::engines::EngineIssue`). */
+/** Why a service cannot run (`voltip_core::engines::EngineIssue`). `builtin_retired`: the clean-up
+ *  is set to the built-in service, which has closed or is not in this build (docs/dictation.md §3.19). */
 export const ENGINE_ISSUES = [
   "unavailable",
   "key_missing",
@@ -100,6 +127,7 @@ export const ENGINE_ISSUES = [
   "model_missing",
   "model_not_installed",
   "no_provider",
+  "builtin_retired",
 ] as const;
 export const engineIssueSchema = z.enum(ENGINE_ISSUES);
 export type EngineIssue = z.infer<typeof engineIssueSchema>;
@@ -129,18 +157,12 @@ export const CHINESE_SCRIPTS = ["simplified", "traditional", "as_is"] as const;
 export const chineseScriptSchema = z.enum(CHINESE_SCRIPTS);
 export type ChineseScript = z.infer<typeof chineseScriptSchema>;
 
-/** The built-in AI presets (`voltip_core::presets::BuiltinPreset`, docs/dictation.md §21), in
- *  the order the interface lists them; 校对 (`proofread`) is the default. */
-export const BUILTIN_PRESETS = [
-  "proofread",
-  "prompt",
-  "intent",
-  "chat",
-  "translate",
-  "notes",
-  "punctuation",
-  "formal",
-] as const;
+/** The built-in AI presets the interface offers, in its order (`BuiltinPreset::OFFERED`,
+ *  docs/dictation.md §21); 校对 (`proofread`) is the default. */
+export const OFFERED_PRESETS = ["proofread", "prompt", "notes", "formal"] as const;
+/** Every built-in preset (`BuiltinPreset::ALL`): the offered ones, then those a scene or an earlier
+ *  choice may still name. */
+export const BUILTIN_PRESETS = [...OFFERED_PRESETS, "chat", "translate", "punctuation"] as const;
 export const builtinPresetSchema = z.enum(BUILTIN_PRESETS);
 export type BuiltinPreset = z.infer<typeof builtinPresetSchema>;
 
@@ -155,6 +177,18 @@ export const DEFAULT_PRESET: BuiltinPreset = "proofread";
 /** Whether `id` names a built-in preset (otherwise it is a custom preset's UUID). */
 export function isBuiltinPreset(id: string): id is BuiltinPreset {
   return (BUILTIN_PRESETS as readonly string[]).includes(id);
+}
+
+/** Whether the interface offers the preset `id` names; a custom one always. */
+export function isOfferedPreset(id: string): boolean {
+  return !isBuiltinPreset(id) || (OFFERED_PRESETS as readonly string[]).includes(id);
+}
+
+/** The built-in presets a list that has `current` selected shows (`BuiltinPreset::listed`): the
+ *  offered ones, and `current` after them when it is no longer offered, until another is chosen.
+ *  Several where the list's own choice may differ from the settings'. */
+export function listedPresets(...current: string[]): BuiltinPreset[] {
+  return BUILTIN_PRESETS.filter((id) => isOfferedPreset(id) || current.includes(id));
 }
 
 /** `voltip_core::presets::{MAX_PRESETS, MAX_PRESET_NAME_CHARS, MAX_PRESET_PROMPT_CHARS,
@@ -277,21 +311,21 @@ export type FallbackModel = z.infer<typeof fallbackModelSchema>;
  *  to, in order, when the selected one's quota is used up. Rust omits it while off and empty. */
 export const fallbackSettingsSchema = z.object({
   enabled: z.boolean().default(false),
-  /** 服务出错时也改用候补 (§3.14): also move on when a model fails. Absent while off (Rust omits
+  /** 服务出错时也改用备用模型 (§3.14): also move on when a model fails. Absent while off (Rust omits
    *  it); the phone offers no switch for it. */
   on_outage: z.boolean().optional(),
   models: z.array(fallbackModelSchema).max(MAX_FALLBACK_MODELS).default([]),
 });
 export type FallbackSettings = z.infer<typeof fallbackSettingsSchema>;
 
-/** `voltip_core::MIN_DONE_DWELL_MS` and `MAX_DONE_DWELL_MS`: the range 设置 › 听写
- *  「插入后提示显示时长」 takes (docs/dictation.md §2), in ms. Any number in it is the user's to set
+/** `voltip_core::MIN_DONE_DWELL_MS` and `MAX_DONE_DWELL_MS`: the range 设置 › 说话
+ *  「写入后提示显示时长」 takes (docs/dictation.md §2), in ms. Any number in it is the user's to set
  *  (user request 2026-12-02; until then seven fixed choices from 0.3 to 4 s). */
 export const DONE_DWELL_MS_RANGE = { min: 300, max: 10_000 } as const;
 /** What the settings page's − and + change, and the grid a typed time is rounded to, in ms. */
 export const DONE_DWELL_STEP_MS = 100;
-/** `voltip_core::DEFAULT_DONE_DWELL_MS`: the default of `done_dwell_ms`, the usual 2.5 s. */
-export const DEFAULT_DONE_DWELL_MS = 2500;
+/** `voltip_core::DEFAULT_DONE_DWELL_MS`: the default of `done_dwell_ms`. */
+export const DEFAULT_DONE_DWELL_MS = 1500;
 /** `voltip_core::done_dwell` (docs/dictation.md §2): how long the notice stays for a saved
  *  `done_dwell_ms`, held to `DONE_DWELL_MS_RANGE` (a settings file edited by hand may hold any
  *  number). */
@@ -340,6 +374,10 @@ export const engineSettingsSchema = z.object({
   vad_trim: z.boolean().default(false),
   /** Script of every recogniser's Chinese text (§17); always serialised by the core. */
   chinese_script: chineseScriptSchema.default("simplified"),
+  /** 输出语言 (docs/dictation.md §21.7): the language code the AI clean-up writes every take in
+   *  (`en`, `ja`), whatever was spoken; absent (Rust omits it) or `source` = the speaker's own.
+   *  A take the clean-up does not run on is not translated. */
+  output_language: z.string().optional(),
   inject: injectModeSchema.default("paste"),
   /** What the clipboard holds after a paste (§14.3); Rust omits the default. */
   clipboard_after: clipboardAfterSchema.default("restore"),
@@ -355,7 +393,7 @@ export const engineSettingsSchema = z.object({
    *  reading that field and put the user's changes of the take into the learning suggestions.
    *  Rust writes it only when on. */
   follow_edits: z.boolean().default(false),
-  /** 插入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
+  /** 写入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
    *  or copied on purpose, in ms. Inside `DONE_DWELL_MS_RANGE`: the core checks a new one, so
    *  any whole number Rust's `u32` holds parses here, and a settings file edited by hand still
    *  loads (`doneDwellMs` holds it to the range). Rust omits the default. */
@@ -393,9 +431,9 @@ export function defaultEngineSettings(): EngineSettings {
 }
 
 /** How a press / release of the hotkey drives a take (`voltip_core::dictation::activation::Activation`,
- *  docs/dictation.md §13): hold to talk (default), press to start and press again to stop, or hold
- *  with a short press locking the take. */
-export const ACTIVATIONS = ["hold", "toggle", "hold_or_toggle"] as const;
+ *  docs/dictation.md §13): press to start and press again to stop, hold to talk, or hold with a
+ *  short press locking the take. In the order the settings offer them, the default first. */
+export const ACTIVATIONS = ["toggle", "hold", "hold_or_toggle"] as const;
 export const activationSchema = z.enum(ACTIVATIONS);
 export type Activation = z.infer<typeof activationSchema>;
 
@@ -436,9 +474,26 @@ export const projectLinkSchema = z.enum(PROJECT_LINKS);
 export type ProjectLink = z.infer<typeof projectLinkSchema>;
 /** Pages of the user guide the shell opens (`voltip_core::ui::GuidePage`), in the language the
  *  webview names. */
-export const GUIDE_PAGES = ["service", "privacy", "mcp", "usage", "bubble", "providers"] as const;
+export const GUIDE_PAGES = [
+  "start",
+  "service",
+  "privacy",
+  "mcp",
+  "usage",
+  "bubble",
+  "providers",
+  "groq",
+  "phone",
+] as const;
 export const guidePageSchema = z.enum(GUIDE_PAGES);
 export type GuidePage = z.infer<typeof guidePageSchema>;
+
+/** Where the phone app is installed from, for the QR code of the 手机 page: the address the shell
+ *  opens for `guide_open { page: "phone" }` (`GuidePage::Phone`; a test keeps them equal). */
+export function phoneInstallUrl(locale: string): string {
+  const chinese = /^zh\b/i.test(locale);
+  return `https://voltip.firlab.app/${chinese ? "zh/" : ""}guide/install#android`;
+}
 
 // ---- in-app feedback (docs/feedback.md; the shell's src/feedback.rs) -------------------------
 
@@ -472,8 +527,18 @@ export const feedbackInfoSchema = z.object({
 });
 export type FeedbackInfo = z.infer<typeof feedbackInfoSchema>;
 
-/** `feedback_submit`'s answer. */
-export const feedbackReceiptSchema = z.object({ id: z.string() });
+/** `feedback_log` (docs/feedback.md 「运行日志」): the end of the app's log as a report would carry
+ *  it, word for word, and when its first and last lines were written. */
+export const feedbackLogSchema = z.object({
+  text: z.string(),
+  size: z.number().int().nonnegative(),
+  from_ms: z.number().int(),
+  to_ms: z.number().int(),
+});
+export type FeedbackLog = z.infer<typeof feedbackLogSchema>;
+
+/** `feedback_submit`'s answer; `log` is false when the report arrived but its log did not. */
+export const feedbackReceiptSchema = z.object({ id: z.string(), log: z.boolean() });
 export type FeedbackReceipt = z.infer<typeof feedbackReceiptSchema>;
 
 /** Why a report did not go out (the shell's `SendError` wire names). `attachments`: the report
@@ -533,13 +598,14 @@ export interface AttachmentFile {
 }
 
 /** The page's report; `locale` is the language the webview resolved, `attachments` the ids of
- *  the files it staged. */
+ *  the files it staged, `log` whether the log it showed goes along. */
 export interface FeedbackDraft {
   kind: FeedbackKind;
   message: string;
   contact: string | null;
   locale: string;
   attachments?: string[];
+  log?: boolean;
 }
 
 export const APP_LICENSE = "AGPL-3.0-or-later";
@@ -636,6 +702,75 @@ export const OVERLAY_PLACEMENTS = ["bottom", "top", "off"] as const;
 export const overlayPlacementSchema = z.enum(OVERLAY_PLACEMENTS);
 export type OverlayPlacement = z.infer<typeof overlayPlacementSchema>;
 
+/** What the dictation pill looks like (`voltip_core::OverlayStyle`, docs/dictation.md §39.6). A
+ *  value this interface does not know reads as that field's default, as in the core. */
+export const OVERLAY_LAYOUTS = ["split", "panel", "minimal"] as const;
+export type OverlayLayout = (typeof OVERLAY_LAYOUTS)[number];
+/** The waveforms by id, in the order the settings offer them (`WAVE_STYLES` in `@voltip/ui` draws
+ *  them): first those that take a colour, the default one leading, then those with their own. */
+export const OVERLAY_WAVES = [
+  "heat",
+  "mode",
+  "echo",
+  "fine",
+  "glow",
+  "dots",
+  "flow",
+  "aurora",
+  "bold",
+  "sunset",
+  "mint",
+  "liuli",
+  "plumgold",
+  "prism",
+] as const;
+export type OverlayWave = (typeof OVERLAY_WAVES)[number];
+/** The waveforms with colours of their own: `color` does not change them. */
+export const OVERLAY_FIXED_WAVES: readonly OverlayWave[] = [
+  "aurora",
+  "bold",
+  "sunset",
+  "mint",
+  "liuli",
+  "plumgold",
+  "prism",
+];
+/** The named colours; `mode` is the take's own (dictation blue, translation purple, a question
+ *  green), and any other colour is `#rrggbb`. */
+export const OVERLAY_COLORS = ["mode", "blue", "purple", "green", "pink"] as const;
+export type OverlayColorName = (typeof OVERLAY_COLORS)[number];
+/** `ink` is nearly black, whatever the theme is. */
+export const OVERLAY_SURFACES = ["auto", "light", "dark", "ink"] as const;
+export type OverlaySurface = (typeof OVERLAY_SURFACES)[number];
+export const OVERLAY_SIZES = ["small", "medium", "large"] as const;
+export type OverlaySize = (typeof OVERLAY_SIZES)[number];
+export const OVERLAY_TEXTS = ["full", "line", "off"] as const;
+export type OverlayText = (typeof OVERLAY_TEXTS)[number];
+export const overlayStyleSchema = z.object({
+  layout: z.enum(OVERLAY_LAYOUTS).catch("split"),
+  wave: z.enum(OVERLAY_WAVES).catch("heat"),
+  color: z.union([z.enum(OVERLAY_COLORS), z.string().regex(/^#[0-9a-f]{6}$/)]).catch("mode"),
+  surface: z.enum(OVERLAY_SURFACES).catch("auto"),
+  size: z.enum(OVERLAY_SIZES).catch("medium"),
+  text: z.enum(OVERLAY_TEXTS).catch("full"),
+});
+export type OverlayStyle = z.infer<typeof overlayStyleSchema>;
+export const defaultOverlayStyle = (): OverlayStyle => ({
+  layout: "split",
+  wave: "heat",
+  color: "mode",
+  surface: "auto",
+  size: "medium",
+  text: "full",
+});
+
+/** Whether a field of the look changes anything with the others as they are: a waveform in colours
+ *  of its own takes no `color`, and `minimal` shows no text. */
+export function overlayStyleUses(style: OverlayStyle, field: keyof OverlayStyle): boolean {
+  if (field === "color") return !OVERLAY_FIXED_WAVES.includes(style.wave);
+  return field !== "text" || style.layout !== "minimal";
+}
+
 /** The largest share of an `OverlayPosition` (`voltip_core::OVERLAY_POSITION_MAX`): the right or
  *  bottom edge. */
 export const OVERLAY_POSITION_MAX = 10_000;
@@ -652,6 +787,31 @@ export type OverlayPosition = z.infer<typeof overlayPositionSchema>;
 export const OVERLAY_DRAG_PHASES = ["start", "move", "end"] as const;
 export type OverlayDragPhase = (typeof OVERLAY_DRAG_PHASES)[number];
 
+/** The pill's window in logical pixels: its width, and the heights it can have (docs/dictation.md
+ *  §39.10), which are the pill alone and the tallest panel over or under it. */
+export const OVERLAY_WIDTH = 480;
+export const OVERLAY_HEIGHT = 64;
+export const OVERLAY_MAX_HEIGHT = 460;
+
+/** The height of the pill's window and the side of the pill it reaches to (§39.10): `up` leaves the
+ *  pill at the window's bottom edge, `down` at its top. The answer of `overlay_resize`, and what the
+ *  shell sends the pill's page (`voltip://overlay-extent`) when it changes either by itself. */
+export const overlayExtentSchema = z.object({
+  height: z.number().int().min(OVERLAY_HEIGHT).max(OVERLAY_MAX_HEIGHT),
+  grows: z.enum(["up", "down"]),
+});
+export type OverlayExtent = z.infer<typeof overlayExtentSchema>;
+
+/** A part of the pill's page that takes clicks (§39.10), in device pixels from its top-left. A click
+ *  anywhere else in the window goes to what is behind it. */
+export const overlayAreaSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number().nonnegative(),
+  height: z.number().nonnegative(),
+});
+export type OverlayArea = z.infer<typeof overlayAreaSchema>;
+
 /** The lone-key trigger's keys (`voltip_platform::solo_key::SoloKey`, docs/dictation.md §13.1), in
  *  the order the settings page lists them. `fn` exists only on macOS. */
 export const SOLO_KEYS = [
@@ -666,6 +826,21 @@ export const SOLO_KEYS = [
 ] as const;
 export const soloKeySchema = z.enum(SOLO_KEYS);
 export type SoloKey = z.infer<typeof soloKeySchema>;
+
+/** The second key pressed while the lone key is held (`voltip_platform::solo_key::SoloCombo`,
+ *  docs/dictation.md §13.1, §39.4): it makes the take a translation or a question. In the order
+ *  the settings page lists them. */
+export const SOLO_COMBOS = [
+  "space",
+  "left_shift",
+  "right_shift",
+  "right_ctrl",
+  "comma",
+  "period",
+  "slash",
+] as const;
+export const soloComboSchema = z.enum(SOLO_COMBOS);
+export type SoloCombo = z.infer<typeof soloComboSchema>;
 
 /** Why the lone key's input hook is gone while the shell brings it back
  *  (`voltip_platform::solo_key::SoloLoss`, docs/dictation.md §29): Windows refused the hook, macOS
@@ -939,6 +1114,12 @@ export const homeAnswerSchema = z.object({
 });
 export type HomeAnswer = z.infer<typeof homeAnswerSchema>;
 
+/** `voltip_core::MAX_TRANSLATE_TARGETS`: the most languages `translate_targets` holds. */
+export const MAX_TRANSLATE_TARGETS = 8;
+/** `voltip_core::DEFAULT_TRANSLATE_TARGET`. */
+export const DEFAULT_TRANSLATE_TARGET = "en";
+export const defaultTranslateTargets = (): string[] => [DEFAULT_TRANSLATE_TARGET, "zh"];
+
 /** How the phone's talk button records (`voltip_core::PhoneTalkMode`, docs/dictation.md §20.11). */
 export const PHONE_TALK_MODES = ["hold", "tap"] as const;
 export type PhoneTalkMode = (typeof PHONE_TALK_MODES)[number];
@@ -947,6 +1128,8 @@ export const settingsSchema = z.object({
   schema: z.literal(1),
   theme: themeIdSchema,
   follow_system_theme: z.boolean(),
+  /** What 跟随系统 switches between; left out by the core while it is 澄空 and 夜空. */
+  system_theme_pair: systemThemePairSchema.default("glass"),
   relay_url: z.string().optional(),
   relay_enabled: z.boolean(),
   /** Global dictation hotkey in display form (`Ctrl+Alt+Space`), validated by the core. */
@@ -977,6 +1160,23 @@ export const settingsSchema = z.object({
   learn_hotkey: z.string().nullable().optional(),
   /** The home key (docs/dictation.md §36): its chord, or none (absent, the default). */
   home_hotkey: z.string().nullable().optional(),
+  /** The chords of the translation and of the assistant (docs/dictation.md §39.4), or none (absent). */
+  translate_hotkey: z.string().nullable().optional(),
+  ask_hotkey: z.string().nullable().optional(),
+  /** The second keys next to `solo_key` that make a take a translation or one for the assistant (§13.1,
+   *  §39.4); absent = none. */
+  translate_combo: soloComboSchema.nullable().optional(),
+  ask_combo: soloComboSchema.nullable().optional(),
+  /** The translation and the assistant had keys before, so the core gives them none by itself again
+   *  (§39.5); it leaves this out while false. */
+  mode_keys_given: z.boolean().optional(),
+  /** An update gave this install the lone key or the keys that join it, and the notice of it has not
+   *  been closed (§39.5); the core leaves it out while false. */
+  keys_notice: z.boolean().optional(),
+  /** The languages a translation can be written in, in the user's order, and the one in use, one
+   *  of them (docs/dictation.md §39.2); an older core reads as English and Chinese. */
+  translate_targets: z.array(z.string()).default(defaultTranslateTargets),
+  translate_target: z.string().default(DEFAULT_TRANSLATE_TARGET),
   /** Keep a pairing open on this desktop until turned off (docs/pairing.md 「常开配对」); off by
    *  default and in an older `settings.json`. */
   pairing_always_on: z.boolean().default(false),
@@ -998,6 +1198,8 @@ export const settingsSchema = z.object({
   /** docs/dictation.md §38: where the user dragged the pill. Absent when it was not dragged, or the
    *  placement was chosen since; an older `settings.json` or core has none. */
   overlay_position: overlayPositionSchema.optional(),
+  /** docs/dictation.md §39.6: what the pill looks like; absent = the default look. */
+  overlay_style: overlayStyleSchema.optional(),
   /** The microphone takes record from: an `audio_devices` id, or `null` for the system default.
    *  Always serialised; an older `settings.json` or core reads as the default. */
   microphone: z.string().nullable().default(null),
@@ -1011,6 +1213,15 @@ export const settingsSchema = z.object({
   mcp: mcpSettingsSchema.default(defaultMcpSettings),
   /** docs/dictation.md §36; an older `settings.json` or core reads as no Home Assistant set up. */
   home: homeSettingsSchema.default(() => ({})),
+  /** The user closed the notice that the built-in clean-up stopped (docs/dictation.md §3.19); the
+   *  core leaves it out while false. */
+  refine_retired_seen: z.boolean().optional(),
+  /** How far the user has been reminded that the built-in clean-up closes (docs/dictation.md
+   *  §3.19); the core leaves it out while `unseen`. */
+  refine_reminder: refineReminderSchema.optional(),
+  /** The setup guide opens by itself at this start (docs/dictation.md §15.1): a new install's, until
+   *  the guide is left (`setup_guide_close`); the core leaves it out while false. */
+  setup_guide_pending: z.boolean().optional(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -1040,7 +1251,9 @@ export type ProcessingStage = z.infer<typeof processingStageSchema>;
  *  the selection could not be read, no LLM configured, a terminal in front (the copy chord would
  *  interrupt it, §19.2). The two home-take codes (§36): no Home Assistant is set up, so the
  *  microphone never opened, and the request to Home Assistant failed. `quota`: the model's quota
- *  is used up and no fallback model had any left (§3.5). */
+ *  is used up and no fallback model had any left (§3.5). `translate_unavailable` and
+ *  `ask_unavailable` (§39): no AI service is configured, so the microphone never opened;
+ *  `translate`: what was said could not be translated, and it is in `text`. */
 export const DICTATION_FAILURE_CODES = [
   "no_speech",
   "audio",
@@ -1055,16 +1268,34 @@ export const DICTATION_FAILURE_CODES = [
   "home_unavailable",
   "home",
   "quota",
+  "translate_unavailable",
+  "translate",
+  "ask_unavailable",
   "unknown",
 ] as const;
 export const dictationFailureCodeSchema = z.enum(DICTATION_FAILURE_CODES);
 export type DictationFailureCode = z.infer<typeof dictationFailureCodeSchema>;
 
+/** `voltip_core::SwitchRefusal` (docs/dictation.md §39.4): why the recording take could not become
+ *  a dictation, a translation or a question; it goes on as it was. */
+export const SWITCH_REFUSALS = [
+  "not_listening",
+  "other_kind",
+  "phone",
+  "long",
+  "typed",
+  "translate_unavailable",
+  "ask_unavailable",
+] as const;
+export const switchRefusalSchema = z.enum(SWITCH_REFUSALS);
+export type SwitchRefusal = z.infer<typeof switchRefusalSchema>;
+
 /** Why a requested clean-up's text was not used (`voltip_core::RefineFailure`, docs/dictation.md
  *  §3.6): `rate_limited` the service had too many requests, `quota` its quota is used up (no
  *  fallback model had any left), `unconfigured` no service is set up, `too_long` a long take past
  *  2000 characters, `empty` the service answered with nothing, `truncated` the answer stopped at
- *  the model's output limit (§3.12), `failed` anything else. */
+ *  the model's output limit (§3.12), `closed` the built-in service has closed (§3.19; the takes
+ *  after this one say `unconfigured`), `failed` anything else. */
 export const REFINE_FAILURES = [
   "rate_limited",
   "quota",
@@ -1072,6 +1303,7 @@ export const REFINE_FAILURES = [
   "too_long",
   "empty",
   "truncated",
+  "closed",
   "failed",
 ] as const;
 export const refineFailureSchema = z.enum(REFINE_FAILURES);
@@ -1084,6 +1316,28 @@ export const refineNoticeSchema = z.object({
   at_ms: z.number().nonnegative(),
 });
 export type RefineNotice = z.infer<typeof refineNoticeSchema>;
+
+/** The built-in clean-up stopped while the takes are set to it (docs/dictation.md §3.19): the
+ *  interface asks for a provider of the user's own (`voltip_core::ui::RefineRetired`). */
+export const refineRetiredSchema = z.object({
+  /** The enabled scenes that switch the clean-up on by themselves: they ask for it even with the
+   *  global switch off. */
+  scenes: z.number().int().nonnegative(),
+});
+export type RefineRetired = z.infer<typeof refineRetiredSchema>;
+
+/** The built-in clean-up closes on a day known in advance and still answers (docs/dictation.md
+ *  §3.19, `voltip_core::ui::RefineClosing`). */
+export const refineClosingSchema = z.object({
+  /** `YYYY-MM-DD`, from 0:00 Beijing time. */
+  closes_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** The day has come and the service still answers. The core says so; a page compares no dates. */
+  due: z.boolean(),
+  /** How to remind this user: the dialog once, then the home page's card. Absent: not at all (a
+   *  service of their own, a closed card). */
+  reminder: z.enum(["dialog", "card"]).optional(),
+});
+export type RefineClosing = z.infer<typeof refineClosingSchema>;
 
 /** The built-in service's usage (docs/dictation.md §27, `voltip_core::usage`). */
 export const quotaModeSchema = z.enum(["count", "limit"]);
@@ -1108,7 +1362,7 @@ export const quotaReportSchema = z.object({
 });
 export type QuotaReport = z.infer<typeof quotaReportSchema>;
 
-export const usagePurposeSchema = z.enum(["take", "preview", "refine", "edit"]);
+export const usagePurposeSchema = z.enum(["take", "preview", "refine", "edit", "ask"]);
 export type UsagePurpose = z.infer<typeof usagePurposeSchema>;
 
 /** Where a take came from (`UsageOrigin`). */
@@ -1138,6 +1392,9 @@ export type ProviderUse = z.infer<typeof providerUseSchema>;
 export const usageViewSchema = z.object({
   /** The build carries the built-in service: the usage card and page are there. */
   builtin: z.boolean().default(false),
+  /** The build carries the built-in clean-up as well (docs/dictation.md §3.19): without it the
+   *  clean-up's share of the day is nothing to show. */
+  builtin_refine: z.boolean().default(false),
   quota: quotaReportSchema.optional(),
   /** When `quota` was reported, Unix milliseconds. */
   reported_at: z.number().nonnegative().optional(),
@@ -1235,7 +1492,7 @@ export type ClipboardCode = z.infer<typeof clipboardCodeSchema>;
 // ---- insert check (docs/dictation.md §28) ------------------------------------------------------
 
 /** `voltip_core::dictation::InsertCheck`: what the read of the focused field after a paste found —
- *  the text is there, the field is exactly as it was (the 没有写进去 card), or no telling. */
+ *  the text is there, the field is exactly as it was (the 未写入 card), or no telling. */
 export const INSERT_CHECKS = ["written", "not_written", "unconfirmed"] as const;
 export const insertCheckSchema = z.enum(INSERT_CHECKS);
 export type InsertCheck = z.infer<typeof insertCheckSchema>;
@@ -1332,6 +1589,19 @@ export const dictationPhaseSchema = z.discriminatedUnion("phase", [
     answer: homeAnswerSchema,
     timing: takeTimingSchema.optional(),
   }),
+  /** A question's answer (§39.3): the question as it was sent and the answer in the Markdown the
+   *  prompt allows, on screen until the user closes it or starts the next take. Nothing was typed
+   *  or copied. */
+  z.object({
+    phase: z.literal("replied"),
+    question: z.string(),
+    text: z.string(),
+    /** The answer stopped at the model's output limit; absent otherwise. */
+    truncated: z.boolean().default(false),
+    /** The text is the selection rewritten, which the words did not ask for: it takes the
+     *  selection's place once the user says so. Absent otherwise. */
+    replacement: z.boolean().default(false),
+  }),
   z.object({
     phase: z.literal("failed"),
     message: z.string(),
@@ -1348,10 +1618,18 @@ export const dictationPhaseSchema = z.discriminatedUnion("phase", [
 export type DictationPhase = z.infer<typeof dictationPhaseSchema>;
 export type DictationPhaseName = DictationPhase["phase"];
 
-/** What a take is for (`voltip_core::TakeKind`, docs/dictation.md §19, §36): dictating text,
- *  rewriting the text selected in the foreground application by a spoken instruction, or a spoken
- *  command for the user's Home Assistant. */
-export const TAKE_KINDS = ["dictation", "edit", "home"] as const;
+/** What a take is for (`voltip_core::TakeKind`, docs/dictation.md §19, §36, §39): dictating text,
+ *  rewriting the text selected in the foreground application by a spoken instruction, a spoken
+ *  command for the user's Home Assistant, dictating in one language and inserting another, or
+ *  asking a question. */
+export const TAKE_KINDS = ["dictation", "edit", "home", "translate", "ask"] as const;
+/** The kinds a take can turn into while it records (`TakeKind::SWITCHABLE`, §39.4), in the order
+ *  the interface lists them. */
+export const SWITCHABLE_TAKE_KINDS = [
+  "dictation",
+  "translate",
+  "ask",
+] as const satisfies readonly TakeKind[];
 export const takeKindSchema = z.enum(TAKE_KINDS);
 export type TakeKind = z.infer<typeof takeKindSchema>;
 
@@ -1375,6 +1653,9 @@ export const MAX_CONTEXT_NAME_CHARS = 64;
 export const MAX_CONTEXT_TITLE_CHARS = 200;
 /** `SceneOverrides.language` meaning "no language hint for this take" (auto-detect). */
 export const LANGUAGE_AUTO = "auto";
+/** `SceneOverrides.output_language` meaning "this scene's takes keep the speaker's language"
+ *  (`voltip_core::scenes::OUTPUT_LANGUAGE_SOURCE`, docs/dictation.md §21.7). */
+export const OUTPUT_LANGUAGE_SOURCE = "source";
 
 /** The built-in scene categories (`voltip_core::scenes::BuiltinScene`, docs/dictation.md §18.10),
  *  in the order the desktop's list appends them. A built-in scene's `name` is its category. */
@@ -1416,6 +1697,9 @@ export const sceneOverridesSchema = z.object({
   chinese_script: chineseScriptSchema.nullable().optional(),
   /** Extra instruction for the LLM (≤ `MAX_SCENE_PROMPT_CHARS`, newlines allowed). */
   prompt: z.string().nullable().optional(),
+  /** The language the clean-up writes this scene's takes in (docs/dictation.md §21.7): a language
+   *  code, or `OUTPUT_LANGUAGE_SOURCE` to keep the speaker's language. */
+  output_language: z.string().nullable().optional(),
 });
 export type SceneOverrides = z.infer<typeof sceneOverridesSchema>;
 
@@ -1446,6 +1730,21 @@ export type SceneDraft = z.infer<typeof sceneDraftSchema>;
 /** An application as the status, the history and `recent_apps` name it (`AppRef`). */
 export const appRefSchema = z.object({ id: z.string(), name: z.string() });
 export type AppRef = z.infer<typeof appRefSchema>;
+
+/** The applications one `app_icons` answers for (`voltip_core::app_icons::MAX_QUERY_IDS`); the
+ *  ones after them are left out. */
+export const MAX_APP_ICON_IDS = 100;
+/** `app_icons` (docs/dictation.md §18.12): the icon of each application that has one, by its id,
+ *  as a data URL for an `<img>`: a PNG or an SVG, never anything a page would fetch or run. `null`:
+ *  the system has not answered for it yet, and a later question gets the icon. */
+export const appIconsSchema = z.record(
+  z.string(),
+  z
+    .string()
+    .regex(/^data:image\/(?:png|svg\+xml);base64,/)
+    .nullable(),
+);
+export type AppIcons = z.infer<typeof appIconsSchema>;
 
 /** A scene as the status and the history name it (`SceneRef`; its name at the time, a built-in
  *  scene's category, which the interface names in its own language). */
@@ -1497,6 +1796,11 @@ export const dictationStatusSchema = z.object({
   /** The take recognises a kept recording again (§26): no capture, the text goes to the
    *  clipboard. Always sent by the core; an older one reads as `false`. */
   retake: z.boolean().optional(),
+  /** A question about the text the user selected (§39.3), once it was read; absent otherwise. */
+  has_selection: z.boolean().optional(),
+  /** The lone key that started the take is still down, and what the take is for is not known yet
+   *  (docs/dictation.md §13.1): the recording runs, the pill waits. */
+  undecided: z.boolean().optional(),
 });
 export type DictationStatus = z.infer<typeof dictationStatusSchema>;
 
@@ -1532,6 +1836,9 @@ export const keptRecordingSchema = z.object({
   status: keptStatusSchema,
   /** Absent for a WAV, as the core writes it. */
   format: keptFormatSchema.optional(),
+  /** What it was recorded for: a translation's recording is translated again (docs/dictation.md
+   *  §39.2). Absent for a dictation. */
+  kind: takeKindSchema.optional(),
 });
 export type KeptRecording = z.infer<typeof keptRecordingSchema>;
 
@@ -1724,6 +2031,8 @@ export const historyOutcomeSchema = z.discriminatedUnion("kind", [
     code: clipboardCodeSchema.optional(),
   }),
   z.object({ kind: z.literal("failed"), reason: z.string() }),
+  /** A question's answer, shown and not written anywhere (docs/dictation.md §39.3). */
+  z.object({ kind: z.literal("answered") }),
 ]);
 export type HistoryOutcome = z.infer<typeof historyOutcomeSchema>;
 
@@ -2161,7 +2470,7 @@ export const entryOriginSchema = z.object({
 });
 export type EntryOrigin = z.infer<typeof entryOriginSchema>;
 
-/** `voltip_core::history::ProcessedText`: what 用 AI 预设处理 made of a long entry's text
+/** `voltip_core::history::ProcessedText`: what 用润色预设处理 made of a long entry's text
  *  (docs/dictation.md §22), by the preset's name then; the entry's own text stays. */
 export const processedTextSchema = z.object({
   text: z.string(),
@@ -2238,8 +2547,9 @@ export const historyEntrySchema = z.object({
   live_error: z.string().optional(),
   /** Dictionary corrections and rules that fired (§16); absent when none did. */
   vocabulary: vocabularyHitsSchema.optional(),
-  /** Dictation or voice edit (§19.5; always serialised, an older `history.json` reads as
-   *  `dictation`); `edit` only on a voice edit. */
+  /** Dictation, voice edit (§19.5), translation or question (§39; always serialised, an older
+   *  `history.json` reads as `dictation`). `edit` holds the instruction and the selection of a
+   *  voice edit, and of a question whose answer took the selection's place. */
   kind: takeKindSchema.default("dictation"),
   edit: editRecordSchema.optional(),
   /** The app in front when the take started and the scene it ran with (§18.6); absent when the
@@ -2249,9 +2559,13 @@ export const historyEntrySchema = z.object({
   /** The preset the clean-up ran with (docs/dictation.md §21); absent when the text was not
    *  cleaned up, and in rows written before presets. */
   preset: presetRefSchema.optional(),
+  /** The language the clean-up was asked to write the text in (输出语言, docs/dictation.md §21.7);
+   *  absent when it kept the speaker's language. Such a text is a translation, which teaches the
+   *  dictionary nothing. */
+  output_language: z.string().optional(),
   /** A phone's take or text rather than this device's own (docs/dictation.md §20.6). */
   origin: entryOriginSchema.optional(),
-  /** 用 AI 预设处理's result (docs/dictation.md §22); absent until it ran. */
+  /** 用润色预设处理's result (docs/dictation.md §22); absent until it ran. */
   processed: processedTextSchema.optional(),
   /** The user's correction of the take (docs/dictation.md §35); absent until they taught it. */
   corrected: correctedTextSchema.optional(),
@@ -2530,12 +2844,13 @@ export const historyHitsSchema = z.object({
 export type HistoryHits = z.infer<typeof historyHitsSchema>;
 
 /** `history_query` arguments (docs/dictation.md §4.4): entries at or after `sinceMs` (a local
- *  midnight), starred ones, ones whose text was not inserted, ones containing `query`; newest
- *  first, `limit` (≤ `HISTORY_QUERY_LIMIT`) of them after `offset`. */
+ *  midnight), starred ones, ones whose text was not inserted, takes of one `kind`, ones containing
+ *  `query`; newest first, `limit` (≤ `HISTORY_QUERY_LIMIT`) of them after `offset`. */
 export type HistoryQueryArgs = {
   sinceMs?: number | null;
   starred?: boolean;
   failed?: boolean;
+  kind?: TakeKind | null;
   query?: string;
   offset?: number;
   limit: number;
@@ -2661,7 +2976,7 @@ export type FallbackModelStatus = z.infer<typeof fallbackModelStatusSchema>;
 export const fallbackStatusSchema = z.object({
   enabled: z.boolean().default(false),
   /** The chain runs: the switch is on and the selected service is ready and remote — or, with
-   *  recognition on this device, 服务出错时也改用候补 is on and a model of this device follows (§3.14). */
+   *  recognition on this device, 服务出错时也改用备用模型 is on and a model of this device follows (§3.14). */
   in_use: z.boolean().default(false),
   /** The selected model ran out of quota or failed: tried again then (ms since the epoch). */
   selected_retry_at_ms: z.number().int().nonnegative().optional(),
@@ -3187,10 +3502,27 @@ export const hotkeyCapabilitiesSchema = z.object({
   edit_toggle_command: z.string(),
   /** The same for the home key (docs/dictation.md §36); empty from a shell that did not say. */
   home_toggle_command: z.string().default(""),
+  /** The same for the translation and the question (docs/dictation.md §39.4). */
+  translate_toggle_command: z.string().default(""),
+  ask_toggle_command: z.string().default(""),
   /** The lone keys the shell can watch here (§13.1); empty without an input hook (pure Wayland). */
   solo_keys: z.array(soloKeySchema).default(() => []),
+  /** The second keys that can join the lone key here (§13.1); empty where the shell cannot keep
+   *  them from the application in front. */
+  solo_combos: z.array(soloComboSchema).default(() => []),
+  /** The keyboard layout types characters with the right Alt key (AltGr): it is no lone key. */
+  altgr: z.boolean().default(false),
 });
 export type HotkeyCapabilities = z.infer<typeof hotkeyCapabilitiesSchema>;
+
+/** What the recorder's input hook heard (`voltip_core::CapturedKeys`, docs/dictation.md §39.9):
+ *  a lone key, the lone key with a second key held after it, or a chord in the core's spelling. */
+export const capturedKeysSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("solo"), key: soloKeySchema }),
+  z.object({ kind: z.literal("solo_combo"), key: soloKeySchema, combo: soloComboSchema }),
+  z.object({ kind: z.literal("chord"), hotkey: z.string() }),
+]);
+export type CapturedKeys = z.infer<typeof capturedKeysSchema>;
 
 /** What the desktop shell reports about the OS-level hotkey registration (`voltip_core::ui::HotkeyStatus`). */
 export const hotkeyStatusSchema = z.object({
@@ -3199,6 +3531,11 @@ export const hotkeyStatusSchema = z.object({
   pressed: z.boolean(),
   /** The recorder is open: the shell suspended the OS registration until it closes. */
   capturing: z.boolean().optional(),
+  /** The shell's input hook records too, and says what it heard in `captured`; `false` while
+   *  recording leaves the page to record chords by itself (docs/dictation.md §39.9). */
+  capture_hook: z.boolean().optional(),
+  /** What that hook heard since the recording began; the newest set of keys stands. */
+  captured: capturedKeysSchema.optional(),
   backend: z.string(),
   /** The voice-edit chord (docs/dictation.md §19): registered, or why not (a conflict, pure
    *  Wayland, the same chord as dictation). Both absent while it is off. */
@@ -3227,9 +3564,22 @@ export const hotkeyStatusSchema = z.object({
    *  is set. */
   home_registered: z.string().optional(),
   home_error: z.string().optional(),
+  /** The chords of the translation and of the assistant (docs/dictation.md §39.4): registered, or
+   *  why not; both absent while none is set. */
+  translate_registered: z.string().optional(),
+  translate_error: z.string().optional(),
+  ask_registered: z.string().optional(),
+  ask_error: z.string().optional(),
+  /** Why the second keys of the translation and the question do not work (§13.1): this platform
+   *  cannot watch them, or no lone key is watched. */
+  combos_error: z.string().optional(),
   /** When the lone key's input hook last came back by itself after the system took it away
    *  (docs/dictation.md §29), in ms since the epoch; absent until it has. */
   solo_recovered_at: z.number().int().nonnegative().optional(),
+  /** Esc cancels a running take here (docs/dictation.md §5). `false` where the shell cannot take
+   *  the key from the system (a pure Wayland session), and once the system refused it: the pages
+   *  name Esc only while this is true. Rust always sends it; absent in old payloads. */
+  cancel_key_active: z.boolean().optional(),
 });
 export type HotkeyStatus = z.infer<typeof hotkeyStatusSchema>;
 
@@ -3589,6 +3939,9 @@ export const mirrorProfileSchema = z.object({
   refine_enabled: z.boolean(),
   llm_provider: providerIdSchema.optional(),
   refine_model: z.string(),
+  /** Why the polish cannot run with the service chosen; absent while it can, and from a computer
+   *  released before the field. */
+  refine_issue: engineIssueSchema.optional(),
   preset: presetIdSchema,
   presets: z.array(customPresetSchema),
   dictionary: z.array(dictionaryEntrySchema),
@@ -3693,8 +4046,17 @@ export const uiStateSchema = z.object({
   /** The built-in clean-up service's notice (docs/dictation.md §3.6); absent when there is
    *  nothing to say. */
   refine_notice: refineNoticeSchema.optional(),
+  /** The notice that the built-in clean-up stopped (docs/dictation.md §3.19); absent when there is
+   *  nothing to say, or once the user closed it. */
+  refine_retired: refineRetiredSchema.optional(),
+  /** The day the built-in clean-up closes (docs/dictation.md §3.19); absent in a build without it,
+   *  once it has closed, and from an older core. */
+  refine_closing: refineClosingSchema.optional(),
   /** The built-in service's usage today and this device's record (docs/dictation.md §27). */
   usage: usageViewSchema.default(emptyUsageView),
+  /** The settings hold the keys recommended for this computer (docs/dictation.md §39.5); `true`
+   *  also where none are recommended (the phone) and from an older core. */
+  recommended_keys: z.boolean().default(true),
 });
 export type UiState = z.infer<typeof uiStateSchema>;
 
@@ -3728,7 +4090,16 @@ export const uiEventSchema = z.discriminatedUnion("type", [
     presented_fingerprint: z.string(),
   }),
   z.object({ type: z.literal("message"), from: z.string(), body: z.string() }),
-  z.object({ type: z.literal("error"), message: z.string() }),
+  /** The settings came to hold, or stopped holding, the recommended keys (§39.5). */
+  z.object({ type: z.literal("recommended_keys"), in_force: z.boolean() }),
+  /** `switch_refused` (§39.4): a second key or the pill asked the recording take for another purpose
+   *  and did not get it. `errorEventText` says it in the interface's language, and the pill shows it
+   *  for a few seconds. */
+  z.object({
+    type: z.literal("error"),
+    message: z.string(),
+    switch_refused: switchRefusalSchema.optional(),
+  }),
   hotkeyStatusSchema.extend({ type: z.literal("hotkey") }),
   dictationStatusSchema.extend({ type: z.literal("dictation") }),
   z.object({
@@ -3794,6 +4165,10 @@ export const uiEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("phone_outbox"), too_large: z.array(z.string()) }),
   /** The built-in clean-up service's notice came or went (§3.6). */
   z.object({ type: z.literal("refine_notice"), notice: refineNoticeSchema.nullable() }),
+  /** The notice that the built-in clean-up stopped came, changed or went (§3.19). */
+  z.object({ type: z.literal("refine_retired"), notice: refineRetiredSchema.nullable() }),
+  /** What there is to say about the built-in clean-up's closing came, changed or went (§3.19). */
+  z.object({ type: z.literal("refine_closing"), closing: refineClosingSchema.nullable() }),
   /** The built-in service's usage and this device's record, whole (§27). */
   usageViewSchema.extend({ type: z.literal("usage") }),
   /** What the local models can run on (§10.6), reported once by the desktop shell. */
@@ -3858,9 +4233,11 @@ export const EDGE_SOURCES = ["hotkey", "cli", "ui"] as const;
 export type EdgeSource = (typeof EDGE_SOURCES)[number];
 
 /** `hotkey_edge` arguments: `atMs` is Unix milliseconds (`voltip_core::now_ms()`); the optional
- *  fields default on the Rust side (now / `ui` / `dictation` / not chorded); `purpose: "edit"` is
- *  the voice-edit key (docs/dictation.md §19), `purpose: "home"` the home key (§36); `chorded` is
- *  the desktop input hook's report that another key joined the held lone-key trigger (§13.1).
+ *  fields default on the Rust side (now / `ui` / `dictation` / not chorded / none joined);
+ *  `purpose: "edit"` is the voice-edit key (docs/dictation.md §19), `purpose: "home"` the home key
+ *  (§36), `"translate"` and `"ask"` the keys of §39; `chorded` is the desktop input hook's report
+ *  that another key joined the held lone-key trigger (§13.1), `joined` that one of the second keys
+ *  did, with the kind of take it asks for (§39.4).
  *  Declared apart from `CommandArgs` so the Rust contract test, which reads that interface line by
  *  line, sees one key per line. */
 export type HotkeyEdgeArgs = {
@@ -3869,6 +4246,17 @@ export type HotkeyEdgeArgs = {
   source?: EdgeSource;
   purpose?: TakeKind;
   chorded?: boolean;
+  joined?: TakeKind | null;
+};
+
+/** `settings_set_mode_keys` arguments (docs/dictation.md §39.4): the second key next to the lone
+ *  key and a chord of its own, for the translation and for the question; `null` for none. The core
+ *  checks all four together: a clash changes none of them and comes back as an `error` event. */
+export type SetModeKeysArgs = {
+  translateCombo: SoloCombo | null;
+  askCombo: SoloCombo | null;
+  translateHotkey: string | null;
+  askHotkey: string | null;
 };
 
 /** `settings_set_activation` arguments (docs/dictation.md §13). */
@@ -3981,6 +4369,8 @@ export interface CommandArgs {
   phone_take_cancel: undefined;
   settings_set_relay: { url: string | null; enabled: boolean };
   settings_set_theme: { theme: ThemeId; followSystem: boolean };
+  /** The pair 跟随系统 switches between; `theme` and whether the system is followed stay. */
+  settings_set_system_theme_pair: { pair: SystemThemePair };
   settings_set_hotkey: { hotkey: string };
   /** Voice edit (docs/dictation.md §19): the edit chord, or `null` to switch the key off. */
   settings_set_edit_hotkey: { hotkey: string | null };
@@ -3999,11 +4389,28 @@ export interface CommandArgs {
   history_clear_corrected: { id: string };
   /** The lone-key trigger (docs/dictation.md §13.1), or `null` to switch it off. */
   settings_set_solo_key: { key: SoloKey | null };
+  /** The keys of the translation and the question (docs/dictation.md §39.4), all four at once. */
+  settings_set_mode_keys: SetModeKeysArgs;
+  /** Put the keys recommended for this computer in force (§39.5); every other setting stays. */
+  settings_apply_recommended_keys: undefined;
+  /** The languages a translation can be written in, 1–`MAX_TRANSLATE_TARGETS` codes in the user's
+   *  order, and the one in use (§39.2). */
+  settings_set_translate_targets: { targets: string[]; current: string };
+  /** Write translations in this language of the list from now on, the one still recording
+   *  included (§39.2). */
+  translate_target_set: { target: string };
+  /** Turn the take that is recording into a dictation, a translation or a question (§39.4); a
+   *  refusal is an `error` event and the take goes on as it was. */
+  take_switch_kind: { kind: TakeKind };
+  /** What the pill looks like (§39.6), whole; the core re-emits `settings`. */
+  settings_set_overlay_style: { style: OverlayStyle };
   /** The microphone takes record from (an `audio_devices` id), or `null` for the system default. */
   settings_set_microphone: { device: string | null };
   /** A dictation take's source, output device and longest length (docs/dictation.md §22). */
   settings_set_recording: { recording: RecordingSettings };
-  /** Recorder open (`true`): the shell suspends the OS hotkey so the chord reaches the webview. */
+  /** Recorder open (`true`): the shell suspends every hotkey, so no key starts a take and chords
+   *  reach the webview, and its input hook records as well (`HotkeyStatus.captured`,
+   *  docs/dictation.md §39.9). */
   hotkey_capture: { active: boolean };
   devices_refresh: undefined;
   connectivity_check: undefined;
@@ -4013,8 +4420,9 @@ export interface CommandArgs {
    *  works here (`Backend.audioOutputs`, docs/dictation.md §22). */
   audio_outputs: undefined;
   /** Stream: subscribe to the native level meter; frames arrive on the `onFrame` Channel, the
-   *  command returns the subscription id (`Backend.meter`). */
-  audio_meter_start: { deviceId: string | null };
+   *  command returns the subscription id (`Backend.meter`). With `takesOnly` they are those of the
+   *  takes alone, and no microphone is opened for them (`Backend.takeLevels`). */
+  audio_meter_start: { deviceId: string | null; takesOnly?: boolean };
   /** Remove one meter subscription (the id `audio_meter_start` returned). */
   audio_meter_stop: { id: number };
   /** Query: the pill state the shell wants shown right now (`useOverlayWindowState` pulls it on mount). */
@@ -4029,6 +4437,10 @@ export interface CommandArgs {
   dictation_dismiss: { session: number };
   /** The whole `Settings.engines` block; the core re-resolves and re-emits `engines`. */
   settings_set_engines: { engines: EngineSettings };
+  /** Some fields of `Settings.engines` (`EngineSettingsPatch`): what a control that changes one
+   *  setting sends, so that a window whose copy is older does not undo the other window's change.
+   *  `null` takes an optional choice back; an unknown field is refused. */
+  settings_patch_engines: { patch: EngineSettingsPatch };
   /** Store (`value`) or delete (`null`) the user's key for a provider's service (a vendor's two
    *  services share one key); the value is never read back. */
   provider_key_set: {
@@ -4036,6 +4448,11 @@ export interface CommandArgs {
     kind: ServiceKind;
     value: string | null;
   };
+  /** Run `settings_patch_engines` or `provider_key_set` and wait for how it ended (docs/dictation.md
+   *  §3.19): the call rejects with the core's reason when nothing was saved, and no `error` event
+   *  repeats it. The commands themselves resolve once the core has them, saved or not. The forms go
+   *  through `saveProvider` (provider-save.ts). */
+  core_commit: { command: CommittedCommand };
   /** 重新检查 (docs/dictation.md §3.5): forget which models of `kind` ran out of quota; answered
    *  by an `engines` event. */
   engines_quota_reset: { kind: ServiceKind };
@@ -4066,6 +4483,8 @@ export interface CommandArgs {
   guide_open: { page: GuidePage; locale: string; provider?: ProviderId };
   /** Query (docs/feedback.md): what a report would carry, and whether the build can send one. */
   feedback_diagnostics: { locale: string };
+  /** Query: the log the next report would carry (`Backend.feedbackLog`), `null` without one. */
+  feedback_log: undefined;
   /** Query: post the 反馈 dialog's report; rejects with a `FeedbackError` wire name. */
   feedback_submit: FeedbackDraft;
   /** Query: stage a file for the next report (`Backend.feedbackAttachmentAdd`); the bytes travel as
@@ -4075,6 +4494,9 @@ export interface CommandArgs {
   feedback_attachment_remove: { id: string };
   /** Query: drop every staged file (`Backend.feedbackAttachmentsClear`). */
   feedback_attachments_clear: undefined;
+  /** The log's folder in the file manager; on a phone, the log to the share sheet
+   *  (`Backend.logsOpen`). */
+  logs_open: undefined;
   /** Phone (docs/dictation.md §20.6): send text for the desktop to insert at its cursor. */
   phone_text_send: { publicKey: string; body: string; source: PhoneTextSource };
   /** Phone: forget the list of sent texts. */
@@ -4142,7 +4564,9 @@ export interface CommandArgs {
    *  (`Backend.importPick`); the paths chosen. */
   import_pick: { title: string; media: string; all: string };
   /** Where the dictation pill appears; the core persists it, the desktop shell follows. */
-  settings_set_overlay: { placement: OverlayPlacement };
+  /** `position`: where the pill was dragged to (docs/dictation.md §38), to put it back there;
+   *  absent = where the placement says. */
+  settings_set_overlay: { placement: OverlayPlacement; position?: OverlayPosition };
   /** One press / release edge into the activation machine (docs/dictation.md §13). The UI sends
    *  `pressed` only; the shell fills `atMs` (now) and `source` (`ui`) in. */
   hotkey_edge: HotkeyEdgeArgs;
@@ -4155,8 +4579,8 @@ export interface CommandArgs {
   /** Query: the updater's current status (`Backend.updateStatus`). */
   update_status: undefined;
   /** Local models (docs/dictation.md §10): fetch / verify a catalogue model, abort the download,
-   *  or delete its directory. Activation is `settings_set_engines { asr_provider: "local", local_model }`;
-   *  the live preview switches are `settings_set_engines { provider_preview, local_preview }` (§11.10). */
+   *  or delete its directory. Activation is `settings_patch_engines { asr_provider: "local", local_model }`;
+   *  the live preview switches are `settings_patch_engines { provider_preview, local_preview }` (§11.10). */
   model_download: { id: string };
   model_cancel: { id: string };
   model_remove: { id: string };
@@ -4232,9 +4656,9 @@ export interface CommandArgs {
   presets_add: { preset: PresetDraft };
   presets_update: PresetsUpdateArgs;
   presets_remove: { id: string };
-  /** 试一试 on a preset: nothing is saved; the answer is a `preset_try` event. */
+  /** 试运行 on a preset: nothing is saved; the answer is a `preset_try` event. */
   presets_try: PresetsTryArgs;
-  /** 用 AI 预设处理 (§22): progress and the end arrive as `history_process` events. */
+  /** 用润色预设处理 (§22): progress and the end arrive as `history_process` events. */
   history_process: { requestId: number; id: string; preset: string };
   /** Stop a `history_process`; nothing is stored. */
   history_process_cancel: { requestId: number };
@@ -4288,12 +4712,24 @@ export interface CommandArgs {
   home_sync_names: undefined;
   /** Close the built-in clean-up service's notice (§3.6); it stays away a day. */
   refine_notice_close: undefined;
+  /** Close the notice that the built-in clean-up stopped (§3.19), for good. */
+  refine_retired_close: undefined;
+  /** The dialog about the built-in clean-up's closing was answered (`reminded`), or its card was
+   *  closed (`dismissed`, §3.19). It only moves forward. */
+  refine_reminder: { reminder: RefineReminder };
+  /** The setup guide was left (§15.1): it does not open by itself again. */
+  setup_guide_close: undefined;
+  /** The notice of the keys an update gave was closed, for good (docs/dictation.md §39.5). */
+  keys_notice_dismiss: undefined;
   /** Ask the built-in service for this device's usage now (§27); answered by a `usage` event. */
   usage_refresh: undefined;
   /** Close a usage notice for the rest of the day (§27). */
   usage_notice_dismiss: { notice: UsageNotice };
   /** Query: the apps the history saw, newest first (`Backend.recentApps`, the scene editor). */
   recent_apps: undefined;
+  /** Query (docs/dictation.md §18.12): the icons of the applications `ids`, at most
+   *  `MAX_APP_ICON_IDS`, that the history names (`Backend.appIcons`). */
+  app_icons: { ids: string[] };
   /** Query (docs/dictation.md §4.4): a page of the history (`Backend.historyQuery`). */
   history_query: HistoryQueryArgs;
   /** Query: one history entry, `null` once it is gone (`Backend.historyEntry`). */
@@ -4327,6 +4763,10 @@ export interface CommandArgs {
   /** The result card's 粘贴 (`Backend.overlayPaste`): into the window in front, or the one under
    *  Voltip when Voltip itself came to the front; answered like `paste_text`. */
   overlay_paste: { text: string };
+  /** The answer card's 插入 (`Backend.askInsert`, docs/dictation.md §39.3): the answer on screen
+   *  into the window in front, the way `overlay_paste` goes; answered like `paste_text`, with
+   *  `failed { invalid }` when no answer is on screen any more. */
+  ask_insert: undefined;
   /** The pill's drag (docs/dictation.md §38, `Backend.overlayDrag`): `start` once the pointer has
    *  moved 4 px on the pill, `move` at most once a frame, `end` when it is let go; `id` names the
    *  drag and `seq` counts its messages. The shell reads the cursor and moves the window itself;
@@ -4334,13 +4774,16 @@ export interface CommandArgs {
   overlay_drag: { phase: OverlayDragPhase; id: number; seq: number; x?: number; y?: number };
   /** Whether the pill can be dragged here (`Backend.overlayMovable`, §38): on Windows and X11. */
   overlay_movable: undefined;
+  /** The height the pill's page needs (`Backend.overlayResize`, §39.10): the shell grows the window
+   *  away from the pill, which stays where it is. `areas`: the parts of the page that take clicks. */
+  overlay_resize: { height: number; areas?: readonly OverlayArea[] };
   /** The result card's 打开历史 (`Backend.openHistory`): the main window opens on the history page. */
   open_history: undefined;
   /** The learn notice's 查看 (`Backend.openSuggestions`, §35): the main window opens on the
    *  dictionary's learning suggestions. */
   open_suggestions: undefined;
   /** The learn notice's 打开设置 while the history is off (`Backend.openPrivacy`, §35): the main
-   *  window opens on 设置 › 隐私. */
+   *  window opens on 设置 › 隐私与数据. */
   open_privacy: undefined;
   /** Whether 设置 opens in a window of its own (`Backend.settingsWindowSupported`, docs/frontend.md
    *  §4): on Windows and Linux; on macOS it stays a dialog in the main window. */
@@ -4354,6 +4797,12 @@ export interface CommandArgs {
   /** A page of the main window that the settings window hands over (`Backend.openInMain`): the
    *  main window comes up on `path` (反馈 from 关于, the setup guide from 通用). */
   main_window_navigate: { path: string };
+  /** Open a link of an answer in the system's browser (`Backend.openLink`, docs/dictation.md
+   *  §39.3); the shell refuses anything but http and https. */
+  link_open: { url: string };
+  /** A page could not draw a part of itself (`Backend.pageError`, docs/frontend.md §4): what was
+   *  thrown, for the shell's log. */
+  page_error: { message: string };
 }
 export type CommandName = keyof CommandArgs;
 /** Queries and streams: called through dedicated `Backend` methods, never through `invoke`. */
@@ -4376,6 +4825,7 @@ export type QueryCommand =
   | "vocabulary_suggestions_undo"
   | "rules_warnings"
   | "recent_apps"
+  | "app_icons"
   | "history_query"
   | "history_entry"
   | "history_stats"
@@ -4389,8 +4839,10 @@ export type QueryCommand =
   | "paste_text"
   | "overlay_copy"
   | "overlay_paste"
+  | "ask_insert"
   | "overlay_drag"
   | "overlay_movable"
+  | "overlay_resize"
   | "open_history"
   | "open_suggestions"
   | "open_privacy"
@@ -4398,6 +4850,8 @@ export type QueryCommand =
   | "settings_window_open"
   | "settings_window_ready"
   | "main_window_navigate"
+  | "link_open"
+  | "page_error"
   | "backup_export"
   | "backup_open"
   | "backup_import"
@@ -4413,10 +4867,12 @@ export type QueryCommand =
   | "model_terms_open"
   | "models_location_choose"
   | "feedback_diagnostics"
+  | "feedback_log"
   | "feedback_submit"
   | "feedback_attachment_add"
   | "feedback_attachment_remove"
   | "feedback_attachments_clear"
+  | "logs_open"
   | "phone_clipboard_read"
   | "presets_builtin"
   | "scenes_builtin"
@@ -4442,6 +4898,7 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "vocabulary_suggestions_undo",
   "rules_warnings",
   "recent_apps",
+  "app_icons",
   "history_query",
   "history_entry",
   "history_stats",
@@ -4455,13 +4912,17 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "paste_text",
   "overlay_copy",
   "overlay_paste",
+  "ask_insert",
   "overlay_drag",
   "overlay_movable",
+  "overlay_resize",
   "open_history",
   "settings_window_supported",
   "settings_window_open",
   "settings_window_ready",
   "main_window_navigate",
+  "link_open",
+  "page_error",
   "backup_export",
   "backup_open",
   "backup_import",
@@ -4477,10 +4938,12 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "model_terms_open",
   "models_location_choose",
   "feedback_diagnostics",
+  "feedback_log",
   "feedback_submit",
   "feedback_attachment_add",
   "feedback_attachment_remove",
   "feedback_attachments_clear",
+  "logs_open",
   "phone_clipboard_read",
   "presets_builtin",
   "scenes_builtin",
@@ -4493,6 +4956,11 @@ export type MutationCommand = Exclude<CommandName, QueryCommand>;
 export type ArgsOf<C extends CommandName> = CommandArgs[C] extends undefined
   ? []
   : [args: CommandArgs[C]];
+
+/** The commands a form waits for (`core_commit`), in the tagged form the bridge reads. */
+export type CommittedCommand =
+  | ({ command: "settings_patch_engines" } & CommandArgs["settings_patch_engines"])
+  | ({ command: "provider_key_set" } & CommandArgs["provider_key_set"]);
 
 /** The idle pairing snapshot the core starts with. */
 export function idleSnapshot(): Snapshot {
@@ -4508,8 +4976,9 @@ export function idleSnapshot(): Snapshot {
 export function defaultSettings(): Settings {
   return {
     schema: 1,
-    theme: "glass",
+    theme: "light",
     follow_system_theme: false,
+    system_theme_pair: "light",
     relay_enabled: true,
     hotkey: DEFAULT_HOTKEY,
     engines: defaultEngineSettings(),
@@ -4521,6 +4990,8 @@ export function defaultSettings(): Settings {
     context_sharing: defaultContextSharing(),
     edit_hotkey: DEFAULT_EDIT_HOTKEY,
     solo_key: null,
+    translate_targets: defaultTranslateTargets(),
+    translate_target: DEFAULT_TRANSLATE_TARGET,
     pairing_always_on: false,
     phone_talk: "hold",
     history: { enabled: true, keep: 20_000 },
@@ -4659,10 +5130,26 @@ export function applyEvent(state: UiState, event: UiEvent): UiState {
       }
       return { ...state, refine_notice: event.notice };
     }
+    case "refine_retired": {
+      if (event.notice === null) {
+        const { refine_retired: _gone, ...rest } = state;
+        return rest;
+      }
+      return { ...state, refine_retired: event.notice };
+    }
+    case "refine_closing": {
+      if (event.closing === null) {
+        const { refine_closing: _gone, ...rest } = state;
+        return rest;
+      }
+      return { ...state, refine_closing: event.closing };
+    }
     case "usage": {
       const { type: _type, ...usage } = event;
       return { ...state, usage };
     }
+    case "recommended_keys":
+      return { ...state, recommended_keys: event.in_force };
     case "trusted":
     case "unpaired":
     case "identity_changed":

@@ -53,7 +53,7 @@ fail() {
   echo "--- crash buffer" >&2
   head -60 "$out/crash.txt" >&2 || true
   echo "--- the app's fatal lines" >&2
-  grep -E "FATAL EXCEPTION|AndroidRuntime|panicked at|Fatal signal|$package" "$out/logcat.txt" | head -60 >&2 || true
+  grep -E "FATAL EXCEPTION|AndroidRuntime|panicked|Fatal signal|$package" "$out/logcat.txt" | head -60 >&2 || true
   exit 1
 }
 running() {
@@ -139,7 +139,7 @@ collect
 # The app's own lines only: other processes on the device may log their own failures.
 pid=$(adb shell pidof "$package" | tr -d '\r')
 adb logcat -d --pid="$pid" >"$out/app-logcat.txt" 2>&1 || true
-if grep -qE "FATAL EXCEPTION|panicked at|Fatal signal" "$out/app-logcat.txt" || grep -q "$package" "$out/crash.txt"; then
+if grep -qE "FATAL EXCEPTION|panicked|Fatal signal" "$out/app-logcat.txt" || grep -q "$package" "$out/crash.txt"; then
   fail "the app logged a fatal error although it is still running"
 fi
 
@@ -196,7 +196,7 @@ if [ "$qemu" = 1 ] || [ "${VOLTIP_SMOKE_LARGE_SCREEN:-0}" = 1 ]; then
   collect
   pid=$(adb shell pidof "$package" | tr -d '\r')
   adb logcat -d --pid="$pid" >"$out/app-logcat-large-screen.txt" 2>&1 || true
-  if grep -qE "FATAL EXCEPTION|panicked at|Fatal signal" "$out/app-logcat-large-screen.txt" || grep -q "$package" "$out/crash.txt"; then
+  if grep -qE "FATAL EXCEPTION|panicked|Fatal signal" "$out/app-logcat-large-screen.txt" || grep -q "$package" "$out/crash.txt"; then
     fail "the app logged a fatal error on a large screen"
   fi
   echo "android-device-smoke: $package stayed up on a large screen, in landscape and in portrait"

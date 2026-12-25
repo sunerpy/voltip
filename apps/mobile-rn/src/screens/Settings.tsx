@@ -1,257 +1,237 @@
-// 设置, the third tab (apps/mobile's Settings): the phone's own recognition and clean-up, the
-// built-in service's usage and the floating bubble, its vocabulary, appearance, history and
-// recording length, its network proxy, this device and its pairings, and About. A take sent to a
-// computer still follows the computer's settings.
+// 设置, the third tab (docs/mobile-rn.md §5): a search over every setting of the phone, the five
+// groups with what each is set to, and the version last. A take sent to a computer still follows
+// the computer's settings.
 import { useFocusEffect } from "@react-navigation/native";
 import {
-  type TFunction,
+  type SettingHit,
+  type SettingsGroupId,
   formatCount,
-  localeLabel,
-  mirrorStateText,
+  polishStatus,
+  polishStatusText,
   presetLabel,
-  sceneLabel,
-  usageSummary,
+  searchSettings,
+  settingValues,
 } from "@voltip/shared";
 import { useCallback, useState } from "react";
+import { BackHandler, Keyboard, View } from "react-native";
+import { List, Text } from "react-native-paper";
 
 import { useUiState } from "../backend/BackendProvider";
-import { type BubbleControl, useBubble } from "../backend/bubble";
+import { useBubble, useBubbleRunning } from "../backend/bubble";
 import { useI18n } from "../backend/i18n";
-import { useNow } from "../backend/useNow";
-import { type RootParams, useRootNavigation } from "../routes";
-import { Lede, NavRow, Page, Rows, Section, TabTitle } from "../ui/kit";
+import { openSetting, openSettingsGroup, useRootNavigation } from "../routes";
+import type { TileHue } from "../ui/IconTile";
+import {
+  Hint,
+  Lede,
+  NavRow,
+  Page,
+  ROW_TITLE,
+  RowEnd,
+  SearchField,
+  Rows,
+  Section,
+  TabTitle,
+  useAppTheme,
+} from "../ui/kit";
 
-/** `60` → 「1 小时」, `30` → 「30 分钟」 (as 设置 › 听写 on the desktop says it). */
-export function lengthLabel(minutes: number, t: TFunction): string {
-  return minutes >= 60 && minutes % 60 === 0
-    ? t("settings.dictation.hours", { n: minutes / 60 })
-    : t("settings.dictation.minutes", { n: minutes });
-}
-
-type Plain = {
-  [K in keyof RootParams]: RootParams[K] extends undefined ? K : never;
-}[keyof RootParams];
-
-/** Whether the bubble shows, read again whenever 设置 comes into view. */
-function useBubbleRunning(control: BubbleControl | undefined): boolean {
-  const [running, setRunning] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (control === undefined) return;
-      let alive = true;
-      control.status().then(
-        (status) => {
-          if (alive) setRunning(status.running);
-        },
-        () => undefined,
-      );
-      return () => {
-        alive = false;
-      };
-    }, [control]),
-  );
-  return running;
-}
-
-export function Settings() {
-  const { t, locale } = useI18n();
+/** What was found: the setting, where it is and its value now. */
+function Hits({ query, hits }: { query: string; hits: readonly SettingHit[] }) {
+  const theme = useAppTheme();
+  const { t } = useI18n();
   const navigation = useRootNavigation();
-  const state = useUiState();
-  const { engines, settings, presets, identity, devices, mirrors, app_version: version } = state;
-  const now = useNow();
-  const bubble = useBubble();
-  const bubbleRunning = useBubbleRunning(bubble);
-  const open = (to: Plain) => () => {
-    (navigation.navigate as (screen: Plain) => void)(to);
-  };
-  const pinned = state.scenes.find((s) => s.id === settings.pinned_scene);
-  const speech = t("mobile.settings.serviceDetail", {
-    provider: t(`engines.provider.${engines.asr_provider}`),
-    model: engines.asr_model.length > 0 ? engines.asr_model : "—",
-  });
-  const ai = settings.engines.refine_enabled
-    ? t("mobile.settings.aiDetail", {
-        provider:
-          engines.llm_provider === undefined ? "—" : t(`engines.provider.${engines.llm_provider}`),
-        preset: presetLabel(settings.engines.refine_preset, presets, locale),
-      })
-    : t("mobile.settings.aiOff");
-  const theme = settings.follow_system_theme
-    ? t("theme.followSystem")
-    : t(`theme.name.${settings.theme}`);
+  const quiet = { color: theme.colors.onSurfaceVariant };
+  if (hits.length === 0)
+    return (
+      <View
+        style={{ gap: 4, paddingHorizontal: 4 }}
+        testID="settings-empty"
+        accessibilityLiveRegion="polite">
+        <Text variant="titleMedium">{t("settingsSearch.empty", { query })}</Text>
+        <Text variant="bodyMedium" style={quiet}>
+          {t("mobile.settings.searchHint")}
+        </Text>
+      </View>
+    );
   return (
-    <Page testID="phone-settings" gap={20} title={<TabTitle title={t("mobile.tab.settings")} />}>
-      <Lede>{t("mobile.settings.own")}</Lede>
-      <Section title={t("mobile.settings.engines")}>
+    <View style={{ gap: 8 }} testID="settings-hits">
+      <View accessibilityLiveRegion="polite">
+        <Hint>{t("settingsSearch.count", { n: hits.length })}</Hint>
+      </View>
+      <Section>
         <Rows>
-          <NavRow
-            icon="waveform"
-            title={t("mobile.title.speech")}
-            description={speech}
-            onPress={open("Speech")}
-            testID="settings-speech"
-          />
-          <NavRow
-            icon="creation-outline"
-            title={t("mobile.title.ai")}
-            description={ai}
-            onPress={open("Ai")}
-            testID="settings-ai"
-          />
-          {/* docs/dictation.md §27: this phone's day of the built-in service (board 16a). */}
-          {state.usage.builtin && (
-            <NavRow
-              icon="gauge"
-              title={t("mobile.title.usage")}
-              description={usageSummary(state.usage, now * 1000, locale)}
-              onPress={open("Usage")}
-              testID="settings-usage"
-            />
-          )}
-          {/* docs/dictation.md §20.12: the talk button over other apps. */}
-          {bubble !== undefined && (
-            <NavRow
-              icon="gesture-tap-button"
-              title={t("mobile.title.bubble")}
-              description={
-                bubbleRunning ? t("mobile.settings.bubbleOn") : t("mobile.settings.bubbleOff")
-              }
-              onPress={open("Bubble")}
-              testID="settings-bubble"
-            />
-          )}
-        </Rows>
-      </Section>
-      <Section title={t("mobile.settings.vocabulary")}>
-        <Rows>
-          <NavRow
-            icon="book-open-variant"
-            title={t("mobile.title.dictionary")}
-            description={t("dictionary.enabledBadge", {
-              n: state.dictionary.filter((e) => e.enabled).length,
-            })}
-            onPress={open("Dictionary")}
-            testID="settings-dictionary"
-          />
-          <NavRow
-            icon="find-replace"
-            title={t("mobile.title.rules")}
-            description={t("rules.enabledBadge", {
-              n: state.rules.filter((r) => r.enabled).length,
-            })}
-            onPress={open("Rules")}
-            testID="settings-rules"
-          />
-          <NavRow
-            icon="view-grid-outline"
-            title={t("mobile.title.scenes")}
-            description={
-              pinned === undefined
-                ? t("mobile.settings.scenesDetail", { n: state.scenes.length })
-                : t("mobile.settings.pinnedDetail", { name: sceneLabel(pinned, locale) })
-            }
-            onPress={open("Scenes")}
-            testID="settings-scenes"
-          />
-        </Rows>
-      </Section>
-      <Section title={t("mobile.settings.general")}>
-        <Rows>
-          <NavRow
-            icon="palette-outline"
-            title={t("mobile.title.appearance")}
-            description={`${localeLabel(settings.locale, t)} · ${theme}`}
-            onPress={open("Appearance")}
-            testID="settings-appearance"
-          />
-          <NavRow
-            icon="history"
-            title={t("mobile.title.historySettings")}
-            description={
-              settings.history.enabled
-                ? t("mobile.settings.historyDetail", { keep: formatCount(settings.history.keep) })
-                : t("mobile.settings.historyOff")
-            }
-            onPress={open("HistorySettings")}
-            testID="settings-historySettings"
-          />
-          <NavRow
-            icon="microphone-outline"
-            title={t("mobile.title.recording")}
-            description={t("mobile.settings.recordingDetail", {
-              length: lengthLabel(settings.recording.max_minutes, t),
-            })}
-            onPress={open("Recording")}
-            testID="settings-recording"
-          />
-          <NavRow
-            icon="web"
-            title={t("mobile.title.network")}
-            description={
-              settings.proxy.mode === "manual"
-                ? t("mobile.settings.networkManual", { server: settings.proxy.server ?? "—" })
-                : settings.proxy.mode === "off"
-                  ? t("mobile.settings.networkOff")
-                  : t("mobile.settings.networkSystem")
-            }
-            onPress={open("Network")}
-            testID="settings-network"
-          />
-        </Rows>
-      </Section>
-      <Section title={t("mobile.settings.computers")}>
-        <Rows>
-          <NavRow
-            icon="cellphone"
-            title={t("mobile.settings.device")}
-            {...(identity === null ? {} : { description: identity.name })}
-            onPress={open("ThisDevice")}
-            testID="settings-device"
-          />
-          {devices.length > 0 && (
-            <NavRow
-              icon="monitor"
-              title={t("mobile.title.devices")}
-              description={t("mobile.settings.devicesDetail", { n: devices.length })}
+          {hits.map((hit) => (
+            <List.Item
+              key={hit.entry.id}
+              testID={`settings-hit-${hit.entry.id}`}
+              title={hit.label}
+              titleStyle={ROW_TITLE}
+              titleNumberOfLines={0}
+              description={() => (
+                <View style={{ gap: 2 }}>
+                  <Text variant="bodySmall" style={quiet}>
+                    {hit.location}
+                  </Text>
+                  {hit.value !== undefined && (
+                    <Text variant="bodyMedium" style={quiet}>
+                      {hit.value}
+                    </Text>
+                  )}
+                </View>
+              )}
+              accessibilityRole="button"
               onPress={() => {
-                navigation.navigate("Tabs", { screen: "Talk" });
+                Keyboard.dismiss();
+                openSetting(navigation, hit.entry);
               }}
-              testID="settings-devices"
-            />
-          )}
-          {/* docs/dictation.md §20.8: each computer's settings, read-only. */}
-          {mirrors.map((m) => (
-            <NavRow
-              key={m.desktop}
-              icon="cog-outline"
-              title={t("mirror.settingsRow", { name: m.name })}
-              description={mirrorStateText(m, now, locale)}
-              onPress={() => {
-                navigation.navigate("ComputerSettings", { desktop: m.desktop });
-              }}
-              testID={`settings-computerSettings-${m.desktop}`}
+              right={(p) => <RowEnd {...p} icon="chevron-right" />}
             />
           ))}
         </Rows>
       </Section>
-      <Section title={t("mobile.settings.aboutGroup")}>
+    </View>
+  );
+}
+
+/** The five groups and the version, each with what it is set to. */
+function Groups({ bubble }: { bubble: boolean }) {
+  const i18n = useI18n();
+  const { t, locale } = i18n;
+  const navigation = useRootNavigation();
+  const state = useUiState();
+  const { settings, devices, update } = state;
+  const status = polishStatus(state);
+  const polish =
+    status.state === "ready" && status.provider !== undefined
+      ? t("mobile.settings.aiDetail", {
+          provider: t(`engines.provider.${status.provider}`),
+          preset: presetLabel(settings.engines.refine_preset, state.presets, locale),
+        })
+      : `${t("settings.part.polish")} ${polishStatusText(status, i18n).label}`;
+  const groups: {
+    group: SettingsGroupId;
+    icon: string;
+    /** What the app does is in its own colour; the rest is in the accent. */
+    hue?: TileHue;
+    detail: (string | undefined)[];
+  }[] = [
+    {
+      group: "speak",
+      icon: "microphone-outline",
+      hue: "talk",
+      detail: [
+        settingValues.phoneTalk(state, i18n),
+        t("mobile.settings.recordingDetail", {
+          length: settingValues.maxMinutes(state, i18n) ?? "",
+        }),
+        settingValues.recognitionLanguage(state, i18n),
+      ],
+    },
+    { group: "ai", icon: "creation-outline", hue: "polish", detail: [polish] },
+    {
+      group: "general",
+      icon: "palette-outline",
+      detail: [settingValues.interfaceLanguage(state, i18n), settingValues.theme(state, i18n)],
+    },
+    {
+      group: "data",
+      icon: "shield-lock-outline",
+      detail: [
+        settings.history.enabled
+          ? t("mobile.settings.historyDetail", { keep: formatCount(settings.history.keep) })
+          : t("mobile.settings.historyOff"),
+      ],
+    },
+    {
+      group: "connect",
+      icon: "cellphone-link",
+      detail: [
+        devices.length === 0
+          ? t("mobile.settings.noComputers")
+          : t("mobile.settings.devicesDetail", { n: devices.length }),
+        bubble ? `${t("mobile.title.bubble")} ${t("mobile.settings.bubbleOn")}` : undefined,
+        settingValues.proxy(state, i18n),
+      ],
+    },
+  ];
+  return (
+    <>
+      <Lede>{t("mobile.settings.own")}</Lede>
+      <Section>
         <Rows>
-          <NavRow
-            icon="message-text-outline"
-            title={t("mobile.title.feedback")}
-            description={t("mobile.settings.feedbackDetail")}
-            onPress={open("Feedback")}
-            testID="settings-feedback"
-          />
-          <NavRow
-            icon="information-outline"
-            title={t("mobile.title.about")}
-            description={t("mobile.settings.aboutDetail", { version })}
-            onPress={open("About")}
-            testID="settings-about"
-          />
+          {groups.map(({ group, icon, hue, detail }) => (
+            <NavRow
+              key={group}
+              icon={icon}
+              {...(hue === undefined ? {} : { hue })}
+              title={t(`settings.group.${group}`)}
+              description={detail.filter((d) => d !== undefined).join(" · ")}
+              onPress={() => {
+                openSettingsGroup(navigation, group);
+              }}
+              testID={`settings-group-${group}`}
+            />
+          ))}
         </Rows>
       </Section>
+      <Section>
+        <NavRow
+          icon="information-outline"
+          title={t("settings.group.about")}
+          description={`Voltip ${state.app_version}${
+            update.state === "available" ? ` · ${t("settings.versionLine.available")}` : ""
+          }`}
+          onPress={() => {
+            navigation.navigate("About");
+          }}
+          testID="settings-group-about"
+        />
+      </Section>
+    </>
+  );
+}
+
+export function Settings() {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const state = useUiState();
+  const bubble = useBubble();
+  const bubbleRunning = useBubbleRunning(bubble);
+  const [query, setQuery] = useState("");
+  const searching = query.trim().length > 0;
+  // Android's back clears the search before it leaves the page.
+  useFocusEffect(
+    useCallback(() => {
+      if (!searching) return;
+      const back = BackHandler.addEventListener("hardwareBackPress", () => {
+        setQuery("");
+        return true;
+      });
+      return () => {
+        back.remove();
+      };
+    }, [searching]),
+  );
+  // What this phone's pages do not have: the bubble without its native side, the updates in a build
+  // that never updates, and the switch of the automatic check where Google Play installs them.
+  const { state: updates } = state.update;
+  const hits = searchSettings(query, { platform: "phone", state, i18n }).filter(
+    ({ entry }) =>
+      (entry.id !== "bubble" || bubble !== undefined) &&
+      (entry.id !== "update_check" || updates !== "disabled") &&
+      (entry.id !== "auto_update" || (updates !== "disabled" && updates !== "store")),
+  );
+  return (
+    <Page testID="phone-settings" gap={20} title={<TabTitle title={t("mobile.tab.settings")} />}>
+      <SearchField
+        testID="settings-search"
+        placeholder={t("settingsSearch.placeholder")}
+        accessibilityLabel={t("settingsSearch.placeholder")}
+        clearAccessibilityLabel={t("settingsSearch.clear")}
+        value={query}
+        onChangeText={setQuery}
+      />
+      {searching ? <Hits query={query.trim()} hits={hits} /> : <Groups bubble={bubbleRunning} />}
     </Page>
   );
 }

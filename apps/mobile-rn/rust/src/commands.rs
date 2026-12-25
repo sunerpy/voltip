@@ -17,7 +17,7 @@ use crate::shell::Shell;
 
 /// Every command the app may invoke: the Tauri phone shell's `COMMANDS`, in its order (a test reads
 /// that list and compares).
-pub const COMMANDS: [&str; 126] = [
+pub const COMMANDS: [&str; 134] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -40,6 +40,7 @@ pub const COMMANDS: [&str; 126] = [
     "relay_reconnect",
     "settings_set_relay",
     "settings_set_theme",
+    "settings_set_system_theme_pair",
     "settings_set_hotkey",
     "settings_set_edit_hotkey",
     "settings_set_solo_key",
@@ -59,7 +60,9 @@ pub const COMMANDS: [&str; 126] = [
     "hotkey_edge",
     "settings_set_activation",
     "settings_set_engines",
+    "settings_patch_engines",
     "provider_key_set",
+    "core_commit",
     "engines_quota_reset",
     "provider_probe",
     "provider_models_refresh",
@@ -68,10 +71,13 @@ pub const COMMANDS: [&str; 126] = [
     "project_link_open",
     "guide_open",
     "feedback_diagnostics",
+    "feedback_log",
     "feedback_submit",
     "feedback_attachment_add",
     "feedback_attachment_remove",
     "feedback_attachments_clear",
+    "logs_open",
+    "page_error",
     "history_delete",
     "history_clear",
     "history_star",
@@ -129,6 +135,8 @@ pub const COMMANDS: [&str; 126] = [
     "settings_set_proxy",
     "network_refresh",
     "refine_notice_close",
+    "refine_retired_close",
+    "refine_reminder",
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
@@ -233,6 +241,12 @@ pub async fn run(shell: &Shell, command: &str, args: Value) -> Result<Value, Str
                 diagnostics: feedback::diagnostics(&state, &locale, None, &state.app_version),
             })
         }
+        // Off the runtime's own threads: it reads the files.
+        "feedback_log" => {
+            let shell_state = shell.clone();
+            let shown = inner.runtime.spawn_blocking(move || shell_state.inner.attachments.show_log(voltip_logs::logs()));
+            to_json(&shown.await.map_err(|e| e.to_string())?)
+        }
         "feedback_submit" => feedback_submit(shell, command, &args).await,
         "feedback_attachment_add" => {
             // The bytes arrive as base64 (the app's `invokeRaw`): the JSON bridge carries text.
@@ -250,6 +264,14 @@ pub async fn run(shell: &Shell, command: &str, args: Value) -> Result<Value, Str
         }
         "feedback_attachments_clear" => {
             inner.attachments.clear();
+            Ok(Value::Null)
+        }
+        "logs_open" => share_log(shell, voltip_logs::logs()).await,
+        // The app's scripts have no log of their own; one that ends the app leaves only this.
+        "page_error" => {
+            let message: String = arg(command, &args, "message")?;
+            tracing::error!(error = %voltip_logs::page_error_line(&message), "an error in a page");
+            inner.runtime.spawn_blocking(voltip_logs::flush).await.map_err(|e| e.to_string())?;
             Ok(Value::Null)
         }
         "history_export" => history_export(shell, command, &args).await,
@@ -339,6 +361,12 @@ pub async fn run(shell: &Shell, command: &str, args: Value) -> Result<Value, Str
         // The phone injects nothing: `proceed`, unchecked.
         "inject_preflight" => to_json(&voltip_platform::InjectPreflight::not_applicable(voltip_platform::HostOs::current())),
         "paste_text" => paste_text(shell, command, &args).await,
+        // docs/dictation.md §3.19: a provider's form waits for how each of its commands ended.
+        "core_commit" => {
+            let command: UiCommand = arg(command, &args, "command")?;
+            bridge.commit(command, voltip_tauri_bridge::COMMIT_WAIT).await.map_err(String::from)?;
+            Ok(Value::Null)
+        }
         "phone_share_text" => {
             let text: String = arg(command, &args, "text")?;
             if !voltip_core::paste::valid_paste_text(&text) {
@@ -378,6 +406,7 @@ fn history_query(command: &str, args: &Args) -> Result<HistoryQuery, String> {
         since_ms: arg(command, args, "sinceMs")?,
         starred: arg::<Option<bool>>(command, args, "starred")?.unwrap_or(false),
         failed: arg::<Option<bool>>(command, args, "failed")?.unwrap_or(false),
+        kind: arg(command, args, "kind")?,
         query: arg::<Option<String>>(command, args, "query")?.unwrap_or_default(),
         offset: arg::<Option<u32>>(command, args, "offset")?.unwrap_or(0),
         limit: arg(command, args, "limit")?,
@@ -403,15 +432,28 @@ async fn open(shell: &Shell, url: String) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-/// Post the 反馈 page's report with the diagnostics it showed and the attachments it staged, as the
-/// Tauri shell does: the error is the reason's wire name, never the endpoint, and the staged files
-/// are forgotten once the report went out.
+/// The name the log goes to the share sheet under.
+const LOG_FILE: &str = "voltip-log.txt";
+
+/// 运行日志 of the 关于 page (docs/feedback.md 「运行日志」): the app's own folder is closed to other
+/// apps on a phone, so the end of the log goes to the share sheet as a file.
+pub(crate) async fn share_log(shell: &Shell, logs: Option<&'static voltip_logs::Logs>) -> Result<Value, String> {
+    let recent = shell.inner.runtime.spawn_blocking(move || logs.and_then(voltip_logs::Logs::recent));
+    let recent = recent.await.map_err(|e| e.to_string())?.ok_or_else(|| "no log is kept".to_owned())?;
+    blocking(shell, move |host| host.share_file(LOG_FILE, &recent.text, "text/plain")).await?;
+    Ok(Value::Null)
+}
+
+/// Post the 反馈 page's report with the diagnostics it showed, the attachments it staged and, with
+/// `log`, the log it showed, as the Tauri shell does: the error is the reason's wire name, never the
+/// endpoint, and the staged files are forgotten once the report went out.
 async fn feedback_submit(shell: &Shell, command: &str, args: &Args) -> Result<Value, String> {
     let kind: feedback::FeedbackKind = arg(command, args, "kind")?;
     let message: String = arg(command, args, "message")?;
     let contact: Option<String> = arg(command, args, "contact")?;
     let locale: String = arg(command, args, "locale")?;
     let ids: Vec<String> = arg::<Option<Vec<String>>>(command, args, "attachments")?.unwrap_or_default();
+    let with_log = arg::<Option<bool>>(command, args, "log")?.unwrap_or_default();
     let url = feedback::feedback_url().ok_or_else(|| feedback::SendError::NotConfigured.as_str().to_owned())?;
     let (message, contact) = feedback::check(&message, contact.as_deref()).map_err(|e| e.as_str().to_owned())?;
     let staged = &shell.inner.attachments;
@@ -419,7 +461,9 @@ async fn feedback_submit(shell: &Shell, command: &str, args: &Args) -> Result<Va
     let state = shell.inner.bridge.state();
     let diagnostics = feedback::diagnostics(&state, &locale, None, &state.app_version);
     let agent = format!("voltip-mobile/{}", state.app_version);
-    let sent = feedback::send(url, feedback::feedback_token(), &agent, kind, &message, contact.as_deref(), &diagnostics, &files, &shell.inner.network).await;
+    let log = staged.log().filter(|_| with_log);
+    let report = feedback::Report { kind, message: &message, contact: contact.as_deref(), diagnostics: &diagnostics, attachments: &files, log: log.as_deref() };
+    let sent = feedback::send(url, feedback::feedback_token(), &agent, report, &shell.inner.network).await;
     if matches!(sent, Ok(_) | Err(feedback::SendError::Attachments)) {
         staged.forget(&ids);
     }

@@ -3,11 +3,17 @@
 //! keeps the raw text, and the interface suggests a provider of the user's own. The notice goes
 //! once a take is cleaned up again, once the clean-up uses another provider, or when the user
 //! closes it; closed, it stays away for [`REFINE_NOTICE_SNOOZE_MS`].
+//!
+//! And the notice that the built-in clean-up stopped (docs/dictation.md §3.19): it has closed, or the
+//! build does not carry it, while the clean-up is still set to it and something asks for it.
 
-use super::{CoreEvent, Runtime, now_ms};
+use super::{CoreError, CoreEvent, Runtime, now_ms};
 use crate::dictation::DictationPhase;
-use crate::providers::ProviderId;
-use crate::ui::RefineNotice;
+use crate::engines::BuiltIn;
+use crate::providers::{ProviderId, ServiceKind};
+use crate::scenes::Scene;
+use crate::settings::Settings;
+use crate::ui::{RefineNotice, RefineRetired};
 
 /// How long a closed notice stays away (a day: the service's daily quota has moved on by then).
 pub const REFINE_NOTICE_SNOOZE_MS: u64 = 24 * 60 * 60 * 1000;
@@ -18,6 +24,28 @@ pub const REFINE_NOTICE_SNOOZE_MS: u64 = 24 * 60 * 60 * 1000;
 pub(super) struct NoticeRuntime {
     refine: Option<RefineNotice>,
     refine_closed_ms: Option<u64>,
+    /// `UiState.refine_retired` as last told.
+    retired: Option<RefineRetired>,
+}
+
+/// `UiState.refine_retired` (docs/dictation.md §3.19): the build's built-in clean-up stopped, the
+/// clean-up is still set to it, the user has not closed the notice, and either the global switch
+/// or an enabled scene asks for a clean-up.
+pub(super) fn retired(built_in: &BuiltIn, settings: &Settings, scenes: &[Scene]) -> Option<RefineRetired> {
+    if !built_in.refine_retired() || settings.engines.llm_provider != ProviderId::Builtin || settings.refine_retired_seen {
+        return None;
+    }
+    asks_for_clean_up(settings, scenes).then(|| RefineRetired { scenes: u32::try_from(scenes_asking(scenes)).unwrap_or(u32::MAX) })
+}
+
+/// The takes are cleaned up, all of them or in a scene.
+pub(super) fn asks_for_clean_up(settings: &Settings, scenes: &[Scene]) -> bool {
+    settings.engines.refine_enabled || scenes_asking(scenes) > 0
+}
+
+/// The enabled scenes that turn the clean-up on by themselves.
+fn scenes_asking(scenes: &[Scene]) -> usize {
+    scenes.iter().filter(|scene| scene.enabled && scene.overrides.refine_enabled == Some(true)).count()
 }
 
 /// What a take that ended in `phase` does to the notice `current`, with the clean-up on `provider`
@@ -49,9 +77,10 @@ impl Runtime {
         }
     }
 
-    /// The engines changed: a clean-up off the built-in service has no notice.
+    /// The engines changed: a clean-up off the built-in service has no notice, nor has one that has
+    /// closed (docs/dictation.md §3.19).
     pub(super) fn check_refine_notice_provider(&mut self) {
-        if self.settings.engines.llm_provider != ProviderId::Builtin {
+        if self.settings.engines.llm_provider != ProviderId::Builtin || !self.built_in.offers(ServiceKind::Llm) {
             self.set_refine_notice(None);
         }
     }
@@ -60,6 +89,30 @@ impl Runtime {
     pub(super) fn close_refine_notice(&mut self) {
         self.notice.refine_closed_ms = Some(now_ms());
         self.set_refine_notice(None);
+    }
+
+    /// The engines, the scenes or the closed flag changed (and once at the start): tell the
+    /// interface when the notice of the stopped clean-up comes, changes or goes.
+    pub(super) fn check_refine_retired(&mut self) {
+        let next = retired(&self.built_in, &self.settings, self.scenes.scenes());
+        if self.notice.retired != next {
+            self.notice.retired = next;
+            self.emit(CoreEvent::RefineRetired(next));
+        }
+    }
+
+    /// `RefineRetiredClose`: gone for good, also after a restart. Without a notice it changes
+    /// nothing: nobody read what it would close.
+    pub(super) fn close_refine_retired(&mut self) -> Result<(), CoreError> {
+        if self.notice.retired.is_none() {
+            return Ok(());
+        }
+        let next = Settings { refine_retired_seen: true, ..self.settings.clone() };
+        self.settings_store.save(&next)?;
+        self.settings = next;
+        self.emit(CoreEvent::Settings(self.settings.clone()));
+        self.check_refine_retired();
+        Ok(())
     }
 
     fn set_refine_notice(&mut self, next: Option<RefineNotice>) {

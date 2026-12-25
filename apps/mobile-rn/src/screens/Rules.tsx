@@ -14,25 +14,19 @@ import {
 } from "@voltip/shared";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import {
-  IconButton,
-  SegmentedButtons,
-  Switch,
-  Text,
-  TextInput,
-  TouchableRipple,
-} from "react-native-paper";
+import { Text, TouchableRipple } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useVocabularyPreview } from "../hooks/useVocabularyPreview";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { FullScreenDialog } from "../ui/FullScreenDialog";
 import {
   EmptyState,
   Hint,
   Lede,
+  INNER_RADIUS,
   Mono,
   Page,
   RowDivider,
@@ -41,7 +35,10 @@ import {
   styles as kit,
   useAppTheme,
   FloatingAction,
+  Segmented,
 } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
+import { Toggle } from "../ui/Toggle";
 
 const NEW_RULE: RuleDraft = {
   name: "",
@@ -152,12 +149,13 @@ function RuleEditor({
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
           {t("rules.editor.kind")}
         </Text>
-        <SegmentedButtons
+        <Segmented
+          label={t("rules.editor.kind")}
           value={draft.kind}
-          onValueChange={(kind) => {
+          onChange={(kind) => {
             update({ kind: kind === "regex" ? "regex" : "literal" });
           }}
-          buttons={[
+          options={[
             { value: "literal", label: t("rules.kind.literal"), testID: "rule-kind-literal" },
             { value: "regex", label: t("rules.kind.regex"), testID: "rule-kind-regex" },
           ]}
@@ -226,7 +224,7 @@ function RuleEditor({
         <View
           style={{
             padding: 12,
-            borderRadius: 12,
+            borderRadius: INNER_RADIUS,
             backgroundColor: theme.colors.surfaceVariant,
             gap: 4,
           }}
@@ -331,12 +329,13 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
           setError(undefined);
         }}
       />
-      <SegmentedButtons
+      <Segmented
+        label={t("rules.importDialog.mode")}
         value={mode}
-        onValueChange={(next) => {
+        onChange={(next) => {
           setMode(next === "replace" ? "replace" : "merge");
         }}
-        buttons={[
+        options={[
           { value: "merge", label: t("rules.importDialog.merge"), testID: "rules-import-merge" },
           {
             value: "replace",
@@ -492,9 +491,9 @@ export function Rules() {
                         </Mono>
                       </View>
                     </TouchableRipple>
-                    <Switch
+                    <Toggle
                       value={rule.enabled}
-                      accessibilityLabel={t("rules.row.enable", { name: rule.name })}
+                      label={t("rules.row.enable", { name: rule.name })}
                       onValueChange={(enabled) => toggle(rule, enabled)}
                     />
                   </View>

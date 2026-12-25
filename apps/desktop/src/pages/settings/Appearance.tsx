@@ -1,149 +1,255 @@
-import { type OverlayPlacement, THEME_IDS, themeName } from "@voltip/shared";
+import { type Settings, type ThemeId, defaultOverlayStyle, themeName } from "@voltip/shared";
 import {
   ACCENT_IDS,
   Button,
+  DEFAULT_THEME,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   IconButton,
-  Keycaps,
-  LampText,
+  SYSTEM_THEMES,
   Segmented,
-  SettingsPane,
+  SettingsAdvanced,
+  SettingsPart,
   SettingsRows,
   SettingsSection,
+  SettingsSummary,
+  Slider,
   StatusRow,
-  ThemeTile,
+  ThemePicker,
   Toggle,
+  isGlassTheme,
   useBackend,
   useI18n,
   useUiState,
 } from "@voltip/ui";
-import { useAppearance } from "../../app/appearance";
+import {
+  DEFAULT_LOCAL_APPEARANCE,
+  type LocalAppearance,
+  useAppearance,
+} from "../../app/appearance";
 import { useShell } from "../../app/shell-context";
-import { entryLatencyMs } from "../../features/history/stats";
-import { useOverlayMovable } from "../../features/overlay/usePillDrag";
 
-/** Settings · Appearance: six theme tiles, follow-system, density, font size, overlay position, motion, preview. */
-export function Appearance() {
+/** What the core keeps of the look. */
+type Look = Pick<
+  Settings,
+  | "theme"
+  | "follow_system_theme"
+  | "system_theme_pair"
+  | "overlay"
+  | "overlay_position"
+  | "overlay_style"
+>;
+
+const DEFAULT_LOOK: Look = {
+  theme: DEFAULT_THEME,
+  follow_system_theme: false,
+  system_theme_pair: "light",
+  overlay: "bottom",
+};
+
+/** The theme: 跟随系统, then every theme side by side with its counterpart, or, while following the
+ *  system, the pair to switch between (`settings_set_theme`, `settings_set_system_theme_pair`); the
+ *  glass themes' transparency, kept on this computer; 更多选项 holds the accent. */
+export function ThemeRows() {
   const { backend } = useBackend();
-  const { settings, engines, history_recent: history } = useUiState();
-  // The preview strip draws the theme over live values: readiness, the hotkey, the last latency.
-  const last = history[0];
+  const { settings } = useUiState();
   const appearance = useAppearance();
   const shell = useShell();
   const { t, locale } = useI18n();
-
-  const setTheme = (theme: (typeof THEME_IDS)[number], followSystem: boolean) => {
+  const following = settings.follow_system_theme;
+  const pair = SYSTEM_THEMES[settings.system_theme_pair];
+  const scheme = appearance.systemDark ? "dark" : "light";
+  const glass = isGlassTheme(appearance.resolvedTheme);
+  const setTheme = (theme: ThemeId, followSystem: boolean) => {
     void backend.invoke("settings_set_theme", { theme, followSystem });
   };
-  // The pill's placement is a core setting: the desktop shell places (or hides) the window.
-  // Choosing one also clears the place the pill was dragged to (docs/dictation.md §38).
-  const setOverlay = (placement: OverlayPlacement) => {
-    void backend.invoke("settings_set_overlay", { placement });
-  };
-  const movable = useOverlayMovable(backend);
-  const dragged = settings.overlay !== "off" && settings.overlay_position !== undefined;
-
   return (
-    <SettingsPane title={t("settings.appearance.title")} lede={t("settings.appearance.lede")}>
+    <>
       <SettingsSection
-        title={t("settings.appearance.themeTitle")}
+        title={t("settings.appearance.themeGroup")}
         description={t("settings.appearance.themeLede")}
+        anchor="theme"
         aside={
-          settings.follow_system_theme ? (
-            <span className="mono text-[11px] text-fg-subtle">
+          following ? (
+            <span className="text-caption text-fg-subtle">
               {t("settings.appearance.followingSystem", {
                 theme: themeName(appearance.resolvedTheme, locale),
               })}
             </span>
           ) : undefined
         }>
-        <div
-          role="radiogroup"
-          aria-label={t("settings.appearance.themeGroup")}
-          // Six tiles in two rows of three: a five-wide row left 石墨 alone under 澄空.
-          className="grid w-fit grid-cols-3 gap-4">
-          {THEME_IDS.map((id) => (
-            <ThemeTile
-              key={id}
-              theme={id}
-              selected={appearance.resolvedTheme === id}
-              disabled={settings.follow_system_theme}
-              caption={id === "glass" ? t("settings.appearance.defaultCaption") : id}
-              onSelect={(theme) => {
-                const previous = settings.theme;
-                setTheme(theme, false);
-                shell.toast({
-                  message: t("settings.appearance.themeSwitched", {
-                    theme: themeName(theme, locale),
-                  }),
-                  duration: 5000,
-                  action: {
-                    label: t("settings.appearance.undo"),
-                    onClick: () => {
-                      setTheme(previous, false);
-                    },
-                  },
-                });
+        <SettingsRows>
+          <StatusRow
+            anchor="follow_system"
+            label={t("settings.appearance.followSystem")}
+            help={t("settings.appearance.followSystemHelp", {
+              light: themeName(pair.light, locale),
+              dark: themeName(pair.dark, locale),
+              scheme: t(`settings.appearance.scheme.${scheme}`),
+            })}
+            note={following ? `prefers-color-scheme: ${scheme}` : undefined}>
+            <Toggle
+              checked={following}
+              ariaLabel={t("settings.appearance.followSystem")}
+              onChange={(next) => {
+                setTheme(settings.theme, next);
+              }}
+              label={following ? t("settings.appearance.followingNow") : undefined}
+            />
+          </StatusRow>
+        </SettingsRows>
+        <ThemePicker
+          theme={appearance.resolvedTheme}
+          following={following}
+          pair={settings.system_theme_pair}
+          onPair={(next) => {
+            void backend.invoke("settings_set_system_theme_pair", { pair: next });
+          }}
+          onTheme={(theme) => {
+            const previous = settings.theme;
+            setTheme(theme, false);
+            shell.toast({
+              message: t("settings.appearance.themeSwitched", {
+                theme: themeName(theme, locale),
+              }),
+              duration: 5000,
+              action: {
+                label: t("settings.appearance.undo"),
+                onClick: () => {
+                  setTheme(previous, following);
+                },
+              },
+            });
+          }}
+        />
+        <SettingsRows>
+          <StatusRow
+            anchor="glass_transparency"
+            label={t("settings.appearance.glass")}
+            help={t("settings.appearance.glassHelp")}>
+            <Slider
+              label={t("settings.appearance.glass")}
+              value={appearance.local.glassTransparency}
+              step={5}
+              readout={`${appearance.local.glassTransparency}%`}
+              low={t("settings.appearance.glassSolid")}
+              high={t("settings.appearance.glassClear")}
+              disabled={!glass}
+              onChange={(glassTransparency) => {
+                appearance.setLocal({ glassTransparency });
               }}
             />
-          ))}
-        </div>
+          </StatusRow>
+        </SettingsRows>
       </SettingsSection>
+      <SettingsAdvanced
+        summary={
+          <SettingsSummary
+            items={
+              appearance.local.accent === DEFAULT_LOCAL_APPEARANCE.accent
+                ? []
+                : [
+                    {
+                      label: t("settings.appearance.accent"),
+                      value: t(`settings.appearance.accentName.${appearance.local.accent}`),
+                    },
+                  ]
+            }
+          />
+        }
+        data-testid="interface-advanced">
+        <SettingsRows>
+          <StatusRow
+            label={t("settings.appearance.accent")}
+            help={t("settings.appearance.accentHelp")}
+            anchor="accent"
+            data-testid="accent-row">
+            {/* Each swatch paints the accent that choice gives the current theme, through the
+              tokens (no colour literals here); 跟随主题 is half accent, half its soft tint, or it
+              would look the same as the colour the theme happens to have. */}
+            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
+              <div
+                role="radiogroup"
+                aria-label={t("settings.appearance.accentGroup")}
+                className="flex flex-wrap justify-end gap-1.5">
+                {ACCENT_IDS.map((id) => {
+                  const chosen = appearance.local.accent === id;
+                  const name = t(`settings.appearance.accentName.${id}`);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={chosen}
+                      aria-label={name}
+                      title={name}
+                      data-accent={id}
+                      data-theme={appearance.resolvedTheme}
+                      onClick={() => {
+                        appearance.setLocal({ accent: id });
+                      }}
+                      className={`flex h-7 w-7 items-center justify-center rounded-full bg-transparent ${chosen ? "hairline border-fg" : ""}`}>
+                      <span
+                        className={`flex size-[18px] overflow-hidden rounded-full bg-accent ${id === "default" ? "justify-end" : ""}`}
+                        data-split={id === "default" ? "" : undefined}
+                        aria-hidden>
+                        {id === "default" && <span className="h-full w-1/2 bg-accent-soft" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <span
+                aria-hidden
+                className="min-w-14 text-aux text-fg-muted"
+                data-testid="accent-name">
+                {t(`settings.appearance.accentName.${appearance.local.accent}`)}
+              </span>
+            </div>
+          </StatusRow>
+        </SettingsRows>
+      </SettingsAdvanced>
+    </>
+  );
+}
 
+/** 窗口显示, kept on this computer; 更多选项 holds 减少动效. */
+export function DisplayPart() {
+  const appearance = useAppearance();
+  const { t } = useI18n();
+  return (
+    <SettingsPart id="display" title={t("settings.part.display")}>
       <SettingsRows>
         <StatusRow
-          label={t("settings.appearance.followSystem")}
-          help={t("settings.appearance.followSystemHelp", {
-            scheme: t(`settings.appearance.scheme.${appearance.systemDark ? "dark" : "light"}`),
-          })}
-          note={
-            settings.follow_system_theme
-              ? `prefers-color-scheme: ${appearance.systemDark ? "dark" : "light"}`
-              : undefined
-          }>
-          <Toggle
-            checked={settings.follow_system_theme}
-            onChange={(next) => {
-              setTheme(settings.theme, next);
-            }}
-            label={settings.follow_system_theme ? t("settings.appearance.followingNow") : undefined}
-          />
-        </StatusRow>
-        <StatusRow
-          label={t("settings.appearance.accent")}
-          help={t("settings.appearance.accentHelp")}
-          data-testid="accent-row">
-          {/* ChatGPT's accent design (user decision 2026-09-29): each swatch paints the accent
-              that choice gives the current theme, through the tokens (no colour literals here). */}
-          <div
-            role="radiogroup"
-            aria-label={t("settings.appearance.accentGroup")}
-            className="flex flex-wrap justify-end gap-1.5">
-            {ACCENT_IDS.map((id) => {
-              const chosen = appearance.local.accent === id;
-              const name = t(`settings.appearance.accentName.${id}`);
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={chosen}
-                  aria-label={name}
-                  title={name}
-                  data-accent={id}
-                  data-theme={appearance.resolvedTheme}
-                  onClick={() => {
-                    appearance.setLocal({ accent: id });
-                  }}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full bg-transparent ${chosen ? "hairline border-fg" : ""}`}>
-                  <span className="h-[18px] w-[18px] rounded-full bg-accent" aria-hidden />
-                </button>
-              );
-            })}
+          anchor="font_size"
+          label={t("settings.appearance.fontSize")}
+          help={t("settings.appearance.fontSizeHelp")}>
+          <div className="flex items-center gap-1 rounded-control border border-line bg-float p-0.5">
+            <IconButton
+              icon="minus"
+              label={t("settings.appearance.fontSmaller")}
+              disabled={appearance.local.fontSizePx <= FONT_SIZE_MIN}
+              onClick={() => {
+                appearance.setLocal({ fontSizePx: appearance.local.fontSizePx - 1 });
+              }}
+            />
+            <span
+              className="tabular-nums w-14 text-center text-body text-fg"
+              data-testid="font-size">
+              {appearance.local.fontSizePx} px
+            </span>
+            <IconButton
+              icon="plus"
+              label={t("settings.appearance.fontLarger")}
+              disabled={appearance.local.fontSizePx >= FONT_SIZE_MAX}
+              onClick={() => {
+                appearance.setLocal({ fontSizePx: appearance.local.fontSizePx + 1 });
+              }}
+            />
           </div>
         </StatusRow>
         <StatusRow
+          anchor="density"
           label={t("settings.appearance.density")}
           help={t("settings.appearance.densityHelp")}>
           <Segmented
@@ -159,94 +265,99 @@ export function Appearance() {
           />
         </StatusRow>
         <StatusRow
-          label={t("settings.appearance.fontSize")}
-          help={t("settings.appearance.fontSizeHelp")}>
-          <div className="flex items-center gap-1 rounded-6 bg-surface p-0.5 hairline">
-            <IconButton
-              icon="minus"
-              label={t("settings.appearance.fontSmaller")}
-              disabled={appearance.local.fontSizePx <= FONT_SIZE_MIN}
-              onClick={() => {
-                appearance.setLocal({ fontSizePx: appearance.local.fontSizePx - 1 });
-              }}
-            />
-            <span className="mono w-14 text-center text-[13px] text-fg" data-testid="font-size">
-              {appearance.local.fontSizePx} px
-            </span>
-            <IconButton
-              icon="plus"
-              label={t("settings.appearance.fontLarger")}
-              disabled={appearance.local.fontSizePx >= FONT_SIZE_MAX}
-              onClick={() => {
-                appearance.setLocal({ fontSizePx: appearance.local.fontSizePx + 1 });
-              }}
-            />
-          </div>
-        </StatusRow>
-        <StatusRow
-          label={t("settings.appearance.overlay")}
-          help={t(
-            movable ? "settings.appearance.overlayHelpMovable" : "settings.appearance.overlayHelp",
-          )}>
-          <Segmented<OverlayPlacement | "custom">
-            label={t("settings.appearance.overlay")}
-            value={dragged ? "custom" : settings.overlay}
-            onChange={(placement) => {
-              if (placement !== "custom") setOverlay(placement);
-            }}
-            options={[
-              { value: "off", label: t("settings.appearance.overlayOff") },
-              { value: "top", label: t("settings.appearance.overlayTop") },
-              { value: "bottom", label: t("settings.appearance.overlayBottom") },
-              // docs/dictation.md §38: only while the pill sits where it was dragged.
-              ...(dragged
-                ? [{ value: "custom" as const, label: t("settings.appearance.overlayCustom") }]
-                : []),
-            ]}
-          />
-        </StatusRow>
-        <StatusRow
-          label={t("settings.appearance.reduceMotion")}
-          help={t("settings.appearance.reduceMotionHelp")}
-          note={appearance.systemReducedMotion ? t("settings.appearance.systemOn") : undefined}>
+          anchor="title_bar_switches"
+          label={t("settings.appearance.titleBarSwitches")}
+          help={t("settings.appearance.titleBarSwitchesHelp")}>
           <Toggle
-            checked={appearance.local.reduceMotion || appearance.systemReducedMotion}
-            disabled={appearance.systemReducedMotion}
-            onChange={(reduceMotion) => {
-              appearance.setLocal({ reduceMotion });
+            checked={appearance.local.titleBarSwitches}
+            ariaLabel={t("settings.appearance.titleBarSwitches")}
+            onChange={(titleBarSwitches) => {
+              appearance.setLocal({ titleBarSwitches });
             }}
           />
         </StatusRow>
       </SettingsRows>
+      <SettingsAdvanced
+        summary={
+          <SettingsSummary
+            items={
+              appearance.local.reduceMotion
+                ? [{ label: t("settings.appearance.reduceMotion"), value: t("common.on") }]
+                : []
+            }
+          />
+        }
+        data-testid="display-advanced">
+        <SettingsRows>
+          <StatusRow
+            anchor="reduce_motion"
+            label={t("settings.appearance.reduceMotion")}
+            help={t("settings.appearance.reduceMotionHelp")}
+            note={appearance.systemReducedMotion ? t("settings.appearance.systemOn") : undefined}>
+            <Toggle
+              checked={appearance.local.reduceMotion}
+              ariaLabel={t("settings.appearance.reduceMotion")}
+              onChange={(reduceMotion) => {
+                appearance.setLocal({ reduceMotion });
+              }}
+            />
+          </StatusRow>
+        </SettingsRows>
+      </SettingsAdvanced>
+    </SettingsPart>
+  );
+}
 
-      <div
-        className="flex h-16 items-center gap-6 rounded-10 bg-surface px-4 hairline"
-        data-testid="preview-strip">
-        <span className="eyebrow">{t("settings.appearance.preview")}</span>
-        <LampText tone={engines.asr_ready ? "ok" : "warn"}>
-          {engines.asr_ready ? t("settings.appearance.ready") : t("settings.appearance.notReady")}
-        </LampText>
-        <Keycaps keys={settings.hotkey.replaceAll("+", " ")} />
-        <span className="mono ml-auto text-[11px] text-fg-muted" data-testid="preview-latency">
-          {last === undefined
-            ? t("settings.appearance.previewNoLatency")
-            : t("settings.appearance.previewLatency", { ms: entryLatencyMs(last) })}
-        </span>
+/** The last row of 通用与外观: everything about the look back to its defaults, the pill's included.
+ *  撤销 in the notice puts it all back as it was. */
+export function RestoreAppearance() {
+  const { backend } = useBackend();
+  const { settings } = useUiState();
+  const appearance = useAppearance();
+  const shell = useShell();
+  const { t } = useI18n();
+  const apply = (local: LocalAppearance, look: Look) => {
+    appearance.setLocal(local);
+    void backend.invoke("settings_set_system_theme_pair", { pair: look.system_theme_pair });
+    void backend.invoke("settings_set_theme", {
+      theme: look.theme,
+      followSystem: look.follow_system_theme,
+    });
+    void backend.invoke("settings_set_overlay", {
+      placement: look.overlay,
+      ...(look.overlay_position === undefined ? {} : { position: look.overlay_position }),
+    });
+    void backend.invoke("settings_set_overlay_style", {
+      style: look.overlay_style ?? defaultOverlayStyle(),
+    });
+  };
+  return (
+    <SettingsRows>
+      <StatusRow
+        anchor="restore_appearance"
+        label={t("settings.appearance.restoreTitle")}
+        help={t("settings.appearance.restoreHelp")}
+        data-testid="restore-appearance">
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           onClick={() => {
-            appearance.setLocal({
-              density: "default",
-              fontSizePx: 14,
-              reduceMotion: false,
+            const before = { local: appearance.local, look: settings };
+            apply(DEFAULT_LOCAL_APPEARANCE, DEFAULT_LOOK);
+            shell.toast({
+              message: t("settings.appearance.restored"),
+              duration: 8000,
+              action: {
+                label: t("settings.appearance.undo"),
+                onClick: () => {
+                  apply(before.local, before.look);
+                },
+              },
             });
-            setTheme("light", false);
-            setOverlay("bottom");
           }}>
           {t("settings.appearance.restore")}
         </Button>
-      </div>
-    </SettingsPane>
+      </StatusRow>
+    </SettingsRows>
   );
 }

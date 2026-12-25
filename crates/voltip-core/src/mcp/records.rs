@@ -116,11 +116,11 @@ pub struct HistoryRecord {
     pub id: Uuid,
     /// Unix milliseconds.
     pub at_ms: u64,
-    /// Dictation or voice edit.
+    /// Dictation, voice edit, translation or question.
     pub kind: TakeKind,
-    /// What the recogniser wrote (a voice edit's spoken instruction).
+    /// What the recogniser wrote (a voice edit's spoken instruction, a question as it was asked).
     pub raw_text: String,
-    /// The text that was inserted (a voice edit's result).
+    /// The text that was inserted (a voice edit's result), or a question's answer.
     pub text: String,
     /// What 用 AI 预设处理 made of the text, when it ran.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -143,7 +143,8 @@ pub struct HistoryRecord {
     pub refine_model: Option<String>,
     /// Recording length.
     pub duration_ms: u64,
-    /// `inserted`, `clipboard` (the text stayed on the clipboard) or `failed`.
+    /// `inserted`, `clipboard` (the text stayed on the clipboard), `failed`, or
+    /// `answered` (a question's answer, shown and not inserted).
     pub outcome: &'static str,
     /// What a phone sent, when it came from one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -173,6 +174,7 @@ impl From<&HistoryEntry> for HistoryRecord {
                 Outcome::Inserted { .. } => "inserted",
                 Outcome::Clipboard { .. } => "clipboard",
                 Outcome::Failed { .. } => "failed",
+                Outcome::Answered => "answered",
             },
             origin: entry.origin.as_ref().map(|o| o.kind),
             truncated: false,

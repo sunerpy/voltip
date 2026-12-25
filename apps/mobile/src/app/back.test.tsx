@@ -81,7 +81,7 @@ describe("Android's back on the phone", () => {
       systemBack: system.back,
     });
     const card = (await screen.findAllByTestId("device-card"))[0] as HTMLElement;
-    await user.click(within(card).getByRole("button", { name: /^忘记 / }));
+    await user.click(within(card).getByRole("button", { name: /解除配对$/ }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     system.press();
     expect(screen.queryByRole("dialog")).toBeNull();

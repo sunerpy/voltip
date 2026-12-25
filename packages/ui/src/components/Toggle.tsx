@@ -16,7 +16,8 @@ export interface ToggleProps {
   ariaLabel?: string;
 }
 
-/** 32×18 switch. On = ink track, off = hairline track; the knob is the surface colour. */
+/** 40 × 23 switch: the accent when on, a quiet track when off, and a white knob, a dark one on the
+ *  accents too pale for white. */
 export function Toggle({
   checked,
   onChange,
@@ -31,7 +32,7 @@ export function Toggle({
   return (
     <label
       className={cx(
-        "inline-flex items-center gap-2 text-[13px]",
+        "inline-flex items-center gap-2 text-body",
         disabled && "opacity-50",
         // The phone: a tap on the label flips the switch too, without a flash or a selection.
         touch && cx(TOUCH_CONTROL, "select-none"),
@@ -47,29 +48,26 @@ export function Toggle({
         onClick={() => {
           onChange(!checked);
         }}
-        // Codex's switch (user request 2026-09-29): 32 × 19, the accent when on, a faint ink
-        // track when off, the same white thumb in both.
         className={cx(
-          "relative inline-flex h-[19px] w-8 shrink-0 items-center rounded-pill transition-colors",
-          checked ? "bg-accent" : "bg-fg/10",
-          disabled
-            ? "cursor-not-allowed"
-            : checked
-              ? "cursor-pointer hover:opacity-90"
-              : "cursor-pointer hover:bg-fg/15",
-          // The phone: a 44 px target around the 32 × 19 switch, and a pressed state.
+          "relative inline-flex shrink-0 items-center rounded-pill transition-colors",
+          checked ? "bg-accent-fill" : "bg-switch-off",
+          disabled ? "cursor-not-allowed" : "cursor-pointer hover:opacity-90",
+          // The phone: a 44 px target around the switch, and a pressed state.
           touch && TOUCH_TARGET,
-          touch && !disabled && (checked ? "active:opacity-80" : "active:bg-fg/20"),
-        )}>
+          touch && !disabled && "active:opacity-80",
+        )}
+        style={{ width: 40, height: 23 }}>
         <span
           className={cx(
-            "absolute top-[3px] size-[13px] rounded-full bg-thumb shadow-thumb transition-transform",
-            checked ? "translate-x-4" : "translate-x-[3px]",
+            "absolute top-[2.5px] left-0 size-[18px] rounded-full shadow-thumb transition-transform",
+            checked ? "translate-x-[19.5px] bg-thumb-on" : "translate-x-[2.5px] bg-thumb",
           )}
         />
       </button>
       {label !== undefined && <span>{label}</span>}
-      {readout !== undefined && <span className="mono text-[11px] text-fg-muted">{readout}</span>}
+      {readout !== undefined && (
+        <span className="tabular-nums text-caption text-fg-muted">{readout}</span>
+      )}
     </label>
   );
 }

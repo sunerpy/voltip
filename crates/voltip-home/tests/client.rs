@@ -478,7 +478,7 @@ async fn what_is_not_home_assistant_says_so() {
     let (plain, _stop) = plain_text().await;
     assert_eq!(within(LIMIT, client().probe(&connection(&format!("https://{plain}")))).await.unwrap_err(), HomeError::new(HomeFailure::Tls));
     // The default deadline: Windows takes about 2 s to give up on a port that refuses.
-    let port = dead_port().await;
+    let (port, _refusing) = dead_port();
     let error = within(LIMIT, client().probe(&connection(&format!("http://127.0.0.1:{port}")))).await.unwrap_err();
     assert_eq!(error, failure(HomeFailure::Unreachable, "connection refused"));
     let network = Network::with_plan(ProxyPlan::Off);

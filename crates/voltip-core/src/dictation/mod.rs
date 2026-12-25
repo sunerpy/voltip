@@ -6,6 +6,7 @@
 
 pub mod activation;
 pub mod archive;
+mod asking;
 pub mod engine;
 pub mod fakes;
 pub mod fallback;
@@ -29,19 +30,20 @@ pub use fallback::{
     QuotaKey, QuotaLedger, REFINE_DEADLINE, Served, first_available, open_order,
 };
 pub use ports::{
-    AsrNote, AudioSource, CONFIRM_WITHIN, CONTEXT_CHARS, Capture, CaptureOptions, ClipboardCode, DEFAULT_DONE_DWELL_MS, DWELL, DWELL_WITH_TEXT, DictationError,
-    FOCUS_READ_DEADLINE, FocusContext, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, GateCancel, InjectNote, Injection, Injector,
-    InsertCheck, InsertGate, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LIVE_SAMPLE_RATE_HZ, LevelFrame, LivePcm, LocalFailure, MAX_DONE_DWELL_MS,
-    MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MAX_RECORDING_STREAMING, MIN_DONE_DWELL_MS, MIN_RECORDING, Outage, PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ,
-    PROBE_DEADLINE, PcmStream, Receipt, Recording, RefineContext, RefineHints, Refined, Refiner, Segment, SegmentBounds, Segmenter, SegmenterFactory,
-    SelectionTiming, ServiceProbe, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber, Transcript,
-    UnconfirmedWhy, Via, done_dwell, max_recording,
+    AskRoute, Asked, AsrNote, AudioSource, CONFIRM_WITHIN, CONTEXT_CHARS, Capture, CaptureOptions, ClipboardCode, DEFAULT_DONE_DWELL_MS, DWELL,
+    DWELL_WITH_TEXT, DictationError, FOCUS_READ_DEADLINE, FocusContext, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, GateCancel,
+    InjectNote, Injection, Injector, InsertCheck, InsertGate, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LIVE_SAMPLE_RATE_HZ, LevelFrame, LivePcm,
+    LocalFailure, MAX_DONE_DWELL_MS, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MAX_RECORDING_STREAMING, MIN_DONE_DWELL_MS, MIN_RECORDING, Outage,
+    PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE, PcmStream, Receipt, Recording, RefineContext, RefineHints, Refined, Refiner, Segment, SegmentBounds,
+    Segmenter, SegmenterFactory, SelectionTiming, ServiceProbe, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason,
+    Transcriber, Transcript, UnconfirmedWhy, Via, done_dwell, max_recording,
 };
 
-/// What a take is for (docs/dictation.md §19, §36): dictating text, rewriting the text selected in
-/// the foreground application by a spoken instruction, or a spoken command for the user's Home
-/// Assistant. The hotkey edge says which one it starts (`HotkeyEdge.purpose`), the status and the
-/// history say which one ran.
+/// What a take is for (docs/dictation.md §19, §36, §39): dictating text, rewriting the text selected
+/// in the foreground application by a spoken instruction, a spoken command for the user's Home
+/// Assistant, dictating in one language and inserting another, or asking a question. The hotkey edge
+/// says which one it starts (`HotkeyEdge.purpose`), the status and the history say which one ran.
+/// Dictation, translation and question can turn into each other while the take records (§39.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TakeKind {
@@ -54,20 +56,55 @@ pub enum TakeKind {
     /// corrected by the dictionary, never polished, never typed; Home Assistant's answer is the
     /// result.
     Home,
+    /// A dictation inserted in the language of `Settings.translate_target` (docs/dictation.md
+    /// §39.2): the dictation pipeline, always through the AI service and always the whole take.
+    Translate,
+    /// A spoken question, about the selected text when there is one (docs/dictation.md §39.3): the
+    /// answer is shown, or takes the selection's place when the user asked to change it.
+    Ask,
 }
 
 impl TakeKind {
     /// Every kind, in declaration order: the runtime keeps an activation machine for each and
     /// loops over them.
-    pub const ALL: [Self; 3] = [Self::Dictation, Self::Edit, Self::Home];
+    pub const ALL: [Self; 5] = [Self::Dictation, Self::Edit, Self::Home, Self::Translate, Self::Ask];
 
-    /// Wire name (`dictation` | `edit` | `home`).
-    pub fn as_str(self) -> &'static str {
+    /// The kinds a take can turn into while it records (docs/dictation.md §39.4), in the order the
+    /// interface lists them.
+    pub const SWITCHABLE: [Self; 3] = [Self::Dictation, Self::Translate, Self::Ask];
+
+    /// Wire name (`dictation` | `edit` | `home` | `translate` | `ask`).
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Dictation => "dictation",
             Self::Edit => "edit",
             Self::Home => "home",
+            Self::Translate => "translate",
+            Self::Ask => "ask",
         }
+    }
+
+    /// The take inserts what the user said, in their language or in another: it goes through the
+    /// dictation pipeline, and its text counts as the user's input (the statistics, the learning
+    /// from later changes). An edit's instruction, a home command and a question do not.
+    pub const fn is_dictated(self) -> bool {
+        matches!(self, Self::Dictation | Self::Translate)
+    }
+
+    /// The kind every record had before the others came: written nowhere, read where none is said.
+    pub(crate) fn is_dictation(&self) -> bool {
+        *self == Self::Dictation
+    }
+
+    /// The take can turn into another kind while it records (docs/dictation.md §39.4).
+    pub fn is_switchable(self) -> bool {
+        Self::SWITCHABLE.contains(&self)
+    }
+
+    /// The take works on the text selected in the foreground application: the selection is copied
+    /// while the take starts (docs/dictation.md §19.2, §39.3).
+    pub fn reads_selection(self) -> bool {
+        matches!(self, Self::Edit | Self::Ask)
     }
 }
 
@@ -224,11 +261,51 @@ pub enum FailureCode {
     /// A home take: the request to Home Assistant failed (it could not be reached, refused the
     /// token, ran out of time, has no such pipeline, or answered what the client cannot read).
     Home,
+    /// A translation (docs/dictation.md §39.2): no AI service is configured, so nothing can be
+    /// translated; the microphone stays closed.
+    TranslateUnavailable,
+    /// A translation: the AI service failed, answered nothing or stopped at its limit. What was
+    /// said is in `Failed.text`; it is never inserted in the translation's place.
+    Translate,
+    /// A question (docs/dictation.md §39.3): no AI service is configured, so nothing can answer;
+    /// the microphone stays closed.
+    AskUnavailable,
     /// The model's quota is used up and no fallback model had any left (docs/dictation.md §3.5).
     Quota,
     /// Anything else.
     #[default]
     Unknown,
+}
+
+impl FailureCode {
+    /// Wire name (`no_speech`, `edit_in_terminal`, …), also what the log says.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NoSpeech => "no_speech",
+            Self::Audio => "audio",
+            Self::Asr => "asr",
+            Self::Refine => "refine",
+            Self::Inject => "inject",
+            Self::NoSelection => "no_selection",
+            Self::SelectionTooLong => "selection_too_long",
+            Self::Selection => "selection",
+            Self::EditUnavailable => "edit_unavailable",
+            Self::EditInTerminal => "edit_in_terminal",
+            Self::HomeUnavailable => "home_unavailable",
+            Self::Home => "home",
+            Self::TranslateUnavailable => "translate_unavailable",
+            Self::Translate => "translate",
+            Self::AskUnavailable => "ask_unavailable",
+            Self::Quota => "quota",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// What the take was for needs an AI service and none is configured: the pill offers the page
+    /// where one is set up (docs/dictation.md §28).
+    pub fn needs_ai(self) -> bool {
+        matches!(self, Self::EditUnavailable | Self::TranslateUnavailable | Self::AskUnavailable)
+    }
 }
 
 impl From<&DictationError> for FailureCode {
@@ -237,7 +314,9 @@ impl From<&DictationError> for FailureCode {
             DictationError::NoSpeech => Self::NoSpeech,
             DictationError::Audio(_) => Self::Audio,
             DictationError::Asr(_) => Self::Asr,
-            DictationError::Refine(_) | DictationError::RefineTruncated { .. } => Self::Refine,
+            DictationError::Refine(_) | DictationError::RefineTruncated { .. } | DictationError::RefineRefused { .. } | DictationError::RefineClosed { .. } => {
+                Self::Refine
+            }
             DictationError::Inject(_) => Self::Inject,
             DictationError::NoSelection => Self::NoSelection,
             DictationError::SelectionTooLong(_) => Self::SelectionTooLong,
@@ -246,6 +325,9 @@ impl From<&DictationError> for FailureCode {
             DictationError::EditInTerminal => Self::EditInTerminal,
             DictationError::HomeUnavailable(_) => Self::HomeUnavailable,
             DictationError::Home(_) => Self::Home,
+            DictationError::TranslateUnavailable(_) => Self::TranslateUnavailable,
+            DictationError::Translate(_) => Self::Translate,
+            DictationError::AskUnavailable(_) => Self::AskUnavailable,
             DictationError::QuotaExhausted { .. } => Self::Quota,
             DictationError::RateLimited { service: crate::providers::ServiceKind::Asr, .. } => Self::Asr,
             DictationError::RateLimited { service: crate::providers::ServiceKind::Llm, .. } => Self::Refine,
@@ -253,7 +335,57 @@ impl From<&DictationError> for FailureCode {
             DictationError::Overloaded { service: crate::providers::ServiceKind::Llm, .. } => Self::Refine,
             DictationError::Unreachable { service: crate::providers::ServiceKind::Asr, .. } | DictationError::LocalFailed { .. } => Self::Asr,
             DictationError::Unreachable { service: crate::providers::ServiceKind::Llm, .. } => Self::Refine,
-            DictationError::Busy | DictationError::Idle => Self::Unknown,
+            DictationError::Switch(_) | DictationError::Busy | DictationError::Idle => Self::Unknown,
+        }
+    }
+}
+
+/// Why the recording take cannot turn into another kind (docs/dictation.md §39.4); it goes on as it
+/// was. Machine-readable like [`FailureCode`], so the pages and the pill say it in the user's
+/// language. The wire names are part of the contract.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SwitchRefusal {
+    /// Nothing is recording.
+    NotListening,
+    /// The take, or what was asked for, is a voice edit or a home command.
+    OtherKind,
+    /// The take comes from a paired phone.
+    Phone,
+    /// The take is past the part of a recording that stays in memory.
+    Long,
+    /// 边说边输入 typed a part of the text already.
+    Typed,
+    /// A translation needs an AI service, and none is configured.
+    TranslateUnavailable,
+    /// A question needs an AI service, and none is configured.
+    AskUnavailable,
+}
+
+impl SwitchRefusal {
+    /// Every reason, in the order they are checked.
+    pub const ALL: [Self; 7] = [Self::NotListening, Self::OtherKind, Self::Phone, Self::Long, Self::Typed, Self::TranslateUnavailable, Self::AskUnavailable];
+
+    /// The reason in Chinese, for the log and as a fallback.
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::NotListening => "没有正在进行的录音，无法切换用途",
+            Self::OtherKind => "语音编辑和家居指令不能切换用途",
+            Self::Phone => "来自手机的听写不能切换用途",
+            Self::Long => "录音已超过 2 分钟，不能切换用途",
+            Self::Typed => "已经输入了一部分文字，不能再切换用途",
+            Self::TranslateUnavailable => engine::TRANSLATE_NEEDS_AI,
+            Self::AskUnavailable => engine::ASK_NEEDS_AI,
+        }
+    }
+
+    /// The refusal `error` stands for; `None` for every other error.
+    pub const fn of(error: &DictationError) -> Option<Self> {
+        match error {
+            DictationError::Switch(why) => Some(*why),
+            DictationError::TranslateUnavailable(_) => Some(Self::TranslateUnavailable),
+            DictationError::AskUnavailable(_) => Some(Self::AskUnavailable),
+            _ => None,
         }
     }
 }
@@ -277,6 +409,9 @@ pub enum RefineFailure {
     /// The answer stopped at the model's output limit (docs/dictation.md §3.12): incomplete, so
     /// the raw text was kept.
     Truncated,
+    /// The built-in clean-up has closed (docs/dictation.md §3.19): the take that found out. The
+    /// next ones have no service to go to and say [`RefineFailure::Unconfigured`].
+    Closed,
     /// Anything else: network, timeout, credentials, a server error.
     Failed,
 }
@@ -288,6 +423,7 @@ impl RefineFailure {
             DictationError::RateLimited { .. } | DictationError::Overloaded { .. } => Self::RateLimited,
             DictationError::QuotaExhausted { .. } => Self::Quota,
             DictationError::RefineTruncated { .. } => Self::Truncated,
+            DictationError::RefineClosed { .. } => Self::Closed,
             _ => Self::Failed,
         }
     }
@@ -301,7 +437,7 @@ impl RefineFailure {
     /// A request that failed carries the service's own words, which the history keeps; a clean-up
     /// that never ran (unconfigured, too long) or came back empty has nothing to add to its kind.
     pub fn has_service_words(self) -> bool {
-        matches!(self, Self::RateLimited | Self::Quota | Self::Truncated | Self::Failed)
+        matches!(self, Self::RateLimited | Self::Quota | Self::Truncated | Self::Closed | Self::Failed)
     }
 }
 
@@ -422,6 +558,21 @@ pub enum DictationPhase {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timing: Option<Box<TakeTiming>>,
     },
+    /// A question's answer (docs/dictation.md §39.3), shown until the user closes it or starts the
+    /// next take: nothing was typed and the clipboard is as it was.
+    Replied {
+        /// The question as it was sent (the dictionary's corrections applied).
+        question: String,
+        /// The answer, in the Markdown the prompt allows.
+        text: String,
+        /// The answer stopped at the model's output limit: the text is its beginning.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        truncated: bool,
+        /// The answer is the selected text rewritten, which nobody clearly asked for: it replaces
+        /// the selection once the user says so.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        replacement: bool,
+    },
     /// The pipeline stopped short.
     Failed {
         /// Which stage failed (for localisation).
@@ -442,9 +593,10 @@ pub enum DictationPhase {
 }
 
 impl DictationPhase {
-    /// `Done`, `Answered`, `Failed` or `Cancelled`: the states that return to `Idle` on their own.
+    /// `Done`, `Answered`, `Replied`, `Failed` or `Cancelled`: the take is over. All but `Replied`,
+    /// which waits for the user, return to `Idle` on their own.
     pub fn is_terminal(&self) -> bool {
-        matches!(self, Self::Done { .. } | Self::Answered { .. } | Self::Failed { .. } | Self::Cancelled { .. })
+        matches!(self, Self::Done { .. } | Self::Answered { .. } | Self::Replied { .. } | Self::Failed { .. } | Self::Cancelled { .. })
     }
 
     /// `Cancelled` with nothing injected (every mode but `live_inject`).
@@ -494,6 +646,16 @@ pub struct DictationStatus {
     /// text goes to the clipboard; cleared by the next start and by `Idle`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retake: bool,
+    /// A question about the text the user selected (docs/dictation.md §39.3): set once the selection
+    /// was read, so the interface can say so. Never the text itself. Cleared by a switch to another
+    /// kind, by the next start and by `Idle`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_selection: bool,
+    /// The lone key that started the take is still down and has said nothing more (docs/
+    /// dictation.md §13.1): a second key may make this another kind of take, and any other key makes
+    /// the press a shortcut. The recording runs; the pill waits. Stamped by the runtime.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undecided: bool,
 }
 
 impl DictationStatus {
@@ -510,6 +672,8 @@ impl DictationStatus {
             segments: None,
             recording: None,
             retake: false,
+            has_selection: false,
+            undecided: false,
         }
     }
 }
@@ -590,8 +754,8 @@ mod tests {
         assert!(serde_json::to_string(&home).unwrap().ends_with(r#""session":3,"kind":"home"}"#));
         assert_eq!(serde_json::from_str::<TakeKind>(r#""home""#).unwrap(), TakeKind::Home);
         let names: Vec<String> = TakeKind::ALL.iter().map(|kind| serde_json::to_string(kind).unwrap()).collect();
-        assert_eq!(names, [r#""dictation""#, r#""edit""#, r#""home""#]);
-        assert_eq!(TakeKind::ALL.map(TakeKind::as_str), ["dictation", "edit", "home"]);
+        assert_eq!(names, [r#""dictation""#, r#""edit""#, r#""home""#, r#""translate""#, r#""ask""#]);
+        assert_eq!(TakeKind::ALL.map(TakeKind::as_str), ["dictation", "edit", "home", "translate", "ask"]);
         // A `listening` written before §11 (no `ready`, no `live`) or before §13 (no `locked`) still parses.
         let legacy: DictationStatus = serde_json::from_str(r#"{"phase":{"phase":"listening","started_at":5},"session":3}"#).unwrap();
         assert_eq!(legacy, st);
@@ -748,6 +912,53 @@ mod tests {
         assert_eq!(serde_json::from_str::<DictationPhase>(&serde_json::to_string(&partial).unwrap()).unwrap(), partial);
     }
 
+    /// docs/dictation.md §39.3: a question ends in `replied`, which is over but does not leave by
+    /// itself; the flags that are not set stay off the wire.
+    #[test]
+    fn a_question_ends_replied_and_the_status_says_when_it_is_about_a_selection() {
+        let replied = DictationPhase::Replied { question: "首都".into(), text: "巴黎。".into(), truncated: false, replacement: false };
+        assert!(replied.is_terminal());
+        let json = serde_json::to_string(&replied).unwrap();
+        assert_eq!(json, r#"{"phase":"replied","question":"首都","text":"巴黎。"}"#);
+        assert_eq!(serde_json::from_str::<DictationPhase>(&json).unwrap(), replied);
+        let cut = DictationPhase::Replied { question: "q".into(), text: "a".into(), truncated: true, replacement: false };
+        assert!(serde_json::to_string(&cut).unwrap().ends_with(r#""truncated":true}"#));
+        assert_eq!(serde_json::from_str::<DictationPhase>(&serde_json::to_string(&cut).unwrap()).unwrap(), cut);
+        let status = DictationStatus { kind: TakeKind::Ask, has_selection: true, ..DictationStatus::dictation(replied, 4) };
+        let json = serde_json::to_string(&status).unwrap();
+        assert!(json.ends_with(r#""kind":"ask","has_selection":true}"#), "{json}");
+        assert_eq!(serde_json::from_str::<DictationStatus>(&json).unwrap(), status);
+        let codes = [FailureCode::TranslateUnavailable, FailureCode::Translate, FailureCode::AskUnavailable];
+        assert_eq!(codes.map(|c| serde_json::to_string(&c).unwrap()), [r#""translate_unavailable""#, r#""translate""#, r#""ask_unavailable""#]);
+        let of = |e: DictationError| FailureCode::from(&e);
+        assert_eq!(of(DictationError::Translate("x".into())), FailureCode::Translate);
+        assert_eq!(of(DictationError::TranslateUnavailable("x".into())), FailureCode::TranslateUnavailable);
+        assert_eq!(of(DictationError::AskUnavailable("x".into())), FailureCode::AskUnavailable);
+    }
+
+    /// docs/dictation.md §39.4: each refusal has its own name on the wire and its own words, and
+    /// the errors of a switch are the only ones that stand for one.
+    #[test]
+    fn a_refused_switch_has_a_name_and_words_of_its_own() {
+        let names = SwitchRefusal::ALL.map(|why| serde_json::to_value(why).unwrap().as_str().unwrap().to_owned());
+        assert_eq!(names, ["not_listening", "other_kind", "phone", "long", "typed", "translate_unavailable", "ask_unavailable"]);
+        let words: std::collections::BTreeSet<&str> = SwitchRefusal::ALL.map(SwitchRefusal::text).into_iter().collect();
+        assert_eq!(words.len(), SwitchRefusal::ALL.len());
+        let switched = DictationError::Switch(SwitchRefusal::Typed);
+        assert_eq!((SwitchRefusal::of(&switched), switched.to_string().as_str()), (Some(SwitchRefusal::Typed), SwitchRefusal::Typed.text()));
+        assert_eq!(SwitchRefusal::of(&DictationError::TranslateUnavailable("x".into())), Some(SwitchRefusal::TranslateUnavailable));
+        assert_eq!(SwitchRefusal::of(&DictationError::AskUnavailable("x".into())), Some(SwitchRefusal::AskUnavailable));
+        assert_eq!(SwitchRefusal::of(&DictationError::Busy), None);
+    }
+
+    #[test]
+    fn the_kinds_say_what_they_share() {
+        let having = |f: fn(TakeKind) -> bool| TakeKind::ALL.into_iter().filter(|k| f(*k)).collect::<Vec<_>>();
+        assert_eq!(having(TakeKind::is_dictated), [TakeKind::Dictation, TakeKind::Translate]);
+        assert_eq!(having(TakeKind::is_switchable), [TakeKind::Dictation, TakeKind::Translate, TakeKind::Ask]);
+        assert_eq!(having(TakeKind::reads_selection), [TakeKind::Edit, TakeKind::Ask]);
+    }
+
     /// docs/dictation.md §36: a home take ends in `answered` — the command, the transcript, Home
     /// Assistant's answer — a terminal phase like `done`; while Home Assistant thinks, the stage is
     /// `commanding`.
@@ -869,6 +1080,8 @@ mod tests {
         assert_eq!(RefineFailure::of(&DictationError::Refine("timed out".into())), RefineFailure::Failed);
         // §3.12: an answer cut off at the output limit is its own kind.
         assert_eq!(RefineFailure::of(&DictationError::RefineTruncated { detail: "cut off".into() }), RefineFailure::Truncated);
+        assert_eq!(RefineFailure::of(&DictationError::RefineClosed { detail: "gone".into() }), RefineFailure::Closed);
+        assert_eq!(RefineFailure::of(&DictationError::RefineRefused { status: 401, detail: "bad key".into() }), RefineFailure::Failed);
         let wire = [
             (RefineFailure::RateLimited, "rate_limited", true),
             (RefineFailure::Quota, "quota", true),
@@ -876,6 +1089,7 @@ mod tests {
             (RefineFailure::TooLong, "too_long", false),
             (RefineFailure::Empty, "empty", false),
             (RefineFailure::Truncated, "truncated", false),
+            (RefineFailure::Closed, "closed", false),
             (RefineFailure::Failed, "failed", false),
         ];
         for (failure, name, capacity) in wire {
@@ -883,7 +1097,7 @@ mod tests {
             assert_eq!(failure.is_capacity(), capacity, "{name}");
         }
         let words: Vec<RefineFailure> = wire.iter().map(|(failure, ..)| *failure).filter(|f| f.has_service_words()).collect();
-        assert_eq!(words, [RefineFailure::RateLimited, RefineFailure::Quota, RefineFailure::Truncated, RefineFailure::Failed]);
+        assert_eq!(words, [RefineFailure::RateLimited, RefineFailure::Quota, RefineFailure::Truncated, RefineFailure::Closed, RefineFailure::Failed]);
         let done: DictationPhase = serde_json::from_str(
             r#"{"phase":"done","text":"原文","raw_text":"原文","chars":2,"via":"paste","refined":false,"duration_ms":1,"asr_ms":1,"refine_error":"请求过于频繁：x","refine_failure":"rate_limited"}"#,
         )
@@ -926,6 +1140,8 @@ mod tests {
                 "refine: refine answer was cut off at the output limit",
                 false,
             ),
+            (DictationError::RefineRefused { status: 404, detail: "refine server error 404".into() }, "refine: refine server error 404", false),
+            (DictationError::RefineClosed { detail: "refine service closed".into() }, "内置 AI 润色已关闭：refine service closed", false),
         ];
         for (error, text, passes) in cases {
             assert_eq!((error.to_string().as_str(), error.is_outage()), (text, passes), "{error:?}");
@@ -943,6 +1159,8 @@ mod tests {
             (DictationError::Asr("401".into()), FailureCode::Asr, "asr"),
             (DictationError::Refine("429".into()), FailureCode::Refine, "refine"),
             (DictationError::RefineTruncated { detail: "cut off".into() }, FailureCode::Refine, "refine"),
+            (DictationError::RefineRefused { status: 401, detail: "401".into() }, FailureCode::Refine, "refine"),
+            (DictationError::RefineClosed { detail: "gone".into() }, FailureCode::Refine, "refine"),
             (DictationError::Inject("denied".into()), FailureCode::Inject, "inject"),
             (DictationError::NoSelection, FailureCode::NoSelection, "no_selection"),
             (DictationError::SelectionTooLong(2400), FailureCode::SelectionTooLong, "selection_too_long"),
@@ -987,6 +1205,7 @@ mod tests {
         ];
         for (error, code, wire) in cases {
             assert_eq!(FailureCode::from(&error), code, "{error}");
+            assert_eq!(code.as_str(), wire, "the log uses the wire name");
             assert_eq!(serde_json::to_string(&code).unwrap(), format!("\"{wire}\""));
             assert_eq!(serde_json::from_str::<FailureCode>(&format!("\"{wire}\"")).unwrap(), code);
         }

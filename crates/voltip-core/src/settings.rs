@@ -9,8 +9,12 @@ pub use voltip_platform::locale::Locale;
 use crate::CoreError;
 use crate::dictation::activation::{Activation, DEFAULT_HOLD_THRESHOLD_MS};
 use crate::engines::EngineSettings;
-use crate::hotkey::SoloKey;
+use crate::hotkey::{SoloCombo, SoloKey};
+use crate::logged::{self, Told};
+pub use crate::overlay_style::{OverlayColor, OverlayLayout, OverlaySize, OverlayStyle, OverlaySurface, OverlayText, OverlayWave};
 use crate::scenes::ContextSharing;
+use crate::translation::default_translate_targets;
+pub use crate::translation::{DEFAULT_TRANSLATE_TARGET, MAX_TRANSLATE_TARGETS};
 
 /// File name inside the app data directory.
 pub const SETTINGS_FILE_NAME: &str = "settings.json";
@@ -79,24 +83,138 @@ fn lenient_overlay_position<'de, D: serde::Deserializer<'de>>(deserializer: D) -
     Ok(OverlayPosition::from_value(&value))
 }
 
-/// The six built-in themes of the design system.
+/// A second key from a settings file (`Settings.translate_combo`, `Settings.ask_combo`): one this
+/// build does not know is none.
+fn lenient_combo<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<SoloCombo>, D::Error> {
+    let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+fn default_translate_target() -> String {
+    DEFAULT_TRANSLATE_TARGET.to_owned()
+}
+
+/// The ten built-in themes of the design system.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeId {
-    /// 明亮 · 白瓷.
+    /// 明亮: flat white and ink. A new install's theme; a stored theme is kept, there is no
+    /// migration.
+    #[default]
     Light,
-    /// 暗黑 · 夜灯.
+    /// 暗黑: its dark twin, flat charcoal.
     Dark,
     /// 暖纸 · 手稿.
     Warm,
     /// 石墨 · 仪表.
     Graphite,
-    /// 澄空 · 玻璃: light glass over an aurora canvas (default for new installs from 0.1.1; a
-    /// stored theme is kept, there is no migration). Following the system picks it for light.
-    #[default]
+    /// 澄空 · 玻璃: light glass over an aurora canvas.
     Glass,
-    /// 夜空 · 玻璃: the dark glass twin of 澄空, which following the system picks for dark.
+    /// 夜空 · 玻璃: the dark glass twin of 澄空.
     GlassDark,
+    /// 晨曦 · 玻璃: light glass over warm orange and pink.
+    Dawn,
+    /// 暮霞 · 玻璃: the dark twin of 晨曦.
+    Dusk,
+    /// 青岚 · 玻璃: light glass over blue-green and pale green.
+    Mint,
+    /// 深海 · 玻璃: the dark twin of 青岚.
+    Deepsea,
+}
+
+impl ThemeId {
+    /// Every theme, in the order the interface lists them.
+    pub const ALL: [Self; 10] =
+        [Self::Light, Self::Dark, Self::Glass, Self::GlassDark, Self::Dawn, Self::Dusk, Self::Mint, Self::Deepsea, Self::Warm, Self::Graphite];
+
+    /// The theme a build that knows only the first six shows in this one's place: the glass theme
+    /// of the same brightness for the four added later, the theme itself otherwise. What a paired
+    /// device of another version reads goes through here (docs/dictation.md §20.8), and so does the
+    /// settings file (docs/frontend.md §1): one theme name such a build does not know makes
+    /// everything beside it unreadable.
+    pub fn legacy(self) -> Self {
+        match self {
+            Self::Dawn | Self::Mint => Self::Glass,
+            Self::Dusk | Self::Deepsea => Self::GlassDark,
+            known @ (Self::Light | Self::Dark | Self::Warm | Self::Graphite | Self::Glass | Self::GlassDark) => known,
+        }
+    }
+}
+
+/// The two themes following the system switches between (`Settings.system_theme_pair`), named
+/// after the light one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SystemThemePair {
+    /// 澄空 and 夜空.
+    Glass,
+    /// 晨曦 and 暮霞.
+    Dawn,
+    /// 青岚 and 深海.
+    Mint,
+    /// 明亮 and 暗黑, a new install's.
+    Light,
+}
+
+impl SystemThemePair {
+    /// What settings that name no pair mean: files written before there was a choice followed the
+    /// system between 澄空 and 夜空.
+    pub const fn unnamed() -> Self {
+        Self::Glass
+    }
+
+    /// Whether the settings leave the pair out ([`Self::unnamed`]).
+    pub fn is_unnamed(&self) -> bool {
+        *self == Self::unnamed()
+    }
+
+    /// The pair's theme for a light or a dark system.
+    pub fn theme(self, dark: bool) -> ThemeId {
+        match (self, dark) {
+            (Self::Glass, false) => ThemeId::Glass,
+            (Self::Glass, true) => ThemeId::GlassDark,
+            (Self::Dawn, false) => ThemeId::Dawn,
+            (Self::Dawn, true) => ThemeId::Dusk,
+            (Self::Mint, false) => ThemeId::Mint,
+            (Self::Mint, true) => ThemeId::Deepsea,
+            (Self::Light, false) => ThemeId::Light,
+            (Self::Light, true) => ThemeId::Dark,
+        }
+    }
+}
+
+/// `Settings.system_theme_pair` from a settings file: a pair this build does not know reads as
+/// none named.
+fn lenient_theme_pair<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<SystemThemePair, D::Error> {
+    let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or(SystemThemePair::unnamed()))
+}
+
+/// How far the user has been told that the built-in clean-up closes
+/// (`Settings.refine_reminder`, docs/dictation.md §3.19). It only moves forward.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefineReminder {
+    /// Not yet: the dialog comes the next time the main window opens.
+    #[default]
+    Unseen,
+    /// The dialog, or the setup guide's page about it, was seen; the home page keeps its card.
+    Reminded,
+    /// The card was closed too.
+    Dismissed,
+}
+
+impl RefineReminder {
+    /// Not told yet: not written to the settings file.
+    pub fn is_unseen(&self) -> bool {
+        *self == Self::Unseen
+    }
+}
+
+/// A reminder state from a settings file: one of a later version reads as not told yet.
+fn lenient_reminder<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<RefineReminder, D::Error> {
+    let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 /// How the phone's talk button records (`Settings.phone_talk`, docs/dictation.md §20.11).
@@ -251,8 +369,13 @@ pub struct Settings {
     pub schema: u16,
     /// UI theme.
     pub theme: ThemeId,
-    /// Follow the OS light/dark preference.
+    /// Follow the OS light/dark preference: `system_theme_pair` says between which two themes, and
+    /// `theme` keeps what the user chose before.
     pub follow_system_theme: bool,
+    /// The themes following the system switches between; not written while it is 澄空 and 夜空, which
+    /// is what files written before it mean.
+    #[serde(default = "SystemThemePair::unnamed", skip_serializing_if = "SystemThemePair::is_unnamed", deserialize_with = "lenient_theme_pair")]
+    pub system_theme_pair: SystemThemePair,
     /// Explicit relay override; `None` = build default (or no relay in release builds).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_url: Option<String>,
@@ -305,11 +428,44 @@ pub struct Settings {
     /// of use only once a Home Assistant is set up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_hotkey: Option<String>,
+    /// The translation's own chord (docs/dictation.md §39.4) in display form; `None` (the default,
+    /// and files written before it) assigns none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate_hotkey: Option<String>,
+    /// The question's own chord, likewise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_hotkey: Option<String>,
     /// The lone-key trigger (docs/dictation.md §13.1): a right-hand modifier, Fn or a mouse button
     /// that drives a take on its own, next to [`Settings::hotkey`]; `None` (the default, and files
     /// written before it) = off.
     #[serde(default)]
     pub solo_key: Option<SoloKey>,
+    /// The second key that makes a take the lone key started a translation (docs/dictation.md
+    /// §13.1, §39.4); `None` (the default, and files written before it) assigns none. A key this
+    /// build does not know counts as none.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_combo")]
+    pub translate_combo: Option<SoloCombo>,
+    /// The second key that makes it a question, likewise.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_combo")]
+    pub ask_combo: Option<SoloCombo>,
+    /// The translation and the assistant had keys on this computer before, given by the app or
+    /// chosen by the user (docs/dictation.md §39.5): the app gives them none by itself again, so
+    /// that keys the user took away stay away. Off, and not written, until then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mode_keys_given: bool,
+    /// The app gave this install the lone key or the keys that join it at the start after an update
+    /// (docs/dictation.md §39.5), and the user has not closed the notice that says so. Off, and not
+    /// written, for everyone else.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keys_notice: bool,
+    /// The languages a translation can be written in (docs/dictation.md §39.2), in the user's
+    /// order: one to eight language codes, none twice. Files written before it, and what is no
+    /// language in an edited one: English and Chinese.
+    #[serde(default = "default_translate_targets", deserialize_with = "crate::translation::lenient_targets")]
+    pub translate_targets: Vec<String>,
+    /// The one the next translation is written in; one of the list.
+    #[serde(default = "default_translate_target", deserialize_with = "crate::translation::lenient_target")]
+    pub translate_target: String,
     // Builds before 0.1.0 also wrote `lan_discovery` (docs/pairing.md 「只走中继」): ignored on load.
     /// Keep a pairing open on this desktop until turned off (docs/pairing.md 「常开配对」): a
     /// session always waits for a phone and is renewed before it lapses. Off by default.
@@ -343,6 +499,10 @@ pub struct Settings {
     /// written before it) puts it where `overlay` says. Choosing a placement clears it.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_overlay_position")]
     pub overlay_position: Option<OverlayPosition>,
+    /// What the pill looks like (docs/dictation.md §39.6); not written while nothing differs from
+    /// the default. Each of its values this build does not know reads as that value's default.
+    #[serde(default, skip_serializing_if = "OverlayStyle::is_default", deserialize_with = "crate::overlay_style::lenient")]
+    pub overlay_style: OverlayStyle,
     /// The microphone takes record from: a device id of `audio_devices` (the stable
     /// `host:identifier` the audio backend hands out); `None` (the default, and files written
     /// before it) follows the system's default input. A chosen device that is not connected falls
@@ -370,6 +530,20 @@ pub struct Settings {
     /// ([`HOME_TOKEN_ENTRY`]), never here.
     #[serde(default)]
     pub home: HomeSettings,
+    /// The user closed the notice that the built-in clean-up stopped (docs/dictation.md §3.19): it
+    /// does not come back. Off, and not written, until then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refine_retired_seen: bool,
+    /// How far the user has been told that the built-in clean-up closes (docs/dictation.md §3.19);
+    /// not written until they were.
+    #[serde(default, deserialize_with = "lenient_reminder", skip_serializing_if = "RefineReminder::is_unseen")]
+    pub refine_reminder: RefineReminder,
+    /// The setup guide opens by itself at the next start of this computer's app (docs/dictation.md
+    /// §15.1): set for a new install ([`crate::CoreConfig::opens_setup_guide`]), cleared for good
+    /// once the guide is left. Off, and not written, for everyone else. Of this computer alone: no
+    /// backup carries it and no import changes it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub setup_guide_pending: bool,
 }
 
 /// The keychain entry of the manual proxy's password (docs/dictation.md §24).
@@ -497,8 +671,9 @@ impl ProxySettings {
         match self.plan(password) {
             Ok(plan) => (plan, None),
             Err(e) => {
-                tracing::warn!(error = %e, "the proxy settings cannot be used; following the system's proxy");
-                (voltip_net::ProxyPlan::System, Some(format!("代理设置无法使用，已改为跟随系统：{}", proxy_error(&e).1)))
+                let (field, reason) = proxy_error(&e);
+                tracing::warn!(field, error = %logged::variant(&e), "the proxy settings cannot be used; following the system's proxy");
+                (voltip_net::ProxyPlan::System, Some(format!("代理设置无法使用，已改为跟随系统：{reason}")))
             }
         }
     }
@@ -598,8 +773,9 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             schema: SETTINGS_SCHEMA,
-            theme: ThemeId::Glass,
+            theme: ThemeId::default(),
             follow_system_theme: false,
+            system_theme_pair: SystemThemePair::Light,
             relay_url: None,
             relay_enabled: true,
             hotkey: default_hotkey(),
@@ -614,7 +790,15 @@ impl Default for Settings {
             copy_last_hotkey: None,
             learn_hotkey: None,
             home_hotkey: None,
+            translate_hotkey: None,
+            ask_hotkey: None,
             solo_key: None,
+            translate_combo: None,
+            ask_combo: None,
+            mode_keys_given: false,
+            keys_notice: false,
+            translate_targets: default_translate_targets(),
+            translate_target: default_translate_target(),
             pairing_always_on: false,
             pinned_scene: None,
             phone_talk: PhoneTalkMode::Hold,
@@ -623,34 +807,44 @@ impl Default for Settings {
             backup: BackupSettings::default(),
             overlay: OverlayPlacement::Bottom,
             overlay_position: None,
+            overlay_style: OverlayStyle::default(),
             microphone: None,
             recording: RecordingSettings::default(),
             serve: ServeSettings::default(),
             proxy: ProxySettings::default(),
             mcp: crate::mcp::McpSettings::default(),
             home: HomeSettings::default(),
+            refine_retired_seen: false,
+            refine_reminder: RefineReminder::Unseen,
+            setup_guide_pending: false,
         }
     }
 }
 
 /// Consume both locale keys before decoding Settings, so a newer language cannot cause
-/// quarantine. The in-memory settings and the IPC contract keep their typed locale.
+/// quarantine. The in-memory settings and the IPC contract keep their typed locale and theme.
 #[derive(Deserialize)]
 struct StoredSettings {
     #[serde(default)]
     locale: serde_json::Value,
     #[serde(default)]
     preferred_locale: serde_json::Value,
+    #[serde(default)]
+    preferred_theme: serde_json::Value,
     #[serde(flatten)]
     settings: Settings,
 }
 
-/// Older versions only know the fallback in `settings.locale` and ignore the extra field.
+/// Older versions only know the fallbacks in `settings.locale` and `settings.theme` and ignore the
+/// extra fields; a choice they know has none.
 #[derive(Serialize)]
 struct CompatibleSettings {
     #[serde(flatten)]
     settings: Settings,
-    preferred_locale: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preferred_locale: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preferred_theme: Option<ThemeId>,
 }
 
 /// Loads / saves [`Settings`].
@@ -667,39 +861,71 @@ impl SettingsStore {
 
     /// Load, or defaults when the file is absent. A corrupt file is an error, not silently reset.
     pub fn load(&self) -> Result<Settings, CoreError> {
+        self.read().map_err(|why| CoreError::Settings(why.shown))
+    }
+
+    /// [`Self::load`], with the reason for the log beside the one that quotes the file.
+    pub(crate) fn read(&self) -> Result<Settings, Told> {
         match std::fs::read(&self.path) {
             Ok(bytes) => {
-                let StoredSettings { settings: mut s, locale, preferred_locale } =
-                    serde_json::from_slice(&bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
+                let StoredSettings { settings: mut s, locale, preferred_locale, preferred_theme } = serde_json::from_slice(&bytes)?;
                 let fallback = locale.as_str().and_then(Locale::from_setting).unwrap_or_default();
                 // An older build or a manual edit may have changed the fallback since the save.
                 s.locale = preferred_locale.as_str().and_then(Locale::from_setting).filter(|p| p.legacy() == fallback).unwrap_or(fallback);
-                if s.schema != SETTINGS_SCHEMA {
-                    return Err(CoreError::Settings(format!("unsupported settings schema {}", s.schema)));
+                // The same for the theme.
+                if let Ok(theme) = serde_json::from_value::<ThemeId>(preferred_theme)
+                    && theme.legacy() == s.theme
+                {
+                    s.theme = theme;
                 }
+                if s.schema != SETTINGS_SCHEMA {
+                    let why = format!("unsupported settings schema {}", s.schema);
+                    return Err(Told { shown: why.clone(), logged: why });
+                }
+                crate::translation::tidy(&mut s);
                 Ok(s)
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
-            Err(e) => Err(CoreError::Settings(e.to_string())),
+            Err(e) => Err(Told { shown: e.to_string(), logged: e.to_string() }),
         }
     }
 
     /// [`Self::load`], except that a corrupt or unsupported file does not stop the app from
     /// starting: the file is moved aside to `settings.json.corrupt-<unix seconds>` (never deleted,
-    /// never overwritten) and the defaults are returned together with the reason, for the caller
-    /// to log. A missing file is not a quarantine. I/O errors other than "not found" still fail:
+    /// never overwritten) and the defaults are returned together with the reason, which quotes the
+    /// file: its kind and place are logged here. A missing file is not a quarantine. I/O errors other than "not found" still fail:
     /// they say nothing about the file's content.
     pub fn load_or_quarantine(&self) -> Result<(Settings, Option<String>), CoreError> {
-        match self.load() {
+        match self.read() {
             Ok(settings) => Ok((settings, None)),
-            Err(CoreError::Settings(reason)) if self.path.is_file() => {
+            Err(Told { shown: reason, logged }) if self.path.is_file() => {
                 let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
                 let quarantine = self.path.with_file_name(format!("{SETTINGS_FILE_NAME}.corrupt-{stamp}"));
                 std::fs::rename(&self.path, &quarantine).map_err(|e| CoreError::Settings(format!("{reason}; and moving the file aside failed: {e}")))?;
+                tracing::warn!(why = %logged, moved_to = %quarantine.display(), "settings.json could not be read; starting with the defaults");
                 Ok((Settings::default(), Some(format!("{reason}; the file was moved to {}", quarantine.display()))))
             }
-            Err(e) => Err(e),
+            Err(why) => Err(CoreError::Settings(why.shown)),
         }
+    }
+
+    /// Nothing was ever saved here: no settings file, and none set aside by
+    /// [`Self::load_or_quarantine`] in an earlier run. A first [`Self::save`] that was cut short
+    /// leaves its temporary file and saved nothing. A directory that cannot be read counts as used.
+    pub fn never_saved(&self) -> bool {
+        let Some(dir) = self.path.parent() else { return false };
+        let set_aside = |file: &std::ffi::OsStr| {
+            Some(file) != self.temporary().file_name() && file.to_str().is_some_and(|name| name.starts_with(&format!("{SETTINGS_FILE_NAME}.")))
+        };
+        match std::fs::read_dir(dir) {
+            Ok(entries) => !self.path.exists() && !entries.flatten().any(|e| set_aside(&e.file_name())),
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+
+    /// The file a save is written to before it takes the settings' name.
+    fn temporary(&self) -> PathBuf {
+        self.path.with_extension("json.tmp")
     }
 
     /// Save atomically.
@@ -707,15 +933,18 @@ impl SettingsStore {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| CoreError::Settings(e.to_string()))?;
         }
-        let fallback = settings.locale.legacy();
-        let bytes = if settings.locale != fallback {
-            let compatible = Settings { locale: fallback, ..settings.clone() };
-            serde_json::to_vec_pretty(&CompatibleSettings { settings: compatible, preferred_locale: settings.locale.setting() })
+        let (locale, theme) = (settings.locale.legacy(), settings.theme.legacy());
+        let bytes = if (locale, theme) != (settings.locale, settings.theme) {
+            serde_json::to_vec_pretty(&CompatibleSettings {
+                settings: Settings { locale, theme, ..settings.clone() },
+                preferred_locale: (locale != settings.locale).then(|| settings.locale.setting()),
+                preferred_theme: (theme != settings.theme).then_some(settings.theme),
+            })
         } else {
             serde_json::to_vec_pretty(settings)
         }
         .map_err(|e| CoreError::Settings(e.to_string()))?;
-        let tmp = self.path.with_extension("json.tmp");
+        let tmp = self.temporary();
         std::fs::write(&tmp, bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
         std::fs::rename(&tmp, &self.path).map_err(|e| CoreError::Settings(e.to_string()))
     }
@@ -775,21 +1004,161 @@ mod tests {
         assert!(format!("{store:?}").contains("settings.json"));
     }
 
-    /// 0.1.1 (user decision 2026-10-11): a new install starts on 澄空; a file that names a theme
-    /// keeps it (there is no migration), the old default 明亮 included.
+    /// docs/frontend.md §1: a new install starts on 明亮, and following the system switches it between
+    /// 明亮 and 暗黑; a file that names a theme keeps it (there is no migration), the earlier default
+    /// 澄空 included.
     #[test]
-    fn new_installs_start_on_glass_and_a_stored_theme_is_kept() {
-        assert_eq!(Settings::default().theme, ThemeId::Glass);
-        assert_eq!(ThemeId::default(), ThemeId::Glass);
+    fn new_installs_start_on_light_and_a_stored_theme_is_kept() {
+        let fresh = Settings::default();
+        assert_eq!((fresh.theme, fresh.follow_system_theme, fresh.system_theme_pair), (ThemeId::Light, false, SystemThemePair::Light));
+        assert_eq!(ThemeId::default(), ThemeId::Light);
         assert_eq!(serde_json::to_string(&ThemeId::Glass).unwrap(), r#""glass""#);
         assert_eq!(serde_json::to_string(&ThemeId::GlassDark).unwrap(), r#""glass_dark""#);
         let dir = tempfile::tempdir().unwrap();
         let store = SettingsStore::new(dir.path());
+        store.save(&fresh).unwrap();
+        assert_eq!(store.load().unwrap(), fresh, "the pair of a new install is written, so it reads back as itself");
+        std::fs::write(dir.path().join(SETTINGS_FILE_NAME), br#"{"schema":1,"theme":"glass","follow_system_theme":true,"relay_enabled":true}"#).unwrap();
+        let glass = store.load().unwrap();
+        assert_eq!((glass.theme, glass.follow_system_theme, glass.system_theme_pair), (ThemeId::Glass, true, SystemThemePair::Glass));
         std::fs::write(dir.path().join(SETTINGS_FILE_NAME), br#"{"schema":1,"theme":"light","follow_system_theme":false,"relay_enabled":true}"#).unwrap();
         assert_eq!(store.load().unwrap().theme, ThemeId::Light);
         std::fs::write(dir.path().join(SETTINGS_FILE_NAME), br#"{"schema":1,"theme":"glass_dark","follow_system_theme":true,"relay_enabled":true}"#).unwrap();
         let s = store.load().unwrap();
         assert_eq!((s.theme, s.follow_system_theme), (ThemeId::GlassDark, true));
+    }
+
+    /// The four themes added after 0.3.3 have wire names of their own, the first six keep theirs, and
+    /// each of the four has an older theme of the same brightness to stand in for it.
+    #[test]
+    fn every_theme_keeps_its_wire_name_and_has_one_an_older_build_knows() {
+        let names: Vec<String> = ThemeId::ALL.iter().map(|theme| serde_json::to_value(theme).unwrap().as_str().unwrap().to_owned()).collect();
+        assert_eq!(names, ["light", "dark", "glass", "glass_dark", "dawn", "dusk", "mint", "deepsea", "warm", "graphite"]);
+        for theme in ThemeId::ALL {
+            let legacy = theme.legacy();
+            assert_eq!(legacy.legacy(), legacy, "{theme:?}: the stand-in is one every build knows");
+        }
+        assert_eq!([ThemeId::Dawn, ThemeId::Mint, ThemeId::Dusk, ThemeId::Deepsea].map(ThemeId::legacy), {
+            use ThemeId::{Glass, GlassDark};
+            [Glass, Glass, GlassDark, GlassDark]
+        });
+        assert_eq!(ThemeId::Warm.legacy(), ThemeId::Warm);
+    }
+
+    /// docs/frontend.md §1: a file written before the pairs follows the system between 澄空 and 夜空 as
+    /// it did; that pair is not written, another one is, and one this build does not know falls back
+    /// to it without losing the rest of the file.
+    #[test]
+    fn a_file_without_a_system_theme_pair_means_the_glass_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, path) = (SettingsStore::new(dir.path()), dir.path().join(SETTINGS_FILE_NAME));
+        std::fs::write(&path, br#"{"schema":1,"theme":"warm","follow_system_theme":true,"relay_enabled":true}"#).unwrap();
+        let old = store.load().unwrap();
+        assert_eq!((old.theme, old.follow_system_theme, old.system_theme_pair), (ThemeId::Warm, true, SystemThemePair::Glass));
+        store.save(&old).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("system_theme_pair"));
+        let chosen = Settings { system_theme_pair: SystemThemePair::Mint, theme: ThemeId::Dusk, ..old };
+        store.save(&chosen).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains(r#""system_theme_pair": "mint""#));
+        assert_eq!(store.load().unwrap(), chosen);
+        std::fs::write(&path, br#"{"schema":1,"theme":"dark","follow_system_theme":true,"relay_enabled":false,"system_theme_pair":"aurora"}"#).unwrap();
+        let (read, quarantined) = store.load_or_quarantine().unwrap();
+        assert_eq!((read.theme, read.relay_enabled, read.system_theme_pair, quarantined), (ThemeId::Dark, false, SystemThemePair::Glass, None));
+        let pairs = [SystemThemePair::Light, SystemThemePair::Glass, SystemThemePair::Dawn, SystemThemePair::Mint];
+        assert_eq!(pairs.map(|pair| serde_json::to_string(&pair).unwrap()), [r#""light""#, r#""glass""#, r#""dawn""#, r#""mint""#]);
+        let themes: Vec<ThemeId> = pairs.into_iter().flat_map(|pair| [pair.theme(false), pair.theme(true)]).collect();
+        assert_eq!(themes, ThemeId::ALL[..8], "every pair's light and dark theme, in the order the interface lists them");
+    }
+
+    /// docs/dictation.md §3.19: a file from before the notice existed reads as not closed, and the
+    /// flag is written only once it is set.
+    #[test]
+    fn the_closed_notice_of_the_stopped_clean_up_is_kept_and_absent_until_then() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let path = dir.path().join(SETTINGS_FILE_NAME);
+        std::fs::write(&path, br#"{"schema":1,"theme":"warm","follow_system_theme":true,"relay_enabled":false}"#).unwrap();
+        let old = store.load().unwrap();
+        assert!(!old.refine_retired_seen);
+        assert!(old.engines.refine_enabled, "what an older file means does not change");
+        store.save(&old).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("refine_retired_seen"));
+        store.save(&Settings { refine_retired_seen: true, ..old }).unwrap();
+        assert!(store.load().unwrap().refine_retired_seen);
+    }
+
+    /// docs/dictation.md §3.19: the reminder is written once there was one, and a state this version
+    /// does not know costs nothing but the reminder.
+    #[test]
+    fn the_reminder_of_the_closing_is_kept_and_absent_until_then() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let path = dir.path().join(SETTINGS_FILE_NAME);
+        store.save(&Settings::default()).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("refine_reminder"));
+        for (state, name) in [(RefineReminder::Reminded, "reminded"), (RefineReminder::Dismissed, "dismissed")] {
+            store.save(&Settings { refine_reminder: state, ..Settings::default() }).unwrap();
+            assert!(std::fs::read_to_string(&path).unwrap().contains(&format!(r#""refine_reminder": "{name}""#)));
+            assert_eq!(store.load().unwrap().refine_reminder, state);
+        }
+        assert!(RefineReminder::Unseen < RefineReminder::Reminded && RefineReminder::Reminded < RefineReminder::Dismissed);
+        std::fs::write(&path, br#"{"schema":1,"theme":"dark","follow_system_theme":true,"relay_enabled":false,"refine_reminder":"snoozed"}"#).unwrap();
+        let (read, quarantined) = store.load_or_quarantine().unwrap();
+        assert_eq!((read.theme, read.refine_reminder, quarantined), (ThemeId::Dark, RefineReminder::Unseen, None));
+    }
+
+    /// docs/dictation.md §15.1: a file without the flag opens no setup guide, the flag is written
+    /// only while the guide is still to open, and a version from before it reads the file as if the
+    /// flag were not there.
+    #[test]
+    fn a_setup_guide_still_to_open_is_kept_and_an_older_reader_takes_no_notice_of_it() {
+        /// What every settings file has had since the first version; like the versions before the
+        /// flag, it says nothing about fields it does not know.
+        #[derive(Deserialize)]
+        struct OldSettings {
+            schema: u16,
+            theme: ThemeId,
+            relay_enabled: bool,
+            engines: EngineSettings,
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let path = dir.path().join(SETTINGS_FILE_NAME);
+        std::fs::write(&path, br#"{"schema":1,"theme":"warm","follow_system_theme":true,"relay_enabled":false}"#).unwrap();
+        let old = store.load().unwrap();
+        assert!(!old.setup_guide_pending, "someone who used the app before");
+        store.save(&old).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("setup_guide_pending"));
+
+        // With a stand-in for the language and the theme beside it too.
+        for settings in [old.clone(), Settings { theme: ThemeId::Dawn, locale: Locale::ZhTw, ..old }] {
+            let settings = Settings { setup_guide_pending: true, ..settings };
+            store.save(&settings).unwrap();
+            let bytes = std::fs::read(&path).unwrap();
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["setup_guide_pending"], true);
+            assert_eq!(store.load().unwrap(), settings);
+            let read: OldSettings = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!((read.schema, read.theme, read.relay_enabled), (SETTINGS_SCHEMA, settings.theme.legacy(), false));
+            assert_eq!(read.engines, settings.engines);
+        }
+    }
+
+    /// Only a directory no settings were ever saved in is a new one: a saved file, and a corrupt one
+    /// set aside by an earlier run, are not.
+    #[test]
+    fn a_directory_without_a_settings_file_was_never_saved_unless_one_was_set_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(SettingsStore::new(&dir.path().join("not-there-yet")).never_saved());
+        let store = SettingsStore::new(dir.path());
+        std::fs::write(dir.path().join("identity.json"), b"{}").unwrap();
+        assert!(store.never_saved(), "other files say nothing about the settings");
+        // What a first save leaves that was cut short before its file took its name.
+        std::fs::write(dir.path().join("settings.json.tmp"), b"{").unwrap();
+        assert!(store.never_saved(), "half a first save is none");
+        std::fs::write(dir.path().join(SETTINGS_FILE_NAME), b"{").unwrap();
+        assert!(!store.never_saved());
+        store.load_or_quarantine().unwrap();
+        assert!(!dir.path().join(SETTINGS_FILE_NAME).exists() && !store.never_saved(), "a corrupt file was set aside: an existing user");
     }
 
     /// A `settings.json` the app cannot parse (a hand edit, a crash mid-write, a value from a newer
@@ -979,6 +1348,60 @@ mod tests {
         }
     }
 
+    /// 0.3.3 sets the whole settings file aside when it names a theme it does not know: going back to
+    /// it after choosing 晨曦 lost the hotkey, the services and everything else.
+    #[test]
+    fn regression_a_newer_theme_survives_restart_and_older_readers_keep_other_settings() {
+        #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+        #[serde(rename_all = "snake_case")]
+        enum OldTheme {
+            Light,
+            Dark,
+            Warm,
+            Graphite,
+            Glass,
+            GlassDark,
+        }
+        #[derive(Deserialize)]
+        struct OldSettings {
+            theme: OldTheme,
+            relay_enabled: bool,
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        for (theme, shown) in [
+            (ThemeId::Dawn, OldTheme::Glass),
+            (ThemeId::Mint, OldTheme::Glass),
+            (ThemeId::Dusk, OldTheme::GlassDark),
+            (ThemeId::Deepsea, OldTheme::GlassDark),
+            (ThemeId::Warm, OldTheme::Warm),
+        ] {
+            // Together with a newer language: each keeps its own stand-in.
+            for locale in [Locale::System, Locale::ZhTw] {
+                let settings = Settings { theme, locale, relay_enabled: false, ..Settings::default() };
+                store.save(&settings).unwrap();
+                let old: OldSettings = serde_json::from_slice(&std::fs::read(&store.path).unwrap()).unwrap();
+                assert_eq!((old.theme, old.relay_enabled), (shown, false));
+                assert_eq!(store.load().unwrap(), settings);
+            }
+        }
+        // A theme picked in the older build since then wins over the one kept beside it, and a name
+        // this build does not know leaves the stand-in.
+        for (theme, preferred, expected) in [
+            ("warm", "dawn", ThemeId::Warm),
+            ("glass_dark", "dawn", ThemeId::GlassDark),
+            ("glass", "a-later-theme", ThemeId::Glass),
+            ("dawn", "dawn", ThemeId::Dawn),
+        ] {
+            let mut file = serde_json::to_value(Settings { relay_enabled: false, ..Settings::default() }).unwrap();
+            file["theme"] = theme.into();
+            file["preferred_theme"] = preferred.into();
+            std::fs::write(&store.path, serde_json::to_vec(&file).unwrap()).unwrap();
+            let read = store.load().unwrap();
+            assert_eq!((read.theme, read.relay_enabled), (expected, false), "{theme} / {preferred}");
+        }
+    }
+
     /// A `settings.json` written before scenes (docs/dictation.md §18.5) has no `context_sharing`:
     /// it loads with the app name shared and the window title not, and the next save writes both.
     /// docs/dictation.md §23.6: a file written before the local speech service has it off on
@@ -1151,6 +1574,68 @@ mod tests {
             serde_json::from_str::<Settings>(r#"{"schema":1,"theme":"light","follow_system_theme":false,"relay_enabled":true,"solo_key":"caps_lock"}"#)
                 .is_err()
         );
+    }
+
+    /// docs/dictation.md §39: a file written before translation and question reads every setting it
+    /// holds as it was, with no second key, no chord for either and the default target languages;
+    /// the interface's look is the default, and neither take is noted as given a key. None of the
+    /// unset ones is written.
+    #[test]
+    fn regression_a_file_from_before_translation_reads_unchanged_field_by_field() {
+        const NEW: [&str; 8] =
+            ["translate_combo", "ask_combo", "translate_hotkey", "ask_hotkey", "mode_keys_given", "translate_targets", "translate_target", "overlay_style"];
+        let dir = tempfile::tempdir().unwrap();
+        let (store, path) = (SettingsStore::new(dir.path()), dir.path().join(SETTINGS_FILE_NAME));
+        let old = Settings {
+            theme: ThemeId::Dark,
+            relay_enabled: false,
+            hotkey: "Ctrl+Shift+D".into(),
+            edit_hotkey: None,
+            learn_hotkey: Some("Ctrl+Alt+L".into()),
+            copy_last_hotkey: Some("Ctrl+Alt+C".into()),
+            home_hotkey: Some("Ctrl+Alt+H".into()),
+            solo_key: Some(SoloKey::MouseBack),
+            activation: Activation::Hold,
+            extra_recording_ms: 300,
+            microphone: Some("mic".into()),
+            engines: EngineSettings { refine_enabled: false, output_language: Some("ja".into()), ..EngineSettings::default() },
+            ..Settings::default()
+        };
+        store.save(&old).unwrap();
+        let mut file: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let written: Vec<&str> = NEW.into_iter().filter(|key| file.get(key).is_some()).collect();
+        assert_eq!(written, ["translate_targets", "translate_target"], "an unset key and the default look are not written");
+        for key in NEW {
+            file.as_object_mut().unwrap().remove(key);
+        }
+        std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+        let (read, quarantined) = store.load_or_quarantine().unwrap();
+        assert_eq!((read, quarantined), (old, None));
+    }
+
+    /// What this build does not know among the new settings — a second key or a look of a newer
+    /// build, a hand-edited list — falls back by itself; the rest of the file is read.
+    #[test]
+    fn an_unknown_second_key_look_or_language_never_sets_the_file_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        std::fs::write(
+            dir.path().join(SETTINGS_FILE_NAME),
+            r##"{"schema":1,"theme":"dark","follow_system_theme":false,"relay_enabled":false,"solo_key":"right_alt","translate_combo":"f13","ask_combo":"space",
+                "translate_targets":["JA","ja","source",7,"en"],"translate_target":"ko","ask_hotkey":"Ctrl+Alt+Q",
+                "overlay_style":{"layout":"round","wave":"dots","color":"#0a84ff","size":4}}"##,
+        )
+        .unwrap();
+        let (read, quarantined) = store.load_or_quarantine().unwrap();
+        assert_eq!(quarantined, None);
+        assert_eq!((read.theme, read.relay_enabled, read.solo_key), (ThemeId::Dark, false, Some(SoloKey::RightAlt)));
+        assert_eq!((read.translate_combo, read.ask_combo, read.ask_hotkey.as_deref()), (None, Some(SoloCombo::Space), Some("Ctrl+Alt+Q")));
+        assert_eq!((read.translate_targets.clone(), read.translate_target.as_str()), (vec!["ja".to_owned(), "en".to_owned()], "ja"));
+        assert_eq!(read.overlay_style.wave, OverlayWave::Dots);
+        assert_eq!(read.overlay_style.color, OverlayColor::parse("#0a84ff").unwrap());
+        assert_eq!((read.overlay_style.layout, read.overlay_style.size), (OverlayLayout::default(), OverlaySize::default()));
+        store.save(&read).unwrap();
+        assert_eq!(store.load().unwrap(), read, "and it round-trips");
     }
 
     /// docs/dictation.md §36: a file written before the home take reads with no home hotkey and no

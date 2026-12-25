@@ -1,7 +1,9 @@
 import { render } from "@testing-library/react-native";
-import { fitLogo } from "@voltip/shared";
-import { PixelRatio } from "react-native";
+import { LOGO_COLORS, LOGO_PATHS } from "@voltip/shared";
+import { PaperProvider } from "react-native-paper";
+import { processColor } from "react-native";
 
+import { appTheme } from "../theme/themes";
 import { Logo } from "./Logo";
 
 type Node = { type: string; props: Record<string, unknown>; children: Node[] | null };
@@ -15,26 +17,24 @@ function nodes(tree: unknown): Node[] {
 }
 
 describe("Logo", () => {
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  it("regression: it is fitted to the physical pixels it covers, its edges on whole pixels", async () => {
-    // User 2026-10-08 (清晰度要提高下): a 26 dp mark on a 2.625× phone covers 68 pixels; drawn as
-    // designed, its bars' edges fall between them.
-    jest.spyOn(PixelRatio, "get").mockReturnValue(2.625);
-    const view = await render(<Logo size={26} />);
+  it.each([
+    ["glass", LOGO_COLORS.light],
+    ["glass_dark", LOGO_COLORS.dark],
+  ] as const)("draws the app mark in the colours of the %s theme", async (theme, colors) => {
+    const view = await render(
+      <PaperProvider theme={appTheme(theme)}>
+        <Logo size={26} />
+      </PaperProvider>,
+    );
     const all = nodes(view.toJSON());
     // react-native-svg hands the view box to the native view as vbWidth / vbHeight.
     const svg = all.find((node) => node.props.vbWidth !== undefined);
-    expect(svg?.props).toEqual(expect.objectContaining({ vbWidth: 68, vbHeight: 68 }));
-    const rects = all.filter((node) => node.type.includes("Rect")).map((node) => node.props);
-    const { bars, cursor } = fitLogo(68);
-    for (const part of [...bars, cursor]) {
-      expect([part.x, part.y, part.width, part.height].every(Number.isInteger)).toBe(true);
-      expect(rects).toContainEqual(
-        expect.objectContaining({ x: part.x, y: part.y, width: part.width, height: part.height }),
-      );
-    }
+    expect(svg?.props).toEqual(expect.objectContaining({ vbWidth: 1024, vbHeight: 1024 }));
+    const fill = (kind: string) =>
+      all.filter((node) => node.type.includes(kind)).map((node) => node.props.fill);
+    expect(fill("Rect")).toEqual([{ type: 0, payload: processColor(colors.tile) }]);
+    expect(fill("Group")).toContainEqual({ type: 0, payload: processColor(colors.mark) });
+    const paths = all.filter((node) => node.type.includes("Path")).map((node) => node.props.d);
+    expect(paths).toEqual([...LOGO_PATHS]);
   });
 });

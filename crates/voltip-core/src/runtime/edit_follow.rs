@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use super::learn::LearnInbound;
 use super::{Runtime, now_ms};
-use crate::dictation::{FocusFollow, TakeKind, UnconfirmedWhy};
+use crate::dictation::{FocusFollow, UnconfirmedWhy};
 use crate::history::{CorrectedText, CorrectionVia, HistoryEntry, HistoryText};
 use crate::vocabulary::follow::{EditFollow, FollowStep, FollowWrite};
 
@@ -53,6 +53,7 @@ fn take_of(entry: &HistoryEntry) -> HistoryText {
         raw_text: entry.raw_text.clone(),
         text: entry.text.clone(),
         refined: entry.refined,
+        translated: entry.output_language.is_some(),
         vocabulary: entry.vocabulary.clone().unwrap_or_default(),
         corrected: None,
         corrected_via: None,
@@ -71,7 +72,7 @@ impl Runtime {
     pub(super) fn start_edit_follow(&mut self, entry: &HistoryEntry) {
         let Some(follow) = self.dictation.take_follow(self.dictation.status().session) else { return };
         let corrected_by_user = entry.corrected.as_ref().is_some_and(|c| c.via == CorrectionVia::Selection);
-        if !self.follow_allowed() || entry.kind != TakeKind::Dictation || corrected_by_user || self.follows.blocked.contains(&entry.id) {
+        if !self.follow_allowed() || !entry.kind.is_dictated() || corrected_by_user || self.follows.blocked.contains(&entry.id) {
             return;
         }
         let Some(state) = EditFollow::new(take_of(entry), self.config.follow_times) else {

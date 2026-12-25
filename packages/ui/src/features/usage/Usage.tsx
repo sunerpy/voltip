@@ -19,6 +19,7 @@ import {
   audioAmount,
 } from "@voltip/shared";
 import { useBackend, useUiState } from "../../backend/BackendProvider";
+import { FUNCTION_ICONS } from "../../components/FunctionIcon";
 import { Icon, type IconName } from "../../components/Icon";
 import { cx } from "../../cx";
 import { useNow } from "../../hooks/useNow";
@@ -45,8 +46,15 @@ export const USAGE_TEXT_TONE: Readonly<Record<UsageTone, string>> = {
   pending: "text-fg-subtle",
 };
 
-/** The icon of each service. */
-export const USAGE_ICON: Readonly<Record<ServiceKind, IconName>> = { asr: "wave", llm: "wand" };
+/** The icon of each service, the AI polish's the one it has everywhere, and its colour. */
+export const USAGE_ICON: Readonly<Record<ServiceKind, IconName>> = {
+  asr: "wave",
+  llm: FUNCTION_ICONS.polish,
+};
+export const USAGE_ICON_TONE: Readonly<Record<ServiceKind, string>> = {
+  asr: "text-fn-talk-icon",
+  llm: "text-fn-polish-icon",
+};
 
 /** The current time in milliseconds, refreshed every 30 s (`useNow`). */
 export function useUsageNow(): number {
@@ -129,7 +137,7 @@ export function UsageInline({
       data-tone={usage.tone}>
       <span
         className={cx(
-          "min-w-0 truncate text-[12px]",
+          "min-w-0 truncate text-aux",
           usage.tone === "near" || usage.tone === "out" ? "font-medium" : undefined,
           usage.tone === "ok" || usage.tone === "unlimited"
             ? "text-fg-muted"
@@ -190,13 +198,16 @@ export function UsageMeter({ usage, onRetry, className, "data-testid": testId }:
         <Icon
           name={USAGE_ICON[usage.kind]}
           size={16}
-          className={cx("shrink-0", usage.tone === "out" ? "text-danger" : "text-fg-muted")}
+          className={cx(
+            "shrink-0",
+            usage.tone === "out" ? "text-danger" : USAGE_ICON_TONE[usage.kind],
+          )}
         />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">{title}</span>
         {status !== undefined && (
           <span
             className={cx(
-              "flex shrink-0 items-center gap-1.5 text-[12px] font-medium",
+              "flex shrink-0 items-center gap-1.5 text-aux font-medium",
               USAGE_TEXT_TONE[usage.tone],
               usage.tone === "ok" && "text-fg",
             )}
@@ -215,7 +226,7 @@ export function UsageMeter({ usage, onRetry, className, "data-testid": testId }:
         )}
       </div>
       {status === undefined ? (
-        <div className="text-[15px] font-medium text-fg">
+        <div className="text-body font-medium text-fg">
           {t("usage.todayUsed", { amount: usageAmount(usage.kind, usage.used, locale) })}
         </div>
       ) : (
@@ -226,7 +237,7 @@ export function UsageMeter({ usage, onRetry, className, "data-testid": testId }:
           label={`${title} · ${status}`}
         />
       )}
-      <div className="flex min-w-0 items-center justify-between gap-3 text-[12px]">
+      <div className="flex min-w-0 items-center justify-between gap-3 text-aux">
         {usage.tone === "unknown" || usage.tone === "pending" ? (
           <>
             <span className="truncate text-fg-subtle">
@@ -271,7 +282,7 @@ export interface UsageWeekChartProps {
 }
 
 /** The last seven days of one service (board 14): bars against a dashed line at the day's limit,
- *  amber from 80 %, red at the limit, today in the accent. */
+ *  amber from 80 %, a soft red with a full edge at the limit, today in the accent. */
 export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWeekChartProps) {
   const { t, locale } = useI18n();
   const { usage } = useUiState();
@@ -300,7 +311,7 @@ export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWe
             />
             <span
               aria-hidden
-              className="mono absolute right-0 text-[10px] text-fg-subtle"
+              className="tabular-nums absolute right-0 text-caption text-fg-subtle"
               style={{ bottom: `calc(${(limit / top) * 100}% + 2px)` }}>
               {limit}
             </span>
@@ -322,12 +333,12 @@ export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWe
                 className={cx(
                   "w-[min(28px,46%)] max-w-7 rounded-t-[5px]",
                   full
-                    ? "bg-danger"
+                    ? "border-t-2 border-danger bg-danger/40"
                     : near
                       ? "bg-warning-fill"
                       : d.today
                         ? "bg-accent"
-                        : "bg-accent/35",
+                        : "bg-bar-rest",
                 )}
                 style={{ height: `${Math.max(d.value > 0 ? 3 : 2, share * 100)}%` }}
               />
@@ -340,7 +351,7 @@ export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWe
           <span
             key={d.day}
             className={cx(
-              "w-10 text-center text-[11px]",
+              "w-10 text-center text-caption",
               d.today ? "font-medium text-fg" : "text-fg-subtle",
             )}>
             {usageDayLabel(d.day, d.today, locale)}
@@ -375,14 +386,14 @@ export function UsageShares({
         <li key={row.key} className="flex flex-col gap-1.5" data-testid="usage-share">
           <div className="flex min-w-0 items-baseline gap-2">
             <span
-              className="shrink-0 text-[13px] font-medium text-fg"
+              className="shrink-0 text-body font-medium text-fg"
               {...(row.key.startsWith("phone:") ? { "data-user-text": "" } : {})}>
               {row.name}
             </span>
             {row.note !== undefined && (
-              <span className="min-w-0 flex-1 truncate text-[12px] text-fg-subtle">{row.note}</span>
+              <span className="min-w-0 flex-1 truncate text-aux text-fg-subtle">{row.note}</span>
             )}
-            <span className="ml-auto shrink-0 text-[13px] font-medium text-fg-muted">
+            <span className="ml-auto shrink-0 text-body font-medium text-fg-muted">
               {row.value}
             </span>
           </div>
@@ -390,7 +401,7 @@ export function UsageShares({
             <span
               className={cx(
                 "absolute inset-y-0 left-0 rounded-pill",
-                row.soft ? "bg-accent/35" : "bg-accent",
+                row.soft ? "bg-bar-rest" : "bg-accent",
               )}
               style={{ width: `${Math.round(Math.min(1, row.share) * 100)}%` }}
             />
@@ -456,13 +467,13 @@ export function BuiltinUsage({ kind }: { kind: ServiceKind }) {
           void backend.invoke("usage_refresh");
         }}
       />
-      <p className="text-[12px] leading-5 text-fg-muted">
+      <p className="text-aux leading-normal text-fg-muted">
         {t(`usage.drawer.body.${kind}`, { reset })}
       </p>
       <div className="flex flex-col gap-2 border-t border-border pt-4">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[12px] font-medium text-fg-muted">{t("usage.view.week")}</span>
-          <span className="text-[11px] text-fg-subtle">
+          <span className="text-aux font-medium text-fg-muted">{t("usage.view.week")}</span>
+          <span className="text-caption text-fg-subtle">
             {usage.limit === undefined
               ? t(`usage.view.weekUnitNoLimit.${kind}`)
               : t(`usage.view.weekUnit.${kind}`)}
@@ -476,15 +487,15 @@ export function BuiltinUsage({ kind }: { kind: ServiceKind }) {
       </div>
       <div className="flex flex-col gap-3 border-t border-border pt-4">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[12px] font-medium text-fg-muted">
+          <span className="text-aux font-medium text-fg-muted">
             {kind === "asr" ? t("usage.drawer.origins") : t("usage.drawer.purposes")}
           </span>
-          <span className="text-[11px] text-fg-subtle">
+          <span className="text-caption text-fg-subtle">
             {t("usage.view.total", { amount: breakdown.total })}
           </span>
         </div>
         {breakdown.rows.length === 0 ? (
-          <span className="text-[12px] text-fg-subtle">{t("usage.view.nothing")}</span>
+          <span className="text-aux text-fg-subtle">{t("usage.view.nothing")}</span>
         ) : (
           <UsageShares rows={breakdown.rows} />
         )}
@@ -495,7 +506,7 @@ export function BuiltinUsage({ kind }: { kind: ServiceKind }) {
         onClick={() => {
           backend.guideOpen("usage", locale).catch(() => undefined);
         }}
-        className="inline-flex items-center gap-1.5 self-start text-[12px] font-medium text-accent-text hover:text-accent-text-hover">
+        className="inline-flex items-center gap-1.5 self-start text-aux font-medium text-accent-text hover:text-accent-text-hover">
         <Icon name="info" size={14} />
         {t("usage.drawer.rules")}
       </button>

@@ -28,8 +28,8 @@ export function ChatFields({
   const [modes, setModes] = useState<ChatThinking[]>([]);
   useEffect(() => loadChatThinking(backend, baseUrl, model, setModes), [backend, baseUrl, model]);
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-10 bg-inset p-3">
-      <p className="text-[12px] leading-5 text-fg-muted">{t("engines.chat.scope")}</p>
+    <div className="flex min-w-0 flex-col gap-3 rounded-inner bg-inset p-3">
+      <p className="text-aux leading-normal text-fg-muted">{t("engines.chat.scope")}</p>
       {modes.length > 0 && (
         <Select<ChatThinking | "auto">
           label={t("engines.chat.thinking")}
@@ -55,9 +55,9 @@ export function ChatFields({
           onChange={(e) => onChange({ ...chat, customTokens: e.target.value })}
         />
       )}
-      <p className="text-[12px] leading-5 text-fg-muted">{t("engines.chat.tokensHelp")}</p>
+      <p className="text-aux leading-normal text-fg-muted">{t("engines.chat.tokensHelp")}</p>
       {chatReasoningWarning(chat, modes) && (
-        <p role="status" className="text-[12px] leading-5 text-warning">
+        <p role="status" className="text-aux leading-normal text-warning">
           {t("engines.chat.reasoningWarning")}
         </p>
       )}

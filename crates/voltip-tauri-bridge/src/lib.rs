@@ -32,8 +32,8 @@ use voltip_core::vocabulary::{BACKTEST_LIMIT, Backtest, BacktestDraft, MAX_BACKT
 use voltip_core::vocabulary::{export_rules_toml, parse_rules_toml, preview, validate_dictionary_draft, validate_rule_draft};
 use voltip_core::{
     Activation, AppCore, AppRef, ContextSharing, CoreCommand, CoreConfig, CoreError, CoreEvent, CoreHandle, DictationPorts, DictionaryDraft, EdgeSource,
-    EngineSettings, EntrySource, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryReader, HistoryStats, ImportMode, Locale, OverlayPlacement,
-    PhoneTalkMode, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, TakeKind, ThemeId, VocabularyPreview,
+    EngineSettings, EngineSettingsPatch, EntrySource, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryReader, HistoryStats, ImportMode, Locale,
+    OverlayPlacement, PhoneTalkMode, PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SystemThemePair, TakeKind, ThemeId, VocabularyPreview,
 };
 use voltip_crypto::PublicKey;
 use voltip_identity::SecretStore;
@@ -138,6 +138,11 @@ pub enum UiCommand {
         /// Follow OS.
         follow_system: bool,
     },
+    /// The two themes following the system switches between.
+    SettingsSetSystemThemePair {
+        /// The pair, named after its light theme.
+        pair: SystemThemePair,
+    },
     /// Global dictation hotkey (`Ctrl+Alt+Space`); the core validates and persists, the shell
     /// re-registers it when the `settings` event arrives.
     SettingsSetHotkey {
@@ -157,13 +162,13 @@ pub enum UiCommand {
         hotkey: Option<String>,
     },
     /// 从选中文字学习 hotkey (docs/dictation.md §35): a chord, or `null` for none (the default);
-    /// validated and persisted like the dictation hotkey, never one of the other three chords.
+    /// validated and persisted like the dictation hotkey, never one of the other chords.
     SettingsSetLearnHotkey {
         /// Chord text or `null`.
         hotkey: Option<String>,
     },
     /// The home hotkey (docs/dictation.md §36): a chord, or `null` for none (the default);
-    /// validated and persisted like the dictation hotkey, never one of the other four chords.
+    /// validated and persisted like the dictation hotkey, never one of the other chords.
     SettingsSetHomeHotkey {
         /// Chord text or `null`.
         hotkey: Option<String>,
@@ -173,6 +178,43 @@ pub enum UiCommand {
     SettingsSetSoloKey {
         /// Key or `null`.
         key: Option<voltip_core::SoloKey>,
+    },
+    /// The keys of the translation and the question (docs/dictation.md §39.4), all four at once:
+    /// checked as a whole, so a clash changes none of them.
+    SettingsSetModeKeys {
+        /// The second key of the translation, or `null`.
+        translate_combo: Option<voltip_core::SoloCombo>,
+        /// The second key of the question, or `null`.
+        ask_combo: Option<voltip_core::SoloCombo>,
+        /// The translation's own chord, or `null`.
+        translate_hotkey: Option<String>,
+        /// The question's own chord, or `null`.
+        ask_hotkey: Option<String>,
+    },
+    /// Put the keys recommended for this computer in force (docs/dictation.md §39.5).
+    SettingsApplyRecommendedKeys,
+    /// The languages a translation can be written in and the one in use (docs/dictation.md §39.2).
+    SettingsSetTranslateTargets {
+        /// Language codes in the user's order (1–8).
+        targets: Vec<String>,
+        /// The one in use, one of `targets`.
+        current: String,
+    },
+    /// Write translations in this language of the list from now on, the one still recording
+    /// included (docs/dictation.md §39.2).
+    TranslateTargetSet {
+        /// Language code.
+        target: String,
+    },
+    /// Turn the take that is recording into one of this kind (docs/dictation.md §39.4).
+    TakeSwitchKind {
+        /// `dictation` | `translate` | `ask`.
+        kind: TakeKind,
+    },
+    /// What the dictation pill looks like (docs/dictation.md §39.6).
+    SettingsSetOverlayStyle {
+        /// The whole setting.
+        style: voltip_core::OverlayStyle,
     },
     /// The microphone takes record from: a device id of `audio_devices`, or `null` for the system
     /// default; persisted, used from the next take on.
@@ -255,6 +297,9 @@ pub enum UiCommand {
     SettingsSetOverlay {
         /// `bottom` / `top` / `off`.
         placement: OverlayPlacement,
+        /// Where the pill was dragged to (docs/dictation.md §38); absent: where the placement says.
+        #[serde(default)]
+        position: Option<voltip_core::OverlayPosition>,
     },
     /// Re-emit devices.
     DevicesRefresh,
@@ -302,13 +347,17 @@ pub enum UiCommand {
         /// `hotkey` | `cli` | `ui`.
         source: EdgeSource,
         /// `dictation` (default: shells and fixtures from before voice edit) | `edit` | `home`
-        /// (docs/dictation.md §36).
+        /// (docs/dictation.md §36) | `translate` | `ask` (§39.4).
         #[serde(default)]
         purpose: TakeKind,
         /// Another key joined the held lone-key trigger (docs/dictation.md §13.1); only the desktop
         /// shell's input hook sets it.
         #[serde(default)]
         chorded: bool,
+        /// One of the second keys joined the held lone key (docs/dictation.md §39.4): what the press
+        /// began becomes a take of this kind. Only the desktop shell's input hook sets it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        joined: Option<TakeKind>,
     },
     /// How the hotkey drives a dictation (`hold` | `toggle` | `hold_or_toggle`) plus its timings.
     SettingsSetActivation {
@@ -323,6 +372,11 @@ pub enum UiCommand {
     SettingsSetEngines {
         /// Full block.
         engines: EngineSettings,
+    },
+    /// Change some fields of `Settings.engines`; the others stay as the core holds them.
+    SettingsPatchEngines {
+        /// The changed fields; `null` takes an optional choice back.
+        patch: EngineSettingsPatch,
     },
     /// Store (`value`) or delete (`null`) the user's key for a provider's service (a vendor's
     /// services share one key; the custom endpoint keeps one per service).
@@ -546,7 +600,7 @@ pub enum UiCommand {
         /// UUID.
         id: String,
     },
-    /// 试一试: run `text` through the current clean-up with a saved preset (`preset`) or an unsaved
+    /// 试运行: run `text` through the current clean-up with a saved preset (`preset`) or an unsaved
     /// instruction (`prompt`), exactly one of them; the answer is a `preset_try` event with `id`.
     PresetsTry {
         /// Echoed in the answer.
@@ -671,6 +725,18 @@ pub enum UiCommand {
     HomeSyncNames,
     /// Close the built-in clean-up service's notice (docs/dictation.md §3.6).
     RefineNoticeClose,
+    /// Close the notice that the built-in clean-up stopped, for good (docs/dictation.md §3.19).
+    RefineRetiredClose,
+    /// The user saw, or closed, the reminder that the built-in clean-up closes (docs/dictation.md
+    /// §3.19); it only moves forward.
+    RefineReminder {
+        /// `reminded` | `dismissed`.
+        reminder: voltip_core::RefineReminder,
+    },
+    /// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again.
+    SetupGuideClose,
+    /// Close the notice of the keys an update gave (docs/dictation.md §39.5).
+    KeysNoticeDismiss,
     /// Ask the built-in service for this device's usage now (docs/dictation.md §27); answered by a
     /// `usage` event.
     UsageRefresh,
@@ -743,12 +809,21 @@ impl UiCommand {
             Self::RelayReconnect => CoreCommand::ReconnectRelay,
             Self::SettingsSetRelay { url, enabled } => CoreCommand::SetRelay { url, enabled },
             Self::SettingsSetTheme { theme, follow_system } => CoreCommand::SetTheme { theme, follow_system },
+            Self::SettingsSetSystemThemePair { pair } => CoreCommand::SetSystemThemePair(pair),
             Self::SettingsSetHotkey { hotkey } => CoreCommand::SetHotkey(hotkey),
             Self::SettingsSetEditHotkey { hotkey } => CoreCommand::SetEditHotkey(hotkey),
             Self::SettingsSetCopyLastHotkey { hotkey } => CoreCommand::SetCopyLastHotkey(hotkey),
             Self::SettingsSetLearnHotkey { hotkey } => CoreCommand::SetLearnHotkey(hotkey),
             Self::SettingsSetHomeHotkey { hotkey } => CoreCommand::SetHomeHotkey(hotkey),
             Self::SettingsSetSoloKey { key } => CoreCommand::SetSoloKey(key),
+            Self::SettingsSetModeKeys { translate_combo, ask_combo, translate_hotkey, ask_hotkey } => {
+                CoreCommand::SetModeKeys(voltip_core::ModeKeys { translate_combo, ask_combo, translate_hotkey, ask_hotkey })
+            }
+            Self::SettingsApplyRecommendedKeys => CoreCommand::ApplyRecommendedKeys,
+            Self::SettingsSetTranslateTargets { targets, current } => CoreCommand::SetTranslateTargets { targets, current },
+            Self::TranslateTargetSet { target } => CoreCommand::SetTranslateTarget(target),
+            Self::TakeSwitchKind { kind } => CoreCommand::SwitchTakeKind(kind),
+            Self::SettingsSetOverlayStyle { style } => CoreCommand::SetOverlayStyle(style),
             Self::SettingsSetMicrophone { device } => CoreCommand::SetMicrophone(device),
             Self::SettingsSetRecording { recording } => CoreCommand::SetRecording(recording),
             Self::SettingsSetLocale { locale } => CoreCommand::SetLocale(locale),
@@ -773,7 +848,8 @@ impl UiCommand {
             Self::ImportCancel { id } => CoreCommand::ImportCancel(parse_id(&id)?),
             Self::ImportRetry { id } => CoreCommand::ImportRetry(parse_id(&id)?),
             Self::ImportRemove { id } => CoreCommand::ImportRemove(parse_id(&id)?),
-            Self::SettingsSetOverlay { placement } => CoreCommand::SetOverlay(placement),
+            Self::SettingsSetOverlay { placement, position: None } => CoreCommand::SetOverlay(placement),
+            Self::SettingsSetOverlay { placement, position: Some(position) } => CoreCommand::SetOverlayAt(placement, position),
             Self::DevicesRefresh => CoreCommand::RefreshDevices,
             Self::ConnectivityCheck => CoreCommand::CheckConnectivity,
             Self::DictationStart => CoreCommand::DictationStart,
@@ -784,11 +860,14 @@ impl UiCommand {
             Self::LearnNoticeUndo { id } => CoreCommand::LearnNoticeUndo { id },
             Self::LearnNoticeDismiss { id } => CoreCommand::LearnNoticeDismiss { id },
             Self::LearnNoticeKeep { id } => CoreCommand::LearnNoticeKeep { id },
-            Self::HotkeyEdge { pressed, at_ms, source, purpose, chorded } => CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose, chorded },
+            Self::HotkeyEdge { pressed, at_ms, source, purpose, chorded, joined } => {
+                CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose, chorded, joined }
+            }
             Self::SettingsSetActivation { activation, hold_threshold_ms, extra_recording_ms } => {
                 CoreCommand::SetActivation { activation, hold_threshold_ms, extra_recording_ms }
             }
             Self::SettingsSetEngines { engines } => CoreCommand::SetEngines(engines),
+            Self::SettingsPatchEngines { patch } => CoreCommand::PatchEngines(patch),
             Self::ProviderKeySet { provider, kind, value } => CoreCommand::SetProviderKey { provider, kind, value },
             Self::EnginesQuotaReset { kind } => CoreCommand::ResetQuota(kind),
             Self::ProviderProbe { provider, kind, base_url, key, model } => CoreCommand::ProbeProvider { provider, kind, base_url, key, model },
@@ -884,6 +963,10 @@ impl UiCommand {
             Self::HomeProbe { url, token, pipeline } => CoreCommand::HomeProbe { url, token, pipeline },
             Self::HomeSyncNames => CoreCommand::HomeSyncNames,
             Self::RefineNoticeClose => CoreCommand::RefineNoticeClose,
+            Self::RefineRetiredClose => CoreCommand::RefineRetiredClose,
+            Self::RefineReminder { reminder } => CoreCommand::RefineReminder(reminder),
+            Self::SetupGuideClose => CoreCommand::SetupGuideClose,
+            Self::KeysNoticeDismiss => CoreCommand::KeysNoticeDismiss,
             Self::UsageRefresh => CoreCommand::UsageRefresh,
             Self::UsageNoticeDismiss { notice } => CoreCommand::UsageNoticeDismiss(notice),
         })
@@ -912,7 +995,7 @@ fn preset_trial(preset: Option<String>, prompt: Option<String>) -> Result<Preset
     match (preset, prompt) {
         (Some(id), None) => PresetId::parse(&id).map(PresetTrial::Preset).ok_or_else(|| BridgeError::BadArgument(format!("presets: 没有名为「{id}」的预设"))),
         (None, Some(prompt)) => clean_preset_prompt(&prompt).map(PresetTrial::Prompt).map_err(bad_preset),
-        _ => Err(BridgeError::BadArgument("presets: 试一试需要一个预设或一段预设内容".into())),
+        _ => Err(BridgeError::BadArgument("presets: 试运行需要一个预设或一段预设内容".into())),
     }
 }
 
@@ -967,7 +1050,18 @@ pub enum BridgeError {
     /// Core failure.
     #[error(transparent)]
     Core(#[from] CoreError),
+    /// The core refused a command a form waited for ([`Bridge::commit`]), in the words its `error`
+    /// event would have carried.
+    #[error("{0}")]
+    Refused(String),
+    /// No answer to a command a form waited for ([`Bridge::commit`]): how it ends is not known, and
+    /// it may still be saved. The interface tells it from a failure by `unanswered: `.
+    #[error("unanswered: 保存没有在规定时间内完成")]
+    Unanswered,
 }
+
+/// How long [`Bridge::commit`] waits: a keychain may ask the user before it takes a key.
+pub const COMMIT_WAIT: Duration = Duration::from_secs(120);
 
 impl From<BridgeError> for String {
     fn from(value: BridgeError) -> Self {
@@ -985,6 +1079,9 @@ pub struct Bridge {
     paste_ids: Arc<AtomicU64>,
     /// The history queries' own read-only connection (docs/dictation.md §4.4).
     history: Arc<HistoryReader>,
+    /// The icons of the applications the history names, shared with the core (docs/dictation.md
+    /// §18.12); `None` on shells that name no application.
+    app_icons: Option<Arc<voltip_core::app_icons::AppIcons>>,
     /// Phone: the copies of its computers' histories, shared with the core (its locks keep a
     /// deletion from meeting a query, docs/dictation.md §20.8).
     mirrors: Arc<voltip_core::sync::MirrorFiles>,
@@ -1056,6 +1153,7 @@ impl Bridge {
         let (tx, first) = broadcast::channel(256);
         let state = Arc::new(Mutex::new(UiState::default()));
         let history = Arc::new(HistoryReader::new(&config.data_dir));
+        let app_icons = config.app_icons.clone();
         let mirrors = config.mirror_files.clone();
         let scenes_need_apps = !config.manual_scenes;
         let data_dir = config.data_dir.clone();
@@ -1066,6 +1164,7 @@ impl Bridge {
             events: tx.clone(),
             paste_ids: Arc::new(AtomicU64::new(0)),
             history,
+            app_icons,
             mirrors,
             scenes_need_apps,
             data_dir,
@@ -1194,6 +1293,31 @@ impl Bridge {
         let core_cmd = cmd.into_core_for(self.scenes_need_apps)?;
         self.handle.try_send(core_cmd)?;
         Ok(())
+    }
+
+    /// `core_commit` (docs/dictation.md §3.19): run a command that saves what a form holds and wait
+    /// at most `within` for how it ended. A refusal is this call's error and no `error` event, so
+    /// the form alone says what was saved and what was not; no answer in time, the queue's wait
+    /// included, is [`BridgeError::Unanswered`]. For the commands of a provider's form; every other
+    /// one goes through [`Bridge::dispatch`].
+    pub async fn commit(&self, cmd: UiCommand, within: Duration) -> Result<(), BridgeError> {
+        if !matches!(cmd, UiCommand::SettingsPatchEngines { .. } | UiCommand::ProviderKeySet { .. }) {
+            return Err(BridgeError::BadArgument("core_commit: 只用于保存服务商的设置与密钥".into()));
+        }
+        let command = Box::new(cmd.into_core_for(self.scenes_need_apps)?);
+        let (reply, answer) = Reply::channel();
+        let ended = async {
+            self.handle.send(CoreCommand::Answered { command, reply }).await?;
+            answer.await.map_err(|_| CoreError::NotRunning)
+        };
+        match tokio::time::timeout(within, ended).await {
+            Ok(Ok(result)) => result.map_err(BridgeError::Refused),
+            Ok(Err(e)) => Err(e.into()),
+            Err(_) => {
+                tracing::warn!("no answer to a saved form in time");
+                Err(BridgeError::Unanswered)
+            }
+        }
     }
 
     /// `paste_text` (the history's 「粘贴到上一个窗口」, `voltip_core::paste`): hand `text` to the
@@ -1421,6 +1545,17 @@ impl Bridge {
         Ok(self.history.recent_apps(MAX_RECENT_APPS)?)
     }
 
+    /// `app_icons` (docs/dictation.md §18.12): the icons of the applications `ids` as data URLs,
+    /// for the ones the history names that have one; `None` for one the system has not answered for
+    /// yet. Blocks on SQLite and, at most a second and a half, on the system: the shells call it off
+    /// the main thread.
+    pub fn app_icons(&self, ids: &[String]) -> Result<std::collections::BTreeMap<String, Option<String>>, BridgeError> {
+        match &self.app_icons {
+            Some(icons) => Ok(icons.query(&self.history, ids)?),
+            None => Ok(std::collections::BTreeMap::new()),
+        }
+    }
+
     /// `history_query` (docs/dictation.md §4.4): a page of the history, filtered and searched in
     /// the database. Blocks on SQLite: the shells call it off the main thread.
     pub fn history_query(&self, query: &HistoryQuery) -> Result<HistoryPage, BridgeError> {
@@ -1619,6 +1754,8 @@ mod tests {
         assert!(err.contains("64 hex"));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_theme","theme":"graphite","followSystem":true}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SetTheme { theme: ThemeId::Graphite, follow_system: true }));
+        let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_system_theme_pair","pair":"dawn"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::SetSystemThemePair(SystemThemePair::Dawn)));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_relay","url":null,"enabled":false}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SetRelay { url: None, enabled: false }));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_locale","locale":"zh-cn"}"#).unwrap();
@@ -1632,12 +1769,23 @@ mod tests {
         let c: UiCommand = serde_json::from_str(r#"{"command":"hotkey_edge","pressed":true,"atMs":1758700600000,"source":"cli"}"#).unwrap();
         assert!(matches!(
             c.into_core().unwrap(),
-            CoreCommand::HotkeyEdge { pressed: true, at_ms: 1_758_700_600_000, source: EdgeSource::Cli, purpose: TakeKind::Dictation, chorded: false }
+            CoreCommand::HotkeyEdge {
+                pressed: true,
+                at_ms: 1_758_700_600_000,
+                source: EdgeSource::Cli,
+                purpose: TakeKind::Dictation,
+                chorded: false,
+                joined: None
+            }
         ));
         // docs/dictation.md §19: the edit key says so; the purpose defaults to dictation.
         let c: UiCommand = serde_json::from_str(r#"{"command":"hotkey_edge","pressed":false,"atMs":1,"source":"hotkey","purpose":"edit"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::HotkeyEdge { pressed: false, purpose: TakeKind::Edit, .. }));
-        assert!(serde_json::from_str::<UiCommand>(r#"{"command":"hotkey_edge","pressed":true,"atMs":1,"source":"cli","purpose":"translate"}"#).is_err());
+        assert!(serde_json::from_str::<UiCommand>(r#"{"command":"hotkey_edge","pressed":true,"atMs":1,"source":"cli","purpose":"summarize"}"#).is_err());
+        // docs/dictation.md §39.4: the second key that joined the held key.
+        let c: UiCommand =
+            serde_json::from_str(r#"{"command":"hotkey_edge","pressed":true,"atMs":1,"source":"hotkey","purpose":"dictation","joined":"ask"}"#).unwrap();
+        assert!(matches!(c.into_core().unwrap(), CoreCommand::HotkeyEdge { purpose: TakeKind::Dictation, joined: Some(TakeKind::Ask), .. }));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_edit_hotkey","hotkey":"Ctrl+Shift+E"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SetEditHotkey(Some(h)) if h == "Ctrl+Shift+E"));
         let c: UiCommand = serde_json::from_str(r#"{"command":"settings_set_edit_hotkey","hotkey":null}"#).unwrap();
@@ -1685,6 +1833,14 @@ mod tests {
             serde_json::from_str(r#"{"command":"settings_set_engines","engines":{"refine_enabled":false,"inject":"clipboard_only","asr_provider":"groq"}}"#)
                 .unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SetEngines(e) if !e.refine_enabled && e.inject == voltip_core::InjectMode::ClipboardOnly));
+        // One setting: the fields named and nothing else, and no field the settings do not have.
+        let c: UiCommand = serde_json::from_str(r#"{"command":"settings_patch_engines","patch":{"refine_enabled":false,"language":null}}"#).unwrap();
+        let CoreCommand::PatchEngines(patch) = c.into_core().unwrap() else { panic!("a patch") };
+        let held = EngineSettings { language: Some("zh".into()), vad_trim: true, ..EngineSettings::default() };
+        assert_eq!(patch.apply(&held).unwrap(), EngineSettings { refine_enabled: false, language: None, ..held });
+        for bad in [r#"{"command":"settings_patch_engines","patch":{"refine":false}}"#, r#"{"command":"settings_patch_engines"}"#] {
+            assert!(serde_json::from_str::<UiCommand>(bad).is_err(), "{bad}");
+        }
         let c: UiCommand = serde_json::from_str(r#"{"command":"history_star","id":"not-a-uuid","starred":true}"#).unwrap();
         let err: String = c.into_core().unwrap_err().into();
         assert!(err.contains("UUID"), "{err}");
@@ -1798,7 +1954,7 @@ mod tests {
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SceneRemove(_)));
         let c: UiCommand = serde_json::from_str(&format!(r#"{{"command":"scenes_reorder","ids":["{hid}"]}}"#)).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::SceneReorder(ids) if ids.len() == 1));
-        // Presets (docs/dictation.md §21): drafts validated here, 试一试 takes exactly one source.
+        // Presets (docs/dictation.md §21): drafts validated here, 试运行 takes exactly one source.
         let c: UiCommand = serde_json::from_str(r#"{"command":"presets_add","preset":{"name":" 周报 ","prompt":" 整理成周报 "}}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::PresetAdd(d) if d.name == "周报" && d.prompt == "整理成周报"));
         let c: UiCommand = serde_json::from_str(r#"{"command":"presets_add","preset":{"name":"","prompt":"x"}}"#).unwrap();
@@ -1816,8 +1972,8 @@ mod tests {
         let c: UiCommand = serde_json::from_str(r#"{"command":"presets_try","id":8,"prompt":" 改写成邮件 \r\n","text":"x"}"#).unwrap();
         assert!(matches!(c.into_core().unwrap(), CoreCommand::PresetTry { trial: PresetTrial::Prompt(p), .. } if p == "改写成邮件"));
         for (json, want) in [
-            (r#"{"command":"presets_try","id":1,"text":"x"}"#.to_owned(), "presets: 试一试需要一个预设或一段预设内容"),
-            (r#"{"command":"presets_try","id":1,"preset":"notes","prompt":"x","text":"x"}"#.to_owned(), "presets: 试一试需要一个预设或一段预设内容"),
+            (r#"{"command":"presets_try","id":1,"text":"x"}"#.to_owned(), "presets: 试运行需要一个预设或一段预设内容"),
+            (r#"{"command":"presets_try","id":1,"preset":"notes","prompt":"x","text":"x"}"#.to_owned(), "presets: 试运行需要一个预设或一段预设内容"),
             (r#"{"command":"presets_try","id":1,"preset":"casual","text":"x"}"#.to_owned(), "presets: 没有名为「casual」的预设"),
             (r#"{"command":"presets_try","id":1,"preset":"notes","text":"  "}"#.to_owned(), "presets: 请输入要试运行的文字"),
             (
@@ -1986,6 +2142,112 @@ mod tests {
         assert!(bridge.model_link(&id, "evil.txt", 0).is_err(), "only the catalogue's files");
         assert!(bridge.model_link("nope", &file, 0).is_err());
         assert!(bridge.model_folder("nope").is_err());
+        bridge.shutdown();
+    }
+
+    /// docs/dictation.md §3.19: a provider's form learns how each of its commands ended — a key the
+    /// store refused and settings that could not be written are the call's error, in the core's
+    /// words, and no `error` event says it a second time.
+    #[tokio::test]
+    async fn a_commit_answers_with_what_the_core_said() {
+        let dir = tempfile::tempdir().unwrap();
+        voltip_core::SettingsStore::new(dir.path())
+            .save(&voltip_core::Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..Default::default() })
+            .unwrap();
+        let store = Arc::new(MemorySecretStore::new());
+        let bridge = Bridge::start(CoreConfig::new(dir.path().to_path_buf()), store.clone()).unwrap();
+        let mut rx = bridge.events();
+        let key = || UiCommand::ProviderKeySet { provider: ProviderId::Groq, kind: ServiceKind::Llm, value: Some("gsk_example_not_a_real_key".into()) };
+        let patch = |change: serde_json::Value| UiCommand::SettingsPatchEngines { patch: serde_json::from_value(change).unwrap() };
+        let engines = || patch(serde_json::json!({ "llm_provider": "groq" }));
+
+        store.set_unavailable(true);
+        let refused = bridge.commit(key(), COMMIT_WAIT).await.unwrap_err();
+        assert!(matches!(&refused, BridgeError::Refused(reason) if reason.contains("secret store unavailable")), "{refused}");
+        store.set_unavailable(false);
+        bridge.commit(key(), COMMIT_WAIT).await.unwrap();
+        assert!(store.get("provider-key.groq").unwrap().is_some());
+
+        let blocked = dir.path().join("settings.json.tmp");
+        std::fs::create_dir(&blocked).unwrap();
+        let refused = bridge.commit(engines(), COMMIT_WAIT).await.unwrap_err();
+        assert!(refused.to_string().starts_with("settings: "), "{refused}");
+        assert_ne!(bridge.state().settings.engines.llm_provider, ProviderId::Groq);
+        std::fs::remove_dir(&blocked).unwrap();
+        bridge.commit(engines(), COMMIT_WAIT).await.unwrap();
+
+        // A form names what it changes: what another window saved meanwhile stays, and a form that
+        // changed nothing is answered as well.
+        bridge.commit(patch(serde_json::json!({ "language": "ja" })), COMMIT_WAIT).await.unwrap();
+        bridge.commit(patch(serde_json::json!({ "refine_enabled": false })), COMMIT_WAIT).await.unwrap();
+        bridge.commit(patch(serde_json::json!({})), COMMIT_WAIT).await.unwrap();
+        let saved = voltip_core::SettingsStore::new(dir.path()).load().unwrap().engines;
+        assert_eq!(
+            saved,
+            EngineSettings {
+                llm_provider: ProviderId::Groq,
+                language: Some("ja".into()),
+                refine_enabled: false,
+                ..voltip_core::dictation::fakes::fake_engines()
+            }
+        );
+
+        // A command with an answer of its own, or none worth waiting for, is not one of these; nor is
+        // the whole block, which would undo another window's change.
+        let whole = UiCommand::SettingsSetEngines { engines: voltip_core::dictation::fakes::fake_engines() };
+        for cmd in [UiCommand::HistoryClear, whole] {
+            assert!(matches!(bridge.commit(cmd, COMMIT_WAIT).await, Err(BridgeError::BadArgument(_))));
+        }
+        // The first `error` event is the one of a command nobody waits for.
+        let bad = EngineSettings { local_threads: Some(0), ..voltip_core::dictation::fakes::fake_engines() };
+        bridge.dispatch(UiCommand::SettingsSetEngines { engines: bad }).unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                if let UiEvent::Error { message, .. } = rx.recv().await.unwrap() {
+                    return message;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert!(first.contains("local_threads"), "{first}");
+        bridge.shutdown();
+    }
+
+    /// A keychain that is still asking the user when the wait ends was reported as a refusal, and a
+    /// form told that nothing was saved while the key went in a moment later. No answer in time has
+    /// an error of its own, which the interface knows by its first word; so does a command that
+    /// found the core's queue full and never got in.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn regression_a_commit_nobody_answered_in_time_is_unanswered_not_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        voltip_core::SettingsStore::new(dir.path())
+            .save(&voltip_core::Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..Default::default() })
+            .unwrap();
+        let store = Arc::new(MemorySecretStore::new());
+        let bridge = Bridge::start(CoreConfig::new(dir.path().to_path_buf()), store.clone()).unwrap();
+        let within = Duration::from_millis(200);
+        let key = || UiCommand::ProviderKeySet { provider: ProviderId::Groq, kind: ServiceKind::Llm, value: Some("gsk_example_not_a_real_key".into()) };
+
+        store.set_held(true);
+        let waited = bridge.commit(key(), within).await.unwrap_err();
+        assert!(matches!(waited, BridgeError::Unanswered), "{waited}");
+        assert_eq!(waited.to_string(), "unanswered: 保存没有在规定时间内完成");
+        assert!(store.get("provider-key.groq").unwrap().is_none(), "the store has not answered yet");
+        while bridge.dispatch(UiCommand::RefineRetiredClose).is_ok() {}
+        let queued = tokio::time::timeout(Duration::from_secs(10), bridge.commit(key(), within)).await.expect("the wait covers a full queue").unwrap_err();
+        assert!(matches!(queued, BridgeError::Unanswered), "{queued}");
+
+        // The first command still ends well: its result was unknown, not a refusal.
+        store.set_held(false);
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while store.get("provider-key.groq").unwrap().is_none() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the key is saved after all");
+        bridge.commit(key(), COMMIT_WAIT).await.unwrap();
         bridge.shutdown();
     }
 
@@ -2475,6 +2737,7 @@ mod tests {
             let _ = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await;
         }
         assert_eq!(bridge.recent_apps().unwrap(), vec![AppRef { id: "code".into(), name: "Code".into() }]);
+        assert!(bridge.app_icons(&["code".to_owned()]).unwrap().is_empty(), "a shell without the system's lookup");
         // The take is in the database the queries read, as the core's event said.
         let state = bridge.state();
         assert_eq!(state.history_total, 1);
@@ -2760,7 +3023,7 @@ mod tests {
         let mut refused = false;
         for _ in 0..20 {
             let ev = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap();
-            if matches!(ev, UiEvent::Error { ref message } if message.contains("本地模型不可用")) {
+            if matches!(ev, UiEvent::Error { ref message, .. } if message.contains("本地模型不可用")) {
                 refused = true;
                 break;
             }

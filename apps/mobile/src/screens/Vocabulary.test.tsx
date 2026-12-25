@@ -13,24 +13,24 @@ describe("the phone's dictionary", () => {
     const { backend } = renderApp({ initialScreen: "dictionary" });
     const page = await screen.findByTestId("phone-dictionary");
     expect(screen.getByRole("heading", { name: "个人词典", level: 1 })).toBeInTheDocument();
-    expect(within(page).getByText("暂无词条。")).toBeInTheDocument();
+    expect(within(page).getByText("暂无词条")).toBeInTheDocument();
 
-    await user.click(within(page).getByRole("button", { name: "新建词条" }));
-    let dialog = screen.getByRole("dialog", { name: "新建词条" });
+    await user.click(within(page).getByRole("button", { name: "添加词条" }));
+    let dialog = screen.getByRole("dialog", { name: "添加词条" });
     await user.type(within(dialog).getByLabelText("正确写法"), "Voltip");
-    await user.type(within(dialog).getByLabelText("曾听成"), "伏特, 沃尔提");
+    await user.type(within(dialog).getByLabelText("可能被听成"), "伏特, 沃尔提");
     await user.click(within(dialog).getByRole("button", { name: "保存" }));
     await waitFor(() => {
       expect(backend.peek().dictionary.map((e) => [e.term, e.heard_as, e.enabled])).toEqual([
         ["Voltip", ["伏特", "沃尔提"], true],
       ]);
     });
-    expect(screen.queryByRole("dialog", { name: "新建词条" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "添加词条" })).toBeNull();
     expect(within(page).getByText("伏特 · 沃尔提")).toBeInTheDocument();
 
     // The same spelling again: the desktop's instant check, and no save.
-    await user.click(within(page).getByRole("button", { name: "新建词条" }));
-    dialog = screen.getByRole("dialog", { name: "新建词条" });
+    await user.click(within(page).getByRole("button", { name: "添加词条" }));
+    dialog = screen.getByRole("dialog", { name: "添加词条" });
     await user.type(within(dialog).getByLabelText("正确写法"), "voltip");
     expect(within(dialog).getByText("词典里已有这个写法")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "保存" })).toBeDisabled();
@@ -117,8 +117,8 @@ describe("the phone's dictionary", () => {
     const { backend } = renderApp({ initialScreen: "dictionary" });
     const page = await screen.findByTestId("phone-dictionary");
     vi.spyOn(backend, "invoke").mockRejectedValueOnce(new Error("dictionary: 词条太多"));
-    await user.click(within(page).getByRole("button", { name: "新建词条" }));
-    const dialog = screen.getByRole("dialog", { name: "新建词条" });
+    await user.click(within(page).getByRole("button", { name: "添加词条" }));
+    const dialog = screen.getByRole("dialog", { name: "添加词条" });
     await user.type(within(dialog).getByLabelText("正确写法"), "Voltip");
     await user.click(within(dialog).getByRole("button", { name: "保存" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("词条太多");
@@ -139,7 +139,7 @@ describe("the phone's rules", () => {
     await user.type(within(dialog).getByLabelText("名称"), "去掉嗯");
     await user.type(within(dialog).getByLabelText("匹配"), "嗯");
     expect(await within(dialog).findByText("✓ 规则有效")).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText("试一试"), "嗯你好");
+    await user.type(within(dialog).getByLabelText("试运行"), "嗯你好");
     // The core is asked again once the typing pauses: the draft rule takes the 嗯 out.
     await waitFor(() => {
       expect(within(dialog).getByTestId("rule-test-result")).toHaveTextContent("你好");
@@ -176,7 +176,7 @@ describe("the phone's rules", () => {
     await user.click(within(page).getByRole("button", { name: "新建规则" }));
     const dialog = screen.getByRole("dialog", { name: "新建规则" });
     await user.type(within(dialog).getByLabelText("名称"), "括号");
-    await user.click(within(dialog).getByRole("radio", { name: "正则" }));
+    await user.click(within(dialog).getByRole("radio", { name: "正则表达式" }));
     await user.type(within(dialog).getByLabelText("匹配"), "(");
     await waitFor(() => {
       expect(within(dialog).getByTestId("rule-status")).toHaveClass("text-danger");
@@ -189,8 +189,8 @@ describe("the phone's rules", () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ initialScreen: "rules" });
     const page = await screen.findByTestId("phone-rules");
-    await user.click(within(page).getByRole("button", { name: "导入 TOML" }));
-    const dialog = screen.getByRole("dialog", { name: "导入 TOML" });
+    await user.click(within(page).getByRole("button", { name: "导入规则" }));
+    const dialog = screen.getByRole("dialog", { name: "导入规则" });
     const toml =
       'version = 1\n\n[[rule]]\nname = "句号"\nkind = "literal"\npattern = "。。"\nreplacement = "。"\n';
     await user.click(within(dialog).getByLabelText("TOML 文本"));
@@ -201,8 +201,8 @@ describe("the phone's rules", () => {
     });
     expect(await screen.findByText("已导入 · 合并")).toBeInTheDocument();
 
-    await user.click(within(page).getByRole("button", { name: "导出 TOML" }));
-    const exported = await screen.findByRole("dialog", { name: "导出 TOML" });
+    await user.click(within(page).getByRole("button", { name: "导出规则" }));
+    const exported = await screen.findByRole("dialog", { name: "导出规则" });
     const text = within(exported).getByTestId("rules-export-text");
     expect(text).toHaveValue(await backend.rulesExport());
     await user.click(within(exported).getByRole("button", { name: "复制" }));
@@ -259,10 +259,10 @@ describe("the phone's rules", () => {
     expect(await screen.findByText("出错了 · 改不了")).toBeInTheDocument();
 
     vi.spyOn(backend, "rulesExport").mockRejectedValueOnce(new Error("rules: 导不出"));
-    await user.click(within(page).getByRole("button", { name: "导出 TOML" }));
+    await user.click(within(page).getByRole("button", { name: "导出规则" }));
     expect(await screen.findByText("导出失败：导不出")).toBeInTheDocument();
-    await user.click(within(page).getByRole("button", { name: "导出 TOML" }));
-    const exported = await screen.findByRole("dialog", { name: "导出 TOML" });
+    await user.click(within(page).getByRole("button", { name: "导出规则" }));
+    const exported = await screen.findByRole("dialog", { name: "导出规则" });
     vi.spyOn(backend, "pasteText").mockResolvedValueOnce({ kind: "failed", reason: "inject" });
     await user.click(within(exported).getByRole("button", { name: "复制" }));
     expect(await screen.findByText("复制失败")).toBeInTheDocument();

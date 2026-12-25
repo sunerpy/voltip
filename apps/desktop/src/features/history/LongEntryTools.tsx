@@ -1,5 +1,4 @@
 import {
-  BUILTIN_PRESETS,
   type ExportFormat,
   type HistoryEntry,
   SEGMENT_TEXTS,
@@ -7,6 +6,7 @@ import {
   hasPolishedSegments,
   presetLabel,
   stem,
+  listedPresets,
 } from "@voltip/shared";
 import {
   Button,
@@ -20,12 +20,13 @@ import {
 } from "@voltip/ui";
 import { useState } from "react";
 import { useShell } from "../../app/shell-context";
+import { PolishSetupButton } from "./PolishSetup";
 
 // Moved to `@voltip/ui` (packages/ui/src/features/history/useHistoryProcess.ts), shared with the
 // phone's history.
 export { type ProcessView, exportName, isLongEntry, useHistoryProcess } from "@voltip/ui";
 
-/** 用 AI 预设处理 and the two exports of a long entry (docs/dictation.md §22). An imported file's
+/** 用润色预设处理 and the two exports of a long entry (docs/dictation.md §22). An imported file's
  *  exports take its name, and its subtitles carry the polished text or what was recognised (§31). */
 export function LongEntryTools({
   entry,
@@ -37,7 +38,7 @@ export function LongEntryTools({
   const shell = useShell();
   const { backend } = useBackend();
   const { t, locale } = useI18n();
-  const { settings, presets } = useUiState();
+  const { settings, presets, engines } = useUiState();
   const [preset, setPreset] = useState<string>(settings.engines.refine_preset);
   const [subtitles, setSubtitles] = useState<SegmentText>("refined");
   const polished = hasPolishedSegments(entry);
@@ -46,7 +47,10 @@ export function LongEntryTools({
   const running = view.state === "running";
   const hasSegments = (entry.segments ?? []).some((s) => s.text.trim().length > 0);
   const options = [
-    ...BUILTIN_PRESETS.map((id) => ({ value: id, label: presetLabel(id, presets, locale) })),
+    ...listedPresets(settings.engines.refine_preset, preset).map((id) => ({
+      value: id,
+      label: presetLabel(id, presets, locale),
+    })),
     ...presets.map((p) => ({ value: p.id, label: p.name })),
   ];
   const save = async (format: ExportFormat) => {
@@ -67,9 +71,11 @@ export function LongEntryTools({
     );
   };
   return (
-    <div className="flex flex-col gap-3 rounded-10 hairline p-3" data-testid="history-long-tools">
+    <div
+      className="flex flex-col gap-3 rounded-inner hairline p-3"
+      data-testid="history-long-tools">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] font-medium text-fg">{t("history.long.title")}</span>
+        <span className="text-body font-medium text-fg">{t("history.long.title")}</span>
         <Select
           aria-label={t("history.long.preset")}
           size="sm"
@@ -107,24 +113,34 @@ export function LongEntryTools({
             size={2}
             className="w-[160px]"
           />
-          <span className="mono text-[11px] text-fg-muted">
+          <span className="tabular-nums text-caption text-fg-muted">
             {t("history.long.running", { done: view.done, total: view.total })}
           </span>
         </div>
       )}
       {view.state === "failed" && (
-        <p className="text-[12px] text-danger" data-testid="history-long-failed">
+        <p className="text-aux text-danger" data-testid="history-long-failed">
           {t("history.long.failed", { reason: view.reason })}
         </p>
       )}
       {view.state === "cancelled" && (
-        <p className="text-[12px] text-fg-muted" data-testid="history-long-cancelled">
+        <p className="text-aux text-fg-muted" data-testid="history-long-cancelled">
           {t("history.long.cancelled")}
         </p>
       )}
-      <p className="text-[11px] leading-4 text-fg-subtle">
+      {!engines.refine_ready && (
+        // docs/dictation.md §3.19: every preset is an AI service's work, whether the takes are
+        // polished or not.
+        <div
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-control bg-warning-soft px-3 py-2 text-aux leading-normal text-warning"
+          data-testid="history-long-setup">
+          <span className="min-w-0 flex-1">{t("history.long.needsService")}</span>
+          <PolishSetupButton testId="history-long-configure" />
+        </div>
+      )}
+      <p className="text-caption leading-normal text-fg-subtle">
         {t("history.long.note")}
-        {settings.engines.llm_provider === "builtin" && ` ${t("history.long.builtinNote")}`}
+        {engines.llm_provider === "builtin" && ` ${t("history.long.builtinNote")}`}
       </p>
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
         {polished && (
@@ -161,7 +177,7 @@ export function LongEntryTools({
           {t("history.long.exportTxt")}
         </Button>
         {processed !== undefined && (
-          <span className="text-[11px] text-fg-muted" data-testid="history-export-txt-note">
+          <span className="text-caption text-fg-muted" data-testid="history-export-txt-note">
             {t("history.long.txtUsesProcessed")}
           </span>
         )}

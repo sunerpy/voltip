@@ -1,4 +1,4 @@
-import type { HistoryEntry, HistoryFilter } from "@voltip/shared";
+import { type HistoryEntry, type HistoryFilter, historyChoice } from "@voltip/shared";
 import { MOCK_ASR_MS, MOCK_MIC_READY_MS, MOCK_REFINE_MS, MockBackend } from "@voltip/shared/mock";
 import { BackendProvider } from "@voltip/ui";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -48,7 +48,7 @@ function mount(
   initialProps: Props = { filter: "all", search: "", size: 50 },
 ) {
   return renderHook(
-    ({ filter, search, size }: Props) => useHistoryPages(filter, search, NOW, size),
+    ({ filter, search, size }: Props) => useHistoryPages(historyChoice(filter), search, NOW, size),
     { wrapper: wrap(backend), initialProps },
   );
 }
@@ -165,10 +165,13 @@ describe("useHistoryPages (the desktop history page, user request 2026-10-13)", 
       expect(result.current.settled).toBe(true);
     });
     await at(3);
-    const tomorrow = renderHook(({ now }: { now: number }) => useHistoryPages("all", "", now, 50), {
-      wrapper: wrap(backend),
-      initialProps: { now: NOW },
-    });
+    const tomorrow = renderHook(
+      ({ now }: { now: number }) => useHistoryPages(historyChoice("all"), "", now, 50),
+      {
+        wrapper: wrap(backend),
+        initialProps: { now: NOW },
+      },
+    );
     await waitFor(() => {
       expect(tomorrow.result.current.settled).toBe(true);
     });
@@ -223,7 +226,7 @@ describe("useHistoryPages (the desktop history page, user request 2026-10-13)", 
     let recording = false;
     const { result } = renderHook(
       () => {
-        const pages = useHistoryPages("all", "", NOW, 50);
+        const pages = useHistoryPages(historyChoice("all"), "", NOW, 50);
         if (recording) shown.push(pages.entries.length);
         return pages;
       },

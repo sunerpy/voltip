@@ -189,7 +189,7 @@ describe("the phone's history", () => {
     expect(entry.getByTestId("phone-entry-text")).toHaveTextContent("用 Voltip 听写。");
     await user.click(entry.getByRole("button", { name: "复制" }));
     await waitFor(() => expect(backend.phoneClipboard).toBe("用 Voltip 听写。"));
-    await user.click(entry.getByRole("radio", { name: "插入文本" }));
+    await user.click(entry.getByRole("radio", { name: "结果" }));
     expect(entry.getByTestId("phone-entry-text")).toHaveTextContent(long.text);
     backend.destroy();
   });
@@ -293,7 +293,7 @@ describe("the phone's history", () => {
       { timeout: 5000 },
     );
     await user.click(within(entry).getByRole("radio", { name: "处理后" }));
-    expect(within(entry).getByText(/由「要点纪要」处理/)).toBeInTheDocument();
+    expect(within(entry).getByText(/由「要点整理」处理/)).toBeInTheDocument();
     expect(within(tools).getByText("导出文本时使用处理后文本。")).toBeInTheDocument();
 
     await user.click(within(tools).getByRole("button", { name: "分享字幕（SRT）" }));

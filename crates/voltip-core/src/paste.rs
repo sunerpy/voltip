@@ -10,6 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::dictation::{ForegroundApp, ForegroundProbe, Injection, Injector, Via};
+use crate::logged;
 
 /// Most characters a paste hands to the injector.
 pub const MAX_PASTE_TEXT_CHARS: usize = 50_000;
@@ -92,7 +93,7 @@ pub fn paste_blocking(injector: &dyn Injector, probe: Option<&dyn ForegroundProb
     let copy = |reason| match injector.copy(text) {
         Ok(()) => PasteOutcome::Copied { reason },
         Err(e) => {
-            tracing::warn!(error = %e, "the paste could not copy either");
+            tracing::warn!(failure = %logged::failure(&e), "the paste could not copy either");
             PasteOutcome::Failed { reason: PasteFailure::Inject }
         }
     };
@@ -114,11 +115,11 @@ pub fn paste_blocking(injector: &dyn Injector, probe: Option<&dyn ForegroundProb
         Ok(Injection { via: Via::Paste, .. }) => PasteOutcome::Pasted,
         Ok(Injection { via: Via::Clipboard, note: None }) => PasteOutcome::Copied { reason: CopyReason::ClipboardOnly },
         Ok(Injection { via: Via::Clipboard, note: Some(note) }) => {
-            tracing::info!(reason = %note.detail, code = ?note.code, "the paste fell back to the clipboard");
+            tracing::info!(note = %logged::note(&note), "the paste fell back to the clipboard");
             PasteOutcome::Copied { reason: CopyReason::PasteFailed }
         }
         Err(e) => {
-            tracing::warn!(error = %e, "the paste failed");
+            tracing::warn!(failure = %logged::failure(&e), "the paste failed");
             PasteOutcome::Failed { reason: PasteFailure::Inject }
         }
     }
@@ -158,6 +159,9 @@ mod tests {
         assert!(!same_target(&app("notepad", Some(7)), &app("notepad", Some(8))), "another window of the same app");
         assert!(!same_target(&app("notepad", Some(7)), &app("code", Some(7))));
         assert!(same_target(&app("notepad", None), &app("notepad", Some(8))), "one side names no window: the app decides");
+        // The first take into an application may start before the system has told its name (§18.2).
+        let named = ForegroundApp { name: "记事本".into(), ..app("notepad", Some(7)) };
+        assert!(same_target(&app("notepad", Some(7)), &named), "the name does not tell two applications apart");
     }
 
     #[test]

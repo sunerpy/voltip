@@ -54,6 +54,7 @@ if [ "$1 $2" = "dump xmltree" ]; then
   # match must not fail the check. The app's activity follows the device (-1 = unspecified);
   # FAKE_ACTIVITY adds the attributes of another one.
   echo "        A: http://schemas.android.com/apk/res/android:extractNativeLibs(0x010104ea)=$FAKE_EXTRACT"
+  echo "        A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=$FAKE_BACKUP"
   echo "          E: activity (line=85)"
   echo "            A: http://schemas.android.com/apk/res/android:screenOrientation(0x0101001e)=-1"
   if [ -n "${FAKE_ACTIVITY:-}" ]; then
@@ -117,6 +118,7 @@ class AndroidPackages(unittest.TestCase):
             "FAKE_VERSION": VERSION,
             "FAKE_CODE": "46",
             "FAKE_EXTRACT": "true",
+            "FAKE_BACKUP": "false",
         }
 
     def package(
@@ -221,6 +223,13 @@ class AndroidPackages(unittest.TestCase):
                 result = self.run_script(CHECK, apk, aab, DIGEST, VERSION)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("the AAB has no R8 map", result.stderr)
+
+    def test_the_history_stays_out_of_the_systems_cloud_backup(self) -> None:
+        apk, aab = self.signed()
+        self.env["FAKE_BACKUP"] = "true"
+        result = self.run_script(CHECK, apk, aab, DIGEST, VERSION)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("may back the app's data up to the cloud", result.stderr)
 
     def test_no_activity_may_hold_an_orientation_or_limit_its_size(self) -> None:
         # Play's Android 16 notice (2026-10-28): the app's own activity was portrait (app.json) and

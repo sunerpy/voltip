@@ -14,6 +14,7 @@ use crate::dictation::long::{self, EnergySegmenter, RATE, SEGMENT_ATTEMPTS};
 use crate::dictation::{AsrNote, OutputMode, RefineFailure, RefineHints, Segment, Segmenter, SegmenterFactory, TakeClients, TakeKind, Via, steps};
 use crate::engines::ChineseScript;
 use crate::history::{HistoryEntry, ImportedFile, Outcome as Delivered};
+use crate::logged;
 use crate::models::CancelToken;
 use crate::presets::TakePreset;
 use crate::usage::{AsrCall, UsageOrigin};
@@ -174,7 +175,7 @@ pub async fn run(job: Job, mut partial: Partial, report: Report) -> Outcome {
                     break;
                 }
                 Err(e) => {
-                    tracing::warn!(start, end, error = %e, "a segment of an imported file was not recognised");
+                    tracing::warn!(start, end, failure = %logged::failure(&e), "a segment of an imported file was not recognised");
                     failed = Some(e);
                 }
             }
@@ -221,7 +222,7 @@ pub async fn run(job: Job, mut partial: Partial, report: Report) -> Outcome {
                 return Outcome::Cancelled;
             }
             let clean = tokio::select! {
-                clean = steps::run_refine(refiner.as_ref(), text, &hints) => clean,
+                clean = steps::run_refine(refiner.as_ref(), text, &hints, script) => clean,
                 () = cancel.cancelled() => return Outcome::Cancelled,
             };
             polish.ms += clean.refine_ms.unwrap_or(0);
@@ -295,6 +296,7 @@ pub async fn run(job: Job, mut partial: Partial, report: Report) -> Outcome {
         app: None,
         scene: None,
         preset: refined.then(|| TakePreset::default().to_ref()),
+        output_language: None,
         origin: None,
         processed: None,
         corrected: None,
@@ -410,7 +412,7 @@ mod tests {
 
     use super::*;
     use crate::dictation::fakes::{FakeMediaDecoder, FakeTranscriber, FixedSegmenterFactory};
-    use crate::dictation::{DictationError, RefineHints, Refined, Refiner, Transcriber, Via};
+    use crate::dictation::{Asked, DictationError, RefineHints, Refined, Refiner, Transcriber, Via};
     use crate::history::{ImportedFile, Outcome as Delivered};
     use crate::import::{ImportFailure, MediaError};
     use crate::presets::TakePreset;
@@ -453,6 +455,10 @@ mod tests {
 
         async fn edit(&self, _selection: &str, _instruction: &str, _hints: &RefineHints) -> Result<Refined, DictationError> {
             unreachable!("an import never edits")
+        }
+
+        async fn ask(&self, _question: &str, _selection: Option<&str>, _hints: &RefineHints) -> Result<Asked, DictationError> {
+            unreachable!("an import never asks")
         }
     }
 

@@ -1,120 +1,114 @@
 {
  "calls": {
-  "calls": 688,
+  "calls": 1608,
   "models": {
    "openai.gpt-oss-120b-1:0": {
-    "calls": 258,
+    "calls": 603,
     "failed": 0,
-    "input_tokens": 193281,
-    "output_tokens": 24755,
-    "usd": 0.0438
+    "input_tokens": 707127,
+    "output_tokens": 67196,
+    "usd": 0.1464
    },
    "openai.gpt-oss-20b-1:0": {
-    "calls": 258,
+    "calls": 603,
     "failed": 0,
-    "input_tokens": 193281,
-    "output_tokens": 19807,
-    "usd": 0.0195
+    "input_tokens": 707127,
+    "output_tokens": 58037,
+    "usd": 0.0669
    },
    "us.anthropic.claude-opus-5-5": {
-    "calls": 172,
+    "calls": 402,
     "failed": 0,
-    "input_tokens": 194810,
-    "output_tokens": 78108,
-    "usd": 2.3414
+    "input_tokens": 478100,
+    "output_tokens": 210228,
+    "usd": 6.117
    }
   },
-  "usd": 2.4047
+  "usd": 6.3303
  },
- "commit": "f909b3355a64bd21a16402bb84d630e194286aed+dirty",
+ "commit": "eb289149ead07af1815828968051da5e77f3458d+dirty",
  "digests": {
-  "preset:chat": "ce36773bb6deede5059238539110198b81fc40d5e778c3a492fa95bfd41534e4",
-  "preset:formal": "a1c57fba35942dae371abff74866c164b237a07e01c04f142d9501e571012f78",
-  "preset:intent": "2da1a8438e4ac7461d7fa690e69fbfd86392a21bce10fcb4c5ee7c59c022f96a",
-  "preset:notes": "df05cd4ceb9b56066642f35cc044d94945a776ea54f6fa8e0493fc3423503447",
-  "preset:prompt": "ca625199ebea1f8261d5e403c5978f1b3f5c22f15fe67525343248364fa59247",
-  "preset:proofread": "58ff51f7e3963a3466fbe4d06dbd5d3b822e7d6e95afac7dbdfb38f4ce4fc56a",
+  "preset:chat": "dcdb07bbd055ba77dcf9776d6146612a4a4c6e633241192a46f9ab7e64e6b898",
+  "preset:formal": "573f523c5211c4d83a2028acdf8c2015b381bacd9ca229b17bb1d883b27509d3",
+  "preset:notes": "dbe4f1e7ad876f471bccc9bf76265ccd3c41ed14152326ae0c7283e4a0d75669",
+  "preset:prompt": "f87fc6c7684358064d072cb93234088c0710e4c7b15d9f9166e9d8c05f63d7ef",
+  "preset:proofread": "12229bc9835792984312f3720f561dcc1b126f39741973f9ae4166ed6327c0ac",
   "preset:punctuation": "24122ac7511b84153c849c091f1ed947fead9ec53404258b0666ca948720cddf",
-  "preset:translate": "3dc5fb32ae64b8388138486f1012edeb2427ba1a1f23bee63185dc756ec82015",
-  "scene:academic": "d9946a40f4d75f2a432e31e40d0b673073ff0e7f16070e65e235f755df7f215a",
-  "scene:coding": "3268a378539d2fe04d81588595ef6605046abacde9014689470055e6aeb02f1d",
-  "scene:finance": "a9ac1bc871b0295a576873126b385772ed92be99b9e677bfb81c8572a6084b0c",
-  "scene:legal": "8019b5e6a41577db13a06ebdd39e6a1fce453f01473dcbb092c0139c987ea872",
-  "scene:medical": "c701b69128b0602294af92b9a12a9cd9c48d788264ba973003e6e48c79f5ad72",
-  "scene:office": "ba409ac0010bbd71ce8386668e8d919fcad5e9311996560ba7d335f3b36b3260"
+  "preset:translate": "55e2a9d108393167aa222bf9637457b076ab2223b0082eb4897f9800e4e1ccfb",
+  "scene:academic": "e598ab523451ec6965f650c093a20937855b52591136c644538593cd732b8271",
+  "scene:coding": "67400f3fab6d98edb0b51a3b37ff222ed5bc6535397303b83229c4db42256607",
+  "scene:finance": "98f4e96c9db0c2be30ea934cebc846665573fc731c45709eb1476d3f70d86bea",
+  "scene:legal": "769f8803770629dc67298c4fce33accf2c64e6520c008abbdc6de8b3303267b7",
+  "scene:medical": "342afdcf777dc31f40c7a261a7a331cab7c6691e7cac5edf839d7c3c90b94ffa",
+  "scene:office": "dc5f68739599546539bd7848a8d1b1bdb85e0bc15dc742dd436bc38ffd881a43"
  },
- "generated_at": "2026-11-07",
+ "generated_at": "2026-12-24",
  "judge": {
   "effort": "medium",
   "model": "us.anthropic.claude-opus-5-5"
  },
  "ledger": {
-  "calls": 2656,
+  "calls": 1608,
   "models": {
    "openai.gpt-oss-120b-1:0": {
-    "calls": 1016,
+    "calls": 603,
     "failed": 0,
-    "input_tokens": 939614,
-    "output_tokens": 98293,
-    "usd": 0.1999
+    "input_tokens": 707127,
+    "output_tokens": 67196,
+    "usd": 0.1464
    },
    "openai.gpt-oss-20b-1:0": {
-    "calls": 1014,
+    "calls": 603,
     "failed": 0,
-    "input_tokens": 938037,
-    "output_tokens": 78339,
-    "usd": 0.0892
+    "input_tokens": 707127,
+    "output_tokens": 58037,
+    "usd": 0.0669
    },
    "us.anthropic.claude-opus-5-5": {
-    "calls": 626,
+    "calls": 402,
     "failed": 0,
-    "input_tokens": 711952,
-    "output_tokens": 294611,
-    "usd": 8.74
+    "input_tokens": 478100,
+    "output_tokens": 210228,
+    "usd": 6.117
    }
   },
-  "usd": 9.0291
+  "usd": 6.3303
  },
  "lengths": [
   {
-   "chars": 685,
+   "chars": 1046,
    "limit": 4000,
    "unit": "preset:proofread"
   },
   {
-   "chars": 1357,
+   "chars": 1743,
    "limit": 4000,
    "unit": "preset:prompt"
   },
   {
-   "chars": 331,
+   "chars": 921,
    "limit": 4000,
-   "unit": "preset:intent"
+   "unit": "preset:notes"
   },
   {
-   "chars": 281,
+   "chars": 541,
+   "limit": 4000,
+   "unit": "preset:formal"
+  },
+  {
+   "chars": 320,
    "limit": 4000,
    "unit": "preset:chat"
   },
   {
-   "chars": 308,
+   "chars": 485,
    "limit": 4000,
    "unit": "preset:translate"
-  },
-  {
-   "chars": 322,
-   "limit": 4000,
-   "unit": "preset:notes"
   },
   {
    "chars": 192,
    "limit": 4000,
    "unit": "preset:punctuation"
-  },
-  {
-   "chars": 226,
-   "limit": 4000,
-   "unit": "preset:formal"
   },
   {
    "chars": 38,
@@ -151,7 +145,6 @@
   "120b": "openai.gpt-oss-120b-1:0",
   "20b": "openai.gpt-oss-20b-1:0"
  },
- "note": "提示词为 main 上 f909b335 的版本，即这次修改之前",
  "request_params": {
   "fields": [
    {

@@ -6,6 +6,7 @@ import {
   type BuiltinSceneTerms,
   MAX_SCENES,
   MAX_SCENE_PROMPT_CHARS,
+  OUTPUT_LANGUAGE_SOURCE,
   type Scene,
   type SceneEditorDraft,
   type SceneEditorProblems,
@@ -16,6 +17,7 @@ import {
   sceneEditorProblems,
   sceneLabel,
   sceneLanguageChoices,
+  sceneOutputLanguageChoices,
   sceneOverrideSummary,
   scenePresetChoices,
   scenePromptChars,
@@ -24,12 +26,12 @@ import {
 } from "@voltip/shared";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
-import { Chip, Dialog, IconButton, Portal, Text, TextInput } from "react-native-paper";
+import { Dialog, Portal, Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { FullScreenDialog } from "../ui/FullScreenDialog";
 import {
   EmptyState,
@@ -40,8 +42,10 @@ import {
   Page,
   Section,
   SectionTitle,
+  Tag,
   useAppTheme,
 } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 import { SelectField } from "../ui/Select";
 
 function SceneEditor({ scene, onClose }: { scene?: Scene | undefined; onClose: () => void }) {
@@ -64,6 +68,12 @@ function SceneEditor({ scene, onClose }: { scene?: Scene | undefined; onClose: (
   );
   const shown = (p: SceneEditorProblems[keyof SceneEditorProblems]) =>
     p !== undefined && (attempted || !p.missing) ? p.text : undefined;
+  // docs/dictation.md §21.7: the output language is written by the polish (the desktop's editor
+  // says the same).
+  const polishes =
+    draft.refine === "on" || (draft.refine === "" && state.settings.engines.refine_enabled);
+  const output = draft.outputLanguage.trim();
+  const translationDropped = !polishes && output !== "" && output !== OUTPUT_LANGUAGE_SOURCE;
   const update = (patch: Partial<SceneEditorDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setSaveError(undefined);
@@ -174,6 +184,20 @@ function SceneEditor({ scene, onClose }: { scene?: Scene | undefined; onClose: (
         testID="scene-script"
       />
       <View style={{ gap: 4 }}>
+        <SelectField
+          label={t("sceneEditor.outputLanguage")}
+          value={draft.outputLanguage}
+          options={sceneOutputLanguageChoices(draft.outputLanguage, t)}
+          onChange={(outputLanguage) => update({ outputLanguage })}
+          testID="scene-output-language"
+        />
+        {translationDropped && (
+          <Hint testID="scene-output-language-note">
+            {t("sceneEditor.outputLanguageRefineOff")}
+          </Hint>
+        )}
+      </View>
+      <View style={{ gap: 4 }}>
         <TextInput
           mode="outlined"
           label={t("sceneEditor.prompt")}
@@ -242,11 +266,7 @@ function SceneCard({
         <Text variant="titleMedium" numberOfLines={1} style={{ flexShrink: 1 }}>
           {name}
         </Text>
-        {builtin !== undefined && (
-          <Chip compact mode="outlined" textStyle={{ fontSize: 11 }}>
-            {t("settings.scenes.builtinBadge")}
-          </Chip>
-        )}
+        {builtin !== undefined && <Tag tone="neutral">{t("settings.scenes.builtinBadge")}</Tag>}
         <View style={{ flex: 1 }} />
         <IconButton
           icon="pencil-outline"
@@ -402,9 +422,9 @@ export function Scenes() {
               style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingVertical: 12 }}
               testID="scene-terms-list">
               {viewingTerms.map((term) => (
-                <Chip key={term} compact>
+                <Tag key={term} tone="neutral">
                   {term}
-                </Chip>
+                </Tag>
               ))}
             </View>
           </Dialog.ScrollArea>

@@ -53,7 +53,8 @@ pub struct Stored {
 }
 
 /// The keychain operations [`PerBuildStore`] needs. `service` is the item's service attribute
-/// (`dev.voltip.desktop/voltip.identity.x25519`).
+/// (`dev.voltip.desktop/voltip.identity.x25519`). An error names an item by its service alone:
+/// errors are logged, and the account begins with the name of the computer's user.
 pub trait Keychain: Send + Sync {
     /// The items of `service`, without their values (listing never asks).
     fn items(&self, service: &str) -> Result<Vec<Stored>, IdentityError>;
@@ -209,7 +210,8 @@ impl<K: Keychain> PerBuildStore<K> {
     /// Remove every other copy of `entry`, never asking; one that cannot go stays, unused.
     fn remove_others(&self, entry: &str) {
         for account in self.others(entry) {
-            if let Err(e) = self.keychain.remove(&self.item_service(entry), &account) {
+            let slot = self.slot(entry, account, Ask::Never);
+            if let Err(e) = slot.remove() {
                 tracing::warn!(error = %e, entry, "an older keychain item could not be removed; it stays, unused");
             }
         }
@@ -331,9 +333,7 @@ impl<K: Keychain> Slot for KeychainSlot<'_, K> {
         match self.keychain.read(&self.service, &self.account, self.ask)? {
             Read::Found(value) => Ok(Some(value)),
             Read::Missing => Ok(None),
-            Read::WouldAsk => {
-                Err(IdentityError::StoreUnavailable(format!("the keychain item {} ({}) needs the user's permission", self.service, self.account)))
-            }
+            Read::WouldAsk => Err(IdentityError::StoreUnavailable(format!("the keychain item {} needs the user's permission", self.service))),
         }
     }
 

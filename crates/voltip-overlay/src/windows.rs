@@ -19,6 +19,7 @@
 #![allow(unsafe_code)]
 
 use std::cell::{Cell, RefCell};
+use std::ptr::null_mut;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -28,10 +29,11 @@ use windows_sys::Win32::Graphics::Dwm::{DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BL
 use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GW_HWNDPREV, GW_OWNER, GetClassNameW, GetMessageW,
     GetWindow, GetWindowRect, HWND_TOPMOST, IsIconic, IsWindowVisible, KillTimer, MSG, OBJID_WINDOW, PostThreadMessageW, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SetTimer, SetWindowPos, TranslateMessage, WINEVENT_OUTOFCONTEXT, WM_QUIT,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetTimer, SetWindowPos, TranslateMessage, USER_DEFAULT_SCREEN_DPI, WINEVENT_OUTOFCONTEXT, WM_QUIT,
 };
 
 use crate::contest::{Answer, Contest};
@@ -47,6 +49,25 @@ const MAX_ABOVE: usize = 1024;
 pub fn raise(hwnd: isize) -> bool {
     // SAFETY: plain Win32 call on a window handle; a stale handle makes it fail (0).
     unsafe { SetWindowPos(hwnd as HWND, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) != 0 }
+}
+
+/// Move and size `hwnd` in one step (physical pixels), on a monitor of `scale`, without activating
+/// it or changing what it is above (docs/dictation.md §39.10). The window's own thread. A window
+/// that comes from a monitor of another scale is moved first: tao answers the change of DPI by
+/// scaling the size the window has, which must still be the one it had there. `false` when Windows
+/// refused.
+pub fn place(hwnd: isize, (x, y): (i32, i32), (width, height): (u32, u32), scale: f64) -> bool {
+    let side = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
+    let set = |width: i32, height: i32, flags: u32| {
+        // SAFETY: plain Win32 call on a window handle; a stale handle makes it fail (0).
+        unsafe { SetWindowPos(hwnd as HWND, null_mut(), x, y, width, height, flags | SWP_NOZORDER | SWP_NOACTIVATE) != 0 }
+    };
+    // SAFETY: as above; 0 for a stale handle.
+    let dpi = f64::from(unsafe { GetDpiForWindow(hwnd as HWND) });
+    if (dpi - scale * f64::from(USER_DEFAULT_SCREEN_DPI)).abs() >= 1.0 && !set(0, 0, SWP_NOSIZE) {
+        return false;
+    }
+    set(side(width), side(height), 0)
 }
 
 /// Give `hwnd` its transparency again (docs/dictation.md §37, issue #287): the blur-behind with an

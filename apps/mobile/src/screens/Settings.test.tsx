@@ -34,7 +34,7 @@ describe("the phone's settings", () => {
     expect(within(settings).queryByTestId("settings-devices")).toBeNull();
     for (const [row, heading] of [
       ["settings-speech", "语音模型"],
-      ["settings-ai", "AI 模型与预设"],
+      ["settings-ai", "润色与问答模型、预设"],
       ["settings-appearance", "外观与语言"],
       ["settings-recording", "录音"],
       ["settings-about", "关于 Voltip"],
@@ -75,9 +75,14 @@ describe("the phone's settings", () => {
     await user.click(within(await openSettings(user)).getByTestId("settings-speech"));
     const page = screen.getByTestId("phone-speech");
     const cards = within(page).getByRole("list", { name: "语音识别服务商" });
-    expect(within(cards).queryByTestId("provider-asr-local")).toBeNull();
+    expect(within(page).queryByTestId("provider-asr-local")).toBeNull();
     expect(within(cards).getByTestId("provider-asr-builtin")).toBeInTheDocument();
-    expect(within(cards).getByTestId("provider-asr-groq")).toBeInTheDocument();
+    // One nobody set up is in the list of the others.
+    expect(
+      within(within(page).getByRole("list", { name: "更多服务商" })).getByTestId(
+        "provider-asr-groq",
+      ),
+    ).toBeInTheDocument();
     await chooseOption(user, selectTrigger("识别语言", page), "en");
     await waitFor(() => {
       expect(backend.peek().settings.engines.language).toBe("en");
@@ -108,12 +113,12 @@ describe("the phone's settings", () => {
     });
     // docs/dictation.md §3.5: the clean-up's fallback models, as on the desktop.
     expect(within(page).getByTestId("fallback-llm")).toBeInTheDocument();
-    await user.click(within(page).getByRole("switch", { name: "额度用完后改用其他模型" }));
+    await user.click(within(page).getByRole("switch", { name: "额度用完后改用备用模型" }));
     await waitFor(() => {
       expect(backend.peek().settings.engines.llm_fallback?.enabled).toBe(true);
     });
     await user.click(screen.getByRole("button", { name: "返回" }));
-    expect(screen.getByTestId("settings-ai")).toHaveTextContent("未开启 AI 润色");
+    expect(screen.getByTestId("settings-ai")).toHaveTextContent("AI 润色 已关闭");
     backend.destroy();
   });
 
@@ -142,14 +147,14 @@ describe("the phone's settings", () => {
       "当前：内置服务 · Qwen3-ASR-1.7B",
     );
     expect(within(speech).getByTestId("privacy-asr")).toHaveTextContent(
-      "音频发送到内置服务；额度用完时改发给Groq",
+      "音频发送到内置服务；额度用完时改发给 Groq",
     );
     act(() => {
       backend.simulateQuotaExhausted("asr", Date.now() + 86_400_000);
     });
     await waitFor(() => {
       expect(within(speech).getByTestId("current-asr")).toHaveTextContent(
-        "当前：Groq · whisper-large-v3（候补）",
+        "当前：Groq · whisper-large-v3（备用）",
       );
     });
     await user.click(screen.getByRole("button", { name: "返回" }));
@@ -174,7 +179,7 @@ describe("the phone's settings", () => {
     const user = userEvent.setup();
     const { backend } = renderApp();
     await user.click(within(await openSettings(user)).getByTestId("settings-appearance"));
-    const languages = screen.getByRole("radiogroup", { name: "语言" });
+    const languages = screen.getByRole("radiogroup", { name: "界面语言" });
     expect(languages).toHaveClass("grid-cols-2");
     expect(
       within(languages)
@@ -210,13 +215,19 @@ describe("the phone's settings", () => {
     await waitFor(() => {
       expect(backend.peek().settings.locale).toBe("zh-cn");
     });
-    // Following the system greys the tiles out; off again, a tile chooses the theme.
+    // Following the system, a pair is chosen; off again, a tile chooses the theme.
     expect(backend.peek().settings.follow_system_theme).toBe(false);
-    await user.click(within(page).getByRole("switch"));
+    // The switch is named whether it is on or off: a screen reader read only 「开关，关」 before.
+    await user.click(within(page).getByRole("switch", { name: "跟随系统" }));
     await waitFor(() => {
       expect(backend.peek().settings.follow_system_theme).toBe(true);
     });
-    await user.click(within(page).getByRole("switch"));
+    await user.click(within(page).getByRole("radio", { name: "青岚与深海" }));
+    await waitFor(() => {
+      expect(backend.peek().settings.system_theme_pair).toBe("mint");
+    });
+    expect(document.documentElement.dataset.theme).toBe("mint");
+    await user.click(within(page).getByRole("switch", { name: "跟随系统" }));
     await waitFor(() => {
       expect(backend.peek().settings.follow_system_theme).toBe(false);
     });
@@ -241,10 +252,12 @@ describe("the phone's settings", () => {
         mock: { role: "phone", settings: { follow_system_theme: true } },
       });
       await user.click(within(await openSettings(user)).getByTestId("settings-appearance"));
-      expect(screen.getByTestId("phone-appearance")).toHaveTextContent("当前系统：深色");
-      // Following a dark system paints 夜空 (user decision 2026-10-11).
+      expect(screen.getByTestId("phone-appearance")).toHaveTextContent(
+        "系统为浅色时用「明亮」，深色时用「暗黑」。当前系统：深色",
+      );
+      // Following a dark system paints the dark theme of the chosen pair.
       await waitFor(() => {
-        expect(document.documentElement.dataset.theme).toBe("glass_dark");
+        expect(document.documentElement.dataset.theme).toBe("dark");
       });
       backend.destroy();
     } finally {

@@ -6,10 +6,10 @@ description: Voltip 支持的每个服务商需要开通什么、在哪里获取
 
 本页说明 Voltip 支持的每个服务商需要开通什么、在哪里获取凭据，以及填写到哪里。通用的设置步骤见[设置服务商](/zh/recognition/cloud#设置服务商)，内置服务见[内置服务](/zh/recognition/cloud#内置服务)，本地模型见[本地识别](/zh/recognition/local)。
 
-在「语音模型」或「AI 模型」页打开服务商的设置，「配置方法」中有简要的步骤和直达链接：开通服务、创建应用或充值的页面，「获取密钥」，以及打开本页对应一节的「完整说明」。下面的页面地址于 2026 年 11 月按各服务商的官方文档核对；控制台的名称、免费额度和价格以服务商的网站为准。
+在「语音模型」或「润色与问答模型」页打开服务商的设置，「配置方法」中有简要的步骤和直达链接：开通服务、创建应用或充值的页面，「获取密钥」，以及打开本页对应一节的「完整说明」。下面的页面地址于 2026 年 11 月按各服务商的官方文档核对；控制台的名称、免费额度和价格以服务商的网站为准。
 
 <ScreenFigure src="/screens/providers-zh-light.webp" width="1440" height="900"
-  alt="「语音模型」页中 xAI Grok 的设置：模型下方是「配置方法」，列出两条步骤，下面是「购买额度」「获取密钥」和「完整说明」三个链接。"
+  alt="「语音模型」页中 xAI Grok 的设置：最上面是 API 密钥、接口地址和「测试连接」，中间的「配置方法」列出两条步骤，以及「购买额度」「获取密钥」和「完整说明」三个链接，下面是识别模型。"
   caption="服务商设置中的「配置方法」。" />
 
 ## OpenAI {#openai}
@@ -40,7 +40,7 @@ description: Voltip 支持的每个服务商需要开通什么、在哪里获取
 
 1. 用 Google 账号登录 [Google AI Studio](https://aistudio.google.com/)，并接受服务条款。
 2. 在 [API Keys](https://aistudio.google.com/apikey) 页面复制或创建密钥。
-3. 在「AI 模型」页 Google AI Studio 的设置中填写密钥。
+3. 在「润色与问答模型」页 Google AI Studio 的设置中填写密钥。
 
 模型列表里推荐的是有免费额度的 Gemini 模型，第一个是 `gemini-3.5-flash-lite`：润色只处理短文字，Flash-Lite 响应更快。保存密钥后，列表还会列出这把密钥能用的全部文本模型，直接从列表中选择，不必手动填写模型名。
 
@@ -56,9 +56,9 @@ Google 的模型有时会因请求过多暂时不可用（HTTP 503），这时�
 
 1. 在 [xAI 控制台](https://console.x.ai/)注册账号，并在 [Billing](https://console.x.ai/team/default/billing) 页面购买额度：没有额度时密钥会被拒绝。
 2. 在 [API Keys](https://console.x.ai/team/default/api-keys) 页面创建密钥。
-3. 在「语音模型」页或「AI 模型」页 xAI Grok 的设置中填写密钥。
+3. 在「语音模型」页或「润色与问答模型」页 xAI Grok 的设置中填写密钥。
 
-语音识别使用 `grok-voice-transcribe-2.0`：松开快捷键后识别整段录音，说话时不显示文字。它能识别 38 种以上的语言，包括中文。词典的词条作为关键词发给它，每段录音最多 100 个，每个不超过 50 个字符。设置了听写语言时，它会把说出的数字和金额写成数字。
+语音识别使用 `grok-voice-transcribe-2.0`：录音结束后识别整段录音，说话时不显示文字。它能识别 38 种以上的语言，包括中文。词典的词条作为关键词发给它，每段录音最多 100 个，每个不超过 50 个字符。设置了听写语言时，它会把说出的数字和金额写成数字。
 
 AI 润色的模型列表里推荐的第一个是 `grok-4.3`：Voltip 会让它不做推理，回答更快。`grok-4.20-0309-non-reasoning` 也不推理；`grok-4.7` 是最新的模型，总会做少量推理，润色会慢一些。保存密钥后，列表还会列出这把密钥能用的文本模型。
 
@@ -70,9 +70,9 @@ AI 润色的模型列表里推荐的第一个是 `grok-4.3`：Voltip 会让它�
 
 1. 注册 Mistral AI 账号并登录 [Studio](https://console.mistral.ai/)。
 2. 在个人资料的 [API Keys](https://console.mistral.ai/home?profile_dialog=api-keys) 中创建密钥。
-3. 在「语音模型」页或「AI 模型」页 Mistral AI 的设置中填写密钥。
+3. 在「语音模型」页或「润色与问答模型」页 Mistral AI 的设置中填写密钥。
 
-语音识别使用 Voxtral 模型：松开快捷键后识别整段录音，说话时不显示文字。推荐的第一个是 `voxtral-mini-transcribe-latest`；`voxtral-small-transcribe-3-0` 更大，也更准确。它们能识别 53 种语言，包括中文，但不包括粤语：听写语言设为粤语时，由模型自行判断语言。词典的词条作为上下文发给它。超过 20 分钟的录音会在停顿处分成几段发送。包含的用量用完且余额为零时，Mistral 会拒绝之后的请求；设置了[候补模型](/zh/recognition/cloud#额度用完后改用其他模型)时由候补模型接替。
+语音识别使用 Voxtral 模型：录音结束后识别整段录音，说话时不显示文字。推荐的第一个是 `voxtral-mini-transcribe-latest`；`voxtral-small-transcribe-3-0` 更大，也更准确。它们能识别 53 种语言，包括中文，但不包括粤语：听写语言设为粤语时，由模型自行判断语言。词典的词条作为上下文发给它。超过 20 分钟的录音会在停顿处分成几段发送。包含的用量用完且余额为零时，Mistral 会拒绝之后的请求；设置了[备用模型](/zh/recognition/cloud#额度用完后改用备用模型)时由备用模型接替。
 
 AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistral Small 4）：Voltip 会让它不做推理，回答更快。`ministral-8b-latest`（Ministral 3 8B）也不推理，价格更低；`mistral-large-latest`（Mistral Large 4）总会做少量推理，润色会慢一些。保存密钥后，列表还会列出这把密钥能用的文本模型。
 
@@ -100,15 +100,15 @@ AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistra
 
 百炼的语音识别模型使用百炼自己的接口，Voltip 按模型名称选择对应的接口：
 
-- **实时识别模型**（默认的 qwen-audio-3.1-asr-flash-streaming，以及 qwen-audio-3.1-asr-flash-message、fun-asr-realtime、paraformer-realtime-v2 等）：录音的同时发送给百炼并完成识别，悬浮窗显示识别中的文字，松开快捷键后只需等待最后一句，整段录音不会再识别一次。悬浮窗的标签显示「预览 · 百炼」。在「实时预览」中关闭「服务商的实时文字」后，录音仍在说话过程中发送并识别，结果和等待时间不变，只是悬浮窗不显示文字。输出方式选择「整段输出」时，按「边说边识别」运行，文字仍在松开后一次插入。
-- **整段识别模型**（qwen-audio-3.1-asr-flash、qwen3-asr-flash、fun-asr-flash）：松开快捷键后识别整段录音，单次录音最长约 4 分钟。
+- **实时识别模型**（默认的 qwen-audio-3.1-asr-flash-streaming，以及 qwen-audio-3.1-asr-flash-message、fun-asr-realtime、paraformer-realtime-v2 等）：录音的同时发送给百炼并完成识别，悬浮窗显示识别中的文字，录音结束后只需等待最后一句，整段录音不会再识别一次。悬浮窗写「麦克风 · 百炼」。在「实时预览」中关闭「服务商的实时文字」后，录音仍在说话过程中发送并识别，结果和等待时间不变，只是悬浮窗不显示文字。输出方式选择「整段输出」时，按「边说边识别」运行，文字仍在录音结束后一次写入。
+- **整段识别模型**（qwen-audio-3.1-asr-flash、qwen3-asr-flash、fun-asr-flash）：录音结束后识别整段录音，单次录音最长约 4 分钟。
 - 名称中含 filetrans 的模型、fun-asr、paraformer-v2 和 sensevoice-v1 只能在后台转写录音文件，不能用于听写；qwen3-asr-flash-realtime 暂不支持。模型列表中不列出这些模型；手动填写并选择它们时，听写会提示改用其他模型。
 
 接口地址留空时使用公共地址 `https://dashscope.aliyuncs.com/compatible-mode/v1`。使用业务空间的专属地址时，在「接口地址」中填写，例如 `https://<业务空间 ID>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`；新加坡地域使用 `dashscope-intl.aliyuncs.com`。在「自定义接口」中填写百炼的地址时，同样按上面的规则识别。
 
 [词典](/zh/recognition/dictionary)中的正确写法会作为热词发送给 qwen-audio 系列模型，作为上下文发送给 fun-asr-realtime 和 fun-asr-flash；百炼的其他识别模型不接收术语表。AI 润色使用百炼的千问或 DeepSeek 模型时，Voltip 关闭它们默认开启的思考模式，以免润色变慢。
 
-百炼为新开通的模型提供免费额度，每个模型各有一份；只有华北2（北京）地域的模型有免费额度。阿里云百炼设置中的「查看额度」会打开百炼控制台的「免费额度」页，在那里查看各模型的剩余额度和用量：百炼不提供用 API 密钥查询额度的接口，Voltip 不显示额度和用量。如果只想使用免费额度，可以在该页开启「免费额度用完即停」；额度用完后，听写会提示「模型额度已用完」，也可以[改用其他模型](/zh/recognition/cloud#额度用完后改用其他模型)。
+百炼为新开通的模型提供免费额度，每个模型各有一份；只有华北2（北京）地域的模型有免费额度。阿里云百炼设置中的「查看额度」会打开百炼控制台的「免费额度」页，在那里查看各模型的剩余额度和用量：百炼不提供用 API 密钥查询额度的接口，Voltip 不显示额度和用量。如果只想使用免费额度，可以在该页开启「免费额度用完即停」；额度用完后，听写会提示「模型额度已用完」，也可以[改用其他模型](/zh/recognition/cloud#额度用完后改用备用模型)。
 
 - 官方文档：[获取 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)、[新人免费额度](https://help.aliyun.com/zh/model-studio/new-free-quota)。
 
@@ -186,7 +186,7 @@ AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistra
 
 1. 登录 [DeepSeek 开放平台](https://platform.deepseek.com/)，在[充值](https://platform.deepseek.com/top_up)页面充值。余额不足时，请求会被拒绝。
 2. 在 [API keys](https://platform.deepseek.com/api_keys) 页面创建 API key。
-3. 在「AI 模型」页 DeepSeek 的设置中填写。
+3. 在「润色与问答模型」页 DeepSeek 的设置中填写。
 
 - 推荐模型：`deepseek-flash` 和 `deepseek-v4-pro`。直连时的思考模式和最大输出见[模型高级设置](/zh/recognition/polish#模型高级设置)。
 - 官方文档：[首次调用 API](https://api-docs.deepseek.com/zh-cn/)、[错误码](https://api-docs.deepseek.com/zh-cn/quick_start/error_codes)。
@@ -221,7 +221,7 @@ AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistra
 
 1. 在火山方舟控制台的[开通管理](https://ark.volcengine.com/region:cn-beijing/openManagement)中，为要使用的模型选择「开通服务」。模型需要先开通，否则请求会被拒绝。
 2. 在 [API Key 管理](https://ark.volcengine.com/region:cn-beijing/apikey)中选择「创建 API Key」。
-3. 在「AI 模型」页火山方舟的设置中填写。
+3. 在「润色与问答模型」页火山方舟的设置中填写。
 
 - 推荐豆包 Seed 系列模型。
 - 官方文档：[快速入门](https://docs.volcengine.com/docs/ark/quick-start?lang=zh)、[获取 API Key](https://docs.volcengine.com/docs/ark/api-key?lang=zh)、[开通管理](https://docs.volcengine.com/docs/ark/activation-management?lang=zh)。
@@ -233,7 +233,7 @@ AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistra
 1. 完成腾讯云实名认证后，登录 [TokenHub 控制台](https://console.cloud.tencent.com/tokenhub)，按提示开通服务。
 2. 在[启用管理](https://console.cloud.tencent.com/tokenhub/open-management)中启用要使用的模型。语言模型有新人免费体验额度；用完后，或模型没有免费额度时，需要开启按量付费。
 3. 在 [API Key 管理](https://console.cloud.tencent.com/tokenhub/apikey)页面上方选择地域「广州」，再选择「创建 API Key」。
-4. 在「AI 模型」页腾讯混元的设置中填写。
+4. 在「润色与问答模型」页腾讯混元的设置中填写。
 
 - 推荐 `hy3` 和 `hy4-preview`。使用新加坡站时，把它的地址 `https://tokenhub-intl.tencentmaas.com/v1` 填到接口地址中，并使用新加坡站创建的密钥；两个站点的服务不能交叉调用。
 - 官方文档：[快速入门](https://cloud.tencent.com/document/product/1823/130058)、[启用管理](https://cloud.tencent.com/document/product/1823/137795)、[新人免费体验包](https://cloud.tencent.com/document/product/1823/130053)、[API Key 管理](https://cloud.tencent.com/document/product/1823/130090)。
@@ -257,7 +257,7 @@ AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistra
 
 1. 注册 [OpenRouter](https://openrouter.ai/) 账号，在 [Credits](https://openrouter.ai/settings/credits) 页面充值。免费模型每天可请求 50 次，购买至少 10 个 credits 后每天可请求 1000 次。
 2. 在 [Keys](https://openrouter.ai/settings/keys) 页面创建密钥，可以为它设置额度上限。
-3. 在「AI 模型」页 OpenRouter 的设置中填写。
+3. 在「润色与问答模型」页 OpenRouter 的设置中填写。
 
 - 推荐响应快、价格低的模型，例如 `google/gemini-3.5-flash-lite`。
 - 官方文档：[快速入门](https://openrouter.ai/docs/quickstart)、[常见问题](https://openrouter.ai/docs/faq)。
@@ -268,7 +268,7 @@ AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistra
 
 1. 从 [ollama.com](https://ollama.com/download) 下载并安装 Ollama，保持它运行。在 Linux 上，如果 Ollama 没有在后台运行，在终端运行 `ollama serve`。
 2. 在终端运行 `ollama pull <模型名称>` 下载模型，可用的模型见 [Ollama 模型库](https://ollama.com/library)。
-3. 在「AI 模型」页 Ollama 的设置中，接口地址留空即使用 `http://127.0.0.1:11434/v1`，然后在模型列表中选择已下载的模型。
+3. 在「润色与问答模型」页 Ollama 的设置中，接口地址留空即使用 `http://127.0.0.1:11434/v1`，然后在模型列表中选择已下载的模型。
 
 - 官方文档：[快速开始](https://docs.ollama.com/quickstart)、[OpenAI 兼容接口](https://docs.ollama.com/api/openai-compatibility)。
 

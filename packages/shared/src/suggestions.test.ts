@@ -116,6 +116,33 @@ describe("learning suggestions (docs/dictation.md §16.10)", () => {
     expect([one.total, one.pairs.length]).toEqual([3, 1]);
   });
 
+  it("regression (§21.7): a translated take suggests nothing and is not counted as polished", () => {
+    const translated = (raw: string, text: string, atMs: number) => ({
+      ...take(raw, text, atMs),
+      output_language: "en",
+    });
+    const takes = [
+      translated("我们明天开会", "We meet tomorrow.", 30),
+      translated("我们明天开会", "We meet tomorrow.", 20),
+    ];
+    const before = suggestVocabulary(
+      [],
+      [],
+      takes.map(({ output_language: _o, ...t }) => t),
+      [],
+    );
+    expect(before.pairs.map((p) => [p.heard, p.polished, p.count])).toEqual([
+      ["我们明天开会", "We meet tomorrow", 2],
+    ]);
+    const out = suggestVocabulary([], [], takes, []);
+    expect([out.scanned, out.refined, out.total]).toEqual([2, 0, 0]);
+    const corrected = {
+      ...translated("我们周一开会", "We meet tomorrow.", 10),
+      corrected: { text: "We meet on Monday.", at_ms: 11, via: "selection" as const },
+    };
+    expect(suggestVocabulary([], [], [corrected], [])).toMatchObject({ edited: 0, total: 0 });
+  });
+
   it("counts the suggestions seen twice or more, before the limit cuts the list", () => {
     expect(suggestVocabulary([], [], TAKES, [], 1)).toMatchObject({ total: 3, repeated: 1 });
     const more = [

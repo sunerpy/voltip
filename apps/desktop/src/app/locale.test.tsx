@@ -23,14 +23,20 @@ const ROUTES = [
   ["/rules", "规则", "Rules"],
   ["/devices", "手机", "Phone"],
   ["/overlay", "悬浮窗", "Overlay"],
-  ["/speech", "语音模型", "Speech models"],
-  ["/ai", "AI 模型", "AI models"],
+  ["/speech", "AI 与模型", "AI and models"],
+  ["/ai", "AI 与模型", "AI and models"],
   ["/feedback", "首页", "Home"],
+  // The old addresses of two groups, then the five, the pages below 连接 and 关于与更新.
   ["/settings/scene", "首页", "Home"],
-  ["/settings/general", "首页", "Home"],
-  ["/settings/appearance", "首页", "Home"],
   ["/settings/hotkey", "首页", "Home"],
-  ["/settings/privacy", "首页", "Home"],
+  ["/settings/speak", "首页", "Home"],
+  ["/settings/ai", "首页", "Home"],
+  ["/settings/general", "首页", "Home"],
+  ["/settings/data", "首页", "Home"],
+  ["/settings/connect", "首页", "Home"],
+  ["/settings/connect/service", "首页", "Home"],
+  ["/settings/connect/mcp", "首页", "Home"],
+  ["/settings/connect/smart_home", "首页", "Home"],
   ["/settings/about", "首页", "Home"],
   ["/onboarding?step=1", "设置向导 / 第 1 步", "Setup guide / step 1"],
   ["/onboarding?step=2", "设置向导 / 第 2 步", "Setup guide / step 2"],
@@ -43,10 +49,18 @@ const ROUTES = [
  *  English below. */
 const ENGLISH_ROUTES = ROUTES.filter(([path]) => path !== "/overlay");
 
-/** Routes whose page and dialog carry no eyebrow at all: home (Penpot 「澄空 Glass · Voltip」 board
- *  01 titles its cards instead) and the two settings groups that float over it with none of their
- *  own. Every other route must have some, so the eyebrow checks never pass by finding nothing. */
-const PAGES_WITHOUT_EYEBROWS = ["/", "/settings/general", "/settings/about"];
+/** Routes whose page and dialog carry no eyebrow at all: home (its cards
+ *  have titles of their own), the settings groups that float over it with none of their own (plain
+ *  rows under the header's title) and the steps of the setup guide, whose cards have titles. Every other route must have some, so the eyebrow checks
+ *  never pass by finding nothing. */
+const PAGES_WITHOUT_EYEBROWS = [
+  "/",
+  "/settings/connect",
+  "/settings/about",
+  "/onboarding?step=1",
+  "/onboarding?step=3",
+  "/onboarding?step=4",
+];
 
 /** An eyebrow that is only ASCII capitals / punctuation: `SETTINGS`, `DRY RUN`, `SELF-CHECK`. */
 const ASCII_CAPS = /^[A-Z][A-Z0-9 &·/'-]{2,}$/;
@@ -78,8 +92,9 @@ const LATIN_TERMS = new Set([
   "settings.json",
 ]);
 
+/** The small labels over a group, the cards' titles and the settings' section headings. */
 function eyebrowTexts(root: ParentNode): string[] {
-  return [...root.querySelectorAll('[class~="eyebrow"]')]
+  return [...root.querySelectorAll('[class~="eyebrow"], [data-panel-title], [data-section-title]')]
     .map((el) => (el.textContent ?? "").trim())
     .filter((text) => text.length > 0 && text !== "·");
 }
@@ -233,8 +248,9 @@ describe("locale", () => {
       const { unmount } = renderApp({ path, backend: englishBackend() });
       expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeInTheDocument();
       // The microphone resolves asynchronously (the title bar's short name, the home card's full
-      // one); wait so its text is part of the sweep.
-      await screen.findAllByText(/^Fifine K669/);
+      // one); wait so its text is part of the sweep. The setup guide shows no menus in the header.
+      if (!path.startsWith("/onboarding"))
+        await screen.findByTitle(/（Fifine K669）$|\(Fifine K669\)$/);
       await waitFor(() => expect(document.documentElement.lang).toBe("en-US"));
       const shell = document.body;
       const text = uiText(shell);
@@ -255,7 +271,7 @@ describe("locale", () => {
       expect(attributes.filter((value) => CJK.test(value)).map((v) => `${path}: ${v}`)).toEqual([]);
       unmount();
     }
-    // The sweep is not vacuous: every page has eyebrows to check but the ones board 01 drew
+    // The sweep is not vacuous: every page has eyebrows to check but the ones drawn
     // without any.
     expect(bare).toEqual(PAGES_WITHOUT_EYEBROWS);
   });
@@ -269,7 +285,8 @@ describe("locale", () => {
       const { unmount } = renderApp({ path, systemLanguage: "zh-CN" });
       expect(await screen.findByRole("heading", { name: title, level: 1 })).toBeInTheDocument();
       if (path === "/overlay") await screen.findByTestId("page-overlay");
-      else await screen.findAllByText(/^Fifine K669/);
+      else if (!path.startsWith("/onboarding"))
+        await screen.findByTitle(/（Fifine K669）$|\(Fifine K669\)$/);
       await waitFor(() => expect(document.documentElement.lang).toBe("zh-CN"));
       const labels = eyebrowTexts(document.body);
       if (labels.length === 0) bare.push(path);
@@ -347,7 +364,7 @@ describe("locale", () => {
       act(() => {
         localToggle.click();
       });
-      const library = await screen.findByRole("list", { name: "Local model library" });
+      const library = await screen.findByRole("group", { name: "Local model library" });
       expect(
         within(library)
           .getAllByRole("article")
@@ -355,20 +372,20 @@ describe("locale", () => {
       ).toEqual(["Balanced", "Accurate", "Light", "Light · Chinese", "Medical dictation"]);
       expect(within(library).getByText("qwen3-asr-0.6b · transcribe.cpp")).toBeInTheDocument();
       expect(within(library).getByText(/^Recommended; Qwen3-ASR 0\.6B/)).toBeInTheDocument();
+      expect(uiText(document.body)).not.toMatch(CJK);
+      // The preview's settings are in 设置 › 说话, which the page leads to.
       act(() => {
-        screen.getByRole("radio", { name: "Recognition" }).click();
+        screen.getByTestId("speech-options-link").click();
       });
       const live = await screen.findByTestId("live-preview");
-      expect(within(live).getByText("Live preview", { selector: ".eyebrow" })).toBeInTheDocument();
+      expect(within(live).getByRole("heading", { name: "Live preview" })).toBeInTheDocument();
       expect(within(live).getByTestId("live-preview-state")).toHaveTextContent(
         "In use · Local model",
       );
       expect(within(live).getByRole("switch", { name: "Provider's live text" })).toBeChecked();
       expect(within(live).getByRole("switch", { name: "Local model preview" })).toBeChecked();
       expect(within(live).getByRole("article", { name: "Live preview" })).toBeInTheDocument();
-      expect(
-        within(live).getByText(`${MOCK_STREAMING_MODEL_ID} · Zipformer streaming`),
-      ).toBeInTheDocument();
+      expect(within(live).getByTitle(MOCK_STREAMING_MODEL_ID)).toHaveTextContent("Live preview");
       expect(uiText(document.body)).not.toMatch(CJK);
       unmount();
       // Home: the readiness chip.
@@ -413,19 +430,22 @@ describe("locale", () => {
       await act(async () => {
         await pillBackend.invoke("dictation_start");
       });
-      expect(screen.getByTestId("pill-waiting")).toHaveTextContent("Waiting for mic");
+      expect(screen.getByTestId("pill-waiting")).toHaveTextContent("Opening mic");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_LIVE_STEP_MS + 10);
       });
-      expect(screen.getByTestId("pill-live")).toHaveTextContent("Preview");
-      expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^Preview · Local model$/);
+      // The tag stands above the caption, in the same box.
+      expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-live"));
+      expect(screen.getByTestId("pill-box")).toContainElement(screen.getByTestId("pill-live-tag"));
+      expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^Preview: This computer$/);
       expect(screen.getByTestId("pill-live-current")).toHaveTextContent(
         MOCK_LIVE_SCRIPT[0]?.current ?? "",
       );
       // The sample sentence is user text; everything else on the pill is English.
       const pill = screen.getByRole("status");
       expect(pill.textContent?.replace(MOCK_LIVE_SCRIPT[0]?.current ?? "", "")).not.toMatch(CJK);
-      expect(pill).toHaveTextContent("Cloud");
+      // Another service recognises the take than writes the preview: each is named once.
+      expect(within(pill).getByText("Built-in")).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -436,8 +456,10 @@ describe("locale", () => {
     const { backend } = renderApp({ path: "/settings/general" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     await waitFor(() => expect(document.documentElement.lang).toBe("zh-CN"));
-    expect(within(dialog).getByRole("heading", { name: "通用", level: 2 })).toBeInTheDocument();
-    const group = within(dialog).getByRole("radiogroup", { name: "语言" });
+    expect(
+      within(dialog).getByRole("heading", { name: "通用与外观", level: 2 }),
+    ).toBeInTheDocument();
+    const group = within(dialog).getByRole("radiogroup", { name: "界面语言" });
     expect(within(group).getByRole("radio", { name: "跟随系统" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -448,7 +470,9 @@ describe("locale", () => {
     });
     // The whole app re-renders in English: dialog, nav, title bar, footer.
     expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "General", level: 2 })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "General and appearance", level: 2 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Home", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
     await waitFor(() => expect(document.documentElement.lang).toBe("en-US"));
@@ -472,7 +496,7 @@ describe("locale", () => {
     const { backend } = renderApp({ path: "/settings/general", systemLanguage: "zh-HK" });
     const dialog = await screen.findByRole("dialog", { name: "設定" });
     await waitFor(() => expect(document.documentElement.lang).toBe("zh-TW"));
-    const group = within(dialog).getByRole("radiogroup", { name: "語言" });
+    const group = within(dialog).getByRole("radiogroup", { name: "介面語言" });
     expect(within(group).getByRole("radio", { name: "跟隨系統" })).toHaveAttribute(
       "aria-checked",
       "true",

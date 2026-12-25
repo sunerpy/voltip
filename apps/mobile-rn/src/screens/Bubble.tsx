@@ -1,16 +1,16 @@
-// 设置 › 悬浮球 (docs/dictation.md §20.12; Penpot 「用量与额度」 boards 18a/18b): a talk button over
-// other apps whose result goes onto the clipboard. Until the microphone, 显示在其他应用上层 and the
-// notification are granted, the page lists them with the way to each; then how to talk (and how to
-// tuck the bubble into the edge), 自动粘贴 (behind a disclosure the user agrees to, with the way to
-// its accessibility service), 空闲时自动收起, whether the take is polished (the same switch as 说话
-// and AI 模型), whether the result shows beside the bubble and whether 不复制 shows with it. The page
-// reads the state again whenever it comes back into view: a permission or the accessibility
-// service is granted in the system's settings, outside the app.
+// 设置 › 连接 › 悬浮球 (docs/dictation.md §20.12): a talk button over other apps whose result goes
+// onto the clipboard. Until the microphone, 显示在其他应用上层 and the notification are granted, the
+// page lists them with the way to each; then how to talk (and how to tuck the bubble into the edge),
+// 自动粘贴 (behind a disclosure the user agrees to, with the way to its accessibility service),
+// 空闲时自动收起, whether the take is polished (the switch of 设置 › AI 与模型, for the whole phone),
+// whether the result shows beside the bubble and whether 不复制 shows with it. The page reads the
+// state again whenever it comes back into view: a permission or the accessibility service is granted
+// in the system's settings, outside the app.
 import { useFocusEffect } from "@react-navigation/native";
 import { usageInline } from "@voltip/shared";
 import { useCallback, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
-import { Icon, Text } from "react-native-paper";
+import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import {
@@ -25,20 +25,12 @@ import {
   useBubble,
 } from "../backend/bubble";
 import { useI18n } from "../backend/i18n";
+import { ConfigurePolish, PolishGap } from "../features/PolishSetup";
 import { useBuiltinInUse, useServiceUsage, useUsageNow } from "../features/Usage";
 import { useShell } from "../shell";
 import { Button } from "../ui/Button";
-import {
-  Hint,
-  Lede,
-  Page,
-  Rows,
-  Section,
-  Segmented,
-  SwitchRow,
-  rgba,
-  useAppTheme,
-} from "../ui/kit";
+import { IconTile } from "../ui/IconTile";
+import { Hint, Lede, Page, Rows, Section, Segmented, SwitchRow, useAppTheme } from "../ui/kit";
 
 /** The bubble's state, read again whenever the page comes into view or the app to the front. */
 function useBubbleStatus(control: BubbleControl) {
@@ -107,19 +99,7 @@ function PermissionRow({
   const { t } = useI18n();
   return (
     <View style={styles.permission} testID={`bubble-permission-${id}`}>
-      <View
-        style={[
-          styles.permissionIcon,
-          {
-            backgroundColor: granted ? theme.voltip.okSoft : rgba(theme.colors.primary, 0.1),
-          },
-        ]}>
-        <Icon
-          source={granted ? "check" : PERMISSION_ICON[id]}
-          size={18}
-          color={granted ? theme.voltip.okText : theme.colors.primary}
-        />
-      </View>
+      <IconTile icon={granted ? "check" : PERMISSION_ICON[id]} hue={granted ? "ok" : "accent"} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="titleSmall">{t(`mobile.bubble.${id}`)}</Text>
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -221,6 +201,8 @@ function BubblePage({ control }: { control: BubbleControl }) {
       <Lede>{t("mobile.bubble.lede")}</Lede>
       <Section>
         <SwitchRow
+          icon="gesture-tap-button"
+          hue="talk"
           title={t("mobile.bubble.show")}
           description={status.running ? t("mobile.bubble.on") : t("mobile.bubble.needs")}
           value={status.running}
@@ -364,17 +346,20 @@ function BubblePage({ control }: { control: BubbleControl }) {
           </Section>
           <Section title={t("mobile.bubble.result")}>
             <Rows>
-              <SwitchRow
-                title={t("mobile.bubble.refine")}
-                description={t("mobile.bubble.refineBody")}
-                value={settings.engines.refine_enabled}
-                onValueChange={(refine_enabled) => {
-                  void backend.invoke("settings_set_engines", {
-                    engines: { ...settings.engines, refine_enabled },
-                  });
-                }}
-                testID="bubble-refine"
-              />
+              <View>
+                <SwitchRow
+                  title={t("mobile.bubble.refine")}
+                  description={t("mobile.bubble.refineBody")}
+                  value={settings.engines.refine_enabled}
+                  onValueChange={(refine_enabled) => {
+                    void backend.invoke("settings_patch_engines", { patch: { refine_enabled } });
+                  }}
+                  testID="bubble-refine"
+                />
+                <PolishGap testID="bubble-refine-setup">
+                  <ConfigurePolish testID="bubble-configure-ai" />
+                </PolishGap>
+              </View>
               <SwitchRow
                 title={t("mobile.bubble.showResult")}
                 description={t("mobile.bubble.showResultBody")}
@@ -442,13 +427,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
-  },
-  permissionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
   },
   granted: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
   pasteService: { paddingHorizontal: 16, paddingBottom: 14, gap: 8 },

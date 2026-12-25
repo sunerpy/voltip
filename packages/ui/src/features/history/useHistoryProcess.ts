@@ -7,12 +7,12 @@ import { useBackend } from "../../backend/BackendProvider";
  *  file of any length (§31): its subtitles are what it was imported for. */
 export function isLongEntry(entry: HistoryEntry): boolean {
   return (
-    entry.kind === "dictation" &&
+    (entry.kind === "dictation" || entry.kind === "translate") &&
     (entry.file !== undefined || entry.duration_ms > 120_000 || textChars(entry.text) > 2000)
   );
 }
 
-/** Where 用 AI 预设处理 is on a history page (the desktop's or the phone's). */
+/** Where 用润色预设处理 is on a history page (the desktop's or the phone's). */
 export type ProcessView =
   | { state: "idle" }
   | { state: "running"; done: number; total: number }

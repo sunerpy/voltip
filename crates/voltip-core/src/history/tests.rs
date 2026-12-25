@@ -39,6 +39,7 @@ pub(super) fn entry(text: &str) -> HistoryEntry {
         app: None,
         scene: None,
         preset: None,
+        output_language: None,
         origin: None,
         processed: None,
         corrected: None,
@@ -466,6 +467,8 @@ fn only_dictations_count_toward_the_statistics() {
     assert!(counts_for_stats(&entry("听写")));
     assert!(!counts_for_stats(&HistoryEntry { kind: TakeKind::Edit, ..entry("编辑") }));
     assert!(!counts_for_stats(&HistoryEntry { kind: TakeKind::Home, ..entry("家居") }), "nor a home take's command (docs/dictation.md §36)");
+    assert!(counts_for_stats(&HistoryEntry { kind: TakeKind::Translate, ..entry("翻译") }), "what was said was typed, in another language (§39.2)");
+    assert!(!counts_for_stats(&HistoryEntry { kind: TakeKind::Ask, outcome: Outcome::Answered, ..entry("提问") }), "a question types nothing (§39.3)");
     let phone = |kind| HistoryEntry { origin: Some(EntryOrigin { device: "Pixel 8".into(), kind }), ..entry("手机") };
     assert!(counts_for_stats(&phone(OriginKind::Take)), "the phone as a microphone is a dictation");
     assert!(!counts_for_stats(&phone(OriginKind::Typed)));
@@ -496,6 +499,25 @@ fn an_imported_file_round_trips_and_is_omitted_when_absent() {
     let without = serde_json::to_value(entry("听写")).unwrap();
     assert!(without.get("file").is_none(), "{without}");
     assert_eq!(serde_json::from_value::<HistoryEntry>(without).unwrap().file, None);
+}
+
+/// docs/dictation.md §21.7: the output language a take was written in is kept with it, left out of
+/// the JSON when there is none, and read back as a translated take by `recent_texts`.
+#[test]
+fn the_output_language_round_trips_and_marks_the_recent_text_translated() {
+    let english = HistoryEntry { output_language: Some("en".into()), ..entry("译成英文") };
+    let json = serde_json::to_value(&english).unwrap();
+    assert_eq!(json["output_language"], "en");
+    assert_eq!(serde_json::from_value::<HistoryEntry>(json).unwrap(), english);
+    let without = serde_json::to_value(entry("原文")).unwrap();
+    assert!(without.get("output_language").is_none(), "{without}");
+    let dir = tempfile::tempdir().unwrap();
+    let reader = HistoryReader::new(dir.path());
+    let mut store = HistoryStore::open(dir.path());
+    store.push(HistoryEntry { at_ms: 1, ..entry("原文") }, MAX_ENTRIES).unwrap();
+    store.push(HistoryEntry { at_ms: 2, ..english }, MAX_ENTRIES).unwrap();
+    let texts = reader.recent_texts(10).unwrap();
+    assert_eq!(texts.iter().map(|t| (t.raw_text.as_str(), t.translated)).collect::<Vec<_>>(), [("译成英文", true), ("原文", false)]);
 }
 
 /// docs/dictation.md §31: what the dictionary learns from (the suggestions, the MCP service's
@@ -529,7 +551,7 @@ fn an_imported_entry_is_found_by_its_file_name() {
 }
 
 /// Regression (docs/dictation.md §28): a paste the insert check found not written is not
-/// inserted, so the history's 未插入 filter lists it; written and unconfirmed pastes stay out.
+/// inserted, so the history's 未写入 filter lists it; written and unconfirmed pastes stay out.
 #[test]
 fn regression_a_paste_that_was_not_written_is_found_by_the_not_inserted_filter() {
     let dir = tempfile::tempdir().unwrap();
@@ -542,10 +564,14 @@ fn regression_a_paste_that_was_not_written_is_found_by_the_not_inserted_filter()
         HistoryEntry { at_ms: base + 1, outcome: pasted(InsertCheck::Unconfirmed), ..entry("未确认") },
         HistoryEntry { at_ms: base + 2, outcome: pasted(InsertCheck::NotWritten), ..entry("没有写进去") },
         HistoryEntry { at_ms: base + 3, outcome: Outcome::Clipboard { reason: "x".into(), code: None }, ..entry("只复制") },
+        // docs/dictation.md §39.3: an answer is shown, as it was meant to be.
+        HistoryEntry { at_ms: base + 4, kind: TakeKind::Ask, outcome: Outcome::Answered, ..entry("只显示") },
     ];
     for row in &rows {
         store.push(row.clone(), MAX_ENTRIES).unwrap();
     }
+    assert_eq!(serde_json::to_value(&rows[4]).unwrap()["outcome"], serde_json::json!({ "kind": "answered" }));
+    assert_eq!(reader.query(&page(HistoryQuery::default())).unwrap().entries[0], rows[4], "read back as it was");
     let failed = reader.query(&page(HistoryQuery { failed: true, ..Default::default() })).unwrap();
     let texts: Vec<_> = failed.entries.iter().map(|e| e.raw_text.as_str()).collect();
     assert_eq!(texts, ["只复制", "没有写进去"]);
@@ -641,6 +667,30 @@ fn the_reader_pages_filters_and_searches_like_the_page_did() {
     assert!(reader.entry(rows[0].id).unwrap().unwrap().starred);
 }
 
+/// The translations and the questions are filters of their own, beside the others and the search;
+/// a query that names no kind, as older interfaces send it, has every entry.
+#[test]
+fn the_history_lists_one_kind_of_take() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = HistoryStore::open(dir.path());
+    let reader = HistoryReader::new(dir.path());
+    let kinds = [TakeKind::Dictation, TakeKind::Translate, TakeKind::Ask, TakeKind::Edit, TakeKind::Translate];
+    for (i, kind) in kinds.into_iter().enumerate() {
+        store.push(HistoryEntry { at_ms: 1_000 + i as u64, kind, starred: i == 1, ..entry(&format!("第{i}句")) }, MAX_ENTRIES).unwrap();
+    }
+    let raw = |q: HistoryQuery| reader.query(&page(q)).unwrap().entries.iter().map(|e| e.raw_text.clone()).collect::<Vec<_>>();
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), ..Default::default() }), ["第4句", "第1句"]);
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Ask), ..Default::default() }), ["第2句"]);
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), starred: true, ..Default::default() }), ["第1句"]);
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), query: "第4".into(), ..Default::default() }), ["第4句"]);
+    // A span of time narrows any of them.
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), since_ms: Some(1_002), ..Default::default() }), ["第4句"]);
+    assert!(raw(HistoryQuery { starred: true, since_ms: Some(1_002), ..Default::default() }).is_empty());
+    assert_eq!(raw(serde_json::from_str(r#"{"limit":10}"#).unwrap()).len(), kinds.len());
+    let page = reader.query(&HistoryQuery { kind: Some(TakeKind::Translate), limit: 1, ..Default::default() }).unwrap();
+    assert_eq!((page.entries.len(), page.matching, page.total), (1, 2, 5), "counted on every page");
+}
+
 /// docs/dictation.md §4.5: the page sends local midnights (a 23 h and a 25 h day included); the
 /// core adds up the dictations between them, and the total, leaving out what does not count.
 #[test]
@@ -695,6 +745,45 @@ fn stats_add_up_dictations_between_the_boundaries_and_leave_out_the_rest() {
     assert!(matches!(reader.stats(&too_many), Err(CoreError::Invalid(_))));
 }
 
+/// The home page's chart (docs/dictation.md §4.5) asks for the hours of one day and for the months
+/// of a year in the same way: the spans need not be days, nor as long as each other.
+#[test]
+fn stats_take_hours_and_months_as_well_as_days() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = HistoryStore::open(dir.path());
+    let reader = HistoryReader::new(dir.path());
+    let hour = 3_600_000;
+    let day = 24 * hour;
+    let take = |at_ms, duration_ms| HistoryEntry { at_ms, duration_ms, ..entry("一二三") };
+    let start = 400 * day;
+    for (at_ms, duration_ms) in [
+        // An hour's first and last instant, and the first of the next.
+        (start + 9 * hour, 1_000),
+        (start + 10 * hour - 1, 2_000),
+        (start + 10 * hour, 4_000),
+        // The month before, and the one before that.
+        (start - 1, 8_000),
+        (start - 31 * day, 16_000),
+        (start - 31 * day - 1, 32_000),
+    ] {
+        store.push(take(at_ms, duration_ms), MAX_ENTRIES).unwrap();
+    }
+    let hours: Vec<u64> = (0..=24).map(|h| start + h * hour).collect();
+    let stats = reader.stats(&hours).unwrap();
+    assert_eq!(stats.buckets.len(), 24);
+    let spoken = |stats: &HistoryStats| stats.buckets.iter().map(|b| b.spoken_ms).collect::<Vec<_>>();
+    let mut expected = vec![0; 24];
+    expected[9] = 3_000;
+    expected[10] = 4_000;
+    assert_eq!(spoken(&stats), expected);
+    // Months of 28, 31 and 30 days, up to the end of the one `start` begins.
+    let months = [start - 59 * day, start - 31 * day, start, start + 30 * day];
+    let stats = reader.stats(&months).unwrap();
+    assert_eq!(spoken(&stats), [32_000, 24_000, 7_000]);
+    assert_eq!((stats.buckets[0].count, stats.buckets[1].count, stats.buckets[2].count), (1, 2, 3));
+    assert_eq!((stats.total.count, stats.total.spoken_ms), (6, 63_000), "the whole history, whatever the spans");
+}
+
 #[test]
 fn hits_add_up_per_dictionary_entry_and_rule_and_leave_with_their_entries() {
     let dir = tempfile::tempdir().unwrap();
@@ -739,6 +828,26 @@ fn recent_apps_are_newest_first_one_per_id() {
         store.push(HistoryEntry { at_ms: 1_758_700_001_000 + i, app: app(&format!("app{i}"), "n"), ..entry("x") }, MAX_ENTRIES).unwrap();
     }
     assert_eq!(reader.recent_apps(MAX_RECENT_APPS).unwrap().len(), MAX_RECENT_APPS);
+}
+
+#[test]
+fn known_apps_are_the_asked_ones_an_entry_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let ids = |list: &[&str]| list.iter().map(|id| (*id).to_owned()).collect::<std::collections::HashSet<_>>();
+    let known = |list: &[&str]| HistoryReader::new(dir.path()).known_apps(&list.iter().copied().collect()).unwrap();
+    assert!(known(&["code"]).is_empty(), "no history yet");
+    assert!(HistoryReader::new(dir.path()).app_ids().unwrap().is_empty());
+    let mut store = HistoryStore::open(dir.path());
+    for (i, id) in ["code", "slack", "code", "", "word"].into_iter().enumerate() {
+        let app = (!id.is_empty()).then(|| AppRef { id: id.into(), name: id.into() });
+        store.push(HistoryEntry { at_ms: 1_758_700_000_000 + i as u64, app, ..entry("x") }, MAX_ENTRIES).unwrap();
+    }
+    assert_eq!(known(&["code", "word", "bank"]), ids(&["code", "word"]));
+    assert_eq!(known(&["", "Code"]), ids(&[]), "ids are compared as they are kept");
+    assert_eq!(known(&[]), ids(&[]));
+    assert_eq!(HistoryReader::new(dir.path()).app_ids().unwrap(), ids(&["code", "slack", "word"]));
+    store.clear().unwrap();
+    assert_eq!(known(&["code"]), ids(&[]));
 }
 
 /// WAL: the bridge's reader answers while the core writes, and sees every committed entry.
@@ -1277,12 +1386,16 @@ fn recent_texts_are_the_newest_recognised_takes() {
         HistoryEntry { at_ms: base + 3, origin: phone(OriginKind::Clipboard), ..entry("手机剪贴板") },
         HistoryEntry { at_ms: base + 4, origin: phone(OriginKind::Take), refined: false, vocabulary: Some(fired.clone()), ..entry("手机录音") },
         HistoryEntry { at_ms: base + 5, ..entry("最新") },
+        // docs/dictation.md §39: a translation is a recognised take like any other, a question is not.
+        HistoryEntry { at_ms: base - 1, kind: TakeKind::Translate, output_language: Some("en".into()), ..entry("翻译") },
+        HistoryEntry { at_ms: base - 2, kind: TakeKind::Ask, outcome: Outcome::Answered, ..entry("提问") },
     ];
     for row in &rows {
         store.push(row.clone(), MAX_ENTRIES).unwrap();
     }
     let texts = reader.recent_texts(10).unwrap();
-    assert_eq!(texts.iter().map(|t| t.raw_text.as_str()).collect::<Vec<_>>(), vec!["最新", "手机录音", "最早"]);
+    assert_eq!(texts.iter().map(|t| t.raw_text.as_str()).collect::<Vec<_>>(), vec!["最新", "手机录音", "最早", "翻译"]);
+    assert!(texts[3].translated, "its text is no correction of what was heard");
     assert_eq!(
         texts[0],
         HistoryText {
@@ -1291,6 +1404,7 @@ fn recent_texts_are_the_newest_recognised_takes() {
             raw_text: "最新".into(),
             text: "最新。".into(),
             refined: true,
+            translated: false,
             vocabulary: VocabularyHits::default(),
             corrected: None,
             corrected_via: None

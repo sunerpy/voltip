@@ -1,13 +1,13 @@
-// The built-in service's usage on the phone (docs/dictation.md §27; Penpot 「用量与额度」 boards
-// 15–16) and the floating bubble's settings (§20.12, boards 18a/18b): the talk card's line and its
-// used-up state, the notices, 设置 › 用量, and 设置 › 悬浮球 on a fake native side.
+// The built-in service's usage on the phone (docs/dictation.md §27) and the floating bubble's
+// settings (§20.12): the talk card's line and its used-up state, the notices, the page 用量, and the
+// page 悬浮球 on a fake native side.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { defaultEngineSettings } from "@voltip/shared";
 import { MOCK_ENGINE_BUILTIN, MockBackend, sampleUsage } from "@voltip/shared/mock";
 
 import type { BubbleStatus } from "../backend/bubble";
 import { fakeBubble } from "../test/fakeBubble";
-import { openTab, renderApp } from "../test/render";
+import { openSettingsGroup, openSettingsRow, openTab, renderApp } from "../test/render";
 
 /** A paired computer, online or not. */
 function computer(online: boolean) {
@@ -148,7 +148,7 @@ describe("the talk card while the phone recognises with the built-in service", (
     });
     await renderApp({ backend });
     expect(await screen.findByTestId("usage-notice-asr_out-body")).toHaveTextContent(
-      /在此之前由候补模型 qwen3-asr-flash 识别。$/,
+      /在此之前由备用模型 qwen3-asr-flash 识别。$/,
     );
     expect(screen.queryByTestId("talk-usage-out")).toBeNull();
     expect(screen.getByTestId("phone-mic-hold")).toBeEnabled();
@@ -170,12 +170,13 @@ describe("the talk card while the phone recognises with the built-in service", (
   });
 });
 
-describe("设置 › 用量 (board 16)", () => {
+describe("设置 › AI 与模型 › 用量", () => {
   it("sums both services on its row and shows each day against its limit", async () => {
     const { backend } = await renderApp({
       mock: { usage: sampleUsage("ok"), devices: [computer(false)] },
     });
     await openTab("settings");
+    await openSettingsGroup("ai");
     const row = await screen.findByTestId("settings-usage");
     expect(row).toHaveTextContent(/识别 23 \/ 60 分钟 · 润色 41 \/ 100 次/);
     const invoke = jest.spyOn(backend, "invoke");
@@ -211,6 +212,7 @@ describe("设置 › 用量 (board 16)", () => {
       },
     });
     await openTab("settings");
+    await openSettingsGroup("ai");
     expect(await screen.findByTestId("settings-usage")).toHaveTextContent(/用量暂时无法获取/);
     await fireEvent.press(screen.getByTestId("settings-usage"));
     const asr = await screen.findByTestId("usage-card-asr");
@@ -219,7 +221,7 @@ describe("设置 › 用量 (board 16)", () => {
     await fireEvent.press(within(asr).getByTestId("usage-retry-asr"));
     expect(invoke).toHaveBeenCalledWith("usage_refresh");
     expect(screen.getByTestId("usage-not-in-use-llm")).toHaveTextContent(
-      "润色现在使用的是Groq，不计入内置服务的额度",
+      "润色现在使用的是 Groq，不计入内置服务的额度",
     );
     expect(screen.queryByTestId("usage-not-in-use-asr")).toBeNull();
     expect(screen.queryByTestId("usage-computer-note")).toBeNull();
@@ -229,6 +231,7 @@ describe("设置 › 用量 (board 16)", () => {
     // 2026-11-07, the user: today's usage shows the amount used, not 暂不限量 or 统计期间不设上限.
     await renderApp({ mock: { usage: sampleUsage("count") } });
     await openTab("settings");
+    await openSettingsGroup("ai");
     const row = await screen.findByTestId("settings-usage");
     expect(row).toHaveTextContent(/识别 23 分钟 · 润色 41 次/);
     expect(row).not.toHaveTextContent(/暂不限量|不设上限/);
@@ -256,6 +259,7 @@ describe("设置 › 用量 (board 16)", () => {
     expect(screen.getByTestId("talk-usage-text")).toHaveTextContent("内置服务 · 今日 23 / 60 分钟");
     expect(screen.getByTestId("talk-usage-bar")).toBeOnTheScreen();
     await openTab("settings");
+    await openSettingsGroup("ai");
     expect(await screen.findByTestId("settings-usage")).toHaveTextContent(
       /识别 23 \/ 60 分钟 · 润色 41 \/ 100 次/,
     );
@@ -274,22 +278,25 @@ describe("设置 › 用量 (board 16)", () => {
   it("is not there in a build without the built-in service", async () => {
     await renderApp({ mock: { builtIn: {} } });
     await openTab("settings");
-    await screen.findByTestId("settings-speech");
+    await openSettingsGroup("ai");
+    expect(screen.getByTestId("settings-speech")).toBeOnTheScreen();
     expect(screen.queryByTestId("settings-usage")).toBeNull();
   });
 });
 
 async function openBubble() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-bubble"));
+  await openSettingsRow("settings-bubble");
   return screen.findByTestId("phone-bubble");
 }
 
-describe("设置 › 悬浮球 (boards 18a/18b)", () => {
+describe("设置 › 连接 › 悬浮球", () => {
   it("lists the permissions still missing, each with its way, before it can be switched on", async () => {
     const bubble = fakeBubble();
     await renderApp({ bubble });
     await openTab("settings");
+    expect(await screen.findByTestId("settings-group-connect")).not.toHaveTextContent(/悬浮球/);
+    await openSettingsGroup("connect");
     expect(await screen.findByTestId("settings-bubble")).toHaveTextContent(
       /悬浮球在其他应用上方显示说话按钮/,
     );
@@ -345,7 +352,7 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
     await waitFor(() => {
       expect(bubble.peek()).toMatchObject({ mode: "tap", showResult: false });
     });
-    // AI 润色 is the same switch as 说话's and AI 模型's.
+    // AI 润色 is the same switch as 说话's and 润色与问答模型's.
     await fireEvent.press(screen.getByTestId("bubble-refine"));
     await waitFor(() => {
       expect(backend.peek().settings.engines.refine_enabled).toBe(false);
@@ -428,6 +435,10 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
       "Tap the bubble to talk; the result is copied to the clipboard",
     );
     await openTab("settings");
+    expect(await screen.findByTestId("settings-group-connect")).toHaveTextContent(
+      /Floating bubble On/,
+    );
+    await openSettingsGroup("connect");
     expect(await screen.findByTestId("settings-bubble")).toHaveTextContent(/Floating bubbleOn/);
   });
 
@@ -435,6 +446,7 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
     const bubble = fakeBubble();
     const { unmount } = await renderApp({ bubble });
     await openTab("settings");
+    await openSettingsGroup("connect");
     await screen.findByTestId("settings-bubble");
     await act(async () => {
       await Promise.resolve();
@@ -443,12 +455,13 @@ describe("设置 › 悬浮球 (boards 18a/18b)", () => {
     await unmount();
     await renderApp();
     await openTab("settings");
-    await screen.findByTestId("settings-speech");
+    await openSettingsGroup("connect");
+    expect(screen.getByTestId("settings-device")).toBeOnTheScreen();
     expect(screen.queryByTestId("settings-bubble")).toBeNull();
   });
 });
 
-describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自动收起 (docs/dictation.md §20.12)", () => {
+describe("设置 › 连接 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自动收起 (docs/dictation.md §20.12)", () => {
   const granted = { microphone: true, overlay: true, notifications: true };
 
   // Xiaomi acceptance: keep the working paste settings but move diagnostics to Feedback.
@@ -611,7 +624,7 @@ describe("设置 › 悬浮球 › 手势粘贴、直接粘贴 and 空闲时自�
       ["noInput", "上次找到了应用窗口，但未能确定哪个输入框有焦点。说话前请先点一下输入框。"],
       ["windowMismatch", "上次输入框与当前窗口不一致，已停止自动粘贴。"],
       ["noField", "上次选中的位置不可编辑或不允许自动粘贴。"],
-      ["declined", "上次无法确认是否已粘贴。请先查看输入框，确认文字未插入后再手动粘贴。"],
+      ["declined", "上次无法确认是否已粘贴。请先查看输入框，确认没有这段文字后再手动粘贴。"],
     ] as const) {
       bubble.status.mockResolvedValueOnce({ ...bubble.peek(), lastPasteResult });
       await act(async () => {

@@ -1,47 +1,60 @@
 ---
-description: The built-in service and its usage, the cloud providers Voltip supports for recognition and AI polish, the steps every provider shares, fallback models, how keys are stored and the network proxy.
+description: The built-in service, its usage and the closing of its AI polish on January 15, 2027, the cloud providers Voltip supports for recognition and AI polish, the steps every provider shares, fallback models, how keys are stored and the network proxy.
 ---
 
 # Cloud services
 
-Instead of a local model, recognition and AI polish can use a service on the internet. Each has its own choice: recognition on the **Speech models** page, AI polish on the **AI models** page.
+Instead of a local model, recognition and AI polish can use a service on the internet. Each has its own choice under **AI and models** in the sidebar: recognition on the **Speech models** page; AI polish, translation and the assistant on the **Polish and answer models** page.
 
 ## The built-in service
 
-Release packages come with a built-in service, so dictation and AI polish work before you set anything up. It is run by the Voltip project and needs no key. Builds from source have no built-in service.
+Release packages come with a built-in service, so dictation works before you set anything up. It is run by the Voltip project, is free and needs no key. Builds from source have no built-in service.
 
-For AI polish the built-in service offers several models: Qwen3.8 27B (the default), GPT-OSS 120B and GPT-OSS 20B. Choose one in the built-in service's settings on the **AI models** page. They are also offered as fallback models (see [When a model's quota runs out](#when-a-model-s-quota-runs-out)): each model has its own quota. When the model you chose is busy or its quota is used up, the built-in service polishes with another of these models, and the history shows which model polished the text.
+It recognises speech, and until January 15, 2027 it also polishes the text; see [Built-in AI polish closes on January 15, 2027](#built-in-ai-polish-closes-on-january-15-2027).
 
-With the built-in service, the overlay shows the words while you speak (live preview), with no **Live preview** model to download: the sentence you are saying is sent about every second, and the preview updates about every 2 seconds. With the **All at once** output mode, the final text is the transcript of the whole recording after you release the shortcut; with **While you speak** or **Type as you speak**, the built-in service recognises each sentence once you finish it, and after you release the shortcut only the last one remains. The overlay's tag reads **Preview · Built-in**. With **Provider's live text** off under **Speech models → Recognition → Live preview**, the built-in service sends no preview requests; **While you speak** and **Type as you speak** still recognise each sentence on it, with the same result. With **Local model preview** on and its model downloaded, the overlay then shows the local model's words.
+With the built-in service, the overlay shows the words while you speak (live preview), with no **Live preview** model to download: what you are saying is recognised again every quarter of a second to a second, and when you pause, so the preview usually updates two to four times a second. With the **All at once** output mode, the words shown are corrected as you go on; when the recording ends, the whole of it is recognised, and the overlay shows that transcript, marked **Recognised text**, and then the text that is inserted, marked **Final text**; with **While you speak** or **Type as you speak**, the built-in service recognises each sentence once you finish it, and when the recording ends only the last one remains. The overlay reads **Mic · Built-in**, followed by **Preview** while the words are a preview. With **Provider's live text** off under **Settings → Speaking → Language and text → More options**, the built-in service sends no preview requests; **While you speak** and **Type as you speak** still recognise each sentence on it, with the same result. With **Local model preview** on and its model downloaded, the overlay then shows the local model's words.
 
-The built-in service is shared by everyone who uses it. When it has too many requests, or the quota of every one of its models is used up, it may skip AI polish for a while: the dictation still inserts the recognised text, the overlay says it was not polished and why, the home page (on the phone, the talk screen) shows a notice, and the history's details say why too. For AI polish you can rely on, use a provider of your own, for example with a free Groq key: see [Free AI polish with Groq](/recognition/groq). The notice goes away once a dictation is polished again or another provider is in use; once closed, it stays away for a day.
+For AI polish the built-in service offers several models: Qwen3.8 27B (the default), GPT-OSS 120B and GPT-OSS 20B. Choose one in the built-in service's settings on the **Polish and answer models** page. They are also offered as fallback models (see [When a model's quota runs out](#when-a-model-s-quota-runs-out)): each model has its own quota. When the model you chose is busy or its quota is used up, the built-in service polishes with another of these models, and the history shows which model polished the text. When it has too many requests, or the quota of every one of its models is used up, it may skip AI polish for a while: the dictation still inserts the recognised text, and the overlay, the history's details and a notice on the home page (on the phone, the **Talk** page) say why.
 
 When a connection to a recognition or polish service drops before the request is sent (for example `tls handshake eof`, which happens now and then on the network path from mainland China to the built-in service), Voltip tries again twice within about a second and a half. Only when every attempt fails does the dictation report the error, with the number of attempts at the end, for example `(3 attempts)`. This applies to the built-in service and to your own providers.
 
+### Built-in AI polish closes on January 15, 2027
+
+More people use Voltip than the shared quota of the built-in AI polish can serve, so it closes on January 15, 2027 (0:00 Beijing time).
+
+- **Until then**, it works as before and needs no key: [AI polish](/recognition/polish), and on the computer [translation](/dictation/shortcuts#three-ways-to-speak) and the [assistant](/dictation/voice-edit) too.
+- **From that day on**, these need an AI service of your own. Without one, dictation inserts the recognised text as it is, and translation and the assistant are unavailable.
+- **Speech recognition is not affected**: the built-in service goes on recognising speech, free and without a key. The [online try page](/guide/try) on this website keeps recognising and polishing as well.
+- **Earlier versions** of Voltip lose the built-in AI polish on the same day; their speech recognition is not affected either.
+
+A Groq key of your own is recommended: it takes about 3 minutes to set up, and the free plan is usually enough for everyday use; see [Free AI polish with Groq](/recognition/groq). If you already use an AI service of your own, there is nothing to do.
+
+If the built-in AI polish is the service you use, Voltip reminds you of the date, and you can open the setup from the reminder. After that, a card stays on the home page (on the phone, the **Talk** page) until you switch to another service or close the card. Your settings, presets, scenes and fallback list stay as they are.
+
 ## Built-in usage
 
-The built-in service counts each device's use by day. Every device can use 60 minutes of speech recognition and 100 AI polishes a day. The count starts again every day at 00:00 Beijing time, and the app shows the reset in this device's time zone, for example 01:00 in Tokyo.
+The built-in service counts each device's use by day. Every device can use 60 minutes of speech recognition and, until January 15, 2027, 100 AI polishes a day. The count starts again every day at 00:00 Beijing time, and the app shows the reset in this device's time zone, for example 01:00 in Tokyo.
 
 - Speech recognition counts the length of the audio sent; a request that fails or is refused does not count, and the live preview of a recording is not counted twice.
-- Each AI polish and each voice edit counts once; a retry on another built-in model is not counted again.
+- Each AI polish, translation, use of the assistant or voice edit counts once; a retry on another built-in model is not counted again.
 - Recordings a phone sends to a computer count toward that computer; recordings a phone recognises itself count toward the phone.
 - For a while after this feature arrives, the built-in service only counts, without a limit, and the app shows only the amount used, for example **Used today: 12 min**. Once the limits apply, the app shows the amount used against the daily limit, for example **12 / 60 min used**, from your next use of the built-in service or the usage check Voltip makes every 10 minutes; no update is needed.
 
-On a computer, the **Usage** card in the sidebar shows both services and the time of the reset; click it to open the **Usage** page: the last 7 days, where today's use came from, and other providers' use this month as this computer recorded it (a dictation recognised while you speak counts the audio sent). The home page, under each model, and the built-in service's cards on the Speech models and AI models pages show today's use too. On a phone, the **Talk** page shows today's use while the phone recognises, and **Settings › Usage** has the details.
+On a computer, the **Usage** card in the sidebar shows today's use of the built-in service and the time of the reset; click it to open the **Usage** page: the last 7 days, where today's use came from, and other providers' use this month as this computer recorded it (a dictation recognised while you speak counts the audio sent). The **In use** card on the home page and the built-in service's cards on the Speech models and Polish and answer models pages show today's use too. On a phone, the **Talk** page shows today's use while the phone recognises, and **Settings › AI and models › Usage** has the details.
 
 From 80 % of a limit, the home page (on a phone, the **Talk** page) says how much is left. Once a limit is used up:
 
-- Speech recognition: switch to an on-device model or another provider. On a computer, recordings that were not recognised stay on the computer and can be [recognised again](/dictation/history#recognise-or-polish-again) on another model; on a phone, you can send recordings to a computer instead.
+- Speech recognition: switch to a local model or another provider. On a computer, recordings that were not recognised stay on the computer and can be [recognised again](/dictation/history#recognise-or-polish-again) on another model; on a phone, you can send recordings to a computer instead.
 - AI polish: the text is inserted without polish; you can also switch to another provider.
 - With [fallback models](#when-a-model-s-quota-runs-out) turned on, a fallback model carries on.
 
-Other providers and on-device models are not limited by it. Each device has a device number generated at random when it first uses the service, used only to count its usage; see [Privacy](/privacy#the-built-in-service). Versions 0.1.9 and earlier send no device number and are counted by IP address, so older versions sharing one internet connection share one allowance; after an update, usage is counted by device.
+Other providers and local models are not limited by it. Each device has a device number generated at random when it first uses the service, used only to count its usage; see [Privacy](/privacy#the-built-in-service). Versions 0.1.9 and earlier send no device number and are counted by IP address, so older versions sharing one internet connection share one allowance; after an update, usage is counted by device.
 
 ## Providers
 
 | Provider | Recognition | AI polish | Key |
 | --- | --- | --- | --- |
-| [Built-in service](#the-built-in-service) | Yes | Yes | Not needed |
+| [Built-in service](#the-built-in-service) | Yes | [Until January 15, 2027](#built-in-ai-polish-closes-on-january-15-2027) | Not needed |
 | [This computer](/recognition/local) | Yes, with a [local model](/recognition/local) | — | Not needed |
 | [OpenAI](/recognition/providers#openai) | Yes | Yes | Required |
 | [Groq](/recognition/providers#groq) | Yes | Yes | Required |
@@ -70,16 +83,16 @@ A provider that offers both services uses one key for both. The provider cards s
 
 What each provider needs to be activated and where its credentials are is in [Provider setup](/recognition/providers).
 
-While you speak, the overlay shows the words with a tag naming the provider, such as **Preview · Doubao Speech**, and release only waits for the last sentence. With **Provider's live text** off under **Live preview**, the model still recognises while you speak, with the same result and speed, and the overlay only stops showing its words; with **Local model preview** on and its model downloaded, it shows the local model's words instead. If the connection drops, the service fails, or it returns no text at all, Voltip recognises the whole recording instead, the dictation still goes through, and the entry's details in the history say why; see [The overlay shows no text while I speak](/reference/faq#no-live-text). Whether the correct spellings in your [dictionary](/recognition/dictionary) go to each recognition service is in the dictionary page's table.
+While you speak, the overlay shows the words and names the provider, as in **Mic · Doubao Speech**, and only the last sentence is left when the recording ends. With **Provider's live text** off under **Live preview**, the model still recognises while you speak, with the same result and speed, and the overlay only stops showing its words; with **Local model preview** on and its model downloaded, it shows the local model's words instead. If the connection drops, the service fails, or it returns no text at all, Voltip recognises the whole recording instead, the dictation still goes through, and the entry's details in the history say why; see [The overlay shows no text while I speak](/reference/faq#no-live-text). Whether the correct spellings in your [dictionary](/recognition/dictionary) go to each recognition service is in the dictionary page's table.
 
 Recognition can also run on a GPU server of your own, used as the custom endpoint; see [Self-hosted recognition](/recognition/self-host).
 
 ## Setting up a provider
 
-1. On the Speech models or AI models page, select the provider's card. Its settings open in a panel on the right, or from the bottom on the phone. **How to set up** in the settings says what the provider needs to be activated and where its credentials are, with links to activate the service and to get a key; **Full guide** opens its section of [Provider setup](/recognition/providers).
-2. Choose a model, and for a custom endpoint enter its address. Each provider suggests up to three models, the first being the default, so a provider works as soon as its key is entered. Once a key is saved, the model list shows every model the provider offers after **Other model…** (the **From the provider** group, with their number), updated each time the list opens, so there is no need to type a model ID. A speech recognition model that recognises while you speak is marked **realtime** in the list. Under the model, the panel says how the selected model recognises, while you speak or the whole recording after you let go (the built-in service, in **While you speak** and **Type as you speak**, recognises each sentence once you finish it, and the panel says what the overlay shows while you speak), and whether the dictionary's terms go to it as hot words, as a prompt, or not at all.
-3. Enter your key. A provider whose credential has several parts (Tencent Cloud's AppId, SecretId and SecretKey, for example) takes them one field each; a saved field left blank stays as it is. **Test connection** checks the address and the key and shows how many models the provider offers, the same number as in the model list. For a provider that publishes no model list (Volcengine Doubao Speech, Tencent Cloud, iFlytek and Baidu), the model list holds the suggested models and **Other model…** takes any other model ID; **Test connection** checks the credential only and says **Credentials accepted**. When it fails, the result ends with what the service answered, for example **The key was refused: Incorrect API key provided**. The Speech models page lists speech recognition models only, and the AI models page leaves out speech, image and embedding models.
-4. Choose **Set as current** to save what you entered and switch to the provider. **Set as current** on a card switches to the provider without opening its settings.
+1. On the Speech models or Polish and answer models page, select the provider's card. Its settings open in a panel on the right, or from the bottom on the phone. **How to set up** in the settings says what the provider needs to be activated and where its credentials are, with links to activate the service and to get a key; **Full guide** opens its section of [Provider setup](/recognition/providers).
+2. Choose a model, and for a custom endpoint enter its address. Each provider suggests up to three models, the first being the default, so a provider works as soon as its key is entered. Once a key is saved, the model list shows every model the provider offers after **Other model…** (the **From the provider** group, with their number), updated each time the list opens, so there is no need to type a model ID. A speech recognition model that recognises while you speak is marked **realtime** in the list. Under the model, the panel says how the selected model recognises, while you speak or the whole recording when it ends (the built-in service, in **While you speak** and **Type as you speak**, recognises each sentence once you finish it, and the panel says what the overlay shows while you speak), and whether the dictionary's terms go to it as hot words, as a prompt, or not at all.
+3. Enter your key. A provider whose credential has several parts (Tencent Cloud's AppId, SecretId and SecretKey, for example) takes them one field each; a saved field left blank stays as it is. **Test connection** checks the address and the key and shows how many models the provider offers, the same number as in the model list. For a provider that publishes no model list (Volcengine Doubao Speech, Tencent Cloud, iFlytek and Baidu), the model list holds the suggested models and **Other model…** takes any other model ID; **Test connection** checks the credential only and says **Credentials accepted**. When it fails, the result ends with what the service answered, for example **The key was refused: Incorrect API key provided**. The Speech models page lists speech recognition models only, and the Polish and answer models page leaves out speech, image and embedding models.
+4. Choose **Save and set as current** to save what you entered and switch to the provider; **Save** keeps the settings without switching. For an AI polish provider, while AI polish is off, **Set as current and turn on polish** saves, switches and turns AI polish on. **Set as current** on a card switches to a provider that is already set up, without opening its settings.
 
 Many of the models used for AI polish think before they answer. So that polish finishes quickly, Voltip turns thinking off in its requests; models that cannot stop thinking, such as Kimi K3 and GLM-5.3, are asked for a low reasoning effort.
 
@@ -89,8 +102,8 @@ When a provider refuses a request (a wrong key, a used-up quota, an unknown mode
 
 Once a provider is set up, you can check it on a real recording: **Test with the newest recording**, under the recognition services on the Speech models page, recognises the newest recording in the recording cache once, with the settings you saved. The result is shown there only, never pasted or copied, and it does not go into the dictation history: the text, the recognition service and model, how long recognition took, whether the glossary was sent, the AI polish result and the total time. When recognition fails, the service's answer is shown.
 
-- It needs **Keep dictation history** and **Keep recordings on this computer** under Privacy and history, and a dictation recording of two minutes at most in the recording cache. Otherwise the button is unavailable and says why.
-- A test sends the same requests to the recognition service (and to AI polish, when it is on) as a dictation. With **Type as you speak** a dictation is not polished, and neither is a test: the result says **No polish in “Type as you speak” mode**. With the built-in service it counts towards the daily usage, as **Recognized again**.
+- It needs **Keep dictation history** and **Keep recordings on this computer** under **Settings → Privacy and data**, and a dictation recording of two minutes at most in the recording cache. Otherwise the button is unavailable and says why.
+- A test sends the same requests to the recognition service (and to AI polish, when it is on) as a dictation. With **Type as you speak** a dictation is not polished, and neither is a test: the result says **No polish while typing as you speak**. With the built-in service it counts towards the daily usage, as **Recognized again**.
 - One test runs at a time.
 
 ## China and international sites
@@ -101,7 +114,7 @@ Kimi, Zhipu GLM and StepFun each have a China site and an international site (Zh
 
 Recognition and AI polish can each list fallback models: when the selected model's quota is used up, Voltip moves on to the next model in the list, and the dictation still goes through. Each of Model Studio's models has its own free quota, so you can list several models with a free quota one after another.
 
-1. On the Speech models or AI models page, turn on **When a model's quota runs out**.
+1. On the Speech models or Polish and answer models page, find **When a model's quota runs out** and turn on **Use other models when the quota runs out**.
 2. Below it, choose a provider and a model, and choose **Add** on the same row. A provider can be added with several of its models, up to 8 in all; each uses the address and the key set on the provider's card.
 3. Use the move up and move down buttons to change the order, and **Remove** beside a model to take it off the list. The first row is the selected model.
 
@@ -110,13 +123,14 @@ Recognition and AI polish can each list fallback models: when the selected model
 - When every model's quota is used up, dictation says the model's quota is used up. Text that was already inserted stays: in **Type as you speak**, the sentences already inserted are kept, and the recognised parts of a long recording are inserted as usual.
 - Fallback models are not used while the selected provider cannot be used (for example, its key is missing). While the selected model is a local model, only local models in the list take over, and only with **Also switch when a service fails** on; see [When a local model fails](/recognition/local#when-a-local-model-fails).
 - When the selected model is a realtime model, a realtime fallback model also recognises while you speak, and the overlay's tag names the provider it switched to; while a fallback model that recognises whole recordings stands in, every output mode runs as **All at once**, recognised by that model: with **Local model preview** on and its model downloaded, the overlay still shows the local model's words while you speak; otherwise **Live preview** shows as unavailable.
-- When the selected service is the built-in service, every output mode runs as **All at once** while a fallback model stands in too: nothing is recognised sentence by sentence while you speak, and the fallback model recognises the whole recording once you release the shortcut; the overlay shows the same as above.
-- The history shows the model that actually recognised and polished the text; on the computer an entry also names the provider, and whether a fallback model did the work because the selected model's quota was used up or because it failed. The **Now** line (above the providers on the computer, under the provider cards on the phone) notes when a fallback model stands in.
+- From January 15, 2027, models of the built-in service in the AI polish list are marked **The built-in service is no longer offered** and are skipped; you can remove them. Fallback models do not stand in for the built-in AI polish after it closes: choose a service of your own as the current one.
+- When the selected service is the built-in service, every output mode runs as **All at once** while a fallback model stands in too: nothing is recognised sentence by sentence while you speak, and the fallback model recognises the whole recording once it ends; the overlay shows the same as above.
+- The history shows the model that actually recognised and polished the text; on the computer an entry also names the provider, and whether a fallback model did the work because the selected model's quota was used up or because it failed. While a fallback model stands in, a line above the providers says so; on the phone it is the **Now** line under the provider cards.
 - Model Studio needs **Free Quota Only** turned on for these models in its console: then it refuses requests once a quota is used up and Voltip moves on to the next model; without it, Model Studio starts charging instead. Voltip cannot read the remaining quota and does not change the console's settings; **View quota** below the list opens the console's free quota page.
 
 ### Also switch when a service fails
 
-On the computer, the fallback list on the Speech models and AI models pages also has **Also switch when a service fails**. It is off by default and needs **When a model's quota runs out** turned on. With it on, Voltip also moves on to the next model in the list when:
+On the computer, the fallback list on the Speech models and Polish and answer models pages also has **Also switch when a service fails**. It is off by default and needs **Use other models when the quota runs out** turned on. With it on, Voltip also moves on to the next model in the list when:
 
 - A request times out, the network fails, or the provider answers with a server error, says it is busy or reports too many requests.
 - During local recognition, the graphics card, the memory or the model fails.
@@ -125,19 +139,19 @@ An invalid key or a malformed request does not switch models and is reported as 
 
 - A recognition or polish stops after 3 models fail; a model whose quota is used up does not count. After about 150 seconds for recognition or about 60 seconds for polish, Voltip stops trying and reports a timeout.
 - A model that failed is skipped for about a minute (or as long as the provider asked), and the list shows **Failed, skipped for now** with the time it is tried again. **Check again** starts over with the selected model at once.
-- A realtime model that fails while you speak is not replaced by another model's live recognition, and the text already inserted stays; after you release the shortcut, the rest is recognised by a fallback model. Each part of a long recording switches on its own.
+- A realtime model that fails while you speak is not replaced by another model's live recognition, and the text already inserted stays; when the recording ends, the rest is recognised by a fallback model. Each part of a long recording switches on its own.
 - The speech recognition list can include downloaded local models. While the selected model is a local model, a failure only moves on to local models in the list, and no recording is uploaded.
 - Importing audio or video does not use fallback models.
 - The phone has no such switch: on the phone, fallback models still take over only when a quota runs out.
 
 ## Switching models
 
-The **Recognition and polish** card on the home page shows the speech model and the AI polish model in use, and whether they are ready; on the other pages the speech model is under the page title and the polish model next to the **AI Polish** switch. Click either name to switch without opening its page:
+The **In use** card on the home page shows the speech model, the AI polish model and the microphone in use. Select a row to switch there. The title bar has the speech model on every page and, on every page but home when the window is wide enough, the polish model next to the **AI Polish** switch. Click either name for a menu:
 
 - The speech model menu lists the built-in service, each provider you have set up, and the local models you have downloaded.
-- The AI polish model menu, to the right of the **AI Polish** switch, lists the models of the built-in service and of each provider you have set up.
+- The AI polish model menu, to the right of the **AI Polish** switch, lists the models of the built-in service (until January 15, 2027) and of each provider you have set up.
 
-Providers that are not set up do not appear in these menus. **Manage speech models…** and **Manage AI models…** at the end of the menus open the pages where you set them up.
+Providers that are not set up do not appear there. **Manage speech models…** and **Manage polish and answer models…** at the end of the menus open the pages where you set them up.
 
 ## Keys
 
@@ -147,11 +161,11 @@ Providers that are not set up do not appear in these menus. **Manage speech mode
 
 ## Network proxy
 
-Speech recognition, AI polish, model downloads, update checks and downloads, feedback, and the connection to your phone all reach the network through the proxy set under **Settings → Network**. On the phone, the same setting is under **Settings → General → Network**.
+Speech recognition, AI polish, model downloads, update checks and downloads, feedback, and the connection to your phone all reach the network through the proxy set under **Settings → Connections → Network proxy**. On the phone, the same setting is under **Settings → Connections → Network proxy** too.
 
 <ScreenFigure src="/screens/network-en-light.webp" width="1440" height="900"
-  alt="Network in Settings: the proxy set to Manual, the proxy server http://127.0.0.1:7890, and the local network under No proxy for."
-  caption="Settings › Network, with a manual HTTP proxy." />
+  alt="Network proxy under Settings → Connections: the proxy set to Manual, the proxy server http://127.0.0.1:7890, and the local network under No proxy for."
+  caption="Settings › Connections › Network proxy, with a manual HTTP proxy." />
 
 - **Follow the system** (the default) uses the system's proxy settings. On a computer, Voltip reads the `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` environment variables first, then macOS's network settings or Windows' Internet Options; on Linux it reads the environment variables only. On the phone, it uses the proxy of the current network (Wi-Fi). The settings page shows the system's current proxy; after you change the system's settings, **Read again** reads them at once.
 - **No proxy** connects directly.
@@ -165,5 +179,5 @@ Voltip does not support PAC files, automatic proxy detection (WPAD) or `https://
 
 - **Recognition**: the recording, the model name and your key. If your [dictionary](/recognition/dictionary) has entries, their correct spellings go to the recognition services that take a glossary. With a model that recognises while you speak, the recording is sent while you speak.
 - **AI polish**: the recognised text, never audio, together with the app's name unless you turn that off. See [Privacy](/privacy) for the details.
-- **Fallback models**: with **When a model's quota runs out** turned on, the recording or the text goes to the provider of the next model in the list once the selected model's quota is used up (and, with **Also switch when a service fails** on the computer, once the service fails). A local model in the list works on this computer and sends nothing.
+- **Fallback models**: with **Use other models when the quota runs out** turned on, the recording or the text goes to the provider of the next model in the list once the selected model's quota is used up (and, with **Also switch when a service fails** on the computer, once the service fails). A local model in the list works on this computer and sends nothing.
 - **Model lists**: when a provider's settings or a model list opens, Voltip asks that provider for its models with the saved key; no recording or text goes with it.

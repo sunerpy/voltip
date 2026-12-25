@@ -1,4 +1,4 @@
-import { type ModelState, formatDateTime, modelDisplayName } from "@voltip/shared";
+import { type ModelState, formatDateTime, localModelPatch, modelDisplayName } from "@voltip/shared";
 import {
   Badge,
   Button,
@@ -15,10 +15,12 @@ import { useState } from "react";
 import { copyWithToast, useShell } from "../../../app/shell-context";
 import {
   STATE_BADGE_TONE,
-  activateLocalModel,
   downloadFraction,
   formatBytes,
   languageSummary,
+  type LibraryGroup,
+  LIBRARY_GROUPS,
+  libraryGroup,
   modelAction,
   modelDescription,
   modelEngineLabel,
@@ -29,9 +31,10 @@ import {
 import { ModelsLocation } from "./ModelsLocation";
 
 /** The local model manager (docs/dictation.md §10): where the library is (`ModelsLocation`,
- *  §10.9), then one card per recognition model of `state.models`, in product-tier order (均衡 →
- *  高精度 → 轻量 → 轻量 · 中文), every button a real core command — `model_download` /
- *  `model_cancel` / `model_remove` — and activation = `settings_set_engines { asr_provider:
+ *  §10.9), then one card per recognition model of `state.models`, under 当前使用, 已下载 and 可下载 and
+ *  in product-tier order within each (均衡 → 高精度 → 轻量 → 轻量 · 中文). The order is the one the
+ *  library had when the list opened (`useLibraryOrder`). Every button is a real core command — `model_download` /
+ *  `model_cancel` / `model_remove` — and activation = `settings_patch_engines { asr_provider:
  *  "local", local_model }`. Download progress, the failure message and the installed path all come
  *  from the core's `models` events. The streaming preview model is not a recognition choice: it
  *  lives in the 实时预览 block (`LivePreview`). */
@@ -40,30 +43,66 @@ export function LocalModels() {
   const state = useUiState();
   const models = offlineModelsByTier(state.models);
   const installed = models.filter((m) => m.state.kind === "installed").length;
+  const blocks = useLibraryOrder(models);
   return (
     <SettingsSection
       title={t("engines.localModels")}
       description={t("engines.localModelsNote")}
+      anchor="local_models"
       data-testid="local-models"
       aside={
-        <span className="mono text-[11px] text-fg-muted">
+        <span className="tabular-nums text-caption text-fg-muted">
           {t("engines.installedCount", { installed, total: models.length })}
         </span>
       }>
       <ModelsLocation />
-      <CardGrid min={260} role="list" aria-label={t("engines.modelLibrary")} className="mt-3">
-        {models.map((m) => (
-          <div key={m.id} role="listitem" data-tier={m.tier} className="flex min-w-0">
-            <ModelCard model={m} />
+      <div role="group" aria-label={t("engines.modelLibrary")} className="mt-1 flex flex-col gap-5">
+        {blocks.map(({ group, models: cards }) => (
+          <div key={group} className="flex flex-col gap-2" data-group={group}>
+            <h4 className="text-aux font-medium text-fg-muted">{t(`settings.models.${group}`)}</h4>
+            <CardGrid min={260} role="list" aria-label={t(`settings.models.${group}`)}>
+              {cards.map((m) => (
+                <div key={m.id} role="listitem" data-tier={m.tier} className="flex min-w-0">
+                  <ModelCard model={m} />
+                </div>
+              ))}
+            </CardGrid>
           </div>
         ))}
-      </CardGrid>
+      </div>
     </SettingsSection>
   );
 }
 
+/** The library as it stood when the list opened: the model in use, the downloaded ones, the rest.
+ *  A model keeps its place while the list stays open, so that switching or downloading one does not
+ *  move the cards under the pointer. Only the heading above the first card follows: once another
+ *  model is in use, that card is one of the downloaded ones. */
+function useLibraryOrder(
+  models: readonly ModelState[],
+): { group: LibraryGroup; models: ModelState[] }[] {
+  const [places, setPlaces] = useState<ReadonlyMap<string, LibraryGroup>>(new Map());
+  // The core may name the models after the list opened: each gets its place when it first comes.
+  const added = models.filter((m) => !places.has(m.id));
+  const seen = new Map([...places, ...added.map((m) => [m.id, libraryGroup(m)] as const)]);
+  if (added.length > 0) setPlaces(seen);
+  const blocks: { group: LibraryGroup; models: ModelState[] }[] = [];
+  for (const place of LIBRARY_GROUPS) {
+    const here = models.filter((m) => seen.get(m.id) === place);
+    if (here.length === 0) continue;
+    const group = place === "inUse" && !here.some((m) => m.active) ? "downloaded" : place;
+    const last = blocks.at(-1);
+    if (last?.group === group) last.models.push(...here);
+    else blocks.push({ group, models: here });
+  }
+  return blocks;
+}
+
 export interface ModelCardProps {
   model: ModelState;
+  /** Outside the library: the name, the languages and the size, without the catalogue's id and the
+   *  engine (the id is the card's tooltip). */
+  plain?: boolean;
 }
 
 /** One catalogue model: name · engine · state badge, languages / size / description, the progress
@@ -72,7 +111,7 @@ export interface ModelCardProps {
  *  delete for installed files. The streaming preview model gets no 使用此模型: it is not a
  *  recognition model (`modelAction` → `installed`). Names come from the core under zh-CN and
  *  from the dictionary by id under en (`modelDisplayName`). */
-export function ModelCard({ model }: ModelCardProps) {
+export function ModelCard({ model, plain = false }: ModelCardProps) {
   const { backend } = useBackend();
   const shell = useShell();
   const { t, locale } = useI18n();
@@ -121,9 +160,7 @@ export function ModelCard({ model }: ModelCardProps) {
     void backend.invoke("model_cancel", { id: model.id });
   };
   const use = () => {
-    void backend.invoke("settings_set_engines", {
-      engines: activateLocalModel(uiState.settings.engines, model.id),
-    });
+    void backend.invoke("settings_patch_engines", { patch: localModelPatch(model.id) });
     shell.toast({ message: t("model.activated", { name }), duration: 3000 });
   };
   const remove = () => {
@@ -197,8 +234,8 @@ export function ModelCard({ model }: ModelCardProps) {
   return (
     <OptionCard
       icon="cpu"
-      title={name}
-      subtitle={`${model.id} · ${engineLabel}`}
+      title={plain ? <span title={model.id}>{name}</span> : name}
+      subtitle={plain ? undefined : `${model.id} · ${engineLabel}`}
       aria-label={name}
       selected={model.active}
       className="min-w-0 flex-1"
@@ -206,7 +243,10 @@ export function ModelCard({ model }: ModelCardProps) {
         <>
           {model.recommended && <Badge tone="accent">{t("model.recommended")}</Badge>}
           {model.active && <Badge tone="ok">{t("model.action.current")}</Badge>}
-          <Badge tone={STATE_BADGE_TONE[cell.tone]}>{cell.text}</Badge>
+          {/* The one in use is installed: a second badge would only push its name out of the card. */}
+          {!(model.active && model.state.kind === "installed") && (
+            <Badge tone={STATE_BADGE_TONE[cell.tone]}>{cell.text}</Badge>
+          )}
         </>
       }
       footer={
@@ -223,20 +263,18 @@ export function ModelCard({ model }: ModelCardProps) {
               {t("model.action.remove")}
             </Button>
           )}
-          <span className="mono ml-auto truncate text-[11px] text-fg-subtle">{size}</span>
+          <span className="tabular-nums ml-auto truncate text-caption text-fg-subtle">{size}</span>
         </>
       }>
       <div className="flex flex-wrap gap-1.5">
-        <Badge mono>{engineLabel}</Badge>
-        <Badge mono title={languages.title}>
-          {languages.text}
-        </Badge>
-        <Badge mono>{size}</Badge>
+        {!plain && <Badge>{engineLabel}</Badge>}
+        <Badge title={languages.title}>{languages.text}</Badge>
+        <Badge>{size}</Badge>
       </div>
-      <p className="text-[12px] leading-4 text-fg-muted">{modelDescription(model, locale)}</p>
+      <p className="text-aux leading-normal text-fg-muted">{modelDescription(model, locale)}</p>
       {terms !== undefined && (
         <div
-          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-4 text-fg-muted"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-aux leading-normal text-fg-muted"
           data-testid="model-terms">
           <span>{t(terms.accepted ? "model.terms.noticeAccepted" : "model.terms.notice")}</span>
           <TermsLinks model={model} onFail={fail} />
@@ -252,7 +290,7 @@ export function ModelCard({ model }: ModelCardProps) {
               percent: Math.round(downloadFraction(model.state) * 100),
             })}
           />
-          <div className="mono truncate text-[10px] text-fg-subtle">
+          <div className="mono truncate text-caption text-fg-subtle">
             {t("model.progress", {
               received: formatBytes(model.state.received),
               total: formatBytes(model.state.total),
@@ -264,12 +302,12 @@ export function ModelCard({ model }: ModelCardProps) {
       {model.state.kind === "verifying" && (
         <div className="flex flex-col gap-1" data-testid="verifying-row">
           <Progress indeterminate size={6} label={t("model.state.verifying")} />
-          <div className="mono text-[10px] text-fg-subtle">{t("model.verifyingNote")}</div>
+          <div className="tabular-nums text-caption text-fg-subtle">{t("model.verifyingNote")}</div>
         </div>
       )}
       {model.state.kind === "failed" && (
         <p
-          className="rounded-6 bg-danger-soft px-3 py-2 text-[12px] text-danger"
+          className="rounded-control bg-danger-soft px-3 py-2 text-aux text-danger"
           data-testid="model-failure">
           {t("model.failedPrefix")} · {modelFailureText(model.state, t, locale)}
         </p>
@@ -277,7 +315,7 @@ export function ModelCard({ model }: ModelCardProps) {
       {model.state.kind !== "installed" &&
         model.files.length > 0 &&
         (termsPending ? (
-          <p className="text-[12px] leading-4 text-fg-subtle" data-testid="manual-after-terms">
+          <p className="text-aux leading-normal text-fg-subtle" data-testid="manual-after-terms">
             {t("model.terms.manualAfter")}
           </p>
         ) : (
@@ -285,7 +323,7 @@ export function ModelCard({ model }: ModelCardProps) {
         ))}
       {model.state.kind === "installed" && (
         <div
-          className="mono flex flex-col gap-0.5 text-[11px] text-fg-muted"
+          className="tabular-nums flex flex-col gap-0.5 text-caption text-fg-muted"
           data-testid="model-installed">
           <span>
             {t("model.installedAt", {
@@ -332,7 +370,7 @@ function TermsLinks({ model, onFail }: { model: ModelState; onFail: (e: unknown)
 function TermsSummary({ model, onFail }: { model: ModelState; onFail: (e: unknown) => void }) {
   const { t } = useI18n();
   return (
-    <div className="flex flex-col gap-2 text-[13px] leading-5" data-testid="model-terms-summary">
+    <div className="flex flex-col gap-2 text-body leading-normal" data-testid="model-terms-summary">
       <p>{t("model.terms.lede")}</p>
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li>{t("model.terms.pointUse")}</li>
@@ -340,7 +378,7 @@ function TermsSummary({ model, onFail }: { model: ModelState; onFail: (e: unknow
         <li>{t("model.terms.pointShare")}</li>
       </ul>
       <TermsLinks model={model} onFail={onFail} />
-      <p className="text-[12px] text-fg-subtle">{t("model.terms.recorded")}</p>
+      <p className="text-aux text-fg-subtle">{t("model.terms.recorded")}</p>
     </div>
   );
 }
@@ -384,7 +422,7 @@ function ManualDownload({ model }: { model: ModelState }) {
         {t("model.manual.toggle")}
       </Button>
       {(open || incomplete !== undefined) && (
-        <div className="flex flex-col gap-2 rounded-6 bg-inset p-3 text-[12px] leading-5">
+        <div className="flex flex-col gap-2 rounded-control bg-inset p-3 text-aux leading-normal">
           <p className="text-fg-muted">
             {t(model.package === undefined ? "model.manual.lede" : "model.manual.ledePackage")}
           </p>
@@ -456,7 +494,7 @@ function ManualDownload({ model }: { model: ModelState }) {
           </ul>
           {incomplete !== undefined && (
             <div
-              className="flex flex-col gap-1 rounded-6 bg-warning-soft px-3 py-2 text-warning"
+              className="flex flex-col gap-1 rounded-control bg-warning-soft px-3 py-2 text-warning"
               role="status"
               data-testid="manual-download-problems">
               {incomplete.missing.length > 0 && (

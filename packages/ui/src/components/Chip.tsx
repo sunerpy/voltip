@@ -15,7 +15,8 @@ export interface ChipProps {
   round?: boolean;
 }
 
-/** Hairline pill (h 28). Renders a button when clickable, a span otherwise. */
+/** A small tag to press or to read: the accent's soft fill while it is on. Renders a button when
+ *  clickable, a span otherwise. */
 export function Chip({
   children,
   lamp,
@@ -28,9 +29,9 @@ export function Chip({
   round = false,
 }: ChipProps) {
   const classes = cx(
-    "inline-flex h-7 items-center gap-1.5 border border-field-edge bg-field px-2.5 text-[12px] whitespace-nowrap",
+    "inline-flex h-control-sm items-center gap-1.5 border px-2.5 text-aux whitespace-nowrap",
     round ? "rounded-pill" : "rounded-control",
-    active && "border-primary bg-primary text-primary-fg",
+    active ? "border-accent/25 bg-accent-soft text-accent-text" : "border-line bg-float",
     onClick && !disabled && "cursor-pointer hover:border-fg-subtle",
     disabled && "opacity-50",
     className,
@@ -39,7 +40,15 @@ export function Chip({
     <>
       {lamp && <Lamp tone={lamp} size={6} />}
       <span>{children}</span>
-      {count !== undefined && <span className="mono text-[11px] text-fg-muted">{count}</span>}
+      {count !== undefined && (
+        <span
+          className={cx(
+            "tabular-nums text-caption",
+            active ? "text-accent-text" : "text-fg-muted",
+          )}>
+          {count}
+        </span>
+      )}
     </>
   );
   if (onClick) {

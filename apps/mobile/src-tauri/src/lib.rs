@@ -23,8 +23,9 @@ use tauri::{AppHandle, Emitter as _, Manager as _, Runtime};
 use voltip_cloud::feedback;
 use voltip_core::ui::{GuidePage, ProjectLink, UI_EVENT_NAME, UiState, UpdateStatus};
 use voltip_core::{
-    Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, ImportMode, Locale, OverlayPlacement, PhoneTalkMode, PresetDraft,
-    PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, TakeKind, ThemeId, VocabularyPreview,
+    Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, EngineSettingsPatch, ImportMode, Locale, OverlayPlacement,
+    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RefineReminder, RuleDraft, SceneDraft, ServiceKind, SiteId, SystemThemePair, TakeKind, ThemeId,
+    VocabularyPreview,
 };
 use voltip_identity::SecretStore;
 use voltip_tauri_bridge::{Bridge, BridgeError, UiCommand};
@@ -37,7 +38,7 @@ pub const KEYSTORE_SERVICE: &str = "dev.voltip.mobile";
 /// desktop-only commands (the local speech service's, the MCP service's, the recording cache's and
 /// the automatic backups', docs/dictation.md §23.6, §25, §26, §4.6.1) that `tests/ipc.rs` lists as
 /// `DESKTOP_ONLY`.
-pub const COMMANDS: [&str; 126] = [
+pub const COMMANDS: [&str; 134] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -60,6 +61,7 @@ pub const COMMANDS: [&str; 126] = [
     "relay_reconnect",
     "settings_set_relay",
     "settings_set_theme",
+    "settings_set_system_theme_pair",
     "settings_set_hotkey",
     "settings_set_edit_hotkey",
     "settings_set_solo_key",
@@ -79,7 +81,9 @@ pub const COMMANDS: [&str; 126] = [
     "hotkey_edge",
     "settings_set_activation",
     "settings_set_engines",
+    "settings_patch_engines",
     "provider_key_set",
+    "core_commit",
     "engines_quota_reset",
     "provider_probe",
     "provider_models_refresh",
@@ -88,10 +92,13 @@ pub const COMMANDS: [&str; 126] = [
     "project_link_open",
     "guide_open",
     "feedback_diagnostics",
+    "feedback_log",
     "feedback_submit",
     "feedback_attachment_add",
     "feedback_attachment_remove",
     "feedback_attachments_clear",
+    "logs_open",
+    "page_error",
     "history_delete",
     "history_clear",
     "history_star",
@@ -149,6 +156,8 @@ pub const COMMANDS: [&str; 126] = [
     "settings_set_proxy",
     "network_refresh",
     "refine_notice_close",
+    "refine_retired_close",
+    "refine_reminder",
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
@@ -169,6 +178,15 @@ pub const COMMANDS: [&str; 126] = [
 /// App data directory.
 pub fn data_dir<R: Runtime>(app: &AppHandle<R>) -> std::path::PathBuf {
     app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("voltip-mobile"))
+}
+
+/// Keep the log in the app's own files from now on (docs/feedback.md 「运行日志」).
+fn open_logs<R: Runtime>(app: &AppHandle<R>) {
+    let Some(logs) = voltip_logs::logs() else { return };
+    let about = voltip_logs::about(&app.package_info().version.to_string());
+    if let Err(e) = logs.open(&data_dir(app).join("logs"), &about, voltip_logs::Scrubber::new(None, &[])) {
+        tracing::warn!(error = %e, "no log file can be written");
+    }
 }
 
 /// Core configuration for a real device: platform data dir, `<platform> 手机` as the first name.
@@ -338,6 +356,11 @@ fn settings_set_theme(bridge: tauri::State<'_, Bridge>, theme: ThemeId, follow_s
 }
 
 #[tauri::command]
+fn settings_set_system_theme_pair(bridge: tauri::State<'_, Bridge>, pair: SystemThemePair) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetSystemThemePair { pair })?)
+}
+
+#[tauri::command]
 fn settings_set_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: String) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::SettingsSetHotkey { hotkey })?)
 }
@@ -457,10 +480,17 @@ fn dictation_cancel(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
 /// the button. Honest error, not a silent no-op.
 pub const HOTKEY_UNAVAILABLE: &str = "hotkey: 手机端没有快捷键";
 
-/// No hotkey on the phone: a key edge (dictation or voice edit) is refused.
+/// No hotkey on the phone: a key edge of any kind is refused.
 #[tauri::command]
-fn hotkey_edge(pressed: bool, at_ms: Option<u64>, source: Option<EdgeSource>, purpose: Option<TakeKind>, chorded: Option<bool>) -> Result<(), String> {
-    tracing::debug!(pressed, ?at_ms, ?source, ?purpose, ?chorded, "hotkey_edge refused on mobile");
+fn hotkey_edge(
+    pressed: bool,
+    at_ms: Option<u64>,
+    source: Option<EdgeSource>,
+    purpose: Option<TakeKind>,
+    chorded: Option<bool>,
+    joined: Option<TakeKind>,
+) -> Result<(), String> {
+    tracing::debug!(pressed, ?at_ms, ?source, ?purpose, ?chorded, ?joined, "hotkey_edge refused on mobile");
     Err(HOTKEY_UNAVAILABLE.to_owned())
 }
 
@@ -477,9 +507,22 @@ fn settings_set_engines(bridge: tauri::State<'_, Bridge>, engines: EngineSetting
     Ok(bridge.dispatch(UiCommand::SettingsSetEngines { engines })?)
 }
 
+/// Change some fields of `Settings.engines` and leave the others as the core holds them.
+#[tauri::command]
+fn settings_patch_engines(bridge: tauri::State<'_, Bridge>, patch: EngineSettingsPatch) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsPatchEngines { patch })?)
+}
+
 #[tauri::command]
 fn provider_key_set(bridge: tauri::State<'_, Bridge>, provider: ProviderId, kind: ServiceKind, value: Option<String>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::ProviderKeySet { provider, kind, value })?)
+}
+
+/// `settings_patch_engines` or `provider_key_set` for a form that has to know how it ended
+/// (docs/dictation.md §3.19): an error is why nothing was saved, and no `error` event follows.
+#[tauri::command]
+async fn core_commit(bridge: tauri::State<'_, Bridge>, command: UiCommand) -> Result<(), String> {
+    Ok(bridge.commit(command, voltip_tauri_bridge::COMMIT_WAIT).await?)
 }
 
 /// 重新检查 (docs/dictation.md §3.5): forget which models of `kind` ran out of quota; the core
@@ -568,9 +611,28 @@ fn feedback_diagnostics(bridge: tauri::State<'_, Bridge>, locale: String) -> fee
     feedback::FeedbackInfo { configured: feedback::feedback_url().is_some(), diagnostics: feedback::diagnostics(&state, &locale, None, &state.app_version) }
 }
 
-/// Post the 反馈 page's report with the diagnostics it showed and the attachments it staged, as
-/// the desktop does: the error is the reason's wire name, never the endpoint, and the staged files
-/// are forgotten once the report went out.
+/// The end of the app's log as the next report would carry it (docs/feedback.md 「运行日志」).
+#[tauri::command(async)]
+fn feedback_log(staged: tauri::State<'_, feedback::Attachments>) -> Option<feedback::FeedbackLog> {
+    staged.show_log(voltip_logs::logs())
+}
+
+/// The folder of the log is closed to every other app on a phone, and this shell has no file to
+/// hand to the share sheet.
+#[tauri::command]
+fn logs_open() -> Result<(), String> {
+    Err("the log is in the app's own files".to_owned())
+}
+
+/// An error in the page: the webview has no log of its own.
+#[tauri::command]
+fn page_error(message: String) {
+    tracing::error!(error = %voltip_logs::page_error_line(&message), "an error in a page");
+}
+
+/// Post the 反馈 page's report with the diagnostics it showed, the attachments it staged and, with
+/// `log`, the log it showed, as the desktop does: the error is the reason's wire name, never the
+/// endpoint, and the staged files are forgotten once the report went out.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn feedback_submit(
@@ -582,6 +644,7 @@ async fn feedback_submit(
     contact: Option<String>,
     locale: String,
     attachments: Option<Vec<String>>,
+    log: Option<bool>,
 ) -> Result<feedback::Receipt, String> {
     let url = feedback::feedback_url().ok_or_else(|| feedback::SendError::NotConfigured.as_str().to_owned())?;
     let (message, contact) = feedback::check(&message, contact.as_deref()).map_err(|e| e.as_str().to_owned())?;
@@ -590,7 +653,9 @@ async fn feedback_submit(
     let state = bridge.state();
     let diagnostics = feedback::diagnostics(&state, &locale, None, &state.app_version);
     let agent = format!("voltip-mobile/{}", state.app_version);
-    let sent = feedback::send(url, feedback::feedback_token(), &agent, kind, &message, contact.as_deref(), &diagnostics, &files, &network).await;
+    let log = staged.log().filter(|_| log.unwrap_or_default());
+    let report = feedback::Report { kind, message: &message, contact: contact.as_deref(), diagnostics: &diagnostics, attachments: &files, log: log.as_deref() };
+    let sent = feedback::send(url, feedback::feedback_token(), &agent, report, &network).await;
     if matches!(sent, Ok(_) | Err(feedback::SendError::Attachments)) {
         staged.forget(&ids);
     }
@@ -721,7 +786,7 @@ fn settings_set_history(bridge: tauri::State<'_, Bridge>, enabled: bool, keep: u
 
 #[tauri::command]
 fn settings_set_overlay(bridge: tauri::State<'_, Bridge>, placement: OverlayPlacement) -> Result<(), String> {
-    Ok(bridge.dispatch(UiCommand::SettingsSetOverlay { placement })?)
+    Ok(bridge.dispatch(UiCommand::SettingsSetOverlay { placement, position: None })?)
 }
 
 /// Phones carry no local speech models (docs/dictation.md §10): the library verbs refuse honestly
@@ -939,11 +1004,13 @@ async fn history_read<T: Send + 'static>(
 /// streamed to a desktop is that desktop's. Read as on the desktop (§4.4): filtered, searched and
 /// paged in the database.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn history_query(
     bridge: tauri::State<'_, Bridge>,
     since_ms: Option<u64>,
     starred: Option<bool>,
     failed: Option<bool>,
+    kind: Option<voltip_core::TakeKind>,
     query: Option<String>,
     offset: Option<u32>,
     limit: u32,
@@ -952,6 +1019,7 @@ async fn history_query(
         since_ms,
         starred: starred.unwrap_or(false),
         failed: failed.unwrap_or(false),
+        kind,
         query: query.unwrap_or_default(),
         offset: offset.unwrap_or(0),
         limit,
@@ -975,6 +1043,7 @@ async fn mirror_history_query(
     since_ms: Option<u64>,
     starred: Option<bool>,
     failed: Option<bool>,
+    kind: Option<voltip_core::TakeKind>,
     query: Option<String>,
     offset: Option<u32>,
     limit: u32,
@@ -983,6 +1052,7 @@ async fn mirror_history_query(
         since_ms,
         starred: starred.unwrap_or(false),
         failed: failed.unwrap_or(false),
+        kind,
         query: query.unwrap_or_default(),
         offset: offset.unwrap_or(0),
         limit,
@@ -1033,7 +1103,7 @@ fn presets_remove(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(), St
     Ok(bridge.dispatch(UiCommand::PresetsRemove { id })?)
 }
 
-/// 试一试: the answer arrives as a `preset_try` event carrying `id`.
+/// 试运行: the answer arrives as a `preset_try` event carrying `id`.
 #[tauri::command]
 fn presets_try(bridge: tauri::State<'_, Bridge>, id: u64, preset: Option<String>, prompt: Option<String>, text: String) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::PresetsTry { id, preset, prompt, text })?)
@@ -1063,6 +1133,20 @@ fn network_refresh(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
 #[tauri::command]
 fn refine_notice_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::RefineNoticeClose)?)
+}
+
+/// Close the notice that the built-in clean-up stopped (docs/dictation.md §3.19); the core answers
+/// with a `refine_retired` event.
+#[tauri::command]
+fn refine_retired_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::RefineRetiredClose)?)
+}
+
+/// The user saw, or closed, the reminder that the built-in clean-up closes (docs/dictation.md
+/// §3.19); the core answers with a `refine_closing` event.
+#[tauri::command]
+fn refine_reminder(bridge: tauri::State<'_, Bridge>, reminder: RefineReminder) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::RefineReminder { reminder })?)
 }
 
 /// Ask the built-in service for this device's usage now (docs/dictation.md §27).
@@ -1250,6 +1334,7 @@ pub fn build_app<R: Runtime>(
             relay_reconnect,
             settings_set_relay,
             settings_set_theme,
+            settings_set_system_theme_pair,
             settings_set_hotkey,
             settings_set_edit_hotkey,
             settings_set_solo_key,
@@ -1269,7 +1354,9 @@ pub fn build_app<R: Runtime>(
             hotkey_edge,
             settings_set_activation,
             settings_set_engines,
+            settings_patch_engines,
             provider_key_set,
+            core_commit,
             engines_quota_reset,
             provider_probe,
             provider_models_refresh,
@@ -1278,10 +1365,13 @@ pub fn build_app<R: Runtime>(
             project_link_open,
             guide_open,
             feedback_diagnostics,
+            feedback_log,
             feedback_submit,
             feedback_attachment_add,
             feedback_attachment_remove,
             feedback_attachments_clear,
+            logs_open,
+            page_error,
             history_delete,
             history_clear,
             history_star,
@@ -1328,6 +1418,8 @@ pub fn build_app<R: Runtime>(
             presets_try,
             presets_builtin,
             refine_notice_close,
+            refine_retired_close,
+            refine_reminder,
             usage_refresh,
             usage_notice_dismiss,
             scenes_add,
@@ -1360,11 +1452,13 @@ pub fn build_app<R: Runtime>(
 /// Build and run with the platform data dir and secret store.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,voltip=debug"));
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
+    voltip_logs::install("info,voltip=debug");
 
-    let outcome =
-        build_app(tauri::Builder::default(), production_config, secret_store(), phone_ports, update::UpdateConfig::production).run(tauri::generate_context!());
+    let config = |app: &AppHandle<_>| {
+        open_logs(app);
+        production_config(app)
+    };
+    let outcome = build_app(tauri::Builder::default(), config, secret_store(), phone_ports, update::UpdateConfig::production).run(tauri::generate_context!());
     if let Err(e) = outcome {
         tracing::error!(error = %e, "tauri exited with error");
         std::process::exit(1);

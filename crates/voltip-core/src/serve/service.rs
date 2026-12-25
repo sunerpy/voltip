@@ -14,17 +14,19 @@ use serde::Serialize;
 use voltip_protocol::Platform;
 
 use super::profile::{Catalog, Defaults, ModelInfo, ProfileError, Recipe, model_list, parse_model, resolve_recipe};
+use crate::closing::{CLOSED_FILE_NAME, ClosedRecord, Word};
 use crate::dictation::fallback::QuotaLedger;
 use crate::dictation::long::{self, EnergySegmenter, SEGMENT_ATTEMPTS};
 use crate::dictation::ports::{DictationError, MIN_RECORDING, PCM_SAMPLE_RATE_HZ, Refiner, Segmenter, SegmenterFactory, Transcriber};
-use crate::dictation::{EngineFactory, engine_clients, steps, wav};
+use crate::dictation::{EngineFactory, RefineFailure, engine_clients, steps, wav};
 use crate::engines::{BuiltIn, EngineIssue, EngineSettings, LocalDevice, ResolvedEngines, UserSecrets};
+use crate::logged;
 use crate::models::{CancelToken, ModelManager, ModelState};
 use crate::presets::{CustomPreset, PresetRef, PresetStore};
 use crate::providers::{ProviderId, ServiceKind};
 use crate::scenes::{Scene, SceneRef, SceneStore};
 use crate::settings::{Settings, SettingsStore};
-use crate::usage::{AsrCall, UsageOrigin};
+use crate::usage::{AsrCall, UsageNote, UsageOrigin};
 use crate::vocabulary::{DictionaryEntry, DictionaryStore, ReplacementRule, RuleStore, Vocabulary};
 
 /// Samples per second of the audio the service processes (the app's recording rate).
@@ -267,16 +269,19 @@ fn stamp(path: &Path) -> Stamp {
     std::fs::metadata(path).ok().map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()))
 }
 
-const FILES: [&str; 5] = [
+const FILES: [&str; 6] = [
     crate::settings::SETTINGS_FILE_NAME,
     crate::presets::PRESETS_FILE_NAME,
     crate::scenes::SCENES_FILE_NAME,
     crate::vocabulary::DICTIONARY_FILE_NAME,
     crate::vocabulary::RULES_FILE_NAME,
+    CLOSED_FILE_NAME,
 ];
 
 struct Loaded {
-    stamps: [Stamp; 5],
+    stamps: [Stamp; 6],
+    /// The built-in services the state was built with.
+    built_in: BuiltIn,
     settings: Settings,
     presets: Arc<Vec<CustomPreset>>,
     scenes: Arc<Vec<Scene>>,
@@ -288,9 +293,12 @@ struct Loaded {
 
 /// The headless server's state (§23.5): the app's files, read with no side effect before each
 /// request when one of them changed. A file that turns unusable keeps the last content that was
-/// usable and logs; nothing is ever renamed, moved or written.
+/// usable and logs; nothing is ever renamed, moved or written. That the built-in clean-up has
+/// closed (docs/dictation.md §3.19) is known from the app's file and from the server's own
+/// requests, whichever was told last.
 pub struct FileSource {
     config: FileSourceConfig,
+    closed: Arc<Mutex<ClosedRecord>>,
     quota: QuotaLedger,
     loaded: Mutex<Loaded>,
 }
@@ -304,7 +312,21 @@ impl std::fmt::Debug for FileSource {
 impl FileSource {
     /// Read the files once. An unusable `settings.json` is an error (the server does not start); an
     /// unusable list is empty for now, and its reason is returned for the log.
-    pub fn open(config: FileSourceConfig) -> Result<(Self, Vec<String>), String> {
+    pub fn open(mut config: FileSourceConfig) -> Result<(Self, Vec<String>), String> {
+        let closed = Arc::new(Mutex::new(ClosedRecord::in_memory(&config.data_dir)));
+        config.metering = config.metering.map(|metering| {
+            let (record, clock) = (Arc::clone(&closed), metering.clone());
+            metering.with_listener(move |note| {
+                let word = match note {
+                    UsageNote::Refine(word) => Some(*word),
+                    UsageNote::Quota(report) => report.refine.closed.map(Word::said),
+                    UsageNote::Used(_) => None,
+                };
+                if let Some(word) = word {
+                    record.lock().hear(word, clock.now());
+                }
+            })
+        });
         let dir = &config.data_dir;
         let settings = SettingsStore::new(dir).load().map_err(|e| format!("settings.json 无法使用（{e}）"))?;
         let mut notices = Vec::new();
@@ -316,9 +338,11 @@ impl FileSource {
         let library = config.models.as_ref().map(|m| m.scan()).unwrap_or_default();
         let stamps = FILES.map(|name| stamp(&dir.join(name)));
         let quota = QuotaLedger::default();
-        let state = build_state(&config, &quota, &settings, Arc::new(presets.clone()), Arc::new(scenes.clone()), &dictionary, &rules, &library, None, false);
-        let loaded = Loaded { stamps, settings, presets: Arc::new(presets), scenes: Arc::new(scenes), dictionary, rules, library, state: Arc::new(state) };
-        Ok((Self { config, quota, loaded: Mutex::new(loaded) }, notices))
+        let built_in = in_force(&config, &closed);
+        let (presets, scenes) = (Arc::new(presets), Arc::new(scenes));
+        let state = build_state(&config, built_in, &quota, &settings, presets.clone(), scenes.clone(), &dictionary, &rules, &library, None, false);
+        let loaded = Loaded { stamps, built_in, settings, presets, scenes, dictionary, rules, library, state: Arc::new(state) };
+        Ok((Self { config, closed, quota, loaded: Mutex::new(loaded) }, notices))
     }
 
     /// Re-read what changed since the last request.
@@ -327,53 +351,55 @@ impl FileSource {
         let mut loaded = self.loaded.lock();
         let stamps = FILES.map(|name| stamp(&dir.join(name)));
         let library = self.config.models.as_ref().map(|m| m.scan()).unwrap_or_default();
-        if stamps == loaded.stamps && library == loaded.library {
+        if stamps[5] != loaded.stamps[5] {
+            *self.closed.lock() = ClosedRecord::in_memory(dir);
+        }
+        let built_in = in_force(&self.config, &self.closed);
+        if stamps == loaded.stamps && library == loaded.library && built_in == loaded.built_in {
             return;
         }
         let before = loaded.stamps;
         let changed = |i: usize| stamps[i] != before[i];
-        let keep = |what: &str, why: &str| tracing::warn!(file = what, %why, "a file the service reads is unusable; keeping its last usable content");
+        // What is wrong with a list is in the line its reader writes.
+        let keep = |file: &str, why: Option<&str>| tracing::warn!(file, why, "a file the service reads is unusable; keeping its last usable content");
         let mut rerouted = false;
         if changed(0) {
-            match SettingsStore::new(dir).load() {
+            match SettingsStore::new(dir).read() {
                 Ok(settings) => {
-                    let (changed, notice) = apply_proxy(&self.config, &settings);
-                    if let Some(notice) = notice {
-                        tracing::warn!(%notice, "the proxy settings cannot be used");
-                    }
-                    rerouted = changed;
+                    rerouted = apply_proxy(&self.config, &settings).0;
                     loaded.settings = settings;
                 }
-                Err(e) => keep("settings.json", &e.to_string()),
+                Err(why) => keep("settings.json", Some(&why.logged)),
             }
         }
         if changed(1) {
             match PresetStore::read(dir) {
                 Ok(presets) => loaded.presets = Arc::new(presets),
-                Err(why) => keep("presets.json", &why),
+                Err(_) => keep("presets.json", None),
             }
         }
         if changed(2) {
             match SceneStore::read_on(dir, self.config.platform, crate::now_ms()) {
                 Ok(scenes) => loaded.scenes = Arc::new(scenes),
-                Err(why) => keep("scenes.json", &why),
+                Err(_) => keep("scenes.json", None),
             }
         }
         if changed(3) {
             match DictionaryStore::read(dir) {
                 Ok(dictionary) => loaded.dictionary = dictionary,
-                Err(why) => keep("dictionary.json", &why),
+                Err(_) => keep("dictionary.json", None),
             }
         }
         if changed(4) {
             match RuleStore::read(dir) {
                 Ok(rules) => loaded.rules = rules,
-                Err(why) => keep("rules.json", &why),
+                Err(_) => keep("rules.json", None),
             }
         }
         let previous = loaded.state.clone();
         let state = build_state(
             &self.config,
+            built_in,
             &self.quota,
             &loaded.settings,
             loaded.presets.clone(),
@@ -385,6 +411,7 @@ impl FileSource {
             rerouted,
         );
         loaded.stamps = stamps;
+        loaded.built_in = built_in;
         loaded.library = library;
         loaded.state = Arc::new(state);
         tracing::info!("the service re-read the settings and lists that changed");
@@ -406,12 +433,20 @@ fn usable<T>(result: Result<Vec<T>, String>, notices: &mut Vec<String>) -> Vec<T
     })
 }
 
+/// The built-in services of the build, without the clean-up while `closed` counts: for a shorter time
+/// where it was only concluded, for the server asks nobody about it.
+fn in_force(config: &FileSourceConfig, closed: &Mutex<ClosedRecord>) -> BuiltIn {
+    let now = config.metering.as_ref().map_or_else(crate::now_ms, crate::usage::Metering::now);
+    if closed.lock().is_closed_unasked(now) { config.built_in.without_refine() } else { config.built_in }
+}
+
 /// The state for the files' contents; the clients of `previous` are kept when the resolved engines
 /// did not change (a loaded local model stays loaded) and the proxy plan did not either
 /// (`rerouted`: their pooled connections were opened on the old route).
 #[allow(clippy::too_many_arguments)]
 fn build_state(
     config: &FileSourceConfig,
+    built_in: BuiltIn,
     quota: &QuotaLedger,
     settings: &Settings,
     presets: Arc<Vec<CustomPreset>>,
@@ -424,7 +459,7 @@ fn build_state(
 ) -> ServeState {
     let mut settings = settings.clone();
     config.overrides.apply(&mut settings.engines);
-    let engines = ResolvedEngines::resolve_with_models(&settings.engines, &config.secrets, &config.built_in, library);
+    let engines = ResolvedEngines::resolve_with_models(&settings.engines, &config.secrets, &built_in, library);
     let (transcriber, refiner) = match previous.filter(|p| !rerouted && p.engines == engines) {
         Some(p) => (p.transcriber.clone(), p.refiner.clone()),
         None => engine_clients(&config.factory, &engines, quota, config.metering.as_ref()),
@@ -455,6 +490,16 @@ pub fn not_ready(engines: &ResolvedEngines) -> Option<String> {
             Some(format!("本地模型未下载：{name}（可运行 voltip-server --download-model {id}）"))
         }
         Some(issue) => Some(format!("识别服务未配置：{}", issue.message(ServiceKind::Asr))),
+    }
+}
+
+/// `cleaned`, a clean-up that did not run, with the reason its caller can act on when no service
+/// was there to run it: the provider's missing key or model, or that the built-in clean-up
+/// stopped (docs/dictation.md §3.19). The failure's kind stays what it was.
+fn not_cleaned(engines: &ResolvedEngines, cleaned: steps::CleanUp) -> steps::CleanUp {
+    match (cleaned.refine_failure, engines.refine_issue) {
+        (Some(RefineFailure::Unconfigured), Some(issue)) => steps::CleanUp { refine_error: Some(issue.message(ServiceKind::Llm).to_owned()), ..cleaned },
+        _ => cleaned,
     }
 }
 
@@ -541,10 +586,10 @@ impl Service {
         let refiner = state.refiner.as_ref().filter(|_| recipe.refine);
         let cleaned = match steps::plan_refine_for(state.engines.llm_provider, refiner.is_some(), recipe.refine, long_take, &corrected.text) {
             steps::RefinePlan::Run => match refiner {
-                Some(refiner) => steps::run_refine(refiner.as_ref(), &corrected.text, &recipe.hints).await,
+                Some(refiner) => steps::run_refine(refiner.as_ref(), &corrected.text, &recipe.hints, recipe.script).await,
                 None => steps::CleanUp::skipped(&corrected.text, None),
             },
-            steps::RefinePlan::Skip { failure } => steps::CleanUp::skipped(&corrected.text, failure),
+            steps::RefinePlan::Skip { failure } => not_cleaned(&state.engines, steps::CleanUp::skipped(&corrected.text, failure)),
         };
         let ruled = steps::apply_rules(&recipe.vocabulary, &cleaned.text);
         let text = if ruled.text.trim().is_empty() { String::new() } else { ruled.text };
@@ -667,7 +712,7 @@ async fn recognize_long(state: &ServeState, recipe: &Recipe, audio: &PcmFile, ca
                     break;
                 }
                 Err(e) => {
-                    tracing::warn!(start, end, error = %e, "a segment of the long take was not recognised");
+                    tracing::warn!(start, end, failure = %logged::failure(&e), "a segment of the long take was not recognised");
                     last_error = Some(e);
                 }
             }

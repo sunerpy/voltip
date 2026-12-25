@@ -5,17 +5,21 @@
 #
 #   1. the app starts, the tray is installed (the log names the menu's language and whether the
 #      build has an update source), the title bar's left end is pictured (window-top.png) with the
-#      space measured between the traffic lights and whatever is drawn next (at least 12 pt, a hard
-#      check with VOLTIP_CHECK_CHROME=1 as CI sets for the build under test; user feedback
-#      2026-09-29: they crowded the app mark), and the main window's close button hides it;
-#   2. the status item's pixels are the template mark (tray-icon.png), the sound bars and the
-#      cursor: strokes that stand out from the menu bar, and no colour icon;
+#      space measured between the traffic lights and whatever is drawn next: the brand's name, at
+#      least 12 pt away, or in a window narrower than 1136 pt, where the sidebar is a rail of icons,
+#      the edge of the rail that holds the lights, at least 10 pt away (hard checks with
+#      VOLTIP_CHECK_CHROME=1, as CI sets for the build under test); and the main window's close
+#      button hides it;
+#   2. the status item's pixels are the template mark (tray-icon.png), one handwritten stroke that
+#      stands out from the menu bar, and no colour icon;
 #   3. its menu holds exactly the build's entries in the UI's language;
 #   4. Open shows the main window; Settings shows it with the Settings dialog open (the webview's
 #      role=dialog in the accessibility tree); Check for Updates asks the update source and gets
-#      an answer; the AI Polish submenu lists its switch and every preset with the ones in use
-#      checked, a preset and the switch reach the core, the menu is rebuilt from what it saved,
-#      and choosing the preset in use keeps it checked (docs/dictation.md §21); a real click on
+#      an answer; Send Feedback shows it with the Feedback dialog open; the AI Polish submenu
+#      lists its switch and every preset with the ones in use checked, a preset and the switch
+#      reach the core, the menu is rebuilt from what it saved, and choosing the preset in use
+#      keeps it checked (docs/dictation.md §21); a menu opened again while the app rebuilds it
+#      for a choice does not end the app; a real click on
 #      the item opens the menu once the double-click interval has passed, and a real double
 #      click shows the main window and opens no menu (user request 2026-09-30; releases before
 #      0.0.16 fail here by design); Quit ends the process with exit code 0.
@@ -100,10 +104,11 @@ window_hidden() { ! window_shown; }
 
 pkill -x voltip-desktop || true
 pid='' second=''
+profile="$HOME/Library/Application Support/dev.voltip.Voltip"
+settings_file=$profile/settings.json
 if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   # The settings for step 5 (see the head of this file), on top of the profile's own; a profile
   # without settings gets the fields a settings file must name at the app's defaults.
-  profile="$HOME/Library/Application Support/dev.voltip.Voltip"
   kept=$(mktemp -d)
   had_settings=0
   if [ -f "$profile/settings.json" ]; then
@@ -129,7 +134,9 @@ if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   trap 'exit 1' INT TERM
   mkdir -p "$profile"
   if [ "$had_settings" = 1 ]; then base=$(cat "$kept/settings.json"); else base='{"schema":1,"theme":"glass","follow_system_theme":false,"relay_enabled":true}'; fi
-  jq '.engines.asr_provider = "custom" | .engines.providers.custom.asr_url = "http://127.0.0.1:9" | .engines.providers.custom.asr_model = "voltip-smoke"' \
+  # A setup guide still to open (docs/dictation.md §15.1) would take the home page's place, whose
+  # title bar is measured below.
+  jq 'del(.setup_guide_pending) | .engines.asr_provider = "custom" | .engines.providers.custom.asr_url = "http://127.0.0.1:9" | .engines.providers.custom.asr_model = "voltip-smoke"' \
     <<<"$base" >"$profile/settings.json"
   note "settings for the pill step: a custom recogniser at http://127.0.0.1:9 on top of $([ "$had_settings" = 1 ] && echo "the profile's settings" || echo 'the defaults (the profile had none)')"
 fi
@@ -147,24 +154,25 @@ case $installed in *updater=true*) updater=1 ;; *) updater=0 ;; esac
 if [ "${VOLTIP_NO_UPDATER:-0}" = 1 ]; then want_updater=0; else want_updater=1; fi
 [ "$updater" = "$want_updater" ] || fail "updater=$updater, expected $want_updater"
 if [ "$zh" = 1 ]; then
-  labels=("打开 Voltip" "复制上一条结果" "AI 润色" "设置…" "检查更新…" "退出 Voltip")
-  title="设置"
+  labels=("打开 Voltip" "复制上一条结果" "AI 润色" "设置…" "检查更新…" "发送反馈…" "退出 Voltip")
+  title="设置" feedback_title="反馈"
   toggle="启用 AI 润色"
-  presets=("校对" "提示词优化" "意图整理" "口语聊天" "中英互译" "要点纪要" "只加标点" "书面语")
+  presets=("校对" "提示词优化" "要点整理" "书面语")
 else
-  labels=("Open Voltip" "Copy Last Result" "AI Polish" "Settings…" "Check for Updates…" "Quit Voltip")
-  title="Settings"
+  labels=("Open Voltip" "Copy Last Result" "AI Polish" "Settings…" "Check for Updates…" "Send Feedback…" "Quit Voltip")
+  title="Settings" feedback_title="Feedback"
   toggle="Enable AI Polish"
-  presets=("Proofread" "Prompt optimizer" "Clarify intent" "Casual chat" "Chinese ⇄ English" "Key points" "Punctuation only" "Formal")
+  presets=("Proofread" "Prompt optimizer" "Key points" "Formal")
 fi
 # Copy Last Result (docs/dictation.md §28) is listed, greyed until there is a result.
-open_label=${labels[0]} copy_last_label=${labels[1]} polish_label=${labels[2]} settings_label=${labels[3]} update_label=${labels[4]} quit_label=${labels[5]}
+open_label=${labels[0]} copy_last_label=${labels[1]} polish_label=${labels[2]} settings_label=${labels[3]} update_label=${labels[4]} feedback_label=${labels[5]} quit_label=${labels[6]}
 expected=("$open_label" "$copy_last_label" "$polish_label" "$settings_label")
 [ "$updater" = 1 ] && expected+=("$update_label")
-expected+=("$quit_label")
+expected+=("$feedback_label" "$quit_label")
 wait_for 60 'the main window' window_shown
-# The window is mapped before its webview draws: wait for the brand's text, then for pixels.
-ax wait-text Voltip Voltip >/dev/null
+# The window is mapped before its webview draws: wait for a text of the page, then for pixels. Not
+# for the brand's name: a window narrower than 1136 px has the sidebar as icons (docs/frontend.md §4).
+ax wait-text Voltip >/dev/null
 ui_guard_ok='the window runs the interface the program carries window='
 if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   wait_for 30 "the main window's interface check" log_has "${ui_guard_ok}\"main\""
@@ -184,7 +192,12 @@ wait_for 20 'the title bar to draw past the traffic lights' measure_strip
 gap_pt=$((gap / scale))
 note "window at $wx,$wy ${ww}x${wh} pt: the first thing after the traffic lights starts ${gap_pt} pt after them (window-top.png)"
 if [ "${VOLTIP_CHECK_CHROME:-0}" = 1 ]; then
-  [ "$gap_pt" -ge 12 ] || fail "the traffic lights crowd the brand: ${gap_pt} pt between them (see window-top.png)"
+  if [ "$ww" -ge 1136 ]; then
+    [ "$gap_pt" -ge 12 ] || fail "the traffic lights crowd the brand: ${gap_pt} pt between them (see window-top.png)"
+  else
+    # No name beside the lights in the rail: what follows them is the rail's own edge.
+    [ "$gap_pt" -ge 10 ] || fail "the sidebar's rail does not hold the traffic lights: ${gap_pt} pt to its edge (see window-top.png)"
+  fi
 fi
 ax close Voltip
 wait_for 30 'the window to hide' window_hidden
@@ -232,9 +245,17 @@ if [ "$updater" = 1 ]; then
   note "Check for Updates: $(log_text | grep -E -o '(no update available|update available)[^[:cntrl:]]*' | head -1)"
 fi
 
+# Send Feedback: the window with the Feedback dialog.
+ax press "$feedback_label"
+wait_for 30 'the Send Feedback entry in the log' log_has 'tray menu action=Feedback'
+wait_for 30 'Send Feedback to show the window' window_shown
+note "Send Feedback: window shown with $(ax dialog "$feedback_title")"
+screencapture -x "$out/feedback.png"
+
 # 4d. AI Polish (docs/dictation.md §21): the switch and every preset (a fresh profile has no
 # custom one), the ones in use checked; each choice goes through the core and the menu is rebuilt
-# from what it saved.
+# from what it saved. The switch starts as the settings have it: a new install of a build without a
+# built-in polish service (CI's) starts with it off (docs/dictation.md §3.19), others with it on.
 polish_menu() { # <entries that must carry the ✓, in order>
   local want=("$@") entry line checked lines=()
   for entry in "$toggle" "${presets[@]}"; do
@@ -244,7 +265,11 @@ polish_menu() { # <entries that must carry the ✓, in order>
   done
   printf '%s\n' "${lines[@]}"
 }
-polish_shows() { [ "$(ax submenu "$polish_label")" = "$(polish_menu "$@")" ]; }
+polish_shows() { # <on|off> <the preset in use>
+  local want=("$2")
+  [ "$1" = off ] || want=("$toggle" "$2")
+  [ "$(ax submenu "$polish_label")" = "$(polish_menu "${want[@]}")" ]
+}
 # press_polish <entry> <the log line the app writes for it>: choose the entry and wait for that line
 # to appear once more. An accessibility press on a menu entry can report success and still never
 # reach the app (CI 2026-09-29: the switch, pressed right after a read of the submenu, left no
@@ -261,21 +286,35 @@ press_polish() {
   wait_for 30 "$entry in the log" log_count_above "$line" "$before"
 }
 note "AI Polish: $(ax submenu "$polish_label" | tr '\t\n' ' |' | sed 's/|$//; s/|/ | /g')"
-polish_shows "$toggle" "${presets[0]}" || fail "the AI Polish submenu differs from: $(polish_menu "$toggle" "${presets[0]}" | tr '\t\n' ' |')"
+start=$(jq -r 'if .engines.refine_enabled == false then "off" else "on" end' "$settings_file" 2>/dev/null || echo on)
+if [ "$start" = on ]; then other=off; else other=on; fi
+polish_shows "$start" "${presets[0]}" || fail "the AI Polish submenu differs from: the switch $start (as in the settings), ${presets[0]} in use"
+note "AI Polish: the switch starts $start, as in the settings"
 press_polish "${presets[1]}" 'tray menu polish action=Preset\("prompt"\)'
-wait_for 30 'the second preset checked' polish_shows "$toggle" "${presets[1]}"
+wait_for 30 'the second preset checked' polish_shows "$start" "${presets[1]}"
 note "AI Polish: chose ${presets[1]}"
 # The preset in use again: the menu must still show it checked.
 press_polish "${presets[1]}" 'tray menu polish action=Preset\("prompt"\)'
-wait_for 30 'the preset in use still checked' polish_shows "$toggle" "${presets[1]}"
+wait_for 30 'the preset in use still checked' polish_shows "$start" "${presets[1]}"
 press_polish "$toggle" 'tray menu polish action=Toggle'
-wait_for 30 'the switch off' polish_shows "${presets[1]}"
-note 'AI Polish: switched off'
-# Leave the profile as it was found: the switch on, the first preset.
+wait_for 30 "the switch $other" polish_shows "$other" "${presets[1]}"
+note "AI Polish: switched $other"
+# Leave the profile as it was found: the switch as it was, the first preset.
 press_polish "$toggle" 'tray menu polish action=Toggle'
-wait_for 30 'the switch on again' polish_shows "$toggle" "${presets[1]}"
+wait_for 30 "the switch $start again" polish_shows "$start" "${presets[1]}"
 press_polish "${presets[0]}" 'tray menu polish action=Preset\("proofread"\)'
-wait_for 30 'the defaults back' polish_shows "$toggle" "${presets[0]}"
+wait_for 30 'the first preset back' polish_shows "$start" "${presets[0]}"
+
+# The menu opened again right after a choice: the app rebuilds the menu for it while the menu is open,
+# and must live through that (CI 2026-12-25: "RefCell already borrowed", and the app was gone).
+reopened=0
+for preset in "${presets[1]}" "${presets[2]}" "${presets[3]}" "${presets[0]}"; do
+  if ax reopen "$polish_label" "$preset" 1500; then reopened=$((reopened + 1)); fi
+  ! gone "$pid" && ! log_has 'panicked' || fail "the app ended while its menu was open: $(log_text | grep -F panicked | head -1)"
+  wait_for 30 "$preset checked after the menu was open meanwhile" polish_shows "$start" "$preset"
+done
+[ "$reopened" -gt 0 ] || fail 'the menu never opened again after a choice'
+note "AI Polish: the menu opened again at once after $reopened of 4 choices; each choice shows afterwards"
 
 # 4e. Real clicks on the item (user request 2026-09-30), mouse events at its centre rather than
 # accessibility presses: a click opens the menu once the double-click interval has passed (the app
@@ -307,8 +346,9 @@ wait_for 30 'the window to hide' window_hidden
 # take for want of an AI polish service and shows the pill with the refusal for 2.5 s.
 if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   pill_guard="${ui_guard_ok}\"overlay\""
+  refused='take refused: no LLM is configured.*kind="edit"'
   if log_has "$pill_guard"; then reported_hidden=1; else reported_hidden=0; fi
-  before=$(log_count 'edit take refused: no LLM is configured')
+  before=$(log_count "$refused")
   "$bundle/Contents/MacOS/voltip-desktop" --edit-toggle >"$out/edit-toggle.log" 2>&1 &
   second=$!
   wait_for 30 'the second invocation to hand --edit-toggle over and exit' gone "$second"
@@ -319,7 +359,7 @@ if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   wait_for 30 'the running app to take --edit-toggle' log_has 'remote control (applied|not accepted).*remote=EditToggle'
   ! log_has 'remote control not accepted' || fail "$(log_text | grep -F 'remote control not accepted' | head -1)"
   wait_for 30 'the edit take to be refused (a build without an AI polish service)' \
-    log_count_above 'edit take refused: no LLM is configured' "$before"
+    log_count_above "$refused" "$before"
   pill_shown() { ax windows | grep -qx 'Voltip Overlay'; }
   if settles 2 pill_shown; then seen='on screen'; else seen='not listed by the accessibility API'; fi
   screencapture -x "$out/pill.png"

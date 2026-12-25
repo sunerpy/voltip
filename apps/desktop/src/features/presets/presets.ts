@@ -2,19 +2,19 @@
 // instant checks in the core's rules, and the name a copy of a built-in preset starts with. The core
 // validates every draft again; its refusal comes back as the command's rejection.
 import {
-  BUILTIN_PRESETS,
   type CustomPreset,
   type PresetId,
   type TFunction,
+  listedPresets,
   zhT,
 } from "@voltip/shared";
 import type { MenuSection } from "@voltip/ui";
 
-/** The menu row that opens the 预设 section of AI 模型 (no preset has this id: built-in ones have
+/** The menu row that opens the 预设 section of 润色与问答模型 (no preset has this id: built-in ones have
  *  their names, custom ones a UUID). */
 export const MANAGE_PRESETS = "manage";
 
-/** The built-in presets, the custom ones (when there are any), then 管理预设…. */
+/** The built-in presets (`listedPresets`), the custom ones (when there are any), then 管理预设…. */
 export function presetMenuSections(
   current: PresetId,
   custom: readonly CustomPreset[],
@@ -23,7 +23,7 @@ export function presetMenuSections(
   const sections: MenuSection[] = [
     {
       label: t("presets.menu.builtin"),
-      items: BUILTIN_PRESETS.map((id) => ({
+      items: listedPresets(current).map((id) => ({
         kind: "radio" as const,
         id,
         label: t(`presets.${id}.name`),

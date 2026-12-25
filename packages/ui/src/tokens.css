@@ -1,4 +1,4 @@
-/* Voltip design tokens: six themes share one component set; switching `data-theme` on <html> (or
+/* Voltip design tokens: ten themes share one component set; switching `data-theme` on <html> (or
  * any subtree) swaps the palette. Components must only ever reference these variables through the Tailwind utilities
  * declared in `@theme inline` below — no hex literals in TSX. */
 
@@ -9,932 +9,2150 @@
 @import "@fontsource-variable/jetbrains-mono/index.css";
 @import "@fontsource-variable/noto-sans-sc/index.css";
 
-/* 澄空 · 玻璃 (the default since 0.1.1, Penpot 「澄空 Glass · Voltip」 board 01–05): white glass over
- * an aurora canvas. The roles are the opaque colours text is checked against; the glass itself
- * (`--panel`, `--sidebar`, …) is translucent over `--canvas-image`. The aurora is fainter than the
- * board's (35–40 % instead of 45–85 %) so that muted text on the canvas keeps 4.5:1 where the blue
- * light is strongest (theme.test.ts). */
-:root,
+/* The themes. Each carries its own canvas and the lights over it (`--canvas-image`), its surfaces,
+ * lines, text, shadows and accent, and the seven function colours: talking, translating, asking,
+ * polishing, success, warning and failure. `surface`, `inset` and `inset2` are the opaque colours
+ * text is checked against; the panels of the glass themes are translucent over the canvas, and
+ * `--glass-k` is the 玻璃通透度 of 设置 › 通用与外观 (1 in the middle of its range). `--logo-tile` and
+ * `--logo-mark` are the app mark's two colours: black on white, white on black in a dark theme.
+ *
+ * A function colour comes in four: the colour itself for a figure, `-soft` for the block behind it,
+ * `-text` for words, and `-icon` for a small glyph, which is the text shade where the colour itself
+ * would stay under 3:1. `--accent-fill` is the accent as a graphic (a switch, a slider, a bar), at
+ * least 3:1 on the surfaces. theme.test.ts checks every pair, over the lights as well. */
+
+/* 澄空 */
 :root[data-theme="glass"],
 [data-theme="glass"] {
   color-scheme: light;
-  --canvas: #eef2fa;
-  --surface: #f9fafd;
-  --inset: #f3f6fc;
-  --inset2: #e8edf8;
-  --border: #dfe5f1;
-  --border-strong: #cdd5e6;
-  --fg: #151826;
-  --fg-muted: #5b6280;
-  --fg-subtle: #6b7290;
-  --primary: #1667e8;
+  --logo-tile: #ffffff;
+  --logo-mark: #000000;
+  --canvas: #f2f5fc;
+  --surface: #fbfcfe;
+  --inset: #f1f7fe;
+  --inset2: #e9f2fe;
+  --border: #e5e8f2;
+  --border-strong: #d1d5e7;
+  --fg: #181d36;
+  --fg-muted: #4f5e74;
+  --fg-subtle: #5d6b7f;
+  --primary: #0771eb;
   --primary-fg: #ffffff;
-  --accent: #339cff;
-  --accent-fg: #000000;
-  --accent-soft: #e4f0ff;
-  --accent-text: #0062b8;
-  --accent-text-hover: #004f99;
+  --accent: #2583ff;
+  --accent-fg: #0b1022;
+  --accent-fill: #2583ff;
+  --accent-soft: #e1edfe;
+  --accent-text: #0058be;
+  --accent-text-hover: #0048a0;
   --thumb: #ffffff;
-  --ok: #22c55e;
-  --ok-soft: #e1f5e6;
-  --ok-text: #1f7a4a;
-  --danger: #c93a33;
-  --danger-soft: #fde8e7;
-  --warning: #b45309;
-  --warning-soft: #fdf0d9;
-  /* A bar or a ring filled near its limit (the usage card, docs/dictation.md §27): brighter than
-   * the text colour on the light themes. */
-  --warning-fill: #f59e0b;
-  --info: #0062b8;
-  --info-soft: #e4f0ff;
-  --nav: #f4f7fd;
+  --fn-talk: #2583ff;
+  --fn-talk-soft: #dfecfe;
+  --fn-talk-text: #0058be;
+  --fn-talk-icon: #2583ff;
+  --fn-translate: #8758f5;
+  --fn-translate-soft: #ece7fd;
+  --fn-translate-text: #6d36d4;
+  --fn-translate-icon: #8758f5;
+  --fn-ask: #0dab92;
+  --fn-ask-soft: #ddf5ef;
+  --fn-ask-text: #047664;
+  --fn-ask-icon: #049680;
+  --fn-polish: #6366f1;
+  --fn-polish-soft: #e7e9fc;
+  --fn-polish-text: #4c48d1;
+  --fn-polish-icon: #6366f1;
+  --fn-ok: #22c55e;
+  --fn-ok-soft: #dff5e9;
+  --fn-ok-text: #026b2e;
+  --fn-ok-icon: #026b2e;
+  --fn-warn: #f59e0b;
+  --fn-warn-soft: #faf0de;
+  --fn-warn-text: #835100;
+  --fn-warn-icon: #835100;
+  --fn-danger: #e5484d;
+  --fn-danger-soft: #f8e5e7;
+  --fn-danger-text: #b91329;
+  --fn-danger-icon: #e5484d;
+  --nav: #f6f8fd;
   --nav-active: #ffffff;
-  --led-off: #e3e8f4;
-  --led-on: #151826;
-  --led-peak: #339cff;
-  --pill-bg: #1f2638;
-  --pill-border: #343c52;
-  --pill-fg: #ffffff;
-  --pill-muted: #a9b0c6;
-  --wave: #151826;
-  --desktop: #d9dde8;
-  --desktop-field: #ffffff;
-  --keycap-bg: #ffffff;
-  --keycap-border: #d8deea;
-  --scrim: #151826;
-  --diff-add: #e1f5e6;
-  --diff-del: #fde8e7;
-  --mark: #fff1b8;
-  --shadow-pop: 0 16px 40px 0 rgb(42 51 102 / 0.14), 0 0 0 1px rgb(255 255 255 / 0.6);
-  --shadow-pill: 0 12px 32px 0 rgb(21 24 38 / 0.28), 0 2px 6px 0 rgb(21 24 38 / 0.16);
-  --shadow-win: 0 24px 64px -20px rgb(42 51 102 / 0.32), 0 0 0 1px rgb(255 255 255 / 0.7);
-  /* Stat tiles: each span's hue tints the glass; the total is the ink card lit by the accent. */
-  --tile-tint: 8%;
-  --tile-edge: 10%;
-  --total-from: #262c3a;
-  --total-to: #151826;
-  --total-glow: 55%;
-  --total-fg: #ffffff;
-  --total-muted: #b4bcc8;
-  --total-subtle: #8790a0;
-  --total-chip: rgb(255 255 255 / 0.12);
-  --total-icon: color-mix(in srgb, var(--accent) 55%, #ffffff);
-  --total-border: transparent;
-  /* The glass (board 05: white 62 % · 1 px white 90 % · 0 16 40 #2A3366 10 %). */
+  --switch-off: #c1c6cf;
+  --segment: #eaf2fe;
+  --segment-active: #ffffff;
+  --led-off: #dbdfed;
+  --pill-bg: #212636;
+  --pill-border: #444a62;
+  --pill-fg: #eef1fa;
+  --pill-muted: #b2bdd8;
+  --desktop: #dadfef;
+  --key-face: #ffffff;
+  --key-ground: #ffffff;
+  --key-hue: #5d6ba8;
+  --key-lit: 0%;
+  --key-shade: 6%;
+  --key-base: 40%;
+  --key-rim: 26%;
+  --key-cast: rgb(58 76 140 / 0.16);
+  --mic-base: #ffffff;
+  --mic-top: 0%;
+  --mic-mid: 6%;
+  --mic-bottom: 24%;
+  --mic-shine: 0.9;
+  --mic-on: initial;
+  --mic-solid: 82%;
+  --scrim: #181d36;
+  --mark: #ffefb0;
+  --float: #ffffff;
+  --tile-tint: 0%;
+  --icon-ground: transparent;
+  --icon-inset: 0;
+  --line: rgb(93 107 168 / 0.14);
   --canvas-image:
-    radial-gradient(42% 46% at 17% 8%, rgb(156 195 255 / 0.35), transparent 100%),
-    radial-gradient(40% 50% at 76% 4%, rgb(215 194 255 / 0.4), transparent 100%),
-    radial-gradient(38% 46% at 86% 88%, rgb(159 240 220 / 0.4), transparent 100%),
-    radial-gradient(30% 40% at 24% 96%, rgb(255 214 232 / 0.35), transparent 100%);
-  --panel: rgb(255 255 255 / 0.62);
+    radial-gradient(42% 50% at 10% -2%, rgb(168 200 251 / 0.62), transparent 100%),
+    radial-gradient(40% 46% at 78% -6%, rgb(214 200 250 / 0.58), transparent 100%),
+    radial-gradient(38% 46% at 96% 92%, rgb(178 236 221 / 0.52), transparent 100%),
+    radial-gradient(36% 40% at 18% 102%, rgb(250 214 230 / 0.46), transparent 100%);
+  --panel: rgb(255 255 255 / calc(0.7 * var(--glass-k)));
   --panel-edge: rgb(255 255 255 / 0.9);
-  --panel-shadow: 0 16px 40px 0 rgb(42 51 102 / 0.1);
-  --raised: rgb(255 255 255 / 0.94);
-  --raised-edge: rgb(255 255 255 / 0.9);
-  --field: rgb(255 255 255 / 0.72);
-  --field-edge: rgb(255 255 255 / 0.9);
-  --sidebar: rgb(255 255 255 / 0.58);
-  --sidebar-edge: rgb(255 255 255 / 0.9);
-  --sidebar-shadow: 0 16px 40px 0 rgb(42 51 102 / 0.1);
-  --field-shadow: 0 8px 24px 0 rgb(42 51 102 / 0.08);
-  --row-active-shadow: 0 4px 14px 0 rgb(42 51 102 / 0.08);
+  --inner: rgb(255 255 255 / 0.62);
+  --panel-shadow: 0 10px 30px 0 rgb(58 76 140 / 0.1);
+  --raised-edge: rgb(93 107 168 / 0.18);
+  --row-active-shadow: 0 3px 12px 0 rgb(58 76 140 / 0.12);
+  --shadow-pop: 0 18px 44px 0 rgb(58 76 140 / 0.19), 0 2px 6px 0 rgb(58 76 140 / 0.07);
+  --shadow-pill: 0 12px 32px 0 rgb(58 76 140 / 0.24), 0 2px 6px 0 rgb(58 76 140 / 0.14);
+  --shadow-win: 0 24px 64px -20px rgb(58 76 140 / 0.3), 0 0 0 1px rgb(93 107 168 / 0.14);
   --glass-blur: blur(24px) saturate(1.4);
-  --primary-glow: 0 10px 24px 0 rgb(51 156 255 / 0.38);
-  --r-panel: 24px;
-  --r-control: 14px;
-  --r-row: 14px;
+  --card-ground: rgb(255 255 255 / 0.66);
+  --card-angle: 135deg;
+  --card-from: 20%;
+  --card-to: 80%;
+  --card-light: 10%;
+  --card-light-size: 75% 120%;
+  --card-light-at: 100% 110%;
+  --card-edge: #ffffff;
+  --card-rim: 0%;
+  --card-bleed: 16%;
+  --card-drop: 0 8px 20px -6px;
+  --card-cast: 32%;
 }
 
-/* 夜空 · 深色玻璃 (board 06–10): the dark twin of 澄空, which following a dark system picks. White glass
- * at 6–14 % over a night canvas; muted text keeps 4.5:1 on 12 % glass where the aurora is strongest. */
+/* 夜空, the dark one of its pair: white glass at a few per cent over a night canvas. */
 :root[data-theme="glass_dark"],
 [data-theme="glass_dark"] {
   color-scheme: dark;
-  --canvas: #0b1020;
-  --surface: #1a1e2d;
-  --inset: #212634;
-  --inset2: #282d3b;
-  --border: #2d313f;
-  --border-strong: #3c404d;
-  --fg: #eef1f8;
-  --fg-muted: #a3acc2;
-  --fg-subtle: #7e88a0;
-  --primary: #1667e8;
-  --primary-fg: #ffffff;
-  --accent: #339cff;
-  --accent-fg: #000000;
-  --accent-soft: #1e3553;
-  --accent-text: #6cb6ff;
-  --accent-text-hover: #8cc6ff;
+  --logo-tile: #000000;
+  --logo-mark: #ffffff;
+  --canvas: #0b1022;
+  --surface: #1b2030;
+  --inset: #252a39;
+  --inset2: #303543;
+  --border: #2f3549;
+  --border-strong: #42485f;
+  --fg: #eef1fa;
+  --fg-muted: #b2bdd8;
+  --fg-subtle: #a3adc7;
+  --primary: #4b9bff;
+  --primary-fg: #0b1022;
+  --accent: #4b9bff;
+  --accent-fg: #0b1022;
+  --accent-fill: #4b9bff;
+  --accent-soft: #253959;
+  --accent-text: #90c0fe;
+  --accent-text-hover: #c4deff;
   --thumb: #ffffff;
-  --ok: #4ade80;
-  --ok-soft: #1b3935;
-  --ok-text: #4ade80;
-  --danger: #f87171;
-  --danger-soft: #3f2633;
-  --warning: #fbbf24;
-  --warning-soft: #3d3228;
-  /* A bar or a ring filled near its limit (the usage card, docs/dictation.md §27): brighter than
-   * the text colour on the light themes. */
-  --warning-fill: #fbbf24;
-  --info: #6cb6ff;
-  --info-soft: #1e324f;
-  --nav: #141a2b;
-  --nav-active: #282d3b;
-  --led-off: #2d313f;
-  --led-on: #eef1f8;
-  --led-peak: #339cff;
-  --pill-bg: #1f2638;
-  --pill-border: #343c52;
-  --pill-fg: #ffffff;
-  --pill-muted: #a9b0c6;
-  --wave: #eef1f8;
-  --desktop: #1e2230;
-  --desktop-field: #1a1e2d;
-  --keycap-bg: #212634;
-  --keycap-border: #343a4e;
+  --fn-talk: #5d9ffe;
+  --fn-talk-soft: #283959;
+  --fn-talk-text: #94bffd;
+  --fn-talk-icon: #5d9ffe;
+  --fn-translate: #a68efd;
+  --fn-translate-soft: #373659;
+  --fn-translate-text: #c1b3ff;
+  --fn-translate-icon: #a68efd;
+  --fn-ask: #21b399;
+  --fn-ask-soft: #1c3d45;
+  --fn-ask-text: #4dd1b6;
+  --fn-ask-icon: #21b399;
+  --fn-polish: #8b96fe;
+  --fn-polish-soft: #313859;
+  --fn-polish-text: #afb9fd;
+  --fn-polish-icon: #8b96fe;
+  --fn-ok: #22c55e;
+  --fn-ok-soft: #1c4139;
+  --fn-ok-text: #3fd76e;
+  --fn-ok-icon: #22c55e;
+  --fn-warn: #f59e0b;
+  --fn-warn-soft: #473929;
+  --fn-warn-text: #ffab35;
+  --fn-warn-icon: #f59e0b;
+  --fn-danger: #fd7372;
+  --fn-danger-soft: #48313d;
+  --fn-danger-text: #fea6a1;
+  --fn-danger-icon: #fd7372;
+  --nav: #131829;
+  --nav-active: #263b5e;
+  --switch-off: #4e5569;
+  --segment: #141824;
+  --segment-active: var(--accent-soft);
+  --led-off: #444a62;
+  --pill-bg: #212636;
+  --pill-border: #3b4258;
+  --pill-fg: #eef1fa;
+  --pill-muted: #b2bdd8;
+  --desktop: #1e2338;
+  --key-face: #212636;
+  --key-ground: #0b1022;
+  --key-hue: #c4d0ff;
+  --key-lit: 19%;
+  --key-shade: 7%;
+  --key-base: 30%;
+  --key-rim: 20%;
+  --key-cast: rgb(0 0 0 / 0.4);
+  --mic-base: var(--surface);
+  --mic-top: 42%;
+  --mic-mid: 55%;
+  --mic-bottom: 72%;
+  --mic-shine: 0.12;
+  --mic-on: #ffffff;
+  --mic-solid: 58%;
   --scrim: #000000;
-  --diff-add: #1b3935;
-  --diff-del: #3f2633;
-  --mark: #3b3418;
-  --shadow-pop: 0 16px 40px 0 rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.08);
-  --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.45), 0 2px 6px 0 rgb(0 0 0 / 0.3);
-  --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
-  /* Stat tiles (see the dark theme). */
-  --tile-tint: 14%;
-  --tile-edge: 28%;
-  --total-from: var(--accent-soft);
-  --total-to: #121a2e;
-  --total-glow: 45%;
-  --total-fg: var(--fg);
-  --total-muted: #a9b8cc;
-  --total-subtle: #7d8da3;
-  --total-chip: color-mix(in srgb, var(--accent) 22%, transparent);
-  --total-icon: var(--accent-text);
-  --total-border: color-mix(in srgb, var(--accent) 35%, transparent);
+  --mark: #4a3f16;
+  --float: #212636;
+  --tile-tint: 26%;
+  --icon-ground: var(--fg);
+  --icon-inset: 1;
+  --line: rgb(196 208 255 / 0.12);
   --canvas-image:
-    radial-gradient(42% 46% at 17% 8%, rgb(43 92 255 / 0.22), transparent 100%),
-    radial-gradient(40% 50% at 76% 4%, rgb(124 77 255 / 0.2), transparent 100%),
-    radial-gradient(38% 46% at 86% 88%, rgb(20 184 166 / 0.16), transparent 100%),
-    radial-gradient(30% 40% at 24% 96%, rgb(219 39 119 / 0.12), transparent 100%);
-  --panel: rgb(255 255 255 / 0.06);
-  --panel-edge: rgb(255 255 255 / 0.1);
-  --panel-shadow: 0 16px 40px 0 rgb(0 0 0 / 0.35);
-  --raised: rgb(31 38 56 / 0.96);
-  --raised-edge: rgb(255 255 255 / 0.12);
-  --field: rgb(255 255 255 / 0.08);
-  --field-edge: rgb(255 255 255 / 0.1);
-  --sidebar: rgb(255 255 255 / 0.05);
-  --sidebar-edge: rgb(255 255 255 / 0.1);
-  --sidebar-shadow: 0 16px 40px 0 rgb(0 0 0 / 0.35);
-  --field-shadow: 0 8px 24px 0 rgb(0 0 0 / 0.25);
-  --row-active-shadow: 0 4px 14px 0 rgb(0 0 0 / 0.3);
+    radial-gradient(42% 50% at 10% -2%, rgb(43 98 240 / 0.34), transparent 100%),
+    radial-gradient(40% 46% at 78% -6%, rgb(123 82 232 / 0.3), transparent 100%),
+    radial-gradient(38% 46% at 96% 92%, rgb(19 169 155 / 0.24), transparent 100%),
+    radial-gradient(36% 40% at 18% 102%, rgb(184 58 134 / 0.18), transparent 100%);
+  --panel: rgb(255 255 255 / calc(0.065 * var(--glass-k)));
+  --panel-edge: rgb(196 208 255 / 0.12);
+  --inner: rgb(255 255 255 / 0.06);
+  --panel-shadow: 0 10px 30px 0 rgb(0 0 0 / 0.34);
+  --raised-edge: rgb(196 208 255 / 0.18);
+  --row-active-shadow: 0 0 #0000;
+  --shadow-pop: 0 18px 44px 0 rgb(0 0 0 / 0.646), 0 2px 6px 0 rgb(0 0 0 / 0.238);
+  --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
+  --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(196 208 255 / 0.12);
   --glass-blur: blur(24px) saturate(1.4);
-  --primary-glow: 0 10px 24px 0 rgb(51 156 255 / 0.45);
-  --r-panel: 24px;
-  --r-control: 14px;
-  --r-row: 14px;
+  --card-ground: rgb(255 255 255 / 0.03);
+  --card-angle: 135deg;
+  --card-from: 35%;
+  --card-to: 60%;
+  --card-light: 16%;
+  --card-light-size: 70% 120%;
+  --card-light-at: 100% 0%;
+  --card-edge: rgb(196 208 255 / 0.16);
+  --card-rim: 24%;
+  --card-bleed: 12%;
+  --card-relief: inset 0 1px 0 0 rgb(226 234 255 / 0.12);
+  --card-drop: 0 10px 26px -10px;
+  --card-cast: 26%;
+  --card-live-tile: 34%;
+  --key-main-shade: 10%;
+  --key-main-rim: 34%;
 }
 
-/* 明亮 · 白瓷 */
+/* 晨曦 */
+:root[data-theme="dawn"],
+[data-theme="dawn"] {
+  color-scheme: light;
+  --logo-tile: #ffffff;
+  --logo-mark: #000000;
+  --canvas: #fdf6f2;
+  --surface: #fefcfb;
+  --inset: #fdf5f2;
+  --inset2: #fcefeb;
+  --border: #f0e6e2;
+  --border-strong: #e4d1cb;
+  --fg: #2b1d2a;
+  --fg-muted: #715d69;
+  --fg-subtle: #796772;
+  --primary: #cc4b1d;
+  --primary-fg: #ffffff;
+  --accent: #e8653a;
+  --accent-fg: #0b1022;
+  --accent-fill: #e46237;
+  --accent-soft: #fbeae4;
+  --accent-text: #b43800;
+  --accent-text-hover: #982e00;
+  --thumb: #ffffff;
+  --fn-talk: #e8653a;
+  --fn-talk-soft: #ffeae2;
+  --fn-talk-text: #be3e08;
+  --fn-talk-icon: #db592e;
+  --fn-translate: #c14cae;
+  --fn-translate-soft: #fce9f7;
+  --fn-translate-text: #ae3a9c;
+  --fn-translate-icon: #c14cae;
+  --fn-ask: #6876e0;
+  --fn-ask-soft: #eaeefe;
+  --fn-ask-text: #5560c8;
+  --fn-ask-icon: #6876e0;
+  --fn-polish: #8f55d0;
+  --fn-polish-soft: #f2ebfe;
+  --fn-polish-text: #874cc7;
+  --fn-polish-icon: #8f55d0;
+  --fn-ok: #22c55e;
+  --fn-ok-soft: #e1f5e7;
+  --fn-ok-text: #067232;
+  --fn-ok-icon: #067232;
+  --fn-warn: #f59e0b;
+  --fn-warn-soft: #fdf0dc;
+  --fn-warn-text: #8b5802;
+  --fn-warn-icon: #8b5802;
+  --fn-danger: #e5484d;
+  --fn-danger-soft: #fbe5e4;
+  --fn-danger-text: #c01f2f;
+  --fn-danger-icon: #e5484d;
+  --nav: #fef9f6;
+  --nav-active: #ffffff;
+  --switch-off: #cec6c9;
+  --segment: #fcf0ec;
+  --segment-active: #ffffff;
+  --led-off: #ede0db;
+  --pill-bg: #2c2538;
+  --pill-border: #5a4b5d;
+  --pill-fg: #f9eff5;
+  --pill-muted: #d4bdd3;
+  --desktop: #efe1da;
+  --key-face: #ffffff;
+  --key-ground: #ffffff;
+  --key-hue: #a8705d;
+  --key-lit: 0%;
+  --key-shade: 6%;
+  --key-base: 40%;
+  --key-rim: 26%;
+  --key-cast: rgb(140 74 58 / 0.16);
+  --mic-base: #ffffff;
+  --mic-top: 0%;
+  --mic-mid: 6%;
+  --mic-bottom: 24%;
+  --mic-shine: 0.9;
+  --mic-on: initial;
+  --mic-solid: 82%;
+  --scrim: #2b1d2a;
+  --mark: #ffefb0;
+  --float: #ffffff;
+  --tile-tint: 0%;
+  --icon-ground: transparent;
+  --icon-inset: 0;
+  --line: rgb(168 112 93 / 0.16);
+  --canvas-image:
+    radial-gradient(42% 50% at 10% -2%, rgb(255 205 174 / 0.66), transparent 100%),
+    radial-gradient(40% 46% at 78% -6%, rgb(251 198 218 / 0.6), transparent 100%),
+    radial-gradient(38% 46% at 96% 92%, rgb(216 206 252 / 0.52), transparent 100%),
+    radial-gradient(36% 40% at 18% 102%, rgb(255 231 180 / 0.56), transparent 100%);
+  --panel: rgb(255 255 255 / calc(0.7 * var(--glass-k)));
+  --panel-edge: rgb(255 255 255 / 0.9);
+  --inner: rgb(255 255 255 / 0.62);
+  --panel-shadow: 0 10px 30px 0 rgb(140 74 58 / 0.1);
+  --raised-edge: rgb(168 112 93 / 0.18);
+  --row-active-shadow: 0 3px 12px 0 rgb(140 74 58 / 0.12);
+  --shadow-pop: 0 18px 44px 0 rgb(140 74 58 / 0.19), 0 2px 6px 0 rgb(140 74 58 / 0.07);
+  --shadow-pill: 0 12px 32px 0 rgb(140 74 58 / 0.24), 0 2px 6px 0 rgb(140 74 58 / 0.14);
+  --shadow-win: 0 24px 64px -20px rgb(140 74 58 / 0.3), 0 0 0 1px rgb(168 112 93 / 0.16);
+  --glass-blur: blur(24px) saturate(1.4);
+  --fn-talk-deep: #b83a06;
+  --fn-translate-deep: #8f1f7e;
+  --fn-ask-deep: #3b46a8;
+  --card-ground: rgb(255 255 255 / 0.7);
+  --card-from: 15%;
+  --card-to: 100%;
+  --card-light: 15%;
+  --card-light-size: 90% 80%;
+  --card-light-at: 50% 112%;
+  --card-edge: #ffffff;
+  --card-rim: 24%;
+  --card-relief: inset 0 1px 0 0 #ffffff;
+  --card-drop: 0 8px 20px -6px;
+  --card-cast: 26%;
+}
+
+/* 暮霞 */
+:root[data-theme="dusk"],
+[data-theme="dusk"] {
+  color-scheme: dark;
+  --logo-tile: #000000;
+  --logo-mark: #ffffff;
+  --canvas: #170f24;
+  --surface: #261f32;
+  --inset: #30293b;
+  --inset2: #3a3445;
+  --border: #403548;
+  --border-strong: #57495b;
+  --fg: #f9eff5;
+  --fg-muted: #d4bdd3;
+  --fg-subtle: #c3adc3;
+  --primary: #ff9a7e;
+  --primary-fg: #0b1022;
+  --accent: #ff9a7e;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff9a7e;
+  --accent-soft: #513841;
+  --accent-text: #feb19c;
+  --accent-text-hover: #ffdbd1;
+  --thumb: #ffffff;
+  --fn-talk: #ff9a7e;
+  --fn-talk-soft: #5e3b38;
+  --fn-talk-text: #feb39d;
+  --fn-talk-icon: #ff9a7e;
+  --fn-translate: #d98fe6;
+  --fn-translate-soft: #4f3862;
+  --fn-translate-text: #f0b2fb;
+  --fn-translate-icon: #d98fe6;
+  --fn-ask: #9aa8fb;
+  --fn-ask-soft: #384065;
+  --fn-ask-text: #b7c2fe;
+  --fn-ask-icon: #9aa8fb;
+  --fn-polish: #b995ed;
+  --fn-polish-soft: #493853;
+  --fn-polish-text: #d2b7fc;
+  --fn-polish-icon: #b995ed;
+  --fn-ok: #22c55e;
+  --fn-ok-soft: #25403b;
+  --fn-ok-text: #48de76;
+  --fn-ok-icon: #22c55e;
+  --fn-warn: #f59e0b;
+  --fn-warn-soft: #4f382a;
+  --fn-warn-text: #feb559;
+  --fn-warn-icon: #f59e0b;
+  --fn-danger: #fa7090;
+  --fn-danger-soft: #562940;
+  --fn-danger-text: #feb4c6;
+  --fn-danger-icon: #fa7090;
+  --nav: #1e172b;
+  --nav-active: #563a43;
+  --switch-off: #615569;
+  --segment: #1c1726;
+  --segment-active: var(--accent-soft);
+  --led-off: #5a4b5d;
+  --pill-bg: #2c2538;
+  --pill-border: #504255;
+  --pill-fg: #f9eff5;
+  --pill-muted: #d4bdd3;
+  --desktop: #2e2337;
+  --key-face: #2c2538;
+  --key-ground: #170f24;
+  --key-hue: #ffd6e6;
+  --key-lit: 19%;
+  --key-shade: 7%;
+  --key-base: 30%;
+  --key-rim: 20%;
+  --key-cast: rgb(0 0 0 / 0.4);
+  --mic-base: var(--surface);
+  --mic-top: 42%;
+  --mic-mid: 55%;
+  --mic-bottom: 72%;
+  --mic-shine: 0.12;
+  --mic-on: #ffffff;
+  --mic-solid: 58%;
+  --scrim: #000000;
+  --mark: #4a3f16;
+  --float: #2c2538;
+  --tile-tint: 24%;
+  --icon-ground: var(--fg);
+  --icon-inset: 1;
+  --line: rgb(255 214 230 / 0.12);
+  --canvas-image:
+    radial-gradient(42% 50% at 10% -2%, rgb(138 85 232 / 0.36), transparent 100%),
+    radial-gradient(40% 46% at 78% -6%, rgb(214 75 133 / 0.28), transparent 100%),
+    radial-gradient(38% 46% at 96% 92%, rgb(232 128 62 / 0.2), transparent 100%),
+    radial-gradient(36% 40% at 18% 102%, rgb(61 91 232 / 0.22), transparent 100%);
+  --panel: rgb(255 255 255 / calc(0.065 * var(--glass-k)));
+  --panel-edge: rgb(255 214 230 / 0.12);
+  --inner: rgb(255 255 255 / 0.06);
+  --panel-shadow: 0 10px 30px 0 rgb(0 0 0 / 0.36);
+  --raised-edge: rgb(255 214 230 / 0.18);
+  --row-active-shadow: 0 0 #0000;
+  --shadow-pop: 0 18px 44px 0 rgb(0 0 0 / 0.684), 0 2px 6px 0 rgb(0 0 0 / 0.252);
+  --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
+  --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 214 230 / 0.12);
+  --glass-blur: blur(24px) saturate(1.4);
+  --fn-talk-deep: #8a2a10;
+  --fn-translate-deep: #62207a;
+  --fn-ask-deep: #30409a;
+  --card-ground: rgb(255 255 255 / 0.03);
+  --card-from: 15%;
+  --card-to: 60%;
+  --card-light: 24%;
+  --card-light-size: 90% 85%;
+  --card-light-at: 50% 118%;
+  --card-edge: rgb(255 214 230 / 0.14);
+  --card-rim: 18%;
+  --card-relief: inset 0 1px 0 0 rgb(255 226 232 / 0.1);
+  --card-drop: 0 10px 26px -10px;
+  --card-cast: 22%;
+  --card-live: 90%;
+  --card-live-tile: 34%;
+  --key-main-shade: 10%;
+  --key-main-rim: 34%;
+}
+
+/* 青岚 */
+:root[data-theme="mint"],
+[data-theme="mint"] {
+  color-scheme: light;
+  --logo-tile: #ffffff;
+  --logo-mark: #000000;
+  --canvas: #f0f8f7;
+  --surface: #fbfdfd;
+  --inset: #f0f8fa;
+  --inset2: #e7f4f7;
+  --border: #dceaec;
+  --border-strong: #c1d9dc;
+  --fg: #10282f;
+  --fg-muted: #4d6872;
+  --fg-subtle: #57717a;
+  --primary: #067fa4;
+  --primary-fg: #ffffff;
+  --accent: #0a8fb8;
+  --accent-fg: #0b1022;
+  --accent-fill: #0a8fb8;
+  --accent-soft: #def0f5;
+  --accent-text: #006c8c;
+  --accent-text-hover: #005a75;
+  --thumb: #ffffff;
+  --fn-talk: #0a8fb8;
+  --fn-talk-soft: #daf2f9;
+  --fn-talk-text: #067496;
+  --fn-talk-icon: #0a8fb8;
+  --fn-translate: #8069e4;
+  --fn-translate-soft: #edecfe;
+  --fn-translate-text: #6f56d0;
+  --fn-translate-icon: #8069e4;
+  --fn-ask: #4b9840;
+  --fn-ask-soft: #e4f6df;
+  --fn-ask-text: #2d7b21;
+  --fn-ask-icon: #47943c;
+  --fn-polish: #6366f1;
+  --fn-polish-soft: #e7e9fb;
+  --fn-polish-text: #5351db;
+  --fn-polish-icon: #6366f1;
+  --fn-ok: #22c55e;
+  --fn-ok-soft: #dff6e8;
+  --fn-ok-text: #007431;
+  --fn-ok-icon: #007431;
+  --fn-warn: #f59e0b;
+  --fn-warn-soft: #faf1de;
+  --fn-warn-text: #8c5904;
+  --fn-warn-icon: #8c5904;
+  --fn-danger: #e5484d;
+  --fn-danger-soft: #f8e5e6;
+  --fn-danger-text: #c12130;
+  --fn-danger-icon: #e5484d;
+  --nav: #f6fafa;
+  --nav-active: #ffffff;
+  --switch-off: #c0cace;
+  --segment: #e8f4f7;
+  --segment-active: #ffffff;
+  --led-off: #d5e5e7;
+  --pill-bg: #1d2b32;
+  --pill-border: #3f565c;
+  --pill-fg: #effcfe;
+  --pill-muted: #b2cfd7;
+  --desktop: #d3e6e7;
+  --key-face: #ffffff;
+  --key-ground: #ffffff;
+  --key-hue: #3c8790;
+  --key-lit: 0%;
+  --key-shade: 6%;
+  --key-base: 40%;
+  --key-rim: 26%;
+  --key-cast: rgb(31 102 112 / 0.16);
+  --mic-base: #ffffff;
+  --mic-top: 0%;
+  --mic-mid: 6%;
+  --mic-bottom: 24%;
+  --mic-shine: 0.9;
+  --mic-on: initial;
+  --mic-solid: 82%;
+  --scrim: #10282f;
+  --mark: #ffefb0;
+  --float: #ffffff;
+  --tile-tint: 0%;
+  --icon-ground: transparent;
+  --icon-inset: 0;
+  --line: rgb(60 135 144 / 0.16);
+  --canvas-image:
+    radial-gradient(42% 50% at 10% -2%, rgb(165 228 220 / 0.62), transparent 100%),
+    radial-gradient(40% 46% at 78% -6%, rgb(185 221 251 / 0.6), transparent 100%),
+    radial-gradient(38% 46% at 96% 92%, rgb(211 240 194 / 0.5), transparent 100%),
+    radial-gradient(36% 40% at 18% 102%, rgb(220 216 251 / 0.42), transparent 100%);
+  --panel: rgb(255 255 255 / calc(0.7 * var(--glass-k)));
+  --panel-edge: rgb(255 255 255 / 0.9);
+  --inner: rgb(255 255 255 / 0.62);
+  --panel-shadow: 0 10px 30px 0 rgb(31 102 112 / 0.1);
+  --raised-edge: rgb(60 135 144 / 0.18);
+  --row-active-shadow: 0 3px 12px 0 rgb(31 102 112 / 0.12);
+  --shadow-pop: 0 18px 44px 0 rgb(31 102 112 / 0.19), 0 2px 6px 0 rgb(31 102 112 / 0.07);
+  --shadow-pill: 0 12px 32px 0 rgb(31 102 112 / 0.24), 0 2px 6px 0 rgb(31 102 112 / 0.14);
+  --shadow-win: 0 24px 64px -20px rgb(31 102 112 / 0.3), 0 0 0 1px rgb(60 135 144 / 0.16);
+  --glass-blur: blur(24px) saturate(1.4);
+  --fn-talk-deep: #036989;
+  --fn-translate-deep: #5138b0;
+  --fn-ask-deep: #25730b;
+  --card-ground: rgb(255 255 255 / 0.66);
+  --card-angle: 150deg;
+  --card-from: 100%;
+  --card-to: 30%;
+  --card-light: 6%;
+  --card-light-size: 60% 130%;
+  --card-light-at: 0% 0%;
+  --card-edge: #ffffff;
+  --card-rim: 14%;
+  --card-bleed: 8%;
+  --card-relief: inset 0 1px 0 0 rgb(255 255 255 / 0.9);
+  --card-drop: 0 6px 16px -6px;
+  --card-cast: 28%;
+}
+
+/* 深海 */
+:root[data-theme="deepsea"],
+[data-theme="deepsea"] {
+  color-scheme: dark;
+  --logo-tile: #000000;
+  --logo-mark: #ffffff;
+  --canvas: #07171f;
+  --surface: #16252c;
+  --inset: #202f35;
+  --inset2: #2b393f;
+  --border: #2a3d44;
+  --border-strong: #3d535a;
+  --fg: #effcfe;
+  --fg-muted: #b2cfd7;
+  --fg-subtle: #a4c0c8;
+  --primary: #3fc6de;
+  --primary-fg: #0b1022;
+  --accent: #3fc6de;
+  --accent-fg: #0b1022;
+  --accent-fill: #3fc6de;
+  --accent-soft: #1e4550;
+  --accent-text: #57daf2;
+  --accent-text-hover: #bbf3ff;
+  --thumb: #ffffff;
+  --fn-talk: #3fc6de;
+  --fn-talk-soft: #1d4752;
+  --fn-talk-text: #5adcf5;
+  --fn-talk-icon: #3fc6de;
+  --fn-translate: #a79fff;
+  --fn-translate-soft: #363f5c;
+  --fn-translate-text: #c8c6ff;
+  --fn-translate-icon: #a79fff;
+  --fn-ask: #7bd68a;
+  --fn-ask-soft: #27483b;
+  --fn-ask-text: #84df93;
+  --fn-ask-icon: #7bd68a;
+  --fn-polish: #84a8fd;
+  --fn-polish-soft: #303e56;
+  --fn-polish-text: #b0c9fe;
+  --fn-polish-icon: #84a8fd;
+  --fn-ok: #22c55e;
+  --fn-ok-soft: #184536;
+  --fn-ok-text: #4fe47b;
+  --fn-ok-icon: #22c55e;
+  --fn-warn: #f59e0b;
+  --fn-warn-soft: #433d25;
+  --fn-warn-text: #ffbd6d;
+  --fn-warn-icon: #f59e0b;
+  --fn-danger: #fd8985;
+  --fn-danger-soft: #44393e;
+  --fn-danger-text: #feb8b4;
+  --fn-danger-icon: #fd8985;
+  --nav: #0e1e26;
+  --nav-active: #1f4853;
+  --switch-off: #4b5f66;
+  --segment: #101c21;
+  --segment-active: var(--accent-soft);
+  --led-off: #3f565c;
+  --pill-bg: #1d2b32;
+  --pill-border: #364c53;
+  --pill-fg: #effcfe;
+  --pill-muted: #b2cfd7;
+  --desktop: #192d34;
+  --key-face: #1d2b32;
+  --key-ground: #07171f;
+  --key-hue: #bff0f5;
+  --key-lit: 19%;
+  --key-shade: 7%;
+  --key-base: 30%;
+  --key-rim: 20%;
+  --key-cast: rgb(0 0 0 / 0.4);
+  --mic-base: var(--surface);
+  --mic-top: 42%;
+  --mic-mid: 55%;
+  --mic-bottom: 72%;
+  --mic-shine: 0.12;
+  --mic-on: #ffffff;
+  --mic-solid: 50%;
+  --scrim: #000000;
+  --mark: #4a3f16;
+  --float: #1d2b32;
+  --tile-tint: 24%;
+  --icon-ground: var(--fg);
+  --icon-inset: 1;
+  --line: rgb(191 240 245 / 0.12);
+  --canvas-image:
+    radial-gradient(42% 50% at 10% -2%, rgb(14 154 156 / 0.34), transparent 100%),
+    radial-gradient(40% 46% at 78% -6%, rgb(30 108 214 / 0.32), transparent 100%),
+    radial-gradient(38% 46% at 96% 92%, rgb(31 185 143 / 0.2), transparent 100%),
+    radial-gradient(36% 40% at 18% 102%, rgb(90 92 232 / 0.22), transparent 100%);
+  --panel: rgb(255 255 255 / calc(0.06 * var(--glass-k)));
+  --panel-edge: rgb(191 240 245 / 0.12);
+  --inner: rgb(255 255 255 / 0.055);
+  --panel-shadow: 0 10px 30px 0 rgb(0 0 0 / 0.36);
+  --raised-edge: rgb(191 240 245 / 0.18);
+  --row-active-shadow: 0 0 #0000;
+  --shadow-pop: 0 18px 44px 0 rgb(0 0 0 / 0.684), 0 2px 6px 0 rgb(0 0 0 / 0.252);
+  --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.4);
+  --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(191 240 245 / 0.12);
+  --glass-blur: blur(24px) saturate(1.4);
+  --fn-talk-deep: #00505f;
+  --fn-translate-deep: #3f33a0;
+  --fn-ask-deep: #0b5422;
+  --card-ground: rgb(2 14 20 / 0.42);
+  --card-from: 76%;
+  --card-to: 0%;
+  --card-light: 14%;
+  --card-light-size: 80% 70%;
+  --card-light-at: 50% -10%;
+  --card-edge: rgb(191 240 245 / 0.1);
+  --card-rim: 20%;
+  --card-relief: inset 0 1px 0 0 rgb(214 250 250 / 0.16);
+  --card-live-tile: 34%;
+  --key-main-shade: 10%;
+  --key-main-rim: 34%;
+}
+
+/* 明亮: flat white and ink. No light, no shadow under a card, a thin edge and tighter corners, so that it
+ * is told from 澄空 at a glance; what has a colour is what the app does. */
+:root:not([data-theme]),
 :root[data-theme="light"],
 [data-theme="light"] {
   color-scheme: light;
-  --canvas: #f2f3f6;
+  --logo-tile: #ffffff;
+  --logo-mark: #000000;
+  --canvas: #ffffff;
   --surface: #ffffff;
-  --inset: #f7f8fa;
-  --inset2: #eef0f3;
-  --border: #e1e4ea;
-  --border-strong: #d6dae1;
-  --fg: #1b1d22;
-  --fg-muted: #5f6570;
-  --fg-subtle: #8a9099;
-  --primary: #1b1d22;
+  --inset: #f3f6fd;
+  --inset2: #e9eefb;
+  --border: #dcdfe8;
+  --border-strong: #c1c6d4;
+  --fg: #0b0d14;
+  --fg-muted: #4a5164;
+  --fg-subtle: #626a7d;
+  --primary: #0b0d14;
   --primary-fg: #ffffff;
-  --accent: #339cff;
-  --accent-fg: #000000;
-  --accent-soft: #e7f3ff;
-  --accent-text: #036dc0;
-  --accent-text-hover: #05599e;
+  --accent: #0b0d14;
+  --accent-fg: #ffffff;
+  --accent-fill: #0b0d14;
+  --accent-soft: #e9eefb;
+  --accent-text: #0b0d14;
+  --accent-text-hover: #454c5f;
   --thumb: #ffffff;
-  --ok: #2e9e62;
-  --ok-soft: #e4f4ea;
-  --ok-text: #1f7a4a;
-  --danger: #c93a33;
-  --danger-soft: #f9e7e5;
-  --warning: #b7791f;
-  --warning-soft: #fbf1dc;
-  /* A bar or a ring filled near its limit (the usage card, docs/dictation.md §27): brighter than
-   * the text colour on the light themes. */
-  --warning-fill: #f59e0b;
-  --info: #0968c8;
-  --info-soft: #e1edf9;
-  --nav: #f2f3f6;
-  --nav-active: #e6e9ee;
-  --led-off: #e1e4ea;
-  --led-on: #1b1d22;
-  --led-peak: #339cff;
+  --fn-talk: #2583ff;
+  --fn-talk-soft: #e3efff;
+  --fn-talk-text: #0266d7;
+  --fn-talk-icon: #2583ff;
+  --fn-translate: #8758f5;
+  --fn-translate-soft: #efe9fe;
+  --fn-translate-text: #7846e3;
+  --fn-translate-icon: #8758f5;
+  --fn-ask: #0dab92;
+  --fn-ask-soft: #e0f4f1;
+  --fn-ask-text: #087a68;
+  --fn-ask-icon: #087a68;
+  --fn-polish: #6366f1;
+  --fn-polish-soft: #ebebfd;
+  --fn-polish-text: #5756e0;
+  --fn-polish-icon: #6366f1;
+  --fn-ok: #22c55e;
+  --fn-ok-soft: #e2f7ea;
+  --fn-ok-text: #067c36;
+  --fn-ok-icon: #067c36;
+  --fn-warn: #f59e0b;
+  --fn-warn-soft: #fef2df;
+  --fn-warn-text: #945e05;
+  --fn-warn-icon: #945e05;
+  --fn-danger: #e5484d;
+  --fn-danger-soft: #fce7e8;
+  --fn-danger-text: #c82a36;
+  --fn-danger-icon: #e5484d;
+  --nav: #ffffff;
+  --nav-active: #e9eefb;
+  --switch-off: #c3c8d4;
+  --segment: #ffffff;
+  --segment-active: var(--accent-soft);
+  --led-off: #dfe3ec;
   --pill-bg: #ffffff;
-  --pill-border: #d6dae1;
-  --pill-fg: #1b1d22;
-  --pill-muted: #5f6570;
-  --wave: #1b1d22;
-  --desktop: #d9dde5;
-  --desktop-field: #ffffff;
-  --keycap-bg: #ffffff;
-  --keycap-border: #d6dae1;
-  --scrim: #1b1d22;
-  --diff-add: #e3f3ec;
-  --diff-del: #f9e7e5;
-  --mark: #fff1b8;
-  --shadow-pop: 0 8px 24px 0 rgb(27 29 34 / 0.08), 0 0 0 1px rgb(27 29 34 / 0.06);
-  --shadow-pill: 0 1px 2px 0 rgb(0 0 0 / 0.12), 0 8px 24px 0 rgb(0 0 0 / 0.14);
-  --shadow-win: 0 24px 64px -20px rgb(27 29 34 / 0.22), 0 0 0 1px rgb(27 29 34 / 0.08);
-  /* Stat tiles (home page and 记录, docs/dictation.md §4.5): how much of a span's hue a tile
-     takes, and the total tile: an ink card lit by the accent in the light themes, an
-     accent-washed card in the dark ones. */
-  --tile-tint: 5%;
-  --tile-edge: 22%;
-  --total-from: #262c3a;
-  --total-to: #1b1d22;
-  --total-glow: 55%;
-  --total-fg: #ffffff;
-  --total-muted: #b4bcc8;
-  --total-subtle: #8790a0;
-  --total-chip: rgb(255 255 255 / 0.12);
-  --total-icon: color-mix(in srgb, var(--accent) 55%, #ffffff);
-  --total-border: transparent;
-  /* Shell surfaces (the board layout of 0.1.1): opaque here; 澄空 / 夜空 make them glass. A shadow
-     that is not there is `0 0 #0000`, never `none`, which would void Tailwind's shadow list. */
+  --pill-border: #dcdfe8;
+  --pill-fg: #0b0d14;
+  --pill-muted: #4a5164;
+  --desktop: #e4e8f2;
+  --key-face: #ffffff;
+  --key-ground: #ffffff;
+  --key-hue: #5d6ba8;
+  --key-lit: 0%;
+  --key-shade: 0%;
+  --key-base: 34%;
+  --key-rim: 30%;
+  --key-cast: transparent;
+  --mic-base: #ffffff;
+  --mic-top: 0%;
+  --mic-mid: 0%;
+  --mic-bottom: 0%;
+  --mic-shine: 0;
+  --mic-on: initial;
+  --mic-solid: 82%;
+  --scrim: #0b0d14;
+  --mark: #ffefb0;
+  --float: #ffffff;
+  --tile-tint: 14%;
+  --icon-ground: transparent;
+  --icon-inset: 0;
+  --line: #e4e7ef;
   --canvas-image: none;
   --panel: var(--surface);
   --panel-edge: var(--border);
+  --inner: #ffffff;
   --panel-shadow: 0 0 #0000;
-  --raised: var(--surface);
-  --raised-edge: var(--border);
-  --field: var(--surface);
-  --field-edge: var(--border);
-  --sidebar: var(--nav);
-  --sidebar-edge: var(--border);
-  --sidebar-shadow: 0 0 #0000;
-  --field-shadow: 0 0 #0000;
-  --row-active-shadow: 0 0 #0000;
-  --glass-blur: none;
   --primary-glow: 0 0 #0000;
-  --r-panel: 10px;
-  --r-control: 6px;
-  --r-row: 6px;
+  --raised-edge: #cfd4e0;
+  --row-active-shadow: 0 0 #0000;
+  --shadow-pop: 0 14px 32px 0 rgb(11 13 20 / 0.13), 0 1px 3px 0 rgb(11 13 20 / 0.07);
+  --shadow-pill: 0 12px 32px 0 rgb(11 13 20 / 0.17), 0 2px 6px 0 rgb(11 13 20 / 0.1);
+  --shadow-win: 0 24px 64px -20px rgb(11 13 20 / 0.22), 0 0 0 1px rgb(11 13 20 / 0.12);
+  --glass-blur: none;
+  --r-panel: 12px;
+  --r-float: 12px;
+  --r-inner: 9px;
+  --r-row: 8px;
+  --r-control: 8px;
+  --r-key: 6px;
+  --bar-rest: #b7c6f2;
+  --card-from: 0%;
+  --card-to: 0%;
+  --card-edge: #ffffff;
+  --card-rim: 46%;
+  --card-rim-pointed: 76%;
+  --card-rule: 34%;
+  --card-live-cast: 0%;
+  --key-rise: 0.14em;
+  /* The hue `--accent-soft` is a light shade of, so the key stands in the colour of a selected item. */
+  --key-main-hue: #4a74e6;
+  --key-main-rise: 0.08em;
+  --key-main-cast: color-mix(in srgb, var(--key-main-hue) 18%, transparent);
+  --key-main-shade: 12%;
+  --key-main-rim: 36%;
+  --key-main-base: 38%;
+  --mic-rim: 100%;
+  --mic-cast: 0%;
+  --mic-inner: 0%;
+  --mic-halo: 0%;
+  --mic-halo-rim: 18%;
+  --mic-gloss: 0%;
+  --mic-dim: 0%;
+  --segment-cast: 0 0 #0000;
 }
 
-/* 暗黑 · 夜灯 */
+/* 暗黑, the dark one of its pair: charcoal without a hue, as deep as 石墨, which is a blue slate. */
 :root[data-theme="dark"],
 [data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #0c0d11;
-  --surface: #14161b;
-  --inset: #1c1f26;
-  --inset2: #22252d;
-  --border: #2a2e37;
-  --border-strong: #363b45;
-  --fg: #f1f2f4;
-  --fg-muted: #9aa1ac;
-  --fg-subtle: #6b7280;
-  --primary: #f1f2f4;
-  --primary-fg: #0c0d11;
-  --accent: #339cff;
-  --accent-fg: #000000;
-  --accent-soft: #1c3956;
-  --accent-text: #4fa6fd;
-  --accent-text-hover: #80bdfd;
+  --logo-tile: #000000;
+  --logo-mark: #ffffff;
+  --canvas: #1c1d20;
+  --surface: #27282c;
+  --inset: #303136;
+  --inset2: #3a3b41;
+  --border: #3d3e45;
+  --border-strong: #565862;
+  --fg: #f4f5f7;
+  --fg-muted: #b9bbc4;
+  --fg-subtle: #a8aab3;
+  --primary: #f4f5f7;
+  --primary-fg: #0b1022;
+  --accent: #f4f5f7;
+  --accent-fg: #0b1022;
+  --accent-fill: #f4f5f7;
+  --accent-soft: #3f4046;
+  --accent-text: #f4f5f7;
+  --accent-text-hover: #c9cbd3;
   --thumb: #ffffff;
-  --ok: #4ccb93;
-  --ok-soft: #163326;
-  --ok-text: #4ccb93;
-  --danger: #f26d63;
-  --danger-soft: #3a1f1d;
-  --warning: #ffb224;
-  --warning-soft: #2e2716;
-  /* A bar or a ring filled near its limit (the usage card, docs/dictation.md §27): brighter than
-   * the text colour on the light themes. */
-  --warning-fill: #ffb224;
-  --info: #48a3fd;
-  --info-soft: #1b3652;
-  --nav: #14161b;
-  --nav-active: #22252d;
-  --led-off: #2a2e37;
-  --led-on: #f1f2f4;
-  --led-peak: #339cff;
-  --pill-bg: #14161b;
-  --pill-border: #2a2e37;
-  --pill-fg: #f1f2f4;
-  --pill-muted: #9aa1ac;
-  --wave: #f1f2f4;
-  --desktop: #1e2027;
-  --desktop-field: #14161b;
-  --keycap-bg: #1c1f26;
-  --keycap-border: #2a2e37;
+  --thumb-on: var(--accent-fg);
+  --fn-talk: #2583ff;
+  --fn-talk-soft: #273a56;
+  --fn-talk-text: #6ea9fd;
+  --fn-talk-icon: #5b9eff;
+  --fn-translate: #9064fe;
+  --fn-translate-soft: #3c3456;
+  --fn-translate-text: #ad98fd;
+  --fn-translate-icon: #ad98fd;
+  --fn-ask: #0dab92;
+  --fn-ask-soft: #224240;
+  --fn-ask-text: #34bea4;
+  --fn-ask-icon: #2cb79d;
+  --fn-polish: #6c70fc;
+  --fn-polish-soft: #353656;
+  --fn-polish-text: #919cfe;
+  --fn-polish-icon: #919cfe;
+  --fn-ok: #22c55e;
+  --fn-ok-soft: #264736;
+  --fn-ok-text: #27c860;
+  --fn-ok-icon: #22c55e;
+  --fn-warn: #f59e0b;
+  --fn-warn-soft: #504025;
+  --fn-warn-text: #f59e0b;
+  --fn-warn-icon: #f59e0b;
+  --fn-danger: #e5484d;
+  --fn-danger-soft: #4d2e33;
+  --fn-danger-text: #fe807c;
+  --fn-danger-icon: #e5484d;
+  --nav: #222327;
+  --nav-active: #3f4046;
+  --switch-off: #5a5c66;
+  --segment: #1c1d20;
+  --segment-active: var(--accent-soft);
+  --led-off: #54565f;
+  --pill-bg: #303136;
+  --pill-border: #4a4c55;
+  --pill-fg: #f4f5f7;
+  --pill-muted: #b9bbc4;
+  --desktop: #34353b;
+  --key-face: #303136;
+  --key-ground: #1c1d20;
+  --key-hue: #dfe2ee;
+  --key-lit: 6%;
+  --key-shade: 6%;
+  --key-base: 30%;
+  --key-rim: 20%;
+  --key-cast: transparent;
+  --mic-base: var(--surface);
+  --mic-top: 6%;
+  --mic-mid: 6%;
+  --mic-bottom: 6%;
+  --mic-shine: 0;
+  --mic-on: #ffffff;
+  --mic-solid: 82%;
   --scrim: #000000;
-  --diff-add: #163326;
-  --diff-del: #3a1f1d;
-  --mark: #3b3418;
-  --shadow-pop: 0 8px 24px 0 rgb(0 0 0 / 0.5);
-  --shadow-pill: 0 8px 24px -6px rgb(0 0 0 / 0.5);
-  --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(0 0 0 / 0.08);
-  /* Stat tiles (see the light theme). */
-  --tile-tint: 8%;
-  --tile-edge: 28%;
-  --total-from: var(--accent-soft);
-  --total-to: var(--surface);
-  --total-glow: 45%;
-  --total-fg: var(--fg);
-  --total-muted: #a9b8cc;
-  --total-subtle: #7d8da3;
-  /* A soft accent block, never a solid one (user feedback 2026-10-10 on the provider drafts). */
-  --total-chip: color-mix(in srgb, var(--accent) 22%, transparent);
-  --total-icon: var(--accent-text);
-  --total-border: color-mix(in srgb, var(--accent) 35%, transparent);
-  /* Shell surfaces (the board layout of 0.1.1): opaque here; 澄空 / 夜空 make them glass. A shadow
-     that is not there is `0 0 #0000`, never `none`, which would void Tailwind's shadow list. */
+  --mark: #4a3f16;
+  --float: #303136;
+  --tile-tint: 18%;
+  --icon-ground: var(--fg);
+  --icon-inset: 1;
+  --line: #3a3b41;
   --canvas-image: none;
   --panel: var(--surface);
   --panel-edge: var(--border);
+  --inner: #303136;
   --panel-shadow: 0 0 #0000;
-  --raised: var(--surface);
-  --raised-edge: var(--border);
-  --field: var(--surface);
-  --field-edge: var(--border);
-  --sidebar: var(--nav);
-  --sidebar-edge: var(--border);
-  --sidebar-shadow: 0 0 #0000;
-  --field-shadow: 0 0 #0000;
-  --row-active-shadow: 0 0 #0000;
-  --glass-blur: none;
   --primary-glow: 0 0 #0000;
-  --r-panel: 10px;
-  --r-control: 6px;
-  --r-row: 6px;
+  --raised-edge: #4a4c55;
+  --row-active-shadow: 0 0 #0000;
+  --shadow-pop: 0 14px 32px 0 rgb(0 0 0 / 0.5), 0 1px 3px 0 rgb(0 0 0 / 0.3);
+  --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.55), 0 2px 6px 0 rgb(0 0 0 / 0.36);
+  --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.12);
+  --glass-blur: none;
+  --r-panel: 12px;
+  --r-float: 12px;
+  --r-inner: 9px;
+  --r-row: 8px;
+  --r-control: 8px;
+  --r-key: 6px;
+  --card-from: 0%;
+  --card-to: 0%;
+  --card-ground: #2b2c31;
+  --card-edge: #2b2c31;
+  --card-rim: 50%;
+  --card-rim-pointed: 80%;
+  --card-rule: 32%;
+  --card-live-tile: 34%;
+  --card-live-cast: 0%;
+  --key-rise: 0.14em;
+  --key-main-hue: var(--key-hue);
+  --mic-pulse: var(--fn-talk);
+  --key-main-rise: 0.08em;
+  --key-main-cast: rgb(0 0 0 / 0.4);
+  --key-main-shade: 1%;
+  --key-main-rim: 26%;
+  --key-main-base: 34%;
+  --mic-rim: 72%;
+  --mic-cast: 0%;
+  --mic-inner: 0%;
+  --mic-halo: 0%;
+  --mic-gloss: 0%;
+  --mic-dim: 0%;
+  --segment-cast: 0 0 #0000;
 }
 
-/* 暖纸 · 手稿 */
+/* 暖纸 */
 :root[data-theme="warm"],
 [data-theme="warm"] {
   color-scheme: light;
-  --canvas: #f5efe4;
-  --surface: #fdfaf4;
-  --inset: #f5efe4;
-  --inset2: #eee6d8;
-  --border: #ded4c4;
-  --border-strong: #c9bfaf;
-  --fg: #2a2521;
-  --fg-muted: #6e645a;
-  --fg-subtle: #8a8078;
-  --primary: #2a2521;
-  --primary-fg: #fdfaf4;
+  --logo-tile: #ffffff;
+  --logo-mark: #000000;
+  --canvas: #f8f1e5;
+  --surface: #fffcf6;
+  --inset: #faf4e9;
+  --inset2: #f9eee6;
+  --border: #ede3d8;
+  --border-strong: #dccdbd;
+  --fg: #2c231c;
+  --fg-muted: #706153;
+  --fg-subtle: #796a5d;
+  --primary: #b75b37;
+  --primary-fg: #ffffff;
   --accent: #b85c38;
   --accent-fg: #ffffff;
-  --accent-soft: #f6e6dc;
-  --accent-text: #9e4a2a;
-  --accent-text-hover: #873514;
+  --accent-fill: #b85c38;
+  --accent-soft: #f6e9df;
+  --accent-text: #a34924;
+  --accent-text-hover: #90370e;
   --thumb: #ffffff;
-  --ok: #4e8a5e;
-  --ok-soft: #e4efe8;
-  --ok-text: #3e7a5a;
-  --danger: #b23a30;
-  --danger-soft: #f6e3df;
-  --warning: #a8701a;
-  --warning-soft: #f6ebd3;
-  /* A bar or a ring filled near its limit (the usage card, docs/dictation.md §27): brighter than
-   * the text colour on the light themes. */
-  --warning-fill: #e0a33a;
-  --info: #0165c4;
-  --info-soft: #dfe9ef;
-  --nav: #f5efe4;
-  --nav-active: #eae2d4;
-  --led-off: #e8dfd0;
-  --led-on: #2a2521;
-  --led-peak: #b85c38;
-  --pill-bg: #fdfaf4;
-  --pill-border: #d9cfc0;
-  --pill-fg: #2a2521;
-  --pill-muted: #6e645a;
-  --wave: #2a2521;
-  --desktop: #e4dbcb;
-  --desktop-field: #fdfaf4;
-  --keycap-bg: #fdfaf4;
-  --keycap-border: #d9cfc0;
-  --scrim: #2a2521;
-  --diff-add: #e4efe8;
-  --diff-del: #f6e3df;
-  --mark: #f6ebb8;
-  --shadow-pop: 0 12px 32px 0 rgb(42 37 33 / 0.12);
-  --shadow-pill: 0 2px 6px 0 rgb(42 37 33 / 0.14);
-  --shadow-win: 0 24px 64px -20px rgb(42 37 33 / 0.18), 0 0 0 1px rgb(42 37 33 / 0.08);
-  /* Stat tiles (see the light theme). */
-  --tile-tint: 5%;
-  --tile-edge: 22%;
-  --total-from: #3d3129;
-  --total-to: #2a2521;
-  --total-glow: 60%;
-  --total-fg: #fdfaf4;
-  --total-muted: #d2c5b6;
-  --total-subtle: #a99a8a;
-  --total-chip: rgb(253 250 244 / 0.12);
-  --total-icon: color-mix(in srgb, var(--accent) 45%, #fdfaf4);
-  --total-border: transparent;
-  /* Shell surfaces (the board layout of 0.1.1): opaque here; 澄空 / 夜空 make them glass. A shadow
-     that is not there is `0 0 #0000`, never `none`, which would void Tailwind's shadow list. */
-  --canvas-image: none;
+  --fn-talk: #b85c38;
+  --fn-talk-soft: #fce3d4;
+  --fn-talk-text: #a54b27;
+  --fn-talk-icon: #b85c38;
+  --fn-translate: #8e4882;
+  --fn-translate-soft: #f9e0ea;
+  --fn-translate-text: #8e4882;
+  --fn-translate-icon: #8e4882;
+  --fn-ask: #668a3a;
+  --fn-ask-soft: #e5f0d2;
+  --fn-ask-text: #517322;
+  --fn-ask-icon: #668a3a;
+  --fn-polish: #6e519d;
+  --fn-polish-soft: #ece6f6;
+  --fn-polish-text: #6e519d;
+  --fn-polish-icon: #6e519d;
+  --fn-ok: #22c55e;
+  --fn-ok-soft: #e2f5e2;
+  --fn-ok-text: #007431;
+  --fn-ok-icon: #007431;
+  --fn-warn: #f59e0b;
+  --fn-warn-soft: #fef0d7;
+  --fn-warn-text: #8c5904;
+  --fn-warn-icon: #8c5904;
+  --fn-danger: #e5484d;
+  --fn-danger-soft: #fce5e0;
+  --fn-danger-text: #c12130;
+  --fn-danger-icon: #e5484d;
+  --nav: #fcf6ee;
+  --nav-active: #f6e9df;
+  --switch-off: #cec7bf;
+  --segment: #faf4e9;
+  --segment-active: var(--accent-soft);
+  --led-off: #ebe1d5;
+  --pill-bg: #fffcf6;
+  --pill-border: #e2d5c6;
+  --pill-fg: #2c231c;
+  --pill-muted: #706153;
+  --desktop: #e9ddcd;
+  --key-face: #fffdf8;
+  --key-ground: #ffffff;
+  --key-hue: #9a7350;
+  --key-lit: 0%;
+  --key-shade: 6%;
+  --key-base: 40%;
+  --key-rim: 26%;
+  --key-cast: rgb(122 85 52 / 0.16);
+  --mic-base: #fffdf8;
+  --mic-top: 0%;
+  --mic-mid: 4%;
+  --mic-bottom: 12%;
+  --mic-shine: 0;
+  --mic-on: initial;
+  --mic-solid: 82%;
+  --scrim: #2c231c;
+  --mark: #ffefb0;
+  --float: #fffcf6;
+  --tile-tint: 0%;
+  --icon-ground: transparent;
+  --icon-inset: 0;
+  --line: rgb(154 115 80 / 0.18);
+  --canvas-image:
+    radial-gradient(42% 50% at 10% -2%, rgb(246 223 190 / 0.8), transparent 100%),
+    radial-gradient(40% 46% at 78% -6%, rgb(243 210 194 / 0.55), transparent 100%),
+    radial-gradient(38% 46% at 96% 92%, rgb(237 228 196 / 0.55), transparent 100%);
   --panel: var(--surface);
   --panel-edge: var(--border);
-  --panel-shadow: 0 0 #0000;
-  --raised: var(--surface);
-  --raised-edge: var(--border);
-  --field: var(--surface);
-  --field-edge: var(--border);
-  --sidebar: var(--nav);
-  --sidebar-edge: var(--border);
-  --sidebar-shadow: 0 0 #0000;
-  --field-shadow: 0 0 #0000;
+  --inner: #faf4e9;
+  --panel-shadow: 0 10px 30px 0 rgb(122 85 52 / 0.09);
+  --raised-edge: rgb(154 115 80 / 0.18);
   --row-active-shadow: 0 0 #0000;
+  --shadow-pop: 0 18px 44px 0 rgb(122 85 52 / 0.171), 0 2px 6px 0 rgb(122 85 52 / 0.063);
+  --shadow-pill: 0 12px 32px 0 rgb(122 85 52 / 0.216), 0 2px 6px 0 rgb(122 85 52 / 0.126);
+  --shadow-win: 0 24px 64px -20px rgb(122 85 52 / 0.27), 0 0 0 1px rgb(154 115 80 / 0.18);
   --glass-blur: none;
-  --primary-glow: 0 0 #0000;
-  --r-panel: 10px;
-  --r-control: 6px;
-  --r-row: 6px;
+  --fn-talk-deep: #933607;
+  --fn-translate-deep: #6a245f;
+  --fn-ask-deep: #3f6212;
+  --card-ground: #fdf7ec;
+  --card-from: 58%;
+  --card-to: 58%;
+  --card-rim: 26%;
+  --card-relief: inset 0 1px 0 0 #fffdf8, 0 3px 0 -1px #f8eedd, 0 4px 0 -1px rgb(154 115 80 / 0.3);
+  --card-rule: 36%;
+  --mic-cast: 18%;
+  --mic-inner: 6%;
+  --mic-gloss: 10%;
+  --mic-dim: 8%;
+  --segment-cast: 0 1px 2px 0 rgb(122 85 52 / 0.16);
 }
 
-/* 石墨 · 仪表 */
+/* 石墨 */
 :root[data-theme="graphite"],
 [data-theme="graphite"] {
   color-scheme: dark;
-  --canvas: #22252b;
-  --surface: #2a2e35;
-  --inset: #333840;
-  --inset2: #3a4048;
-  --border: #414750;
-  --border-strong: #4c535d;
-  --fg: #eceef1;
-  --fg-muted: #a5acb6;
-  --fg-subtle: #7b838e;
-  --primary: #eceef1;
-  --primary-fg: #22252b;
-  --accent: #339cff;
-  --accent-fg: #000000;
-  --accent-soft: #2c4b6a;
-  --accent-text: #83befe;
-  --accent-text-hover: #add4fe;
+  --logo-tile: #000000;
+  --logo-mark: #ffffff;
+  --canvas: #1a2032;
+  --surface: #242b40;
+  --inset: #2c344c;
+  --inset2: #373e55;
+  --border: #3a425b;
+  --border-strong: #4f5773;
+  --fg: #edf1f8;
+  --fg-muted: #a6b2c8;
+  --fg-subtle: #a0abc1;
+  --primary: #5aa8ff;
+  --primary-fg: #0b1022;
+  --accent: #5aa8ff;
+  --accent-fg: #0b1022;
+  --accent-fill: #5aa8ff;
+  --accent-soft: #2f4466;
+  --accent-text: #79b6fe;
+  --accent-text-hover: #abd1fd;
   --thumb: #ffffff;
-  --ok: #3eddb2;
-  --ok-soft: #263d3a;
-  --ok-text: #3eddb2;
-  --danger: #f0736a;
-  --danger-soft: #3f2b2a;
-  --warning: #f2c14e;
-  --warning-soft: #3d3826;
-  /* A bar or a ring filled near its limit (the usage card, docs/dictation.md §27): brighter than
-   * the text colour on the light themes. */
-  --warning-fill: #f2c14e;
-  --info: #7bbafe;
-  --info-soft: #2c4865;
-  --nav: #22252b;
-  --nav-active: #333840;
-  --led-off: #3a4048;
-  --led-on: #eceef1;
-  --led-peak: #339cff;
-  --pill-bg: #2a2e35;
-  --pill-border: #414750;
-  --pill-fg: #eceef1;
-  --pill-muted: #a5acb6;
-  --wave: #eceef1;
-  --desktop: #15171b;
-  --desktop-field: #22252b;
-  --keycap-bg: #333840;
-  --keycap-border: #414750;
+  --fn-talk: #5aa8ff;
+  --fn-talk-soft: #2c4465;
+  --fn-talk-text: #8bc1ff;
+  --fn-talk-icon: #5aa8ff;
+  --fn-translate: #a48dff;
+  --fn-translate-soft: #433f6c;
+  --fn-translate-text: #bab0ff;
+  --fn-translate-icon: #a48dff;
+  --fn-ask: #4cc0a6;
+  --fn-ask-soft: #21464e;
+  --fn-ask-text: #5dd2bd;
+  --fn-ask-icon: #4cc0a6;
+  --fn-polish: #7278ff;
+  --fn-polish-soft: #343a66;
+  --fn-polish-text: #98a4ff;
+  --fn-polish-icon: #8b96fe;
+  --fn-ok: #22c55e;
+  --fn-ok-soft: #244a46;
+  --fn-ok-text: #2ecc64;
+  --fn-ok-icon: #22c55e;
+  --fn-warn: #f59e0b;
+  --fn-warn-soft: #4e4235;
+  --fn-warn-text: #f8a114;
+  --fn-warn-icon: #f59e0b;
+  --fn-danger: #ec4f53;
+  --fn-danger-soft: #4c3244;
+  --fn-danger-text: #fc8985;
+  --fn-danger-icon: #ec4f53;
+  --nav: #1f2639;
+  --nav-active: #30466a;
+  --switch-off: #50596e;
+  --segment: #1b2030;
+  --segment-active: var(--accent-soft);
+  --led-off: #4a536e;
+  --pill-bg: #2d3344;
+  --pill-border: #48506b;
+  --pill-fg: #edf1f8;
+  --pill-muted: #a6b2c8;
+  --desktop: #2b3246;
+  --key-face: #2d3344;
+  --key-ground: #1a2032;
+  --key-hue: #c4d0ff;
+  --key-lit: 14%;
+  --key-shade: 7%;
+  --key-base: 30%;
+  --key-rim: 20%;
+  --key-cast: rgb(0 0 0 / 0.4);
+  --mic-base: var(--surface);
+  --mic-top: 26%;
+  --mic-mid: 20%;
+  --mic-bottom: 12%;
+  --mic-shine: 0;
+  --mic-on: initial;
+  --mic-solid: 66%;
   --scrim: #000000;
-  --diff-add: #263d3a;
-  --diff-del: #3f2b2a;
-  --mark: #3d3826;
-  --shadow-pop: 0 8px 24px 0 rgb(0 0 0 / 0.35);
-  --shadow-pill: 0 8px 24px 0 rgb(0 0 0 / 0.35);
-  --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(0 0 0 / 0.08);
-  /* Stat tiles (see the light theme). */
-  --tile-tint: 8%;
-  --tile-edge: 28%;
-  --total-from: var(--accent-soft);
-  --total-to: var(--surface);
-  --total-glow: 40%;
-  --total-fg: var(--fg);
-  --total-muted: #b2c2d6;
-  --total-subtle: #8796aa;
-  /* A soft accent block, never a solid one (user feedback 2026-10-10 on the provider drafts). */
-  --total-chip: color-mix(in srgb, var(--accent) 22%, transparent);
-  --total-icon: var(--accent-text);
-  --total-border: color-mix(in srgb, var(--accent) 40%, transparent);
-  /* Shell surfaces (the board layout of 0.1.1): opaque here; 澄空 / 夜空 make them glass. A shadow
-     that is not there is `0 0 #0000`, never `none`, which would void Tailwind's shadow list. */
-  --canvas-image: none;
+  --mark: #4a3f16;
+  --float: #2d3344;
+  --tile-tint: 20%;
+  --icon-ground: var(--fg);
+  --icon-inset: 1;
+  --line: rgb(196 208 255 / 0.14);
+  --canvas-image:
+    radial-gradient(42% 50% at 10% -2%, rgb(38 60 110 / 0.6), transparent 100%),
+    radial-gradient(40% 46% at 78% -6%, rgb(51 48 95 / 0.45), transparent 100%),
+    radial-gradient(38% 46% at 96% 92%, rgb(31 74 82 / 0.4), transparent 100%);
   --panel: var(--surface);
   --panel-edge: var(--border);
-  --panel-shadow: 0 0 #0000;
-  --raised: var(--surface);
-  --raised-edge: var(--border);
-  --field: var(--surface);
-  --field-edge: var(--border);
-  --sidebar: var(--nav);
-  --sidebar-edge: var(--border);
-  --sidebar-shadow: 0 0 #0000;
-  --field-shadow: 0 0 #0000;
+  --inner: #2c344c;
+  --panel-shadow: 0 10px 30px 0 rgb(0 0 0 / 0.28);
+  --raised-edge: rgb(196 208 255 / 0.18);
   --row-active-shadow: 0 0 #0000;
+  --shadow-pop: 0 18px 44px 0 rgb(0 0 0 / 0.532), 0 2px 6px 0 rgb(0 0 0 / 0.196);
+  --shadow-pill: 0 12px 32px 0 rgb(0 0 0 / 0.6), 0 2px 6px 0 rgb(0 0 0 / 0.392);
+  --shadow-win: 0 24px 64px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(196 208 255 / 0.14);
   --glass-blur: none;
-  --primary-glow: 0 0 #0000;
-  --r-panel: 10px;
-  --r-control: 6px;
-  --r-row: 6px;
+  --fn-talk-deep: #0c4a94;
+  --card-ground: #1c2134;
+  --card-from: 56%;
+  --card-to: 56%;
+  --card-edge: #161b2b;
+  --card-rim: 10%;
+  --card-relief: inset 0 2px 5px 0 rgb(5 8 18 / 0.46), 0 1px 0 0 rgb(196 208 255 / 0.13);
+  --card-rule: 28%;
+  --card-live: 80%;
+  --card-live-tile: 26%;
+  --key-main-shade: 8%;
+  --key-main-rim: 30%;
+  --mic-rim: 40%;
+  --mic-cast: 0%;
+  --mic-inner: 0%;
+  --mic-halo: 0%;
+  --mic-halo-rim: 0%;
+  --mic-well: inset 0 2px 5px 0 rgb(5 8 18 / 0.5), 0 1px 0 0 rgb(196 208 255 / 0.14);
+  --mic-gloss: 14%;
+  --mic-dim: 12%;
 }
 
-/* 强调色（设置 › 外观，本机）：ChatGPT / Codex 的强调色，浅色主题取浅档、深色主题取深档；
- * `ink` 用主题的墨迹色。`default` 没有这里的规则：用主题自己的强调色（明亮、暗黑、石墨为
- * Codex 的 #339cff，暖纸保留赭色）。`accent-fg` 取与强调色对比度更高的黑或白（≥ 4.5:1），
- * `accent-soft` 为强调色与表面色的混合，`accent-text` / `accent-text-hover` 在各自主题的表面、
- * 画布、嵌入色和 `accent-soft` 上都 ≥ 4.5:1（theme.test.ts 逐一检查）。选择器同时覆盖根元素
- * 和主题色块里嵌套的 `data-theme` 子树；自带 `data-accent` 的元素（外观页的色块）只按自己的取值。 */
-[data-accent="blue"][data-theme="light"],
-[data-accent="blue"] [data-theme="light"]:not([data-accent]) {
-  --accent: #0285ff;
-  --accent-fg: #000000;
-  --accent-soft: #e1f0ff;
-  --accent-text: #076acb;
-  --accent-text-hover: #0056a9;
-  --led-peak: #0285ff;
+/* What every theme derives from its own values. Declared where a theme is set rather than on :root
+ * alone, so a preview of another theme inside the page reads that theme's colours. */
+:root,
+[data-theme] {
+  --ok: var(--fn-ok);
+  --ok-soft: var(--fn-ok-soft);
+  --ok-text: var(--fn-ok-text);
+  --danger: var(--fn-danger-text);
+  --danger-soft: var(--fn-danger-soft);
+  --warning: var(--fn-warn-text);
+  --warning-soft: var(--fn-warn-soft);
+  /* A bar or a ring filled near its limit (the usage card, docs/dictation.md §27): brighter than
+   * the text colour on the light themes. */
+  --warning-fill: var(--fn-warn);
+  --info: var(--fn-polish-text);
+  --info-soft: var(--fn-polish-soft);
+  --diff-add: var(--fn-ok-soft);
+  --diff-del: var(--fn-danger-soft);
+  --led-on: var(--fg);
+  --led-peak: var(--accent);
+  /* A bar of a chart that is not the one it is about. */
+  --bar-rest: color-mix(in srgb, var(--accent) 40%, transparent);
+  --wave: var(--fg);
+  --desktop-field: var(--surface);
+  /* A menu, a popover or a dialog lies over content: opaque in every theme. */
+  --raised: var(--float);
+  --field: var(--inner);
+  --field-edge: var(--line);
+  --sidebar: var(--panel);
+  --sidebar-edge: var(--panel-edge);
+  --sidebar-shadow: var(--panel-shadow);
+  /* A shadow that is not there is `0 0 #0000`, never `none`, which would void Tailwind's list. */
+  --field-shadow: 0 0 #0000;
+  --primary-glow: 0 8px 20px 0 color-mix(in srgb, var(--primary) 28%, transparent);
+  /* The knob of a switch that is on; the accents too pale for a white one name a dark one. */
+  --thumb-on: var(--thumb);
 }
-[data-accent="blue"][data-theme="dark"],
-[data-accent="blue"] [data-theme="dark"]:not([data-accent]) {
-  --accent: #339cff;
-  --accent-fg: #000000;
-  --accent-soft: #1c3956;
-  --accent-text: #4fa6fd;
-  --accent-text-hover: #80bdfd;
-  --led-peak: #339cff;
+
+/* Without a blurred backdrop, or when the system asks for less transparency, glass is the same
+ * colour, nearly opaque. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root,
+  :root[data-theme],
+  [data-theme] {
+    --panel: color-mix(in srgb, var(--surface) 96%, transparent);
+    --glass-blur: none;
+  }
 }
-[data-accent="blue"][data-theme="warm"],
-[data-accent="blue"] [data-theme="warm"]:not([data-accent]) {
-  --accent: #0285ff;
-  --accent-fg: #000000;
-  --accent-soft: #dfecf5;
-  --accent-text: #0665c3;
-  --accent-text-hover: #0552a0;
-  --led-peak: #0285ff;
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme],
+  [data-theme] {
+    --panel: color-mix(in srgb, var(--surface) 96%, transparent);
+    --glass-blur: none;
+  }
 }
-[data-accent="blue"][data-theme="graphite"],
-[data-accent="blue"] [data-theme="graphite"]:not([data-accent]) {
-  --accent: #339cff;
-  --accent-fg: #000000;
-  --accent-soft: #2c4b6a;
-  --accent-text: #83befe;
-  --accent-text-hover: #add4fe;
-  --led-peak: #339cff;
+
+/* An accent chosen over 明亮 thins to its own tint; the ink one keeps the blue of the theme. */
+[data-accent][data-theme="light"]:not([data-accent="default"], [data-accent="ink"]) {
+  --bar-rest: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* 强调色（设置 › 通用与外观，本机）：浅色主题取浅档、深色主题取深档，`ink` 用主题的墨迹色；`default`
+ * 没有这里的规则，用主题自己的强调色。`accent-fg` 取与强调色对比度更高的黑或白（≥ 4.5:1），
+ * `accent-soft` 为强调色与表面色的混合，`accent-text` / `accent-text-hover` 在各自主题的表面、画布、
+ * 嵌入色和 `accent-soft` 上都 ≥ 4.5:1，`primary` 上的文字同样 ≥ 4.5:1（theme.test.ts 逐一检查）。
+ * 选择器同时覆盖根元素和主题色块里嵌套的 `data-theme` 子树；自带 `data-accent` 的元素（外观页的
+ * 色块）只按自己的取值。 */
+[data-accent="blue"][data-theme="glass"],
+[data-accent="blue"] [data-theme="glass"]:not([data-accent]) {
+  --accent: #2583ff;
+  --accent-fg: #0b1022;
+  --accent-fill: #2583ff;
+  --accent-soft: #e1edfe;
+  --accent-text: #055abe;
+  --accent-text-hover: #01499f;
+  --primary: #0771eb;
+  --primary-fg: #ffffff;
 }
 [data-accent="blue"][data-theme="glass_dark"],
 [data-accent="blue"] [data-theme="glass_dark"]:not([data-accent]) {
-  --accent: #339cff;
-  --accent-fg: #000000;
-  --accent-soft: #1c3956;
-  --accent-text: #4fa6fd;
-  --accent-text-hover: #80bdfd;
-  --led-peak: #339cff;
+  --accent: #4b9bff;
+  --accent-fg: #0b1022;
+  --accent-fill: #4b9bff;
+  --accent-soft: #253959;
+  --accent-text: #90c0fe;
+  --accent-text-hover: #c4deff;
+  --primary: #4b9bff;
+  --primary-fg: #0b1022;
+  --nav-active: #263b5e;
 }
-[data-accent="blue"][data-theme="glass"],
-[data-accent="blue"] [data-theme="glass"]:not([data-accent]) {
-  --accent: #0285ff;
-  --accent-fg: #000000;
-  --accent-soft: #e1f0ff;
-  --accent-text: #076acb;
-  --accent-text-hover: #0056a9;
-  --led-peak: #0285ff;
+[data-accent="blue"][data-theme="dawn"],
+[data-accent="blue"] [data-theme="dawn"]:not([data-accent]) {
+  --accent: #2583ff;
+  --accent-fg: #0b1022;
+  --accent-fill: #2583ff;
+  --accent-soft: #e4edfb;
+  --accent-text: #0760c9;
+  --accent-text-hover: #0450aa;
+  --primary: #0771eb;
+  --primary-fg: #ffffff;
 }
-[data-accent="green"][data-theme="light"],
-[data-accent="green"] [data-theme="light"]:not([data-accent]) {
-  --accent: #04b84c;
-  --accent-fg: #000000;
-  --accent-soft: #e1f6ea;
-  --accent-text: #0b7d33;
-  --accent-text-hover: #016627;
-  --led-peak: #04b84c;
+[data-accent="blue"][data-theme="dusk"],
+[data-accent="blue"] [data-theme="dusk"]:not([data-accent]) {
+  --accent: #4b9bff;
+  --accent-fg: #0b1022;
+  --accent-fill: #56a1ff;
+  --accent-soft: #2d385b;
+  --accent-text: #9cc6fe;
+  --accent-text-hover: #d2e5fe;
+  --primary: #4b9bff;
+  --primary-fg: #0b1022;
+  --nav-active: #2e3a5f;
 }
-[data-accent="green"][data-theme="dark"],
-[data-accent="green"] [data-theme="dark"]:not([data-accent]) {
-  --accent: #40c977;
-  --accent-fg: #000000;
-  --accent-soft: #1f4533;
-  --accent-text: #40c977;
-  --accent-text-hover: #5be08d;
-  --led-peak: #40c977;
+[data-accent="blue"][data-theme="mint"],
+[data-accent="blue"] [data-theme="mint"]:not([data-accent]) {
+  --accent: #2583ff;
+  --accent-fg: #0b1022;
+  --accent-fill: #2583ff;
+  --accent-soft: #e1eefd;
+  --accent-text: #0061cf;
+  --accent-text-hover: #0050af;
+  --primary: #0771eb;
+  --primary-fg: #ffffff;
 }
-[data-accent="green"][data-theme="warm"],
-[data-accent="green"] [data-theme="warm"]:not([data-accent]) {
-  --accent: #04b84c;
-  --accent-fg: #000000;
-  --accent-soft: #dff2e0;
-  --accent-text: #06762f;
-  --accent-text-hover: #045f24;
-  --led-peak: #04b84c;
+[data-accent="blue"][data-theme="deepsea"],
+[data-accent="blue"] [data-theme="deepsea"]:not([data-accent]) {
+  --accent: #4b9bff;
+  --accent-fg: #0b1022;
+  --accent-fill: #61a7ff;
+  --accent-soft: #213d56;
+  --accent-text: #a7ccfe;
+  --accent-text-hover: #dcebff;
+  --primary: #4b9bff;
+  --primary-fg: #0b1022;
+  --nav-active: #223f5a;
 }
-[data-accent="green"][data-theme="graphite"],
-[data-accent="green"] [data-theme="graphite"]:not([data-accent]) {
-  --accent: #40c977;
-  --accent-fg: #000000;
-  --accent-soft: #305646;
-  --accent-text: #55da87;
-  --accent-text-hover: #6ff19d;
-  --led-peak: #40c977;
+[data-accent="blue"][data-theme="light"],
+[data-accent="blue"] [data-theme="light"]:not([data-accent]) {
+  --accent: #2583ff;
+  --accent-fg: #0b1022;
+  --accent-fill: #2583ff;
+  --accent-soft: #e5f0ff;
+  --accent-text: #0266d7;
+  --accent-text-hover: #044fa9;
+  --primary: #0470ea;
+  --primary-fg: #ffffff;
+  --nav-active: #e5f0ff;
+  --key-main-hue: var(--accent-fill);
 }
-[data-accent="green"][data-theme="glass_dark"],
-[data-accent="green"] [data-theme="glass_dark"]:not([data-accent]) {
-  --accent: #40c977;
-  --accent-fg: #000000;
-  --accent-soft: #1f4533;
-  --accent-text: #40c977;
-  --accent-text-hover: #5be08d;
-  --led-peak: #40c977;
+[data-accent="blue"][data-theme="dark"],
+[data-accent="blue"] [data-theme="dark"]:not([data-accent]) {
+  --accent: #4b9bff;
+  --accent-fg: #0b1022;
+  --accent-fill: #4b9bff;
+  --accent-soft: #2e3f56;
+  --accent-text: #6fadfd;
+  --accent-text-hover: #aacefe;
+  --primary: #4b9bff;
+  --primary-fg: #0b1022;
+  --nav-active: #2f415a;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
+}
+[data-accent="blue"][data-theme="warm"],
+[data-accent="blue"] [data-theme="warm"]:not([data-accent]) {
+  --accent: #2583ff;
+  --accent-fg: #0b1022;
+  --accent-fill: #2583ff;
+  --accent-soft: #e5edf7;
+  --accent-text: #0061cf;
+  --accent-text-hover: #0050af;
+  --primary: #0771eb;
+  --primary-fg: #ffffff;
+  --nav-active: #e5edf7;
+}
+[data-accent="blue"][data-theme="graphite"],
+[data-accent="blue"] [data-theme="graphite"]:not([data-accent]) {
+  --accent: #4b9bff;
+  --accent-fg: #0b1022;
+  --accent-fill: #4b9bff;
+  --accent-soft: #2c4166;
+  --accent-text: #73b0ff;
+  --accent-text-hover: #a7cdfe;
+  --primary: #4b9bff;
+  --primary-fg: #0b1022;
+  --nav-active: #2d446a;
 }
 [data-accent="green"][data-theme="glass"],
 [data-accent="green"] [data-theme="glass"]:not([data-accent]) {
   --accent: #04b84c;
-  --accent-fg: #000000;
+  --accent-fg: #0b1022;
+  --accent-fill: #0f9c42;
+  --accent-soft: #ddf4e9;
+  --accent-text: #096c2b;
+  --accent-text-hover: #045922;
+  --primary: #0f8839;
+  --primary-fg: #ffffff;
+}
+[data-accent="green"][data-theme="glass_dark"],
+[data-accent="green"] [data-theme="glass_dark"]:not([data-accent]) {
+  --accent: #40c977;
+  --accent-fg: #0b1022;
+  --accent-fill: #40c977;
+  --accent-soft: #22423e;
+  --accent-text: #4fd582;
+  --accent-text-hover: #71f49f;
+  --primary: #40c977;
+  --primary-fg: #0b1022;
+  --nav-active: #234540;
+}
+[data-accent="green"][data-theme="dawn"],
+[data-accent="green"] [data-theme="dawn"]:not([data-accent]) {
+  --accent: #04b84c;
+  --accent-fg: #0b1022;
+  --accent-fill: #0f9f43;
+  --accent-soft: #e0f4e6;
+  --accent-text: #0c732f;
+  --accent-text-hover: #085f25;
+  --primary: #0f8839;
+  --primary-fg: #ffffff;
+}
+[data-accent="green"][data-theme="dusk"],
+[data-accent="green"] [data-theme="dusk"]:not([data-accent]) {
+  --accent: #40c977;
+  --accent-fg: #0b1022;
+  --accent-fill: #40c977;
+  --accent-soft: #2b4140;
+  --accent-text: #57dc89;
+  --accent-text-hover: #79fca7;
+  --primary: #40c977;
+  --primary-fg: #0b1022;
+  --nav-active: #2c4441;
+}
+[data-accent="green"][data-theme="mint"],
+[data-accent="green"] [data-theme="mint"]:not([data-accent]) {
+  --accent: #04b84c;
+  --accent-fg: #0b1022;
+  --accent-fill: #0f9f43;
+  --accent-soft: #ddf5e8;
+  --accent-text: #00752d;
+  --accent-text-hover: #006123;
+  --primary: #0f8839;
+  --primary-fg: #ffffff;
+}
+[data-accent="green"][data-theme="deepsea"],
+[data-accent="green"] [data-theme="deepsea"]:not([data-accent]) {
+  --accent: #40c977;
+  --accent-fg: #0b1022;
+  --accent-fill: #40c977;
+  --accent-soft: #1e463b;
+  --accent-text: #5ee28e;
+  --accent-text-hover: #9affb8;
+  --primary: #40c977;
+  --primary-fg: #0b1022;
+  --nav-active: #1f493c;
+}
+[data-accent="green"][data-theme="light"],
+[data-accent="green"] [data-theme="light"]:not([data-accent]) {
+  --accent: #04b84c;
+  --accent-fg: #0b1022;
+  --accent-fill: #0e9e42;
   --accent-soft: #e1f6ea;
-  --accent-text: #097630;
-  --accent-text-hover: #016627;
-  --led-peak: #04b84c;
+  --accent-text: #037a30;
+  --accent-text-hover: #036025;
+  --primary: #0b8637;
+  --primary-fg: #ffffff;
+  --nav-active: #e1f6ea;
+  --key-main-hue: var(--accent-fill);
 }
-[data-accent="yellow"][data-theme="light"],
-[data-accent="yellow"] [data-theme="light"]:not([data-accent]) {
-  --accent: #ffc300;
-  --accent-fg: #000000;
-  --accent-soft: #fff8e0;
-  --accent-text: #886707;
-  --accent-text-hover: #705400;
-  --led-peak: #ffc300;
+[data-accent="green"][data-theme="dark"],
+[data-accent="green"] [data-theme="dark"]:not([data-accent]) {
+  --accent: #40c977;
+  --accent-fg: #0b1022;
+  --accent-fill: #40c977;
+  --accent-soft: #2c483b;
+  --accent-text: #40c977;
+  --accent-text-hover: #68ec97;
+  --primary: #40c977;
+  --primary-fg: #0b1022;
+  --nav-active: #2c4b3c;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
 }
-[data-accent="yellow"][data-theme="dark"],
-[data-accent="yellow"] [data-theme="dark"]:not([data-accent]) {
-  --accent: #ffd240;
-  --accent-fg: #000000;
-  --accent-soft: #514725;
-  --accent-text: #ffd240;
-  --accent-text-hover: #ffedbc;
-  --led-peak: #ffd240;
+[data-accent="green"][data-theme="warm"],
+[data-accent="green"] [data-theme="warm"]:not([data-accent]) {
+  --accent: #04b84c;
+  --accent-fg: #0b1022;
+  --accent-fill: #0b9e41;
+  --accent-soft: #e1f4e2;
+  --accent-text: #00752d;
+  --accent-text-hover: #006123;
+  --primary: #0f8839;
+  --primary-fg: #ffffff;
+  --nav-active: #e1f4e2;
 }
-[data-accent="yellow"][data-theme="warm"],
-[data-accent="yellow"] [data-theme="warm"]:not([data-accent]) {
-  --accent: #ffc300;
-  --accent-fg: #000000;
-  --accent-soft: #fdf3d7;
-  --accent-text: #816104;
-  --accent-text-hover: #694e04;
-  --led-peak: #ffc300;
-}
-[data-accent="yellow"][data-theme="graphite"],
-[data-accent="yellow"] [data-theme="graphite"]:not([data-accent]) {
-  --accent: #ffd240;
-  --accent-fg: #000000;
-  --accent-soft: #615938;
-  --accent-text: #ffd240;
-  --accent-text-hover: #ffedbc;
-  --led-peak: #ffd240;
-}
-[data-accent="yellow"][data-theme="glass_dark"],
-[data-accent="yellow"] [data-theme="glass_dark"]:not([data-accent]) {
-  --accent: #ffd240;
-  --accent-fg: #000000;
-  --accent-soft: #514725;
-  --accent-text: #ffd240;
-  --accent-text-hover: #ffedbc;
-  --led-peak: #ffd240;
+[data-accent="green"][data-theme="graphite"],
+[data-accent="green"] [data-theme="graphite"]:not([data-accent]) {
+  --accent: #40c977;
+  --accent-fg: #0b1022;
+  --accent-fill: #40c977;
+  --accent-soft: #2a4b4b;
+  --accent-text: #43cb79;
+  --accent-text-hover: #66ea95;
+  --primary: #40c977;
+  --primary-fg: #0b1022;
+  --nav-active: #2a4e4c;
 }
 [data-accent="yellow"][data-theme="glass"],
 [data-accent="yellow"] [data-theme="glass"]:not([data-accent]) {
   --accent: #ffc300;
-  --accent-fg: #000000;
+  --accent-fg: #0b1022;
+  --accent-fill: #a78012;
+  --accent-soft: #fbf5e0;
+  --accent-text: #775902;
+  --accent-text-hover: #634900;
+  --primary: #ffc300;
+  --primary-fg: #0b1022;
+}
+[data-accent="yellow"][data-theme="glass_dark"],
+[data-accent="yellow"] [data-theme="glass_dark"]:not([data-accent]) {
+  --accent: #ffd240;
+  --accent-fg: #0b1022;
+  --accent-fill: #ffd240;
+  --thumb-on: var(--accent-fg);
+  --accent-soft: #494433;
+  --accent-text: #ffd240;
+  --accent-text-hover: #ffeaae;
+  --primary: #ffd240;
+  --primary-fg: #0b1022;
+  --nav-active: #4d4734;
+}
+[data-accent="yellow"][data-theme="dawn"],
+[data-accent="yellow"] [data-theme="dawn"]:not([data-accent]) {
+  --accent: #ffc300;
+  --accent-fg: #0b1022;
+  --accent-fill: #ae8401;
+  --accent-soft: #fef5dd;
+  --accent-text: #7e5f03;
+  --accent-text-hover: #6a4f01;
+  --primary: #ffc300;
+  --primary-fg: #0b1022;
+}
+[data-accent="yellow"][data-theme="dusk"],
+[data-accent="yellow"] [data-theme="dusk"]:not([data-accent]) {
+  --accent: #ffd240;
+  --accent-fg: #0b1022;
+  --accent-fill: #ffd240;
+  --thumb-on: var(--accent-fg);
+  --accent-soft: #514335;
+  --accent-text: #ffd240;
+  --accent-text-hover: #ffeaae;
+  --primary: #ffd240;
+  --primary-fg: #0b1022;
+  --nav-active: #564635;
+}
+[data-accent="yellow"][data-theme="mint"],
+[data-accent="yellow"] [data-theme="mint"]:not([data-accent]) {
+  --accent: #ffc300;
+  --accent-fg: #0b1022;
+  --accent-fill: #ae8401;
+  --accent-soft: #fbf6df;
+  --accent-text: #7f6006;
+  --accent-text-hover: #6b5003;
+  --primary: #ffc300;
+  --primary-fg: #0b1022;
+}
+[data-accent="yellow"][data-theme="deepsea"],
+[data-accent="yellow"] [data-theme="deepsea"]:not([data-accent]) {
+  --accent: #ffd240;
+  --accent-fg: #0b1022;
+  --accent-fill: #ffd240;
+  --thumb-on: var(--accent-fg);
+  --accent-soft: #454830;
+  --accent-text: #ffd240;
+  --accent-text-hover: #fceab8;
+  --primary: #ffd240;
+  --primary-fg: #0b1022;
+  --nav-active: #494b30;
+}
+[data-accent="yellow"][data-theme="light"],
+[data-accent="yellow"] [data-theme="light"]:not([data-accent]) {
+  --accent: #ffc300;
+  --accent-fg: #0b1022;
+  --accent-fill: #ab8200;
   --accent-soft: #fff8e0;
-  --accent-text: #826304;
-  --accent-text-hover: #705400;
-  --led-peak: #ffc300;
+  --accent-text: #876601;
+  --accent-text-hover: #6a4f01;
+  --primary: #ffc300;
+  --primary-fg: #0b1022;
+  --nav-active: #fff8e0;
+  --key-main-hue: var(--accent-fill);
 }
-[data-accent="pink"][data-theme="light"],
-[data-accent="pink"] [data-theme="light"]:not([data-accent]) {
-  --accent: #ff66ad;
-  --accent-fg: #000000;
-  --accent-soft: #ffedf5;
-  --accent-text: #c32b7a;
-  --accent-text-hover: #aa0366;
-  --led-peak: #ff66ad;
+[data-accent="yellow"][data-theme="dark"],
+[data-accent="yellow"] [data-theme="dark"]:not([data-accent]) {
+  --accent: #ffd240;
+  --accent-fg: #0b1022;
+  --accent-fill: #ffd240;
+  --thumb-on: var(--accent-fg);
+  --accent-soft: #524a30;
+  --accent-text: #ffd240;
+  --accent-text-hover: #fedc78;
+  --primary: #ffd240;
+  --primary-fg: #0b1022;
+  --nav-active: #574d30;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
 }
-[data-accent="pink"][data-theme="dark"],
-[data-accent="pink"] [data-theme="dark"]:not([data-accent]) {
-  --accent: #ff8cc1;
-  --accent-fg: #000000;
-  --accent-soft: #513546;
-  --accent-text: #ff8cc1;
-  --accent-text-hover: #ffb4d4;
-  --led-peak: #ff8cc1;
+[data-accent="yellow"][data-theme="warm"],
+[data-accent="yellow"] [data-theme="warm"]:not([data-accent]) {
+  --accent: #ffc300;
+  --accent-fg: #0b1022;
+  --accent-fill: #ab8311;
+  --accent-soft: #fff5d8;
+  --accent-text: #7f6006;
+  --accent-text-hover: #6b5003;
+  --primary: #ffc300;
+  --primary-fg: #0b1022;
+  --nav-active: #fff5d8;
 }
-[data-accent="pink"][data-theme="warm"],
-[data-accent="pink"] [data-theme="warm"]:not([data-accent]) {
-  --accent: #ff66ad;
-  --accent-fg: #000000;
-  --accent-soft: #fde8eb;
-  --accent-text: #bd2475;
-  --accent-text-hover: #a30161;
-  --led-peak: #ff66ad;
-}
-[data-accent="pink"][data-theme="graphite"],
-[data-accent="pink"] [data-theme="graphite"]:not([data-accent]) {
-  --accent: #ff8cc1;
-  --accent-fg: #000000;
-  --accent-soft: #614659;
-  --accent-text: #ffa8ce;
-  --accent-text-hover: #fecde1;
-  --led-peak: #ff8cc1;
-}
-[data-accent="pink"][data-theme="glass_dark"],
-[data-accent="pink"] [data-theme="glass_dark"]:not([data-accent]) {
-  --accent: #ff8cc1;
-  --accent-fg: #000000;
-  --accent-soft: #513546;
-  --accent-text: #ff8cc1;
-  --accent-text-hover: #ffb4d4;
-  --led-peak: #ff8cc1;
+[data-accent="yellow"][data-theme="graphite"],
+[data-accent="yellow"] [data-theme="graphite"]:not([data-accent]) {
+  --accent: #ffd240;
+  --accent-fg: #0b1022;
+  --accent-fill: #ffd240;
+  --thumb-on: var(--accent-fg);
+  --accent-soft: #504c40;
+  --accent-text: #ffd240;
+  --accent-text-hover: #ffeaae;
+  --primary: #ffd240;
+  --primary-fg: #0b1022;
+  --nav-active: #545040;
 }
 [data-accent="pink"][data-theme="glass"],
 [data-accent="pink"] [data-theme="glass"]:not([data-accent]) {
   --accent: #ff66ad;
-  --accent-fg: #000000;
+  --accent-fg: #0b1022;
+  --accent-fill: #e14f94;
+  --accent-soft: #fbeaf4;
+  --accent-text: #b2146c;
+  --accent-text-hover: #970059;
+  --primary: #d03985;
+  --primary-fg: #ffffff;
+}
+[data-accent="pink"][data-theme="glass_dark"],
+[data-accent="pink"] [data-theme="glass_dark"]:not([data-accent]) {
+  --accent: #ff8cc1;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff8cc1;
+  --accent-soft: #49364d;
+  --accent-text: #ffa0ca;
+  --accent-text-hover: #fecee2;
+  --primary: #ff8cc1;
+  --primary-fg: #0b1022;
+  --nav-active: #4d3850;
+}
+[data-accent="pink"][data-theme="dawn"],
+[data-accent="pink"] [data-theme="dawn"]:not([data-accent]) {
+  --accent: #ff66ad;
+  --accent-fg: #0b1022;
+  --accent-fill: #e9519a;
+  --accent-soft: #feeaf2;
+  --accent-text: #ba2072;
+  --accent-text-hover: #a20460;
+  --primary: #d03985;
+  --primary-fg: #ffffff;
+}
+[data-accent="pink"][data-theme="dusk"],
+[data-accent="pink"] [data-theme="dusk"]:not([data-accent]) {
+  --accent: #ff8cc1;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff8cc1;
+  --accent-soft: #51354f;
+  --accent-text: #feaccf;
+  --accent-text-hover: #ffd9e8;
+  --primary: #ff8cc1;
+  --primary-fg: #0b1022;
+  --nav-active: #563751;
+}
+[data-accent="pink"][data-theme="mint"],
+[data-accent="pink"] [data-theme="mint"]:not([data-accent]) {
+  --accent: #ff66ad;
+  --accent-fg: #0b1022;
+  --accent-fill: #e9519a;
+  --accent-soft: #fbebf3;
+  --accent-text: #bb2174;
+  --accent-text-hover: #a40762;
+  --primary: #d03985;
+  --primary-fg: #ffffff;
+}
+[data-accent="pink"][data-theme="deepsea"],
+[data-accent="pink"] [data-theme="deepsea"]:not([data-accent]) {
+  --accent: #ff8cc1;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff8cc1;
+  --accent-soft: #453a4a;
+  --accent-text: #feb5d4;
+  --accent-text-hover: #ffe2ee;
+  --primary: #ff8cc1;
+  --primary-fg: #0b1022;
+  --nav-active: #493c4d;
+}
+[data-accent="pink"][data-theme="light"],
+[data-accent="pink"] [data-theme="light"]:not([data-accent]) {
+  --accent: #ff66ad;
+  --accent-fg: #0b1022;
+  --accent-fill: #e74f98;
   --accent-soft: #ffedf5;
-  --accent-text: #c32b7a;
-  --accent-text-hover: #aa0366;
-  --led-peak: #ff66ad;
+  --accent-text: #c22979;
+  --accent-text-hover: #a20360;
+  --primary: #ce3783;
+  --primary-fg: #ffffff;
+  --nav-active: #ffedf5;
+  --key-main-hue: var(--accent-fill);
 }
-[data-accent="orange"][data-theme="light"],
-[data-accent="orange"] [data-theme="light"]:not([data-accent]) {
-  --accent: #fb6a22;
-  --accent-fg: #000000;
-  --accent-soft: #ffede4;
-  --accent-text: #ba4705;
-  --accent-text-hover: #9b3900;
-  --led-peak: #fb6a22;
+[data-accent="pink"][data-theme="dark"],
+[data-accent="pink"] [data-theme="dark"]:not([data-accent]) {
+  --accent: #ff8cc1;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff8cc1;
+  --accent-soft: #523c4a;
+  --accent-text: #ff8cc1;
+  --accent-text-hover: #fec2db;
+  --primary: #ff8cc1;
+  --primary-fg: #0b1022;
+  --nav-active: #573e4d;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
 }
-[data-accent="orange"][data-theme="dark"],
-[data-accent="orange"] [data-theme="dark"]:not([data-accent]) {
-  --accent: #ff8549;
-  --accent-fg: #000000;
-  --accent-soft: #513327;
-  --accent-text: #ff8549;
-  --accent-text-hover: #feab85;
-  --led-peak: #ff8549;
+[data-accent="pink"][data-theme="warm"],
+[data-accent="pink"] [data-theme="warm"]:not([data-accent]) {
+  --accent: #ff66ad;
+  --accent-fg: #0b1022;
+  --accent-fill: #e75099;
+  --accent-soft: #ffeaed;
+  --accent-text: #bc2274;
+  --accent-text-hover: #a40762;
+  --primary: #d03985;
+  --primary-fg: #ffffff;
+  --nav-active: #ffeaed;
 }
-[data-accent="orange"][data-theme="warm"],
-[data-accent="orange"] [data-theme="warm"]:not([data-accent]) {
-  --accent: #fb6a22;
-  --accent-fg: #000000;
-  --accent-soft: #fde9db;
-  --accent-text: #b14303;
-  --accent-text-hover: #913604;
-  --led-peak: #fb6a22;
-}
-[data-accent="orange"][data-theme="graphite"],
-[data-accent="orange"] [data-theme="graphite"]:not([data-accent]) {
-  --accent: #ff8549;
-  --accent-fg: #000000;
-  --accent-soft: #61453a;
-  --accent-text: #feaa84;
-  --accent-text-hover: #ffcbb4;
-  --led-peak: #ff8549;
-}
-[data-accent="orange"][data-theme="glass_dark"],
-[data-accent="orange"] [data-theme="glass_dark"]:not([data-accent]) {
-  --accent: #ff8549;
-  --accent-fg: #000000;
-  --accent-soft: #513327;
-  --accent-text: #ff8549;
-  --accent-text-hover: #feab85;
-  --led-peak: #ff8549;
+[data-accent="pink"][data-theme="graphite"],
+[data-accent="pink"] [data-theme="graphite"]:not([data-accent]) {
+  --accent: #ff8cc1;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff8cc1;
+  --accent-soft: #503e5a;
+  --accent-text: #fe8fc2;
+  --accent-text-hover: #ffbed9;
+  --primary: #ff8cc1;
+  --primary-fg: #0b1022;
+  --nav-active: #54405c;
 }
 [data-accent="orange"][data-theme="glass"],
 [data-accent="orange"] [data-theme="glass"]:not([data-accent]) {
   --accent: #fb6a22;
-  --accent-fg: #000000;
+  --accent-fg: #0b1022;
+  --accent-fill: #e65903;
+  --accent-soft: #fbeae4;
+  --accent-text: #a23d04;
+  --accent-text-hover: #873101;
+  --primary: #ca4e06;
+  --primary-fg: #ffffff;
+}
+[data-accent="orange"][data-theme="glass_dark"],
+[data-accent="orange"] [data-theme="glass_dark"]:not([data-accent]) {
+  --accent: #ff8549;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff8549;
+  --accent-soft: #493435;
+  --accent-text: #fea881;
+  --accent-text-hover: #ffd2be;
+  --primary: #ff8549;
+  --primary-fg: #0b1022;
+  --nav-active: #4d3636;
+}
+[data-accent="orange"][data-theme="dawn"],
+[data-accent="orange"] [data-theme="dawn"]:not([data-accent]) {
+  --accent: #fb6a22;
+  --accent-fg: #0b1022;
+  --accent-fill: #ec5c05;
+  --accent-soft: #feeae1;
+  --accent-text: #ac4206;
+  --accent-text-hover: #913603;
+  --primary: #ca4e06;
+  --primary-fg: #ffffff;
+}
+[data-accent="orange"][data-theme="dusk"],
+[data-accent="orange"] [data-theme="dusk"]:not([data-accent]) {
+  --accent: #ff8549;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff8549;
+  --accent-soft: #513337;
+  --accent-text: #feb28f;
+  --accent-text-hover: #fedccd;
+  --primary: #ff8549;
+  --primary-fg: #0b1022;
+  --nav-active: #563537;
+}
+[data-accent="orange"][data-theme="mint"],
+[data-accent="orange"] [data-theme="mint"]:not([data-accent]) {
+  --accent: #fb6a22;
+  --accent-fg: #0b1022;
+  --accent-fill: #ec5c05;
+  --accent-soft: #fbebe3;
+  --accent-text: #ad4309;
+  --accent-text-hover: #923705;
+  --primary: #ca4e06;
+  --primary-fg: #ffffff;
+}
+[data-accent="orange"][data-theme="deepsea"],
+[data-accent="orange"] [data-theme="deepsea"]:not([data-accent]) {
+  --accent: #ff8549;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff8549;
+  --accent-soft: #453832;
+  --accent-text: #ffba9c;
+  --accent-text-hover: #ffe5da;
+  --primary: #ff8549;
+  --primary-fg: #0b1022;
+  --nav-active: #493a32;
+}
+[data-accent="orange"][data-theme="light"],
+[data-accent="orange"] [data-theme="light"]:not([data-accent]) {
+  --accent: #fb6a22;
+  --accent-fg: #0b1022;
+  --accent-fill: #e85c0c;
   --accent-soft: #ffede4;
-  --accent-text: #b14404;
-  --accent-text-hover: #9b3900;
-  --led-peak: #fb6a22;
+  --accent-text: #b64605;
+  --accent-text-hover: #913501;
+  --primary: #c74d04;
+  --primary-fg: #ffffff;
+  --nav-active: #ffede4;
+  --key-main-hue: var(--accent-fill);
 }
-[data-accent="purple"][data-theme="light"],
-[data-accent="purple"] [data-theme="light"]:not([data-accent]) {
-  --accent: #924ff7;
-  --accent-fg: #000000;
-  --accent-soft: #f2eafe;
-  --accent-text: #853fe8;
-  --accent-text-hover: #7122d0;
-  --led-peak: #924ff7;
+[data-accent="orange"][data-theme="dark"],
+[data-accent="orange"] [data-theme="dark"]:not([data-accent]) {
+  --accent: #ff8549;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff8549;
+  --accent-soft: #523b32;
+  --accent-text: #ff915c;
+  --accent-text-hover: #fec3a9;
+  --primary: #ff8549;
+  --primary-fg: #0b1022;
+  --nav-active: #573c32;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
 }
-[data-accent="purple"][data-theme="dark"],
-[data-accent="purple"] [data-theme="dark"]:not([data-accent]) {
-  --accent: #ad7bf9;
-  --accent-fg: #000000;
-  --accent-soft: #3c3055;
-  --accent-text: #b68afd;
-  --accent-text-hover: #c7a9fe;
-  --led-peak: #ad7bf9;
+[data-accent="orange"][data-theme="warm"],
+[data-accent="orange"] [data-theme="warm"]:not([data-accent]) {
+  --accent: #fb6a22;
+  --accent-fg: #0b1022;
+  --accent-fill: #eb5b03;
+  --accent-soft: #ffeadd;
+  --accent-text: #ad4309;
+  --accent-text-hover: #923806;
+  --primary: #ca4e06;
+  --primary-fg: #ffffff;
+  --nav-active: #ffeadd;
 }
-[data-accent="purple"][data-theme="warm"],
-[data-accent="purple"] [data-theme="warm"]:not([data-accent]) {
-  --accent: #924ff7;
-  --accent-fg: #000000;
-  --accent-soft: #f0e5f4;
-  --accent-text: #8139e2;
-  --accent-text-hover: #6e19ca;
-  --led-peak: #924ff7;
-}
-[data-accent="purple"][data-theme="graphite"],
-[data-accent="purple"] [data-theme="graphite"]:not([data-accent]) {
-  --accent: #ad7bf9;
-  --accent-fg: #000000;
-  --accent-soft: #4c4268;
-  --accent-text: #c8aafe;
-  --accent-text-hover: #dac8fe;
-  --led-peak: #ad7bf9;
-}
-[data-accent="purple"][data-theme="glass_dark"],
-[data-accent="purple"] [data-theme="glass_dark"]:not([data-accent]) {
-  --accent: #ad7bf9;
-  --accent-fg: #000000;
-  --accent-soft: #3c3055;
-  --accent-text: #b68afd;
-  --accent-text-hover: #c7a9fe;
-  --led-peak: #ad7bf9;
+[data-accent="orange"][data-theme="graphite"],
+[data-accent="orange"] [data-theme="graphite"]:not([data-accent]) {
+  --accent: #ff8549;
+  --accent-fg: #0b1022;
+  --accent-fill: #ff8549;
+  --accent-soft: #503d42;
+  --accent-text: #ff9360;
+  --accent-text-hover: #febd9f;
+  --primary: #ff8549;
+  --primary-fg: #0b1022;
+  --nav-active: #543f42;
 }
 [data-accent="purple"][data-theme="glass"],
 [data-accent="purple"] [data-theme="glass"]:not([data-accent]) {
-  --accent: #924ff7;
-  --accent-fg: #000000;
-  --accent-soft: #f2eafe;
-  --accent-text: #853fe8;
-  --accent-text-hover: #7122d0;
-  --led-peak: #924ff7;
-}
-[data-accent="ink"][data-theme="light"],
-[data-accent="ink"] [data-theme="light"]:not([data-accent]) {
-  --accent: #1b1d22;
+  --accent: #8555f2;
   --accent-fg: #ffffff;
-  --accent-soft: #ededed;
-  --accent-text: #1b1d22;
-  --accent-text-hover: #5f6570;
-  --led-peak: #1b1d22;
+  --accent-fill: #8555f2;
+  --accent-soft: #ede8fd;
+  --accent-text: #6e38d5;
+  --accent-text-hover: #5e1fc1;
+  --primary: #8555f2;
+  --primary-fg: #ffffff;
 }
-[data-accent="ink"][data-theme="dark"],
-[data-accent="ink"] [data-theme="dark"]:not([data-accent]) {
-  --accent: #f1f2f4;
-  --accent-fg: #14161b;
-  --accent-soft: #333539;
-  --accent-text: #f1f2f4;
-  --accent-text-hover: #9aa1ac;
-  --led-peak: #f1f2f4;
+[data-accent="purple"][data-theme="glass_dark"],
+[data-accent="purple"] [data-theme="glass_dark"]:not([data-accent]) {
+  --accent: #a68efd;
+  --accent-fg: #0b1022;
+  --accent-fill: #a68efd;
+  --accent-soft: #373659;
+  --accent-text: #c0b3fe;
+  --accent-text-hover: #ddd7fe;
+  --primary: #a68efd;
+  --primary-fg: #0b1022;
+  --nav-active: #3a385d;
 }
-[data-accent="ink"][data-theme="warm"],
-[data-accent="ink"] [data-theme="warm"]:not([data-accent]) {
-  --accent: #2a2521;
-  --accent-fg: #fdfaf4;
-  --accent-soft: #ece9e3;
-  --accent-text: #2a2521;
-  --accent-text-hover: #6e645a;
-  --led-peak: #2a2521;
+[data-accent="purple"][data-theme="dawn"],
+[data-accent="purple"] [data-theme="dawn"]:not([data-accent]) {
+  --accent: #8555f2;
+  --accent-fg: #ffffff;
+  --accent-fill: #8555f2;
+  --accent-soft: #efe8fa;
+  --accent-text: #7440dd;
+  --accent-text-hover: #6429c8;
+  --primary: #8555f2;
+  --primary-fg: #ffffff;
 }
-[data-accent="ink"][data-theme="graphite"],
-[data-accent="ink"] [data-theme="graphite"]:not([data-accent]) {
-  --accent: #eceef1;
-  --accent-fg: #2a2e35;
-  --accent-soft: #45494f;
-  --accent-text: #eceef1;
-  --accent-text-hover: #eceef1;
-  --led-peak: #eceef1;
+[data-accent="purple"][data-theme="dusk"],
+[data-accent="purple"] [data-theme="dusk"]:not([data-accent]) {
+  --accent: #a68efd;
+  --accent-fg: #0b1022;
+  --accent-fill: #a68efd;
+  --accent-soft: #40355b;
+  --accent-text: #c6bbfd;
+  --accent-text-hover: #e3dffe;
+  --primary: #a68efd;
+  --primary-fg: #0b1022;
+  --nav-active: #42375f;
 }
-[data-accent="ink"][data-theme="glass_dark"],
-[data-accent="ink"] [data-theme="glass_dark"]:not([data-accent]) {
-  --accent: #eef1f8;
-  --accent-fg: #14161b;
-  --accent-soft: #2f3445;
-  --accent-text: #eef1f8;
-  --accent-text-hover: #a3acc2;
-  --led-peak: #eef1f8;
+[data-accent="purple"][data-theme="mint"],
+[data-accent="purple"] [data-theme="mint"]:not([data-accent]) {
+  --accent: #8555f2;
+  --accent-fg: #ffffff;
+  --accent-fill: #8555f2;
+  --accent-soft: #ede9fc;
+  --accent-text: #7542de;
+  --accent-text-hover: #652bca;
+  --primary: #8555f2;
+  --primary-fg: #ffffff;
+}
+[data-accent="purple"][data-theme="deepsea"],
+[data-accent="purple"] [data-theme="deepsea"]:not([data-accent]) {
+  --accent: #a68efd;
+  --accent-fg: #0b1022;
+  --accent-fill: #ab95fd;
+  --accent-soft: #333a56;
+  --accent-text: #ccc2fe;
+  --accent-text-hover: #eae7ff;
+  --primary: #a68efd;
+  --primary-fg: #0b1022;
+  --nav-active: #363c5a;
+}
+[data-accent="purple"][data-theme="light"],
+[data-accent="purple"] [data-theme="light"]:not([data-accent]) {
+  --accent: #8555f2;
+  --accent-fg: #ffffff;
+  --accent-fill: #8555f2;
+  --accent-soft: #f0ebfd;
+  --accent-text: #7a47e4;
+  --accent-text-hover: #6429c8;
+  --primary: #8454f1;
+  --primary-fg: #ffffff;
+  --nav-active: #f0ebfd;
+  --key-main-hue: var(--accent-fill);
+}
+[data-accent="purple"][data-theme="dark"],
+[data-accent="purple"] [data-theme="dark"]:not([data-accent]) {
+  --accent: #a68efd;
+  --accent-fg: #0b1022;
+  --accent-fill: #a68efd;
+  --accent-soft: #403c56;
+  --accent-text: #b19fff;
+  --accent-text-hover: #d0c7fe;
+  --primary: #a68efd;
+  --primary-fg: #0b1022;
+  --nav-active: #433e5a;
+  --key-main-hue: var(--accent-fill);
+  --mic-pulse: var(--accent-fill);
+}
+[data-accent="purple"][data-theme="warm"],
+[data-accent="purple"] [data-theme="warm"]:not([data-accent]) {
+  --accent: #8555f2;
+  --accent-fg: #ffffff;
+  --accent-fill: #8555f2;
+  --accent-soft: #f0e8f6;
+  --accent-text: #7642df;
+  --accent-text-hover: #662bcb;
+  --primary: #8555f2;
+  --primary-fg: #ffffff;
+  --nav-active: #f0e8f6;
+}
+[data-accent="purple"][data-theme="graphite"],
+[data-accent="purple"] [data-theme="graphite"]:not([data-accent]) {
+  --accent: #a68efd;
+  --accent-fg: #0b1022;
+  --accent-fill: #a68efd;
+  --accent-soft: #3e3f66;
+  --accent-text: #b4a3fe;
+  --accent-text-hover: #cfc7fd;
+  --primary: #a68efd;
+  --primary-fg: #0b1022;
+  --nav-active: #41416a;
 }
 [data-accent="ink"][data-theme="glass"],
 [data-accent="ink"] [data-theme="glass"]:not([data-accent]) {
-  --accent: #151826;
+  --accent: #181d36;
   --accent-fg: #ffffff;
-  --accent-soft: #e8ebf3;
-  --accent-text: #151826;
-  --accent-text-hover: #5b6280;
-  --led-peak: #151826;
+  --accent-fill: #181d36;
+  --accent-soft: #e7e8ec;
+  --accent-text: #181d36;
+  --accent-text-hover: #4f5e74;
+  --primary: #181d36;
+  --primary-fg: #ffffff;
+  --mic-idle-top: 0%;
+  --mic-idle-mid: 2%;
+  --mic-idle-bottom: 8%;
+}
+[data-accent="ink"][data-theme="glass_dark"],
+[data-accent="ink"] [data-theme="glass_dark"]:not([data-accent]) {
+  --accent: #eef1fa;
+  --accent-fg: #0b1022;
+  --accent-fill: #eef1fa;
+  --thumb-on: var(--accent-fg);
+  --accent-soft: #393d4c;
+  --accent-text: #eef1fa;
+  --accent-text-hover: #b2bdd8;
+  --primary: #eef1fa;
+  --primary-fg: #0b1022;
+  --nav-active: #393d4c;
+  --mic-idle-top: 10%;
+  --mic-idle-mid: 14%;
+  --mic-idle-bottom: 20%;
+}
+[data-accent="ink"][data-theme="dawn"],
+[data-accent="ink"] [data-theme="dawn"]:not([data-accent]) {
+  --accent: #2b1d2a;
+  --accent-fg: #ffffff;
+  --accent-fill: #2b1d2a;
+  --accent-soft: #ebe8e8;
+  --accent-text: #2b1d2a;
+  --accent-text-hover: #715d69;
+  --primary: #2b1d2a;
+  --primary-fg: #ffffff;
+  --mic-idle-top: 0%;
+  --mic-idle-mid: 2%;
+  --mic-idle-bottom: 8%;
+}
+[data-accent="ink"][data-theme="dusk"],
+[data-accent="ink"] [data-theme="dusk"]:not([data-accent]) {
+  --accent: #f9eff5;
+  --accent-fg: #0b1022;
+  --accent-fill: #f9eff5;
+  --thumb-on: var(--accent-fg);
+  --accent-soft: #443c4d;
+  --accent-text: #f9eff5;
+  --accent-text-hover: #d4bdd3;
+  --primary: #f9eff5;
+  --primary-fg: #0b1022;
+  --nav-active: #443c4d;
+  --mic-idle-top: 10%;
+  --mic-idle-mid: 14%;
+  --mic-idle-bottom: 20%;
+}
+[data-accent="ink"][data-theme="mint"],
+[data-accent="ink"] [data-theme="mint"]:not([data-accent]) {
+  --accent: #10282f;
+  --accent-fg: #ffffff;
+  --accent-fill: #10282f;
+  --accent-soft: #e6eaea;
+  --accent-text: #10282f;
+  --accent-text-hover: #4d6872;
+  --primary: #10282f;
+  --primary-fg: #ffffff;
+  --mic-idle-top: 0%;
+  --mic-idle-mid: 2%;
+  --mic-idle-bottom: 8%;
+}
+[data-accent="ink"][data-theme="deepsea"],
+[data-accent="ink"] [data-theme="deepsea"]:not([data-accent]) {
+  --accent: #effcfe;
+  --accent-fg: #0b1022;
+  --accent-fill: #effcfe;
+  --thumb-on: var(--accent-fg);
+  --accent-soft: #344349;
+  --accent-text: #effcfe;
+  --accent-text-hover: #b2cfd7;
+  --primary: #effcfe;
+  --primary-fg: #0b1022;
+  --nav-active: #344349;
+  --mic-idle-top: 10%;
+  --mic-idle-mid: 14%;
+  --mic-idle-bottom: 20%;
+}
+[data-accent="ink"][data-theme="light"],
+[data-accent="ink"] [data-theme="light"]:not([data-accent]) {
+  --accent: #0b0d14;
+  --accent-fg: #ffffff;
+  --accent-fill: #0b0d14;
+  --accent-soft: #e9eefb;
+  --accent-text: #0b0d14;
+  --accent-text-hover: #454c5f;
+  --primary: #0b0d14;
+  --primary-fg: #ffffff;
+  --nav-active: #e9eefb;
+}
+[data-accent="ink"][data-theme="dark"],
+[data-accent="ink"] [data-theme="dark"]:not([data-accent]) {
+  --accent: #f4f5f7;
+  --accent-fg: #0b1022;
+  --accent-fill: #f4f5f7;
+  --thumb-on: var(--accent-fg);
+  --accent-soft: #3f4046;
+  --accent-text: #f4f5f7;
+  --accent-text-hover: #c9cbd3;
+  --primary: #f4f5f7;
+  --primary-fg: #0b1022;
+  --nav-active: #3f4046;
+}
+[data-accent="ink"][data-theme="warm"],
+[data-accent="ink"] [data-theme="warm"]:not([data-accent]) {
+  --accent: #2c231c;
+  --accent-fg: #ffffff;
+  --accent-fill: #2c231c;
+  --accent-soft: #ece8e2;
+  --accent-text: #2c231c;
+  --accent-text-hover: #706153;
+  --primary: #2c231c;
+  --primary-fg: #ffffff;
+  --nav-active: #ece8e2;
+}
+[data-accent="ink"][data-theme="graphite"],
+[data-accent="ink"] [data-theme="graphite"]:not([data-accent]) {
+  --accent: #edf1f8;
+  --accent-fg: #0b1022;
+  --accent-fill: #edf1f8;
+  --thumb-on: var(--accent-fg);
+  --accent-soft: #40475a;
+  --accent-text: #edf1f8;
+  --accent-text-hover: #edf1f8;
+  --primary: #edf1f8;
+  --primary-fg: #0b1022;
+  --nav-active: #40475a;
 }
 
 @theme inline {
@@ -953,10 +2171,13 @@
   --color-primary-fg: var(--primary-fg);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-fill: var(--accent-fill);
   --color-accent-soft: var(--accent-soft);
+  --color-bar-rest: var(--bar-rest);
   --color-accent-text: var(--accent-text);
   --color-accent-text-hover: var(--accent-text-hover);
   --color-thumb: var(--thumb);
+  --color-thumb-on: var(--thumb-on);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-ok-text: var(--ok-text);
@@ -967,6 +2188,35 @@
   --color-warning-fill: var(--warning-fill);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  /* The function colours: talking, translating, asking, polishing, success, warning, failure. */
+  --color-fn-talk: var(--fn-talk);
+  --color-fn-talk-soft: var(--fn-talk-soft);
+  --color-fn-talk-text: var(--fn-talk-text);
+  --color-fn-talk-icon: var(--fn-talk-icon);
+  --color-fn-translate: var(--fn-translate);
+  --color-fn-translate-soft: var(--fn-translate-soft);
+  --color-fn-translate-text: var(--fn-translate-text);
+  --color-fn-translate-icon: var(--fn-translate-icon);
+  --color-fn-ask: var(--fn-ask);
+  --color-fn-ask-soft: var(--fn-ask-soft);
+  --color-fn-ask-text: var(--fn-ask-text);
+  --color-fn-ask-icon: var(--fn-ask-icon);
+  --color-fn-polish: var(--fn-polish);
+  --color-fn-polish-soft: var(--fn-polish-soft);
+  --color-fn-polish-text: var(--fn-polish-text);
+  --color-fn-polish-icon: var(--fn-polish-icon);
+  --color-fn-ok: var(--fn-ok);
+  --color-fn-ok-soft: var(--fn-ok-soft);
+  --color-fn-ok-text: var(--fn-ok-text);
+  --color-fn-ok-icon: var(--fn-ok-icon);
+  --color-fn-warn: var(--fn-warn);
+  --color-fn-warn-soft: var(--fn-warn-soft);
+  --color-fn-warn-text: var(--fn-warn-text);
+  --color-fn-warn-icon: var(--fn-warn-icon);
+  --color-fn-danger: var(--fn-danger);
+  --color-fn-danger-soft: var(--fn-danger-soft);
+  --color-fn-danger-text: var(--fn-danger-text);
+  --color-fn-danger-icon: var(--fn-danger-icon);
   --color-nav: var(--nav);
   --color-nav-active: var(--nav-active);
   --color-led-off: var(--led-off);
@@ -979,15 +2229,21 @@
   --color-wave: var(--wave);
   --color-desktop: var(--desktop);
   --color-desktop-field: var(--desktop-field);
-  --color-keycap-bg: var(--keycap-bg);
-  --color-keycap-border: var(--keycap-border);
+  --color-switch-off: var(--switch-off);
+  --color-segment: var(--segment);
+  --color-segment-active: var(--segment-active);
   --color-scrim: var(--scrim);
   --color-diff-add: var(--diff-add);
   --color-diff-del: var(--diff-del);
   --color-mark: var(--mark);
-  /* Shell surfaces (opaque in the classic themes, glass in 澄空 / 夜空). */
+  --color-logo-tile: var(--logo-tile);
+  --color-logo-mark: var(--logo-mark);
+  /* Shell surfaces: translucent panels in the glass themes, opaque in the others. */
   --color-panel: var(--panel);
   --color-panel-edge: var(--panel-edge);
+  --color-inner: var(--inner);
+  --color-float: var(--float);
+  --color-line: var(--line);
   --color-raised: var(--raised);
   --color-raised-edge: var(--raised-edge);
   --color-field: var(--field);
@@ -1011,9 +2267,33 @@
   --radius-14: 14px;
   --radius-20: 20px;
   --radius-pill: 999px;
+  /* By what it rounds: a card, a block inside one, a floating layer, a button or a field, a row of
+     a list or of the sidebar, a keycap. */
   --radius-panel: var(--r-panel);
+  --radius-inner: var(--r-inner);
+  --radius-float: var(--r-float);
   --radius-control: var(--r-control);
   --radius-row: var(--r-row);
+  --radius-key: var(--r-key);
+  --radius-segment: 8.5px;
+  --radius-tag: 8px;
+
+  /* The type scale: page title, section heading, body, the label of a control, supporting text, and the
+     smallest captions and readouts. All follow the 字号 setting through `--type-scale`. */
+  --text-title: calc(30px * var(--type-scale));
+  --text-section: calc(17px * var(--type-scale));
+  --text-body: calc(14.5px * var(--type-scale));
+  --text-control: calc(13.5px * var(--type-scale));
+  --text-aux: calc(12.5px * var(--type-scale));
+  --text-caption: calc(11.5px * var(--type-scale));
+
+  /* The space between cards: `gap-card`. */
+  --spacing-card: var(--card-gap);
+
+  /* Heights that grow with the type: a button or a field, its small size, a sidebar row. */
+  --spacing-control: calc(36px * var(--type-scale));
+  --spacing-control-sm: calc(30px * var(--type-scale));
+  --spacing-nav: calc(40px * var(--type-scale));
 
   --shadow-*: initial;
   --shadow-pop: var(--shadow-pop);
@@ -1024,23 +2304,102 @@
   --shadow-primary: var(--primary-glow);
   --shadow-field: var(--field-shadow);
   --shadow-row: var(--row-active-shadow);
-  /* The switch thumb (Codex's), the same in every theme. */
-  --shadow-thumb: 0 1px 2px 0 rgb(0 0 0 / 0.2);
+  /* The thumb of a switch or a slider is the same in every theme, the selected segment's is its own. */
+  --shadow-thumb: 0 1px 3px 0 rgb(11 16 34 / 0.22);
+  --shadow-segment: var(--segment-cast);
 }
 
-/* Density and type-size knobs written by 设置 › 外观. */
+/* The knobs 设置 › 通用与外观 writes (density, type size, glass) and the measures every theme shares. */
 :root {
-  --ui-font-size: 13px;
+  --ui-font-size: 14px;
+  /* `--ui-font-size` over its default of 14 px, as a plain number (theme.ts). */
+  --type-scale: 1;
+  --glass-k: 1;
   --row-h: 32px;
-  --card-pad: 16px;
+  --card-pad: 22px;
+  --card-gap: 16px;
+}
+/* What a theme has unless it names its own: the material of the three cards of the home page's guide,
+   of its big key and of its microphone, and the corners. */
+:where(:root, [data-theme]) {
+  /* A card's ground, and how much of its function's soft colour lies on it from one end to the other
+     along `--card-angle`. */
+  --card-ground: var(--surface);
+  --card-angle: 180deg;
+  --card-from: 100%;
+  --card-to: 100%;
+  /* A light in the function's colour: how strong, how large, and where it stands. */
+  --card-light: 0%;
+  --card-light-size: 80% 100%;
+  --card-light-at: 50% 100%;
+  /* The edge: how much of the function's colour is in it, over what, and how far it shines inwards. */
+  --card-edge: transparent;
+  --card-rim: 26%;
+  --card-rim-pointed: 50%;
+  --card-bleed: 0%;
+  /* What lifts it: lines and sheets at its edge, and a shadow in the function's colour. */
+  --card-relief: 0 0 #0000;
+  --card-drop: 0 0 0 0;
+  --card-cast: 0%;
+  /* The line between a card's two rows. */
+  --card-rule: 26%;
+  /* The card of the running take: its ground, the block of its icon, and its glow. */
+  --card-live: 100%;
+  --card-live-tile: 0%;
+  --card-live-cast: 20%;
+  /* How far a key stands over its base. */
+  --key-rise: 0.18em;
+  /* The key in the guide's sentence, in the theme's accent. */
+  --key-main-hue: var(--accent-fill);
+  --key-main-rise: var(--key-rise);
+  --key-main-cast: var(--key-cast);
+  --key-main-shade: 7%;
+  --key-main-rim: 30%;
+  --key-main-base: 46%;
+  /* The rings that leave the resting microphone. */
+  --mic-pulse: var(--key-main-hue);
+  /* The microphone: its rim, its shadow, the shade inside it, the ring around it, and the well a
+     ring is cut into. */
+  --mic-rim: 62%;
+  --mic-cast: 28%;
+  --mic-inner: 16%;
+  --mic-halo: 8%;
+  --mic-halo-rim: 20%;
+  --mic-well: 0 0 #0000;
+  /* While recording: white on its upper half, and black on its lower one. */
+  --mic-gloss: 32%;
+  --mic-dim: 22%;
+  --segment-cast: 0 2px 6px 0 rgb(11 16 34 / 0.12);
+  /* The dark shade of each function that the recording microphone is mixed with. */
+  --fn-talk-deep: #0a3fb0;
+  --fn-translate-deep: #4a1fa8;
+  --fn-ask-deep: #034a40;
+  --r-panel: 22px;
+  --r-float: 18px;
+  --r-inner: 14px;
+  --r-row: 12px;
+  --r-control: 11px;
+  --r-key: 9px;
+}
+/* A narrow window keeps the room for the content. */
+@media (max-width: 959px) {
+  :root {
+    --card-pad: 16px;
+  }
 }
 :root[data-density="compact"] {
   --row-h: 28px;
-  --card-pad: 12px;
+  --card-pad: 16px;
+  --card-gap: 12px;
 }
+/* 减少动效 stops everything. When only the system asks (Windows Server turns animations off for speed),
+   what does no more than fade goes on. */
 :root[data-reduce-motion="true"] *,
 :root[data-reduce-motion="true"] *::before,
-:root[data-reduce-motion="true"] *::after {
+:root[data-reduce-motion="true"] *::after,
+:root[data-reduce-motion="system"] :not([data-fades]),
+:root[data-reduce-motion="system"] *::before,
+:root[data-reduce-motion="system"] *::after {
   animation: none !important;
   transition: none !important;
 }
@@ -1060,6 +2419,7 @@
     margin: 0;
     background: var(--canvas);
     color: var(--fg);
+    font-size: calc(14.5px * var(--type-scale));
   }
   button,
   input,
@@ -1069,8 +2429,7 @@
     color: inherit;
   }
   /* Tailwind v4's preflight leaves every control on the arrow cursor. Anything that reacts to a
-     click shows the hand, anything disabled says it will not (user feedback 2026-09-28: an arrow
-     that never changed over the menus read as a frozen app). Zero specificity: a component's own
+     click shows the hand, anything disabled says it will not. Zero specificity: a component's own
      cursor utility still wins. */
   :where(
     button,
@@ -1114,67 +2473,414 @@
 @utility hairline {
   border: 1px solid var(--border);
 }
-/* The window's backdrop: the canvas colour and, in 澄空 / 夜空, the aurora painted with four radial
-   gradients (cheap to composite: no filter, fixed to the window so it does not move on scroll). */
+/* The chosen row of a list, a table or the command palette: the accent's soft tint, whatever the
+   theme. The fainter texts are mixed from the ink and that tint there, and how a take ended from its
+   colour and the ink, so that they still read on it with every accent. */
+@utility row-selected {
+  --fg-muted: color-mix(in srgb, var(--fg) 76%, var(--accent-soft));
+  --fg-subtle: var(--fg-muted);
+  --warning: color-mix(in srgb, var(--fn-warn-text) 70%, var(--fg));
+  --danger: color-mix(in srgb, var(--fn-danger-text) 70%, var(--fg));
+  --ok-text: color-mix(in srgb, var(--fn-ok-text) 70%, var(--fg));
+  background-color: var(--accent-soft);
+}
+
+/* The block of a function's icon on a card of the same colour: white on a tinted card, and on a white
+   or a dark one with enough of the function's colour to stand out from it. */
+@utility tile-tinted {
+  background-color: color-mix(
+    in srgb,
+    var(--mode-hue, currentColor) var(--tile-tint),
+    var(--float)
+  );
+}
+
+/* Another application's icon on a card of ours, with a hair of the text's colour around it: a white
+   one without a ground shows on a light theme. */
+@utility app-icon {
+  filter: drop-shadow(0 0 0.5px color-mix(in srgb, var(--fg) 70%, transparent));
+}
+/* A black one: a dark theme puts it on a ground as light as its text, a little smaller, in the room
+   it has anyway. */
+@utility app-icon-dark {
+  padding: calc(var(--icon-inset) * var(--app-icon-inset));
+  background-color: var(--icon-ground);
+}
+
+/* The window's backdrop: the canvas colour and the theme's lights, painted as radial gradients (cheap
+   to composite: no filter, fixed to the window so they do not move on scroll). */
 @utility app-canvas {
   background-color: var(--canvas);
   background-image: var(--canvas-image);
   background-attachment: fixed;
 }
-/* Frosted glass for surfaces that float over content (menus, popovers, dialogs, the palette, toasts);
-   `none` outside the glass themes. Panels stay unblurred: the aurora behind them is already smooth. */
+/* Frosted glass for a translucent surface that lies over content; `none` outside the glass themes.
+   Panels stay unblurred: the lights behind them are already smooth. */
 @utility glass-blur {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
-/* The stat tiles (docs/dictation.md §4.5): today, this week and this month each mix their own hue
-   (the accent, ok, warning) into the surface; the total is the ink or accent-washed card the theme
-   defines (--total-*). Text inside reads --tile-fg / --tile-muted / --tile-subtle, the icon chip
-   --tile-soft / --tile-ink. */
-@utility stat-tile {
-  /* Over the panel colour: opaque in the classic themes, the tile's own tinted glass in 澄空 / 夜空. */
-  background: color-mix(in srgb, var(--tile-hue) var(--tile-tint), var(--panel));
-  border: 1px solid color-mix(in srgb, var(--tile-hue) var(--tile-edge), var(--surface));
-  --tile-fg: var(--fg);
-  --tile-muted: var(--fg-muted);
-  --tile-subtle: var(--fg-subtle);
+/* The dictation pill (`Pill`): the theme's own colours on an opaque ground, since what is behind its
+   window is another application's. `--pill-hue` is the colour of what the take does. */
+@utility pill-tokens {
+  --pill-fg: var(--fg);
+  --pill-muted: var(--fg-muted);
+  --pill-border: var(--line);
+  /* Short enough for the few pixels the window has around the capsule. */
+  --shadow-pill:
+    0 4px 10px -3px color-mix(in srgb, var(--pill-hue) 34%, transparent),
+    0 1px 5px 0 rgb(11 16 34 / 0.16);
 }
-@utility stat-tile-today {
-  --tile-hue: var(--accent);
-  --tile-soft: var(--accent-soft);
-  --tile-ink: var(--accent-text);
+/* The ink pill: 夜空's colours on nearly black. What stands on the ground follows it. */
+@utility pill-ink-tokens {
+  --float: #0b0e1a;
+  --line: rgb(196 208 255 / 0.15);
+  --pill-fg: var(--fg);
+  --pill-muted: #aeb9d4;
+  --pill-border: var(--line);
+  --key-face: #141a30;
+  --key-ground: #05070f;
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, #0b0e1a);
+  --fn-talk-soft: #1b2745;
+  --fn-translate-soft: #282647;
+  --fn-ask-soft: #10302f;
+  --fn-polish-soft: #222643;
+  --fn-ok-soft: #0f2f26;
+  --fn-warn-soft: #352817;
+  --fn-danger-soft: #37202a;
+  --shadow-pill: 0 4px 10px -2px rgb(6 8 20 / 0.5), 0 1px 4px 0 rgb(6 8 20 / 0.36);
 }
-@utility stat-tile-week {
-  --tile-hue: var(--ok);
-  --tile-soft: var(--ok-soft);
-  --tile-ink: var(--ok-text);
-}
-@utility stat-tile-month {
-  --tile-hue: var(--warning);
-  --tile-soft: var(--warning-soft);
-  --tile-ink: var(--warning);
-}
-@utility stat-tile-total {
+/* Its capsule, or the one panel: a faint edge that takes the take's colour at two corners, or the
+   colours of the prism under that waveform. */
+@utility pill-ink {
+  border: 1px solid transparent;
   background:
     radial-gradient(
-      circle at 88% 12%,
-      color-mix(in srgb, var(--accent) var(--total-glow), transparent),
-      transparent 70%
-    ),
-    linear-gradient(135deg, var(--total-from), var(--total-to));
-  border: 1px solid var(--total-border);
-  --tile-fg: var(--total-fg);
-  --tile-muted: var(--total-muted);
-  --tile-subtle: var(--total-subtle);
-  --tile-soft: var(--total-chip);
-  --tile-ink: var(--total-icon);
+        120px 60px at 0% 0%,
+        color-mix(in srgb, var(--pill-hue) 7%, transparent),
+        transparent 100%
+      )
+      padding-box,
+    linear-gradient(#10142a, #0b0e1a 46%, #090b15) padding-box,
+    var(
+        --ink-edge,
+        linear-gradient(
+          104deg,
+          color-mix(in srgb, var(--pill-hue) 44%, transparent),
+          rgb(196 208 255 / 0.15) 42%,
+          rgb(196 208 255 / 0.13) 70%,
+          color-mix(in srgb, var(--pill-hue) 30%, transparent)
+        )
+      )
+      border-box,
+    linear-gradient(#0b0e1a, #0b0e1a) border-box;
+}
+@utility pill-ink-prism {
+  --ink-edge: linear-gradient(
+    100deg,
+    rgb(92 208 96 / 0.58),
+    rgb(18 203 205 / 0.44) 16%,
+    rgb(110 185 254 / 0.24) 38%,
+    rgb(155 173 254 / 0.22) 58%,
+    rgb(193 157 254 / 0.32) 78%,
+    rgb(254 132 189 / 0.6)
+  );
+}
+/* The box beside the capsule, with an even edge. */
+@utility pill-ink-box {
+  border: 1px solid rgb(196 208 255 / 0.15);
+  background: linear-gradient(#10142a, #0b0e1a 40%, #090b15);
+}
+/* A surface of the pill: the ground with a breath of the take's colour, inside an edge that takes the
+   same colour at two corners. */
+@utility pill-glass {
+  border: 1px solid transparent;
+  background:
+    radial-gradient(
+        120px 60px at 0% 0%,
+        color-mix(in srgb, var(--pill-hue) 11%, transparent),
+        transparent 100%
+      )
+      padding-box,
+    linear-gradient(var(--float), var(--float)) padding-box,
+    linear-gradient(
+        125deg,
+        color-mix(in srgb, var(--pill-hue) 62%, var(--float)),
+        color-mix(in srgb, var(--pill-hue) 20%, var(--border-strong)) 42%,
+        color-mix(in srgb, var(--pill-hue) 16%, var(--border-strong)) 70%,
+        color-mix(in srgb, var(--pill-hue) 46%, var(--float))
+      )
+      border-box;
+}
+/* What the capsule says once the recording is over fades in where the waveform was: as its line folds
+   into the check mark, or as the bars fade. */
+@utility pill-after-line {
+  & > :not([data-wave]) {
+    animation: vt-appear 140ms ease-out 160ms backwards;
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+@utility pill-after-bars {
+  & > :not([data-wave]) {
+    animation: vt-appear 120ms ease-out 100ms backwards;
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
 }
 @utility eyebrow {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--fg-subtle);
+  font-size: calc(12.5px * var(--type-scale));
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+/* A raised keycap: a lit face over a base a little darker than it, both mixed from `--key-hue`, the
+   theme's line colour unless a function's own is set on the key. */
+@utility keycap {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--key-hue) var(--key-lit), var(--key-face)),
+    color-mix(in srgb, var(--key-hue) var(--key-shade), var(--key-face))
+  );
+  border: 1px solid color-mix(in srgb, var(--key-hue) var(--key-rim), transparent);
+  box-shadow:
+    0 var(--key-rise) 0 0 color-mix(in srgb, var(--key-hue) var(--key-base), var(--key-ground)),
+    0 0.3em 0.5em 0 var(--key-cast);
+  margin-bottom: var(--key-rise);
+}
+/* The key held down: it has gone down onto its base, and its colour lights up around it. */
+@utility keycap-pressed {
+  transform: translateY(calc(var(--key-rise) - 0.04em));
+  box-shadow:
+    0 0.04em 0 0 color-mix(in srgb, var(--key-hue) var(--key-base), var(--key-ground)),
+    0 0 0 0.16em color-mix(in srgb, var(--key-hue) 26%, transparent);
+}
+/* The card of one thing a take can be for, in that function's colour. What it is made of is the theme's
+   (`--card-*`): a line drawing, glass, paper or slate. While the take is that one it has an edge of the
+   full colour and a glow; `mode-card-live` only sets what `mode-card` is drawn with, because Tailwind
+   sorts the two as it likes. */
+@utility mode-talk {
+  --mode-hue: var(--fn-talk);
+  --mode-soft: var(--fn-talk-soft);
+}
+@utility mode-translate {
+  --mode-hue: var(--fn-translate);
+  --mode-soft: var(--fn-translate-soft);
+}
+@utility mode-ask {
+  --mode-hue: var(--fn-ask);
+  --mode-soft: var(--fn-ask-soft);
+}
+@utility mode-card {
+  border: 1px solid color-mix(in srgb, var(--mode-hue) var(--card-rim), var(--card-edge));
+  background:
+    radial-gradient(
+        var(--card-light-size) at var(--card-light-at),
+        color-mix(in srgb, var(--mode-hue) var(--card-light), transparent),
+        transparent 100%
+      )
+      border-box,
+    linear-gradient(
+        var(--card-angle),
+        color-mix(in srgb, var(--mode-soft) var(--card-from), var(--card-ground)),
+        color-mix(in srgb, var(--mode-soft) var(--card-to), var(--card-ground))
+      )
+      border-box;
+  box-shadow:
+    var(--card-relief),
+    inset 0 0 16px 0 color-mix(in srgb, var(--mode-hue) var(--card-bleed), transparent),
+    var(--card-drop) color-mix(in srgb, var(--mode-hue) var(--card-cast), transparent);
+  &:hover {
+    border-color: color-mix(in srgb, var(--mode-hue) var(--card-rim-pointed), var(--card-edge));
+  }
+}
+@utility mode-card-live {
+  --card-from: var(--card-live);
+  --card-to: var(--card-live);
+  --card-light: 0%;
+  --card-edge: var(--mode-hue);
+  --card-bleed: 0%;
+  --card-relief: inset 0 0 0 1px var(--mode-hue);
+  --card-drop: 0 8px 24px;
+  --card-cast: var(--card-live-cast);
+  --tile-tint: var(--card-live-tile);
+}
+/* The line between its two rows. */
+@utility mode-rule {
+  border-color: color-mix(in srgb, var(--mode-hue) var(--card-rule), transparent);
+}
+/* A starred entry's star: gold with an edge that is seen on the light themes too. */
+@utility star-on {
+  color: var(--fn-warn-text);
+  fill: var(--fn-warn);
+  & svg {
+    fill: var(--fn-warn);
+  }
+}
+/* The microphone button (`MicButton`): `--mic` is its diameter. A state or what the take is for sets
+   the hue; at rest it is the theme's own, the accent. The glyph takes the shade of that hue that reads
+   on the ball, or white on the glass of the dark themes.
+   `--mic-deep` is the dark shade the recording ball is mixed with. */
+@utility mic-talk {
+  --mic-hue: var(--fn-talk);
+  --mic-deep: var(--fn-talk-deep);
+  --mic-glyph: var(--mic-on, var(--fn-talk-icon));
+  &[data-state="idle"] {
+    --mic-hue: var(--accent-fill);
+    --mic-glyph: var(--mic-on, var(--accent-text));
+    --mic-rest-top: var(--mic-idle-top);
+    --mic-rest-mid: var(--mic-idle-mid);
+    --mic-rest-bottom: var(--mic-idle-bottom);
+  }
+}
+@utility mic-translate {
+  --mic-hue: var(--fn-translate);
+  --mic-deep: var(--fn-translate-deep);
+  --mic-glyph: var(--mic-on, var(--fn-translate-icon));
+}
+@utility mic-ask {
+  --mic-hue: var(--fn-ask);
+  --mic-deep: var(--fn-ask-deep);
+  --mic-glyph: var(--mic-on, var(--fn-ask-icon));
+}
+@utility mic-polish {
+  --mic-hue: var(--fn-polish);
+  --mic-glyph: var(--mic-on, var(--fn-polish-icon));
+}
+@utility mic-ok {
+  --mic-hue: var(--fn-ok);
+  --mic-glyph: var(--mic-on, var(--fn-ok-icon));
+}
+@utility mic-warn {
+  --mic-hue: var(--fn-warn);
+  --mic-glyph: var(--mic-on, var(--fn-warn-icon));
+}
+@utility mic-glyph {
+  color: var(--mic-glyph);
+}
+@utility mic-ball {
+  border: max(1px, calc(var(--mic) * 0.0133)) solid
+    color-mix(in srgb, var(--mic-hue) var(--mic-rim), transparent);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      ellipse 32% 18% at 50% 20%,
+      rgb(255 255 255 / var(--mic-shine)),
+      transparent 100%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--mic-hue) var(--mic-rest-top, var(--mic-top)), var(--mic-base)),
+      color-mix(in srgb, var(--mic-hue) var(--mic-rest-mid, var(--mic-mid)), var(--mic-base)) 45%,
+      color-mix(in srgb, var(--mic-hue) var(--mic-rest-bottom, var(--mic-bottom)), var(--mic-base))
+    );
+  box-shadow:
+    0 calc(var(--mic) * 0.1) calc(var(--mic) * 0.217) 0
+      color-mix(in srgb, var(--mic-hue) var(--mic-cast), transparent),
+    inset 0 calc(var(--mic) * -0.066) calc(var(--mic) * 0.133) 0
+      color-mix(in srgb, var(--mic-hue) var(--mic-inner), transparent);
+}
+/* Recording: solid, the one place the colour of a take fills a control, and deep enough for the white
+   glyph in every theme: `--mic-solid` takes more of the dark shade where the hue is a pale one. */
+@utility mic-ball-live {
+  --mic-live: color-mix(in srgb, var(--mic-hue) var(--mic-solid), var(--mic-deep));
+
+  border-radius: 50%;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #ffffff var(--mic-gloss), var(--mic-live)),
+    var(--mic-live) 42%,
+    color-mix(in srgb, #000000 var(--mic-dim), var(--mic-live))
+  );
+  box-shadow: 0 calc(var(--mic) * 0.1) calc(var(--mic) * 0.25) 0
+    color-mix(in srgb, var(--mic-hue) var(--mic-cast), transparent);
+}
+@utility mic-glyph-live {
+  color: #ffffff;
+}
+@utility mic-halo {
+  inset: calc(var(--mic) * -0.108);
+  border: 1px solid color-mix(in srgb, var(--mic-hue) var(--mic-halo-rim), transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mic-hue) var(--mic-halo), transparent);
+  box-shadow: var(--mic-well);
+}
+/* A ring that leaves the resting ball and fades (`vt-ripple`), or lights up in its place (`vt-glow`). */
+@utility mic-ripple {
+  border: 1.5px solid color-mix(in srgb, var(--mic-pulse) 52%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mic-pulse) 18%, transparent);
+}
+@utility mic-ring {
+  border-radius: 50%;
+  border: 1.5px solid var(--mic-hue);
+  background: color-mix(in srgb, var(--mic-hue) 22%, transparent);
+}
+/* The band a working ball wears: an arc while recognising, a flow of colours while polishing. */
+@utility mic-orbit {
+  inset: calc(var(--mic) * -0.092);
+}
+@utility mic-arc {
+  color: var(--mic-hue);
+}
+@utility mic-flow {
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--mic-hue),
+    color-mix(in srgb, var(--mic-hue) 40%, var(--fn-polish)),
+    color-mix(in srgb, var(--mic-hue) 60%, #ffffff),
+    var(--mic-hue)
+  );
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000000 calc(100% - 4.5px));
+}
+/* A range input drawn as a track filled up to a white thumb; `--filled` is how far. */
+@utility slider {
+  height: 24px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  outline: none;
+  &::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      var(--accent-fill) var(--filled),
+      var(--switch-off) var(--filled)
+    );
+  }
+  &::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -7px;
+    appearance: none;
+    border: 2px solid var(--accent-fill);
+    border-radius: 50%;
+    background: var(--thumb);
+    box-shadow: var(--shadow-thumb);
+  }
+  &::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--switch-off);
+  }
+  &::-moz-range-progress {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--accent-fill);
+  }
+  &::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--accent-fill);
+    border-radius: 50%;
+    background: var(--thumb);
+  }
+  &:focus-visible::-webkit-slider-thumb {
+    outline: 3px solid var(--accent-text);
+    outline-offset: 1px;
+  }
 }
 @utility mono {
   font-family: var(--font-mono);
@@ -1193,6 +2899,56 @@
     opacity: 0.35;
   }
 }
+/* The resting microphone waits for a click: rings leave the ball, and the halo breathes with them.
+   Only what the compositor draws by itself, for it goes on as long as the window is seen. */
+:root[data-unseen] :is(.mic-halo, .mic-ripple) {
+  animation-play-state: paused;
+}
+@keyframes vt-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  86%,
+  100% {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+@keyframes vt-halo {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  45% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+/* The same without motion: rings that keep their places light up one after the other. */
+@keyframes vt-glow {
+  0%,
+  62%,
+  100% {
+    opacity: 0;
+  }
+  24% {
+    opacity: var(--glow);
+  }
+}
+@keyframes vt-dim {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  30% {
+    opacity: 1;
+  }
+}
 @keyframes vt-breathe {
   0%,
   100% {
@@ -1202,6 +2958,11 @@
   50% {
     transform: scale(0.85);
     opacity: 0.6;
+  }
+}
+@keyframes vt-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 @keyframes vt-indeterminate {
@@ -1218,6 +2979,45 @@
   }
   to {
     width: 0%;
+  }
+}
+/* The row a search result or a 「前往设置」 led to (docs/frontend.md §4): tinted for a moment, in the
+   colour of a selected item. `useSettingAnchor` sets the attribute and takes it away again. */
+[data-setting-shown] {
+  border-radius: 4px;
+  background-color: var(--accent-soft);
+  outline: 6px solid var(--accent-soft);
+  animation: vt-setting-shown 2s ease-out both;
+}
+@keyframes vt-setting-shown {
+  0%,
+  55% {
+    background-color: var(--accent-soft);
+    outline-color: var(--accent-soft);
+  }
+  100% {
+    background-color: transparent;
+    outline-color: transparent;
+  }
+}
+@keyframes vt-appear {
+  from {
+    opacity: 0;
+  }
+}
+/* The take's own text takes the preview's place in the pill. */
+@keyframes vt-settled {
+  0% {
+    opacity: 0.2;
+    background-color: var(--pill-soft);
+  }
+  25%,
+  60% {
+    opacity: 1;
+    background-color: var(--pill-soft);
+  }
+  100% {
+    background-color: transparent;
   }
 }
 /* The drawer's panel (`Drawer`) comes in from the right edge. */

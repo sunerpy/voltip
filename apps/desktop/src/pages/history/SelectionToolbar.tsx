@@ -52,7 +52,7 @@ export function SelectionToolbar({ rect, block, onDictionary, onRule }: Selectio
         />
         <span aria-hidden className="mx-0.5 h-[18px] w-px bg-border" />
         <ToolbarButton
-          icon="sparkles"
+          icon="sliders"
           label={t("history.fix.toolbar.rule")}
           shortcut="R"
           onClick={onRule}
@@ -61,7 +61,7 @@ export function SelectionToolbar({ rect, block, onDictionary, onRule }: Selectio
       {reason !== undefined && (
         <p
           id={reasonId}
-          className="rounded-[9px] border border-raised-edge bg-raised px-2.5 py-1 text-[12px] text-fg-muted shadow-pop"
+          className="rounded-[9px] border border-raised-edge bg-raised px-2.5 py-1 text-aux text-fg-muted shadow-pop"
           data-testid="fix-toolbar-reason">
           {reason}
         </p>
@@ -95,13 +95,13 @@ function ToolbarButton({
       disabled={disabled}
       onClick={onClick}
       className={cx(
-        "flex h-[30px] items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium text-fg transition-colors",
+        "flex h-[30px] items-center gap-1.5 rounded-[8px] px-2.5 text-body font-medium text-fg transition-colors",
         disabled ? "cursor-not-allowed text-fg-subtle" : "hover:bg-accent-soft",
       )}>
       <Icon name={icon} size={14} className={disabled ? "text-fg-subtle" : "text-fg-muted"} />
       {label}
       <span aria-hidden>
-        <Keycap className="h-4 min-w-4 px-1 text-[10px]">{shortcut}</Keycap>
+        <Keycap size="sm">{shortcut}</Keycap>
       </span>
     </button>
   );

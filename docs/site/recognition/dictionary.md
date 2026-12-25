@@ -38,11 +38,11 @@ Matching works like this:
 - Chinese, Japanese and Korean text is matched anywhere in the text.
 - The longest match wins, and a replaced word is not matched again.
 
-The **Try it** box on the page shows what the dictionary changes in a sample text; **Use the last dictation** fills it with your latest recording. You can also correct a misheard word right in the history, see [Correct from the history](#correct-from-the-history).
+**Test run** on the page shows what the dictionary changes in a sample text; **Use the last dictation** fills it with your latest recording. You can also correct a misheard word right in the history, see [Correct from the history](#correct-from-the-history).
 
 <ScreenFigure src="/screens/dictionary-en-light.webp" width="1440" height="900"
-  alt="The Dictionary page with three entries, and the Try it box showing a sample sentence before and after the corrections."
-  caption="Three entries, and their corrections in the Try it box." />
+  alt="The Dictionary page with seven entries, and Test run with a sample sentence, the three entries it hits and the corrected text."
+  caption="The entries, and their corrections in the test run." />
 
 The dictionary holds up to 500 entries. Their order is their priority when the glossary has to be shortened.
 
@@ -51,13 +51,13 @@ The dictionary holds up to 500 entries. Their order is their priority when the g
 The **Rules** page rewrites the final text, after AI polish, in the order of the list. Each rule has:
 
 - a name;
-- a **literal** pattern or a **regular expression**;
+- its type, **Plain text** or **Regular expression**;
 - the replacement, which may be empty to delete the match;
 - whether letter case must match.
 
 Regular expressions use Rust syntax: groups can be referred to as `$1`, but look-around and back-references are not available. A rule that fails to compile is rejected when you save it.
 
-Rules can be imported from and exported to a TOML file, for example:
+**Import rules** and **Export rules** use a TOML file, for example:
 
 ```toml
 version = 1
@@ -84,12 +84,12 @@ The rules list points out three problems under the rule concerned: another rule 
 
 Open an entry in **History** and switch to the **Original** view: it shows the text as the recogniser wrote it, which is where misheard words are.
 
-- Words AI polish already corrected have a dotted blue underline; hovering shows the polished spelling, for example "Polished as “Voltip”". Selecting one opens a prefilled dictionary card. Changes the dictionary and the rules made are not included; if an entry or rule used on the record was deleted or changed later, Voltip can no longer tell which words AI polish changed, and the record shows no such underline.
+- Words AI polish already corrected have a dotted underline in the theme's colour; hovering shows the polished spelling, for example "Polished as “Voltip”". Selecting one opens a prefilled dictionary card. Changes the dictionary and the rules made are not included; if an entry or rule used on the record was deleted or changed later, Voltip can no longer tell which words AI polish changed, and the record shows no such underline.
 - Words that are already the heard-as form of an entry have a solid green underline.
 - Select any other misheard word and a toolbar appears above it: **Add to dictionary** (D) or **New rule** (R). Double-click selects a word. When the selection is longer than 64 characters or spans lines, **Add to dictionary** is unavailable and says why.
 
 <ScreenFigure src="/screens/history-fix-en-light.webp" width="1440" height="900"
-  alt="The Original view in History: 维他命 and 酷伯内特斯 have a dotted blue underline; the card under 维他命 has it as Heard as and Voltip prefilled as Right spelling."
+  alt="The Original view in History: a card is open under 维他命, a word with a dotted blue underline, and has it as Heard as and Voltip prefilled as Right spelling."
   caption="Selecting a word AI polish corrected: the right spelling comes from the polished text." />
 
 The card opens under the selection, without leaving the page:
@@ -136,7 +136,7 @@ Suggestions come from the history: while history is off, the view only says that
 
 After you correct a dictation in another app, you can give Voltip the corrected text: it notes the change and adds it to the suggestions.
 
-1. Under **Settings → Shortcuts**, set a shortcut for **Learn from selection**. It is not set by default, and it must differ from the shortcuts for dictation, voice editing, copying the last result and [smart home commands](/dictation/smart-home).
+1. Under **Settings → Speaking → Keys → More options**, set a shortcut for **Learn from selection**. It is not set by default, and it must differ from the shortcuts for dictation, translation, the assistant, voice edit, copying the last result and [smart home commands](/dictation/smart-home).
 2. When the inserted text has an error, correct it where it is, for example “I'm testing Quinn for max” to “I'm testing Qwen 4 max”.
 3. Leave the cursor in the change, or select the corrected text, and press the shortcut. Selecting only the corrected words, the whole sentence, or several dictations in a row all work.
 4. The overlay shows “Noted 1 change: Quinn for → Qwen 4”. **Add to dictionary** adds it at once, and you can undo it; **View** opens the suggestions. You can also leave it: the change stays among the suggestions, marked **Your correction**.
@@ -154,7 +154,7 @@ After you correct a dictation in another app, you can give Voltip the corrected 
 
 This is an experiment, off by default. With it on, no shortcut is needed: after a dictation is written into an input field, the words you correct in that field are noted and added to the suggestions.
 
-1. Under **Settings → Dictation**, turn on **Track your edits in the input field**. It needs both **Check that the text was written** and the history to be on; while either is off, the line below the switch says why, and the switch cannot be turned on.
+1. Under **Settings → Speaking → Inserting text → More options**, turn on **Track your edits in the input field**. It needs both **Check that the text was written** and the history to be on; while either is off, the line below the switch says why, and the switch cannot be turned on.
 2. Dictate as usual, into the input field of Notepad, a web page or another app.
 3. Before you send or leave, correct the misrecognised words right in the field, for example 千问四 to Qwen 4.
 4. Pause for about a second, or send. Voltip shows nothing; the suggestions gain 千问四 → Qwen 4, marked **Tracked**, and it goes into the dictionary only when you choose **Add to dictionary**.
@@ -169,4 +169,4 @@ This is an experiment, off by default. With it on, no shortcut is needed: after 
 
 ## Simplified and Traditional Chinese
 
-Under **Chinese script** on the Speech models page's **Recognition** tab, choose **Simplified** (default), **Traditional** or **As recognised**. The script is converted right after recognition, so the dictionary matches the characters you chose.
+Under **Settings → Speaking → Language and text**, set **Chinese script** to **Simplified** (default), **Traditional** or **As recognised**. The script is converted right after recognition, so the dictionary matches the characters you chose.

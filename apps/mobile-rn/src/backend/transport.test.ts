@@ -65,6 +65,22 @@ describe("the React Native transport", () => {
     );
   });
 
+  // Expo names the native function before the shell's text, so the texts that are read by how they
+  // begin (`unanswered: `, `secret store: `) were not recognised on a phone.
+  it("regression: what Expo puts before the shell's text is left out", async () => {
+    const { native } = fakeNative({
+      core_commit: () => {
+        throw new Error(
+          "Call to function 'VoltipNative.invoke' has been rejected.\n→ Caused by: unanswered: 保存没有在规定时间内完成",
+        );
+      },
+    });
+    const transport = createTransport(native, { askMicrophone: () => Promise.resolve(true) });
+    await expect(transport.invoke("core_commit", {})).rejects.toBe(
+      "unanswered: 保存没有在规定时间内完成",
+    );
+  });
+
   it("asks for the microphone before a take and refuses when it is denied", async () => {
     const { native, calls } = fakeNative();
     const ask = jest.fn(() => Promise.resolve(false));

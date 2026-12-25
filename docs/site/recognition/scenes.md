@@ -4,15 +4,15 @@ description: Scenes adjust AI polish, the output mode, the language and extra in
 
 # Scenes
 
-A scene adjusts one dictation to the app you are speaking into. When you start recording, Voltip checks which app has the focus and applies the first scene that matches it, for that dictation only. When no scene matches, the global settings apply.
+A scene adjusts one dictation to the app you are speaking into. When you start recording, Voltip checks which app has the focus and applies the first scene that matches it, for that dictation or translation only. When no scene matches, the global settings apply.
 
-Scenes are set up under **Settings → Scenes**.
+Scenes are set up under **Scenes** in **Settings → AI and models**.
 
 ## What a scene contains
 
 - **Apps**: the apps it applies to, picked from the apps in your history or entered by name. Optionally, **window title keywords** narrow it to windows whose title contains one of them.
 - **Overrides**, each of which can also follow the global setting:
-  - AI polish on or off, and its [preset](/recognition/polish#presets);
+  - AI polish on or off, and its [polish preset](/recognition/polish#presets);
   - the [output mode](/dictation/output#output-modes);
   - the language;
   - the Chinese script.
@@ -21,6 +21,10 @@ Scenes are set up under **Settings → Scenes**.
 Scenes are matched in the order of the list; move a more specific scene above a general one. For example, a scene for Chrome with the keyword "GitHub" placed above a scene for Chrome.
 
 The overlay shows the name of the scene that applies, and each history entry records the app and the scene.
+
+## Output language
+
+A scene's overrides also include **Output language**: follow the global setting, **Same as spoken** (no translation in this scene), or a language. The text is translated only when the scene polishes it; if the scene turns AI polish off, the editor says that its output language has no effect. See [Output language](/recognition/polish#output-language).
 
 ## How apps are recognised
 
@@ -38,7 +42,7 @@ Up to 50 scenes of your own, each with up to 20 apps and 10 title keywords. The 
 
 ## Built-in scenes
 
-Voltip comes with ready-made scenes for common kinds of writing. Each has an [AI preset](/recognition/polish#presets), extra instructions, a list of specialist terms and a list of apps for Windows, macOS and Linux.
+Voltip comes with ready-made scenes for common kinds of writing. Each has a [polish preset](/recognition/polish#presets), extra instructions, a list of specialist terms and a list of apps for Windows, macOS and Linux.
 
 | Scene | For | Preset |
 | --- | --- | --- |
@@ -46,6 +50,8 @@ Voltip comes with ready-made scenes for common kinds of writing. Each has an [AI
 | Office writing | Mail and documents in apps such as Outlook, Word, WPS, OneNote and Notion | Formal |
 | Chat | Messaging apps such as WeChat, QQ, Slack, Teams, DingTalk, Feishu, Telegram and Discord | Casual chat |
 | Legal, Medical, Finance, Academic | Strict proofreading that keeps specialist terms as they are and writes numbers, units and dates correctly. They apply once you add the apps you use | Proofread |
+
+**Casual chat**, the preset of the Chat scene, writes short, conversational sentences without a closing full stop. It is not in the [list of presets](/recognition/polish#presets).
 
 Built-in scenes are off until you turn them on. They are listed after your own scenes and marked **Built-in**, so your own scenes take precedence. You can change a built-in scene's apps, preset and instructions, but not its name, and it cannot be deleted. **Restore default** puts back its apps, preset and instructions and leaves it on or off.
 

@@ -10,7 +10,6 @@ import android.util.Log
 import dev.voltip.rn.uniffi.ShellException
 import dev.voltip.rn.uniffi.VoltipShell
 import io.crates.keyring.Keyring
-import io.crates.keyring.KeyringLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,15 +64,17 @@ object VoltipRuntime {
     fun start(context: Context): VoltipShell {
         running?.let { return it }
         val app = context.applicationContext
-        // Rust's tracing into logcat, then the Android context `ndk-context` hands the Keystore
-        // store and cpal (AAudio); both before the shell starts. Keyring.kt loads libvoltip_rn for
-        // these two JNI entries; UniFFI's bindings reach it through JNA.
-        KeyringLog.setLog(LOG_FILTER)
+        // The Android context `ndk-context` hands the Keystore store and cpal (AAudio), before the
+        // shell starts. Keyring.kt loads libvoltip_rn for this JNI entry; UniFFI's bindings reach
+        // it through JNA.
         Keyring.initializeNdkContext(app)
         val host = VoltipHost(app, { activity?.invoke() }, ::dispatchEvent, ::dispatchChannel)
         val dataDir = File(app.filesDir, "voltip").apply { mkdirs() }.absolutePath
+        // Not in filesDir: the system's backup copies that to the user's account, and the log stays on
+        // the phone until the user sends it (docs/feedback.md 「运行日志」).
+        val logDir = File(app.noBackupFilesDir, "logs").absolutePath
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0.0.0"
-        val shell = VoltipShell.start(dataDir, version, host)
+        val shell = VoltipShell.start(dataDir, logDir, version, host)
         running = shell
         watchNetwork(app)
         return shell
@@ -181,6 +182,5 @@ object VoltipRuntime {
         shell.setNetworkProxy(host, proxy.port.toUShort(), proxy.exclusionList.joinToString(","))
     }
 
-    private const val LOG_FILTER = "info,voltip_core=debug,voltip_rn=debug"
     private const val TAG = "VoltipRuntime"
 }

@@ -18,6 +18,8 @@
 
 use std::sync::Arc;
 
+pub mod app_icons;
+pub mod app_names;
 pub mod audio;
 pub mod backup;
 pub mod cli;
@@ -33,11 +35,15 @@ pub mod hotkey;
 #[cfg(target_os = "macos")]
 pub mod keychain_handoff;
 pub mod keychain_notice;
+pub mod main_window;
 pub mod overlay;
 pub mod paste;
+pub mod pill_clicks;
 pub mod pill_drag;
+pub mod pill_extent;
 pub mod platform;
 pub mod restart;
+pub mod settings_place;
 pub mod settings_window;
 pub mod solo_key;
 pub mod ui_guard;
@@ -46,8 +52,9 @@ pub mod update;
 use tauri::{Emitter as _, Manager as _, Runtime};
 use voltip_core::ui::{GuidePage, ProjectLink, UI_EVENT_NAME, UiEvent, UiState, UpdateStatus};
 use voltip_core::{
-    Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, ImportMode, Locale, OverlayPlacement, PhoneTalkMode, PresetDraft,
-    PreviewDraft, ProviderId, RuleDraft, SceneDraft, ServiceKind, SiteId, TakeKind, ThemeId, VocabularyPreview,
+    Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, EngineSettingsPatch, ImportMode, Locale, OverlayPlacement,
+    PhoneTalkMode, PresetDraft, PreviewDraft, ProviderId, RefineReminder, RuleDraft, SceneDraft, ServiceKind, SiteId, SystemThemePair, TakeKind, ThemeId,
+    VocabularyPreview,
 };
 use voltip_identity::{KeyringSecretStore, SecretStore};
 use voltip_tauri_bridge::{Bridge, BridgeError, UiCommand};
@@ -62,7 +69,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 182] = [
+pub const COMMANDS: [&str; 202] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -85,12 +92,19 @@ pub const COMMANDS: [&str; 182] = [
     "relay_reconnect",
     "settings_set_relay",
     "settings_set_theme",
+    "settings_set_system_theme_pair",
     "settings_set_hotkey",
     "settings_set_edit_hotkey",
     "settings_set_copy_last_hotkey",
     "settings_set_learn_hotkey",
     "settings_set_home_hotkey",
     "settings_set_solo_key",
+    "settings_set_mode_keys",
+    "settings_apply_recommended_keys",
+    "settings_set_translate_targets",
+    "translate_target_set",
+    "take_switch_kind",
+    "settings_set_overlay_style",
     "settings_set_microphone",
     "settings_set_recording",
     "hotkey_capture",
@@ -112,7 +126,9 @@ pub const COMMANDS: [&str; 182] = [
     "hotkey_edge",
     "settings_set_activation",
     "settings_set_engines",
+    "settings_patch_engines",
     "provider_key_set",
+    "core_commit",
     "engines_quota_reset",
     "provider_probe",
     "provider_models_refresh",
@@ -121,10 +137,12 @@ pub const COMMANDS: [&str; 182] = [
     "project_link_open",
     "guide_open",
     "feedback_diagnostics",
+    "feedback_log",
     "feedback_submit",
     "feedback_attachment_add",
     "feedback_attachment_remove",
     "feedback_attachments_clear",
+    "logs_open",
     "history_delete",
     "history_clear",
     "history_star",
@@ -219,9 +237,14 @@ pub const COMMANDS: [&str; 182] = [
     "home_probe",
     "home_sync_names",
     "refine_notice_close",
+    "refine_retired_close",
+    "refine_reminder",
+    "setup_guide_close",
+    "keys_notice_dismiss",
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
+    "app_icons",
     "history_query",
     "history_entry",
     "history_stats",
@@ -235,8 +258,10 @@ pub const COMMANDS: [&str; 182] = [
     "paste_text",
     "overlay_copy",
     "overlay_paste",
+    "ask_insert",
     "overlay_drag",
     "overlay_movable",
+    "overlay_resize",
     "open_history",
     "open_suggestions",
     "open_privacy",
@@ -244,6 +269,8 @@ pub const COMMANDS: [&str; 182] = [
     "settings_window_open",
     "settings_window_ready",
     "main_window_navigate",
+    "link_open",
+    "page_error",
     "phone_share_text",
 ];
 
@@ -260,6 +287,9 @@ pub fn data_dir() -> std::path::PathBuf {
     }
     directories::ProjectDirs::from("dev", "voltip", "Voltip").map(|d| d.data_dir().to_path_buf()).unwrap_or_else(|| std::env::temp_dir().join("voltip"))
 }
+
+/// Where the log's files are, in [`data_dir`].
+pub const LOGS_DIR: &str = "logs";
 
 /// The user's Home Assistant as the core reaches it (docs/dictation.md §36): `voltip-home`'s
 /// WebSocket client over the shell's `network` (`CoreConfig::network`), so an address on the local
@@ -434,6 +464,11 @@ fn settings_set_theme(bridge: tauri::State<'_, Bridge>, theme: ThemeId, follow_s
 }
 
 #[tauri::command]
+fn settings_set_system_theme_pair(bridge: tauri::State<'_, Bridge>, pair: SystemThemePair) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetSystemThemePair { pair })?)
+}
+
+#[tauri::command]
 fn settings_set_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: String) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::SettingsSetHotkey { hotkey })?)
 }
@@ -447,7 +482,7 @@ fn settings_set_edit_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<Str
 }
 
 /// 从选中文字学习's chord (docs/dictation.md §35): a chord, or `null` for none (`--learn-selection`
-/// keeps working). The core validates it like the dictation hotkey, refuses the other three chords,
+/// keeps working). The core validates it like the dictation hotkey, refuses every other chord,
 /// persists and re-emits `settings`; the hotkey module re-registers.
 #[tauri::command]
 fn settings_set_learn_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<String>) -> Result<(), String> {
@@ -455,7 +490,7 @@ fn settings_set_learn_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<St
 }
 
 /// The home key's chord (docs/dictation.md §36): a chord, or `null` for none (`--home-toggle` keeps
-/// working). The core validates it like the dictation hotkey, refuses the other four chords,
+/// working). The core validates it like the dictation hotkey, refuses every other chord,
 /// persists and re-emits `settings`; the hotkey module re-registers.
 #[tauri::command]
 fn settings_set_home_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Option<String>) -> Result<(), String> {
@@ -506,6 +541,52 @@ fn settings_set_copy_last_hotkey(bridge: tauri::State<'_, Bridge>, hotkey: Optio
 #[tauri::command]
 fn settings_set_solo_key(bridge: tauri::State<'_, Bridge>, key: Option<voltip_core::SoloKey>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::SettingsSetSoloKey { key })?)
+}
+
+/// The keys of the translation and the question (docs/dictation.md §39.4): the second key next to
+/// the lone key and a chord of its own for each, `null` for none. The core checks the four as a
+/// whole, persists and re-emits `settings`.
+#[tauri::command]
+fn settings_set_mode_keys(
+    bridge: tauri::State<'_, Bridge>,
+    translate_combo: Option<voltip_core::SoloCombo>,
+    ask_combo: Option<voltip_core::SoloCombo>,
+    translate_hotkey: Option<String>,
+    ask_hotkey: Option<String>,
+) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetModeKeys { translate_combo, ask_combo, translate_hotkey, ask_hotkey })?)
+}
+
+/// The keys recommended for this computer (docs/dictation.md §39.5); every other setting stays.
+#[tauri::command]
+fn settings_apply_recommended_keys(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsApplyRecommendedKeys)?)
+}
+
+/// The languages a translation can be written in and the one in use (docs/dictation.md §39.2).
+#[tauri::command]
+fn settings_set_translate_targets(bridge: tauri::State<'_, Bridge>, targets: Vec<String>, current: String) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetTranslateTargets { targets, current })?)
+}
+
+/// The language of the list translations are written in from now on, the one still recording
+/// included (docs/dictation.md §39.2).
+#[tauri::command]
+fn translate_target_set(bridge: tauri::State<'_, Bridge>, target: String) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::TranslateTargetSet { target })?)
+}
+
+/// Turn the take that is recording into a dictation, a translation or a question (docs/dictation.md
+/// §39.4); the core says why when it cannot.
+#[tauri::command]
+fn take_switch_kind(bridge: tauri::State<'_, Bridge>, kind: TakeKind) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::TakeSwitchKind { kind })?)
+}
+
+/// What the pill looks like (docs/dictation.md §39.6), sent whole.
+#[tauri::command]
+fn settings_set_overlay_style(bridge: tauri::State<'_, Bridge>, style: voltip_core::OverlayStyle) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetOverlayStyle { style })?)
 }
 
 /// The microphone takes record from: a device id of `audio_devices`, or `null` for the system
@@ -583,7 +664,8 @@ fn dictation_dismiss(bridge: tauri::State<'_, Bridge>, session: u64) -> Result<(
 /// A key transition for the core's activation machine (docs/dictation.md §13). The OS hotkey
 /// handler dispatches the same command itself; this entry exists for the webview (a `ui` edge
 /// from a test or a remote page) and stamps the core's clock when `at_ms` is absent. `purpose`
-/// picks the key (`dictation`, the default; `edit`, docs/dictation.md §19; `home`, §36).
+/// picks the key (`dictation`, the default; `edit`, docs/dictation.md §19; `home`, §36; `translate`,
+/// `ask`, §39), `joined` the kind of the second key that joined it (§39.4).
 #[tauri::command]
 fn hotkey_edge(
     bridge: tauri::State<'_, Bridge>,
@@ -592,6 +674,7 @@ fn hotkey_edge(
     source: Option<EdgeSource>,
     purpose: Option<TakeKind>,
     chorded: Option<bool>,
+    joined: Option<TakeKind>,
 ) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::HotkeyEdge {
         pressed,
@@ -599,6 +682,7 @@ fn hotkey_edge(
         source: source.unwrap_or(EdgeSource::Ui),
         purpose: purpose.unwrap_or_default(),
         chorded: chorded.unwrap_or(false),
+        joined,
     })?)
 }
 
@@ -615,11 +699,25 @@ fn settings_set_engines(bridge: tauri::State<'_, Bridge>, engines: EngineSetting
     Ok(bridge.dispatch(UiCommand::SettingsSetEngines { engines })?)
 }
 
+/// Change some fields of `Settings.engines` and leave the others as the core holds them: one
+/// setting of a window whose copy of the rest may be older than the other window's change.
+#[tauri::command]
+fn settings_patch_engines(bridge: tauri::State<'_, Bridge>, patch: EngineSettingsPatch) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsPatchEngines { patch })?)
+}
+
 /// Store (`value`) or delete (`null`) the user's key for a provider's service. Only `set` /
 /// `source` ever come back.
 #[tauri::command]
 fn provider_key_set(bridge: tauri::State<'_, Bridge>, provider: ProviderId, kind: ServiceKind, value: Option<String>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::ProviderKeySet { provider, kind, value })?)
+}
+
+/// `settings_patch_engines` or `provider_key_set` for a form that has to know how it ended
+/// (docs/dictation.md §3.19): an error is why nothing was saved, and no `error` event follows.
+#[tauri::command]
+async fn core_commit(bridge: tauri::State<'_, Bridge>, command: UiCommand) -> Result<(), String> {
+    Ok(bridge.commit(command, voltip_tauri_bridge::COMMIT_WAIT).await?)
 }
 
 /// 重新检查 (docs/dictation.md §3.5): forget which models of `kind` ran out of quota; the core
@@ -682,6 +780,27 @@ fn guide_open(page: GuidePage, locale: String, provider: Option<ProviderId>) -> 
     tauri_plugin_opener::open_url(page.url_for(&locale, provider), None::<&str>).map_err(|e| e.to_string())
 }
 
+/// A link of an answer (docs/dictation.md §39.3) as the browser gets it: the address in full, http or
+/// https only. The text comes from an AI service, so nothing else is handed to the system: a `file:`
+/// or an application's own scheme would open more than a page.
+pub fn web_link(url: &str) -> Result<tauri::Url, String> {
+    let link = tauri::Url::parse(url).map_err(|e| format!("link_open: {e}"))?;
+    if matches!(link.scheme(), "http" | "https") { Ok(link) } else { Err(format!("link_open: {}: is not a web address", link.scheme())) }
+}
+
+/// Open a link the user clicked in an answer in the system's browser ([`web_link`]).
+#[tauri::command]
+fn link_open(url: String) -> Result<(), String> {
+    tauri_plugin_opener::open_url(web_link(&url)?.as_str(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// A page could not draw a part of itself and shows something simpler in its place
+/// (docs/frontend.md §4), or nobody caught an error of its own: the webview has no log of its own, so the shell writes down what was thrown.
+#[tauri::command]
+fn page_error<R: Runtime>(window: tauri::WebviewWindow<R>, message: String) {
+    tracing::error!(window = window.label(), error = %voltip_logs::page_error_line(&message), "an error in a page");
+}
+
 /// What a 反馈 report would carry, and whether this build can send one (docs/feedback.md).
 /// `locale` is the language the webview resolved.
 #[tauri::command]
@@ -693,10 +812,24 @@ fn feedback_diagnostics(bridge: tauri::State<'_, Bridge>, locale: String) -> fee
     }
 }
 
-/// Post the 反馈 page's report with the diagnostics it showed and the attachments it staged; the
-/// error is the reason's wire name (`not_configured`, `invalid`, `rate_limited`, …), never the
-/// endpoint. The staged files are forgotten once the report went out (`attachments`: it did, but
-/// a file's bytes did not all follow).
+/// The end of the app's log as the next report would carry it (docs/feedback.md 「运行日志」); none
+/// while nothing was logged. Off the main thread: it reads the files.
+#[tauri::command(async)]
+fn feedback_log(staged: tauri::State<'_, feedback::Attachments>) -> Option<feedback::FeedbackLog> {
+    staged.show_log(voltip_logs::logs())
+}
+
+/// Open the folder the app keeps its log in.
+#[tauri::command]
+fn logs_open() -> Result<(), String> {
+    let dir = voltip_logs::logs().and_then(voltip_logs::Logs::dir).ok_or_else(|| "no log is kept".to_owned())?;
+    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Post the 反馈 page's report with the diagnostics it showed, the attachments it staged and, with
+/// `log`, the log it showed; the error is the reason's wire name (`not_configured`, `invalid`,
+/// `rate_limited`, …), never the endpoint. The staged files are forgotten once the report went out
+/// (`attachments`: it did, but a file's bytes did not all follow).
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn feedback_submit(
@@ -708,6 +841,7 @@ async fn feedback_submit(
     contact: Option<String>,
     locale: String,
     attachments: Option<Vec<String>>,
+    log: Option<bool>,
 ) -> Result<feedback::Receipt, String> {
     let url = feedback::feedback_url().ok_or_else(|| feedback::SendError::NotConfigured.as_str().to_owned())?;
     let (message, contact) = feedback::check(&message, contact.as_deref()).map_err(|e| e.as_str().to_owned())?;
@@ -716,7 +850,9 @@ async fn feedback_submit(
     let session = hotkey::linux_session().map(|s| s.kind.to_string());
     let diagnostics = feedback::diagnostics(&bridge.state(), &locale, session, APP_VERSION);
     let agent = concat!("voltip-desktop/", env!("VOLTIP_APP_VERSION"));
-    let sent = feedback::send(url, feedback::feedback_token(), agent, kind, &message, contact.as_deref(), &diagnostics, &files, &network).await;
+    let log = staged.log().filter(|_| log.unwrap_or_default());
+    let report = feedback::Report { kind, message: &message, contact: contact.as_deref(), diagnostics: &diagnostics, attachments: &files, log: log.as_deref() };
+    let sent = feedback::send(url, feedback::feedback_token(), agent, report, &network).await;
     // `Attachments`: the report itself went out, so its files are done with too.
     if matches!(sent, Ok(_) | Err(feedback::SendError::Attachments)) {
         staged.forget(&ids);
@@ -977,8 +1113,8 @@ fn settings_set_audio_cache(bridge: tauri::State<'_, Bridge>, enabled: bool, kee
 }
 
 #[tauri::command]
-fn settings_set_overlay(bridge: tauri::State<'_, Bridge>, placement: OverlayPlacement) -> Result<(), String> {
-    Ok(bridge.dispatch(UiCommand::SettingsSetOverlay { placement })?)
+fn settings_set_overlay(bridge: tauri::State<'_, Bridge>, placement: OverlayPlacement, position: Option<voltip_core::OverlayPosition>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SettingsSetOverlay { placement, position })?)
 }
 
 /// Ask the update manifest now; progress arrives as `update` events (`checking` → `up_to_date` /
@@ -1317,7 +1453,7 @@ fn presets_remove(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(), St
     Ok(bridge.dispatch(UiCommand::PresetsRemove { id })?)
 }
 
-/// 试一试: `text` through the current clean-up with a saved preset or the instruction being
+/// 试运行: `text` through the current clean-up with a saved preset or the instruction being
 /// edited; the answer arrives as a `preset_try` event carrying `id`.
 #[tauri::command]
 fn presets_try(bridge: tauri::State<'_, Bridge>, id: u64, preset: Option<String>, prompt: Option<String>, text: String) -> Result<(), String> {
@@ -1459,6 +1595,32 @@ fn refine_notice_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::RefineNoticeClose)?)
 }
 
+/// Close the notice that the built-in clean-up stopped (docs/dictation.md §3.19); the core answers
+/// with a `refine_retired` event.
+#[tauri::command]
+fn refine_retired_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::RefineRetiredClose)?)
+}
+
+/// The user saw, or closed, the reminder that the built-in clean-up closes (docs/dictation.md
+/// §3.19); the core answers with a `refine_closing` event.
+#[tauri::command]
+fn refine_reminder(bridge: tauri::State<'_, Bridge>, reminder: RefineReminder) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::RefineReminder { reminder })?)
+}
+
+/// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again.
+#[tauri::command]
+fn setup_guide_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::SetupGuideClose)?)
+}
+
+/// Close the notice of the keys an update gave (docs/dictation.md §39.5) for good.
+#[tauri::command]
+fn keys_notice_dismiss(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::KeysNoticeDismiss)?)
+}
+
 /// Ask the built-in service for this device's usage now (docs/dictation.md §27).
 #[tauri::command]
 fn usage_refresh(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
@@ -1488,15 +1650,24 @@ async fn recent_apps(bridge: tauri::State<'_, Bridge>) -> Result<Vec<AppRef>, St
     history_read(&bridge, Bridge::recent_apps).await
 }
 
-/// A page of the history (docs/dictation.md §4.4), filtered, searched and paged in the database:
-/// the entries at or after `since_ms` (a local midnight), starred ones, ones not inserted, ones
-/// containing `query`; `limit` ≤ 200.
+/// The icons of the applications `ids` as data URLs (docs/dictation.md §18.12), for the ones the
+/// history names that have one: at most 100, within a second and a half.
 #[tauri::command]
+async fn app_icons(bridge: tauri::State<'_, Bridge>, ids: Vec<String>) -> Result<std::collections::BTreeMap<String, Option<String>>, String> {
+    history_read(&bridge, move |b| b.app_icons(&ids)).await
+}
+
+/// A page of the history (docs/dictation.md §4.4), filtered, searched and paged in the database:
+/// the entries at or after `since_ms` (a local midnight), starred ones, ones not inserted, ones of
+/// one `kind`, ones containing `query`; `limit` ≤ 200.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn history_query(
     bridge: tauri::State<'_, Bridge>,
     since_ms: Option<u64>,
     starred: Option<bool>,
     failed: Option<bool>,
+    kind: Option<voltip_core::TakeKind>,
     query: Option<String>,
     offset: Option<u32>,
     limit: u32,
@@ -1505,6 +1676,7 @@ async fn history_query(
         since_ms,
         starred: starred.unwrap_or(false),
         failed: failed.unwrap_or(false),
+        kind,
         query: query.unwrap_or_default(),
         offset: offset.unwrap_or(0),
         limit,
@@ -1541,6 +1713,7 @@ async fn mirror_history_query(
     since_ms: Option<u64>,
     starred: Option<bool>,
     failed: Option<bool>,
+    kind: Option<voltip_core::TakeKind>,
     query: Option<String>,
     offset: Option<u32>,
     limit: u32,
@@ -1549,6 +1722,7 @@ async fn mirror_history_query(
         since_ms,
         starred: starred.unwrap_or(false),
         failed: failed.unwrap_or(false),
+        kind,
         query: query.unwrap_or_default(),
         offset: offset.unwrap_or(0),
         limit,
@@ -1589,10 +1763,11 @@ async fn audio_meter_start<R: Runtime>(
     webview: tauri::Webview<R>,
     hub: tauri::State<'_, Arc<audio::AudioHub>>,
     device_id: Option<String>,
+    takes_only: Option<bool>,
     on_frame: tauri::ipc::Channel<audio::Frame>,
 ) -> Result<u64, String> {
     // Owned by the calling window: when it goes, so does the subscription (`window_gone`).
-    audio::start(hub.inner().clone(), Some(webview.label().to_owned()), device_id, on_frame).await
+    audio::start(hub.inner().clone(), Some(webview.label().to_owned()), device_id, takes_only.unwrap_or(false), on_frame).await
 }
 
 /// Remove one level subscriber; the device meter closes with the last one.
@@ -1622,6 +1797,17 @@ fn overlay_drag<R: Runtime>(app: tauri::AppHandle<R>, phase: overlay::DragPhase,
 #[tauri::command]
 fn overlay_movable(slot: tauri::State<'_, overlay::OverlaySlot>) -> bool {
     slot.movable()
+}
+
+/// The pill's page needs a window of `height` logical pixels (docs/dictation.md §39.10), and the pill
+/// is in `areas` of it; without them it is where it was. Not async: it runs on the main thread, in
+/// order with the messages of a drag. Answers the height the window has and the side it grew on.
+#[tauri::command]
+fn overlay_resize<R: Runtime>(app: tauri::AppHandle<R>, height: f64, areas: Option<Vec<pill_clicks::ClickArea>>) -> pill_extent::PillExtent {
+    if areas.is_some() {
+        overlay::take_clicks(&app, areas);
+    }
+    overlay::resize(&app, height)
 }
 
 /// Whether 设置 opens in a window of its own (docs/frontend.md §4): on Windows and Linux.
@@ -1703,6 +1889,13 @@ async fn overlay_paste<R: Runtime>(app: tauri::AppHandle<R>, text: String) -> vo
     paste::overlay_paste(&app, text).await
 }
 
+/// The answer card's 插入 (docs/dictation.md §39.3, `paste::ask_insert`): the answer on screen goes
+/// the way of the result card's 粘贴; answered like `paste_text`.
+#[tauri::command]
+async fn ask_insert<R: Runtime>(app: tauri::AppHandle<R>) -> voltip_core::paste::PasteOutcome {
+    paste::ask_insert(&app).await
+}
+
 /// The result card's 打开历史 (docs/dictation.md §28): the main window comes up on its history page.
 #[tauri::command]
 fn open_history<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
@@ -1719,7 +1912,7 @@ fn open_suggestions<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> 
 }
 
 /// The learn notice's 打开设置 while the history is off (docs/dictation.md §35): the main window
-/// comes up on 设置 › 隐私.
+/// comes up on 设置 › 隐私与数据.
 #[tauri::command]
 fn open_privacy<R: Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
     show_main_window(&app);
@@ -1806,6 +1999,8 @@ pub fn window_gone<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) {
 /// the Dock brings it back and quits elsewhere (`platform::on_window_event`); a window that is
 /// destroyed takes along what its page started ([`window_gone`]).
 pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
+    main_window::on_window_event(window, event);
+    settings_place::on_window_event(window, event);
     platform::on_window_event(window, event);
     if matches!(event, tauri::WindowEvent::Destroyed) {
         window_gone(window.app_handle(), window.label());
@@ -1819,23 +2014,19 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::Win
 pub const MAIN_REQUEST_EVENT: &str = "voltip://tray";
 
 /// Bring the main window to the front: a second launch without arguments, a tray click, and the
-/// macOS Dock / `open -a` reopen all end here. Nothing to do when the window does not exist.
+/// macOS Dock / `open -a` reopen all end here (`main_window::bring_up`).
 pub fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
     // The keychain notice is up (docs/dictation.md §34): the core never started, the window is empty.
     if app.try_state::<keychain_notice::KeychainUnavailable>().is_some() {
         tracing::info!("the keychain notice is up; the main window stays hidden");
         return;
     }
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
+    main_window::bring_up(app);
 }
 
 /// Apply a second invocation's arguments to this (running) instance: `--quit` exits, `--toggle` /
-/// `--edit-toggle` / `--home-toggle` / `--cancel` reach the core as a CLI edge of the dictation, the
-/// edit or the home key / a cancel; anything else brings the main window to the front.
+/// `--edit-toggle` / `--home-toggle` / `--translate-toggle` / `--ask-toggle` / `--cancel` reach the
+/// core as a CLI edge of the key they name / a cancel; anything else brings the main window to the front.
 pub fn on_second_instance<R: Runtime>(app: &tauri::AppHandle<R>, args: &[String]) {
     if cli::quit_from_args(args) {
         tracing::info!("quit requested by a second invocation");
@@ -1875,10 +2066,13 @@ pub fn attach_bridge<R: Runtime>(
     options: ShellOptions,
     ports: dictation::ShellPorts,
 ) -> Result<(), BridgeError> {
-    let dictation::ShellPorts { dictation: ports, hub } = ports;
-    // docs/dictation.md §28: the desktop's pill shows the result cards.
+    let dictation::ShellPorts { dictation: ports, hub, names } = ports;
     let mut config = config;
+    // docs/dictation.md §28: the desktop's pill shows the result cards.
     config.result_cards = true;
+    // docs/dictation.md §15.1: a new install's first start opens the setup guide.
+    config.opens_setup_guide = true;
+    let data_dir = config.data_dir.clone();
     // The paste button asks the same probe the core does (`paste::PasteProbe`).
     let paste_probe = paste::PasteProbe(ports.probe.clone());
     // The updater exists only in the production wiring and only when the build carries a source; a
@@ -1911,12 +2105,16 @@ pub fn attach_bridge<R: Runtime>(
             bridge.publish(UiEvent::Hardware(dictation::hardware_status(&machine)));
         });
     }
+    // docs/dictation.md §18.2: the applications are named in the interface's language.
+    names.follow_settings(&bridge);
     // The global hotkey follows `Settings.hotkey`: registered now, re-registered on every change,
     // and reported back into the same state the webview reads.
     let registry = Arc::new(hotkey::HotkeyRegistry::default());
     // A hold-to-talk take whose key-up got lost ends once the key reads as up (docs/dictation.md §29).
     held::follow(bridge.clone(), registry.clone());
     if options.global_hotkey {
+        // What the first take's lookup of an application would wait for (docs/dictation.md §18.2).
+        tauri::async_runtime::spawn_blocking(voltip_apps::prepare);
         // The pill window is prewarmed hidden so the first press only has to show it.
         if let Err(e) = overlay::prewarm(app) {
             tracing::warn!(error = %e, "overlay prewarm failed; it will be created on first use");
@@ -1934,7 +2132,8 @@ pub fn attach_bridge<R: Runtime>(
         platform::install_tray(app, &bridge, options.start_hidden, updater.enabled());
     }
     // The main window is declared invisible so `--start-hidden` never flashes it; every other start
-    // shows it now that the core is up.
+    // shows it now that the core is up, at its size.
+    main_window::open(app, &data_dir);
     if !options.start_hidden
         && let Some(window) = app.get_webview_window(MAIN_WINDOW)
         && let Err(e) = window.show()
@@ -1953,6 +2152,7 @@ pub fn attach_bridge<R: Runtime>(
     app.manage(hub);
     app.manage(overlay::OverlaySlot::default());
     app.manage(settings_window::SettingsWindowSlot::default());
+    app.manage(settings_place::SettingsPlace::new(&data_dir));
     app.manage(overlay::PillStacking::default());
     app.manage(feedback::Attachments::default());
     app.manage(paste_probe);
@@ -2020,12 +2220,19 @@ pub fn build_app<R: Runtime>(
             relay_reconnect,
             settings_set_relay,
             settings_set_theme,
+            settings_set_system_theme_pair,
             settings_set_hotkey,
             settings_set_edit_hotkey,
             settings_set_copy_last_hotkey,
             settings_set_learn_hotkey,
             settings_set_home_hotkey,
             settings_set_solo_key,
+            settings_set_mode_keys,
+            settings_apply_recommended_keys,
+            settings_set_translate_targets,
+            translate_target_set,
+            take_switch_kind,
+            settings_set_overlay_style,
             settings_set_microphone,
             settings_set_recording,
             hotkey_capture,
@@ -2047,7 +2254,9 @@ pub fn build_app<R: Runtime>(
             hotkey_edge,
             settings_set_activation,
             settings_set_engines,
+            settings_patch_engines,
             provider_key_set,
+            core_commit,
             engines_quota_reset,
             provider_probe,
             provider_models_refresh,
@@ -2056,10 +2265,12 @@ pub fn build_app<R: Runtime>(
             project_link_open,
             guide_open,
             feedback_diagnostics,
+            feedback_log,
             feedback_submit,
             feedback_attachment_add,
             feedback_attachment_remove,
             feedback_attachments_clear,
+            logs_open,
             history_delete,
             history_clear,
             history_star,
@@ -2154,9 +2365,14 @@ pub fn build_app<R: Runtime>(
             home_probe,
             home_sync_names,
             refine_notice_close,
+            refine_retired_close,
+            refine_reminder,
+            setup_guide_close,
+            keys_notice_dismiss,
             usage_refresh,
             usage_notice_dismiss,
             recent_apps,
+            app_icons,
             history_query,
             history_entry,
             history_stats,
@@ -2170,8 +2386,10 @@ pub fn build_app<R: Runtime>(
             paste_text,
             overlay_copy,
             overlay_paste,
+            ask_insert,
             overlay_drag,
             overlay_movable,
+            overlay_resize,
             open_history,
             open_suggestions,
             open_privacy,
@@ -2179,8 +2397,22 @@ pub fn build_app<R: Runtime>(
             settings_window_open,
             settings_window_ready,
             main_window_navigate,
+            link_open,
+            page_error,
             phone_share_text
         ])
+}
+
+/// Keep the log in the data folder from now on (docs/feedback.md 「运行日志」), beginning with what
+/// was logged since the start. A folder that cannot be made leaves the app without a log.
+fn open_logs() {
+    let Some(logs) = voltip_logs::logs() else { return };
+    let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
+    let scrubber = voltip_logs::Scrubber::new(home.as_deref(), &voltip_logs::computer_names());
+    match logs.open(&data_dir().join(LOGS_DIR), &voltip_logs::about(APP_VERSION), scrubber) {
+        Ok(()) => tracing::info!(version = APP_VERSION, debug = cfg!(debug_assertions), "voltip started"),
+        Err(e) => tracing::warn!(error = %e, "no log file can be written"),
+    }
 }
 
 /// Build and run the Tauri application with the production data dir and keychain. Parses the
@@ -2194,12 +2426,10 @@ pub fn run() {
     // first window, and they can only be set safely while this is the only thread (#228).
     #[cfg(target_os = "linux")]
     let graphics = platform::graphics::prepare();
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,voltip=debug"));
     // Logs go to stderr in every mode: stdout carries only headless command output (`--json` must
-    // stay parseable), and a writer on stdout would contend with the CLI's own writes. Colour only
-    // on a terminal (and never with NO_COLOR): piped stderr is a log file or a script's capture.
-    let ansi = std::io::IsTerminal::is_terminal(&std::io::stderr()) && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(ansi).try_init();
+    // stay parseable), and a writer on stdout would contend with the CLI's own writes. The one
+    // running instance keeps them in a file as well, from `open_logs` on.
+    voltip_logs::install("info,voltip=debug");
     #[cfg(target_os = "linux")]
     graphics.log();
     // Before anything else: a macOS update that started this build hands the keychain over here.
@@ -2225,7 +2455,7 @@ pub fn run() {
         // to a running instance (and end this process); getting past `build` means there is none.
         cli::Action::Quit | cli::Action::CopyLast | cli::Action::LearnSelection => true,
         headless => {
-            tracing::debug!(?headless, "headless action");
+            tracing::debug!(action = headless.name(), "headless action");
             // Unlocked handles: each write takes the lock briefly. Holding `stdout().lock()` across
             // the call deadlocked `--transcribe-file` as soon as a worker thread logged, and holding
             // `stderr().lock()` would do the same now that the subscriber writes there.
@@ -2247,9 +2477,16 @@ pub fn run() {
     // docs/dictation.md §36: the home takes, 测试连接 and the name sync reach the user's Home
     // Assistant, directly on the local network and through the proxy plan elsewhere.
     config.home = Some(home_client(&config.network));
+    // docs/dictation.md §18.12: the history shows the applications by their icons.
+    config.app_icons = Some(app_icons::kept_in(&config.data_dir));
     // The phones get this computer's history and settings and upload their own records
     // (docs/dictation.md §20.8).
     config.sync_role = voltip_core::sync::SyncRole::Computer;
+    // docs/dictation.md §39.5: what a new install translates into follows the system's language.
+    config.system_language = platform::system_language();
+    // docs/dictation.md §39.5: the keys of a new install, and the recommended ones, follow the
+    // desktop and its keyboard layout.
+    config.host_keys = hotkey::host_keys();
     // docs/dictation.md §23.6: the local speech service listens through the HTTP layer when it is
     // switched on in the settings.
     config.serve_host = Some(std::sync::Arc::new(voltip_serve::HttpHost));
@@ -2270,14 +2507,18 @@ pub fn run() {
     let mut app = match builder.plugin(guard).build(context) {
         Ok(app) => app,
         Err(e) => {
+            open_logs();
             tracing::error!(error = %e, "tauri failed to build");
-            std::process::exit(1);
+            exit::exit_process(1);
         }
     };
     if forward_only {
-        tracing::info!(?action, "no running instance");
+        tracing::info!(action = action.name(), "no running instance");
         exit::exit_process(0);
     }
+    // Past `build` this is the one running instance: a second launch handed its arguments over and
+    // ended in there.
+    open_logs();
     // macOS: the activation policy goes in between `build` and `run` (docs/dictation.md §15.2).
     platform::before_run(&mut app, start_hidden);
     // Linux leaves through `exit::exit_process` once Tauri has cleaned up (a restart after an

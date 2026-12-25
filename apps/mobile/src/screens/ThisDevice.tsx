@@ -18,7 +18,7 @@ export function ThisDevice() {
       {/* No eyebrow: the screen title above already says 本机 / This device. */}
       <Card className="flex flex-col gap-4">
         {!identity ? (
-          <div className="flex items-center gap-2 text-[13px] text-fg-muted">
+          <div className="flex items-center gap-2 text-body text-fg-muted">
             <Lamp tone="idle" pulse /> {t("mobile.device.generating")}
           </div>
         ) : (
@@ -61,8 +61,8 @@ export function ThisDevice() {
             ) : (
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <div className="text-[11px] text-fg-subtle">{t("mobile.device.name")}</div>
-                  <div className="text-[18px] font-semibold break-words text-fg" data-user-text>
+                  <div className="text-caption text-fg-subtle">{t("mobile.device.name")}</div>
+                  <div className="text-section font-semibold break-words text-fg" data-user-text>
                     {identity.name}
                   </div>
                 </div>
@@ -86,13 +86,13 @@ export function ThisDevice() {
               <Readout label={t("mobile.device.keystore")} value={secret_backend} size="sm" />
             </div>
             <div className="flex flex-col gap-1">
-              <div className="text-[11px] text-fg-subtle">{t("mobile.device.fingerprint")}</div>
+              <div className="text-caption text-fg-subtle">{t("mobile.device.fingerprint")}</div>
               <div
-                className="mono text-[15px] tracking-wider text-fg select-text"
+                className="mono text-body tracking-wider text-fg select-text"
                 data-testid="fingerprint">
                 {identity.fingerprint}
               </div>
-              <div className="mono text-[11px] text-fg-subtle select-text">
+              <div className="mono text-caption text-fg-subtle select-text">
                 {t("mobile.device.publicKey", { key: shortKey(identity.public_key) })}
               </div>
             </div>

@@ -85,7 +85,9 @@ export function Drawer({
       close.current();
     });
     const node = panel.current;
-    (node?.querySelector<HTMLElement>("[data-autofocus]") ?? node)?.focus();
+    // Something inside may have the focus already: the row a link to a setting asked for.
+    if (node !== null && !node.contains(document.activeElement))
+      (node.querySelector<HTMLElement>("[data-autofocus]") ?? node).focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !layer.isTop() || node === null) return;
       if (e.key === "Escape") {
@@ -129,7 +131,7 @@ export function Drawer({
           {(mark !== undefined || icon !== undefined) && (
             <span
               className={cx(
-                "flex size-9 shrink-0 items-center justify-center rounded-10",
+                "flex size-9 shrink-0 items-center justify-center rounded-inner",
                 iconTone === "accent" ? "bg-accent-soft" : "bg-inset",
                 mark !== undefined
                   ? "text-fg"
@@ -142,13 +144,13 @@ export function Drawer({
           )}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
-              <h2 id={titleId} className="text-[16px] leading-6 font-semibold text-fg">
+              <h2 id={titleId} className="text-section leading-normal font-semibold text-fg">
                 {title}
               </h2>
               {badges}
             </div>
             {description !== undefined && (
-              <p id={descriptionId} className="text-[12px] leading-5 text-fg-muted">
+              <p id={descriptionId} className="text-aux leading-normal text-fg-muted">
                 {description}
               </p>
             )}

@@ -4,6 +4,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { BackendProvider, useUiState } from "../../backend/BackendProvider";
+import { FUNCTION_ICONS } from "../../components/FunctionIcon";
 import { Sidebar } from "../../components/Sidebar";
 import { I18nProvider } from "../../i18n/I18nProvider";
 import { ProviderCards } from "../engines/ProviderCard";
@@ -141,6 +142,26 @@ describe("UsageMeter", () => {
     expect(within(screen.getByTestId("pending")).queryByTestId("usage-retry")).toBeNull();
   });
 
+  it("regression: the AI polish has the icon and colour it has everywhere else", () => {
+    shell(
+      new MockBackend(),
+      <>
+        <UsageMeter usage={usage({ kind: "llm" })} data-testid="llm" />
+        <UsageMeter usage={usage({})} data-testid="asr" />
+        <UsageMeter
+          usage={usage({ kind: "llm", tone: "out", used: 100, limit: 100, left: 0, share: 1 })}
+          data-testid="out"
+        />
+      </>,
+    );
+    const icon = (id: string) => screen.getByTestId(id).querySelector("svg");
+    expect(icon("llm")).toHaveAttribute("data-icon", FUNCTION_ICONS.polish);
+    expect(icon("llm")).toHaveClass("text-fn-polish-icon");
+    expect(icon("asr")).toHaveClass("text-fn-talk-icon");
+    // Used up is red, whichever service it is.
+    expect(icon("out")).toHaveClass("text-danger");
+  });
+
   it("reads the backend's day for a service", async () => {
     const backend = new MockBackend({ usage: sampleUsage("near") });
     shell(backend, <Meter kind="llm" />);
@@ -172,7 +193,7 @@ describe("UsageMeter", () => {
 });
 
 describe("UsageWeekChart", () => {
-  it("charts seven days against the limit, today in the accent and a full day in red", async () => {
+  it("charts seven days against the limit, today in the accent and a full day in soft red", async () => {
     const backend = new MockBackend({ usage: sampleUsage("ok") });
     shell(
       backend,
@@ -184,9 +205,10 @@ describe("UsageWeekChart", () => {
     const asr = screen.getByTestId("usage-week-asr");
     const bars = await within(asr).findAllByTestId("usage-week-bar");
     expect(bars).toHaveLength(7);
-    expect(bars[3]).toHaveClass("bg-danger");
+    // A solid red bar outweighed everything else on the page: the edge alone is in full colour.
+    expect(bars[3]).toHaveClass("bg-danger/40", "border-t-2", "border-danger");
     expect(bars[6]).toHaveClass("bg-accent");
-    expect(bars[0]).toHaveClass("bg-accent/35");
+    expect(bars[0]).toHaveClass("bg-bar-rest");
     expect(asr).toHaveTextContent("60");
     expect(asr.getAttribute("aria-label")).toMatch(/^近 7 天：周.* \d+ 分钟.*今天 23 分钟$/);
     // No limit, no dashed line.
@@ -209,7 +231,7 @@ describe("UsageShares", () => {
     const rows = screen.getAllByTestId("usage-share");
     expect(rows[0]).toHaveTextContent("这台电脑直接听写18 分钟");
     expect(rows[1]?.querySelector("[data-user-text]")).toHaveTextContent("Pixel 8");
-    expect(rows[1]?.querySelector(".bg-accent\\/35")).toHaveStyle({ width: "22%" });
+    expect(rows[1]?.querySelector(".bg-bar-rest")).toHaveStyle({ width: "22%" });
   });
 });
 
@@ -226,12 +248,12 @@ describe("BuiltinUsage", () => {
     const section = await screen.findByTestId("builtin-usage-llm");
     expect(section).toHaveTextContent("今日用途");
     expect(section).toHaveTextContent("共 41 次");
-    expect(section).toHaveTextContent("每次 AI 润色和语音编辑计 1 次");
+    expect(section).toHaveTextContent("每次 AI 润色、翻译、语音编辑或 AI 助手计 1 次");
     expect(
       within(section)
         .getAllByTestId("usage-share")
         .map((r) => r.textContent),
-    ).toEqual(["AI 润色听写后整理文字36 次", "语音编辑用语音修改选中的文字5 次"]);
+    ).toEqual(["AI 润色听写后整理或翻译文字36 次", "语音编辑用语音修改选中的文字5 次"]);
     unmount();
     const empty = new MockBackend({
       usage: { ...sampleUsage("unknown"), asr_origins: [], refine_purposes: [] },

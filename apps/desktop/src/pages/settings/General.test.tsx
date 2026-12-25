@@ -11,8 +11,8 @@ import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../test/render";
 import { downloadProgress, updateStatusLine } from "./General";
 
-describe("Settings · 通用", () => {
-  it("regression: the setup guide opens from here (the first launch no longer opens it)", async () => {
+describe("Settings · 通用与外观 / 关于与更新", () => {
+  it("regression: the setup guide opens from here once the first start is behind", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/settings/general" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
@@ -26,8 +26,10 @@ describe("Settings · 通用", () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/settings/general" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
-    expect(within(dialog).getByRole("heading", { name: "通用", level: 2 })).toBeInTheDocument();
-    const group = within(dialog).getByRole("radiogroup", { name: "语言" });
+    expect(
+      within(dialog).getByRole("heading", { name: "通用与外观", level: 2 }),
+    ).toBeInTheDocument();
+    const group = within(dialog).getByRole("radiogroup", { name: "界面语言" });
     // PR #301: the settings control has only 60% of a row. New endonyms must be able to wrap.
     expect(group).toHaveClass("max-w-full", "flex-wrap");
     const choices = within(group).getAllByRole("radio");
@@ -53,7 +55,7 @@ describe("Settings · 通用", () => {
 
   it("regression: the auto-update toggle writes settings_set_auto_update and reflects the core", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ path: "/settings/general" });
+    const { backend } = renderApp({ path: "/settings/about" });
     await screen.findByRole("dialog", { name: "设置" });
     const toggle = screen.getByRole("switch", { name: "自动更新" });
     expect(toggle).toHaveAttribute("aria-checked", "false");
@@ -71,7 +73,7 @@ describe("Settings · 通用", () => {
     });
     // A core that already has it on renders it on.
     const { unmount } = renderApp({
-      path: "/settings/general",
+      path: "/settings/about",
       backend: new MockBackend({ settings: { auto_update: true } }),
     });
     expect((await screen.findAllByRole("switch", { name: "自动更新" })).at(-1)).toHaveAttribute(
@@ -85,7 +87,7 @@ describe("Settings · 通用", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     try {
-      const { backend } = renderApp({ path: "/settings/general" });
+      const { backend } = renderApp({ path: "/settings/about" });
       await screen.findByRole("dialog", { name: "设置" });
       const status = () => screen.getByTestId("update-status");
       expect(status()).toHaveTextContent("尚未检查更新");
@@ -126,9 +128,9 @@ describe("Settings · 通用", () => {
     }
   });
 
-  it("renders the up-to-date, failed and disabled states, and 关于 shows the same status line", async () => {
+  it("renders the up-to-date, failed and disabled states, in 关于与更新 only", async () => {
     const { backend } = renderApp({
-      path: "/settings/general",
+      path: "/settings/about",
       backend: new MockBackend({ update: { state: "disabled" } }),
     });
     await screen.findByRole("dialog", { name: "设置" });
@@ -147,11 +149,12 @@ describe("Settings · 通用", () => {
       });
     });
     expect(screen.getByTestId("update-status")).toHaveTextContent(/已是最新 · 0\.0\.1 · 检查于 /);
-    // The About pane shows the same line in its update row.
+    // The updates have one place: 通用与外观, which held them too, does not repeat them.
     const user = userEvent.setup();
-    await user.click(screen.getByRole("tab", { name: /关于/ }));
-    expect(screen.getByTestId("update-status")).toHaveTextContent(/已是最新 · 0\.0\.1/);
-    expect(screen.getByRole("button", { name: "检查更新" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /通用与外观/ }));
+    expect(screen.queryByTestId("update-status")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "自动更新" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "检查更新" })).toBeNull();
   });
 
   it("updateStatusLine and downloadProgress cover every state in both locales", () => {

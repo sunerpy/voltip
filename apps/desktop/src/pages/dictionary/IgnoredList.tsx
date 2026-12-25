@@ -64,7 +64,6 @@ export function IgnoredList() {
     {
       id: "pair",
       header: t("dictionary.suggestions.ignoredList.column.pair"),
-      mono: false,
       minWidth: 160,
       cell: (p) => <Pair heard={p.heard} polished={p.polished} testId="ignored-pair" />,
     },
@@ -72,7 +71,6 @@ export function IgnoredList() {
       id: "at",
       header: t("dictionary.suggestions.ignoredList.column.at"),
       fit: true,
-      mono: false,
       cell: (p) => ({
         type: "text",
         text: relativeTime(Math.floor(p.at_ms / 1000), now, locale),
@@ -84,7 +82,6 @@ export function IgnoredList() {
       header: "",
       fit: true,
       align: "right",
-      mono: false,
       cell: (p) => {
         const busy = states.get(suggestionKey(p))?.kind === "busy";
         return (
@@ -124,7 +121,6 @@ export function IgnoredList() {
   return (
     <Panel
       eyebrow={t("dictionary.suggestions.ignoredList.title", { n: ignored.length })}
-      padding="sm"
       data-testid="suggestions-ignored"
       right={
         ignored.length > IGNORED_SHOWN ? (
@@ -142,6 +138,7 @@ export function IgnoredList() {
         ) : undefined
       }>
       <Table
+        bleed
         label={t("dictionary.suggestions.ignoredList.table")}
         columns={columns}
         rows={rows}

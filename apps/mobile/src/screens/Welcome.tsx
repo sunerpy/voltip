@@ -34,17 +34,19 @@ export function Welcome() {
             <h2 id="welcome-pairing" className="eyebrow">
               {t("mobile.welcome.pairing")}
             </h2>
-            <p className="text-[13px] leading-5 text-fg-muted">{t("mobile.welcome.pairingBody")}</p>
+            <p className="text-body leading-normal text-fg-muted">
+              {t("mobile.welcome.pairingBody")}
+            </p>
           </div>
           <ul className="flex flex-col gap-3">
             {POINTS.map((point) => (
               <li key={point.id} className="flex gap-3">
                 <Icon name={point.icon} size={16} className="mt-0.5 shrink-0 text-fg-muted" />
                 <div className="min-w-0">
-                  <div className="text-[14px] font-medium text-fg">
+                  <div className="text-body font-medium text-fg">
                     {t(`mobile.welcome.${point.id}`)}
                   </div>
-                  <div className="text-[12px] leading-5 text-fg-muted">
+                  <div className="text-aux leading-normal text-fg-muted">
                     {t(`mobile.welcome.${point.id}Body`)}
                   </div>
                 </div>

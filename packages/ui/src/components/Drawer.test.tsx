@@ -61,6 +61,19 @@ describe("Drawer", () => {
     expect(drawer).toHaveFocus();
   });
 
+  it("regression: leaves the focus where something inside already took it (a link to one setting in the drawer)", () => {
+    render(
+      <Drawer open onClose={() => undefined} title="Groq">
+        <DrawerBody>
+          <button type="button">关闭通知</button>
+          {/* Focused as it mounts, before the drawer's own effect. */}
+          <input aria-label="接口地址" ref={(el) => el?.focus()} />
+        </DrawerBody>
+      </Drawer>,
+    );
+    expect(screen.getByLabelText("接口地址")).toHaveFocus();
+  });
+
   it("closes on the close button, Esc and the scrim, never on a click inside, and gives the focus back", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();

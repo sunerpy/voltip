@@ -74,9 +74,10 @@ tauri-plugin-updater = { version = "=2.14.1", default-features = false }
 parking_lot.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
 voltip-asr.workspace = true
 voltip-cloud.workspace = true
+# The log kept on this computer, which goes along with feedback (docs/feedback.md).
+voltip-logs.workspace = true
 # The proxy every connection follows (docs/dictation.md §24).
 voltip-net.workspace = true
 # The home take's Home Assistant client (docs/dictation.md §36), over the same network.
@@ -96,6 +97,8 @@ voltip-hooks = { path = "../../../crates/voltip-hooks" }
 voltip-focus = { path = "../../../crates/voltip-focus" }
 # The pill window kept above the other windows without the focus (docs/dictation.md §32).
 voltip-overlay = { path = "../../../crates/voltip-overlay" }
+# The icons and names of the applications takes go to (docs/dictation.md §18.2, §18.12).
+voltip-apps = { path = "../../../crates/voltip-apps" }
 voltip-refine.workspace = true
 # The local speech service's HTTP layer (docs/dictation.md §23.6).
 voltip-serve.workspace = true
@@ -155,6 +158,9 @@ x11rb = { version = "=0.14.0", features = ["xinput"] }
 # The pill's X11 window id for its restacking (src/overlay.rs, docs/dictation.md §32): the trait
 # tauri implements its window handles with, at the version it pulls.
 raw-window-handle = "=0.6.2"
+# The place and height of the pill's window in one step (src/overlay.rs, docs/dictation.md §39.10):
+# the version tauri draws with.
+gtk = "=0.18.2"
 # `_exit` (src/exit.rs); the version the graph already has.
 libc = "=0.2.191"
 
@@ -184,6 +190,8 @@ tauri-utils = { version = "=2.10.4", default-features = false }
 # tests/bundle.rs: merges a --config overlay using RFC 7396, as the Tauri CLI does.
 json-patch = { version = "=6.0.0", default-features = false }
 tempfile.workspace = true
+# src/platform/graphics.rs: reads the lines a test's own subscriber received.
+tracing-subscriber.workspace = true
 # The automatic update's looks hours apart, on a paused clock (src/update.rs).
 tokio = { workspace = true, features = ["test-util"] }
 voltip-audio = { workspace = true, features = ["test-support"] }

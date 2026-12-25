@@ -234,7 +234,7 @@ impl Backend for CpalBackend {
         let device = host.default_output_device().ok_or(AudioError::NoDevice)?;
         let label = device.to_string();
         let stream = cue_output(&device, &label, shared)?;
-        tracing::debug!(device = %label, "ready cue output started");
+        tracing::debug!("ready cue output started");
         Ok(Box::new(CpalStreams { _streams: vec![stream] }))
     }
 
@@ -291,7 +291,7 @@ impl Backend for CpalBackend {
         }
         #[cfg(target_os = "windows")]
         streams.push(silent_output(&output, &label)?);
-        tracing::info!(device = %label, streams = streams.len(), "recording the computer's sound");
+        tracing::info!(chosen = id.is_some(), streams = streams.len(), "recording the computer's sound");
         Ok(Box::new(CpalStreams { _streams: streams }))
     }
 }
@@ -315,7 +315,7 @@ fn build_input(
     let config: StreamConfig = supported.config();
     let rate = config.sample_rate;
     let channels = config.channels;
-    tracing::debug!(device = %label, rate, channels, ?format, "opening input stream");
+    tracing::debug!(rate, channels, ?format, "opening input stream");
     let mut on_samples = std::mem::replace(on_samples, Box::new(|_, _, _| {}));
     let on_error = move |e: cpal::Error| tracing::warn!(error = %e, kind = ?e.kind(), "input stream error");
     let built = match format {
@@ -342,7 +342,7 @@ fn build_timed_input(
     let config: StreamConfig = supported.config();
     let rate = config.sample_rate;
     let channels = config.channels;
-    tracing::debug!(device = %label, rate, channels, ?format, "opening timed input stream");
+    tracing::debug!(rate, channels, ?format, "opening timed input stream");
     let on_error = move |e: cpal::Error| tracing::warn!(error = %e, kind = ?e.kind(), "input stream error");
     let time = |info: &cpal::InputCallbackInfo| {
         let ts = info.timestamp();
@@ -389,7 +389,7 @@ fn cue_output(output: &cpal::Device, label: &str, shared: Arc<CueShared>) -> Res
             let mut short_config = config;
             short_config.buffer_size = cpal::BufferSize::Fixed(frames);
             build_cue(output, short_config, format, Arc::clone(&shared), label).or_else(|e| {
-                tracing::debug!(error = %e, frames, "the ready cue's short buffer was refused; using the default");
+                tracing::debug!(kind = e.kind(), frames, "the ready cue's short buffer was refused; using the default");
                 build_cue(output, config, format, Arc::clone(&shared), label)
             })
         }
@@ -542,8 +542,10 @@ pub(crate) fn sort_default_first(devices: &mut [AudioDevice]) {
     devices.sort_by_key(|d| !d.is_default);
 }
 
-/// Translate a cpal error about `device` into the crate's vocabulary.
+/// Translate a cpal error about `device` into the crate's vocabulary. The log keeps the sound
+/// system's own reason, which [`AudioError::kind`] does not tell.
 pub(crate) fn map_cpal(error: &cpal::Error, device: &str) -> AudioError {
+    tracing::debug!(kind = ?error.kind(), "the sound system refused");
     match error.kind() {
         ErrorKind::DeviceNotAvailable => AudioError::DeviceNotFound(device.to_string()),
         ErrorKind::UnsupportedConfig | ErrorKind::UnsupportedOperation => AudioError::UnsupportedFormat(format!("{error} on {device}")),

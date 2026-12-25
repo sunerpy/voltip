@@ -46,6 +46,23 @@ describe("Dialog", () => {
     expect(screen.getByText("自定义")).toBeInTheDocument();
   });
 
+  // Three buttons with a service's name beside a link ran 94 px out of a 560 px dialog in English at
+  // the default text size (measured in Chrome): what has no room beside the rest takes a line of its own.
+  it("regression: the actions wrap instead of running out of the dialog", () => {
+    render(
+      <Dialog
+        open
+        title="t"
+        hint={<button type="button">教程</button>}
+        actions={<button type="button">使用已配置的服务</button>}
+        onClose={vi.fn()}
+      />,
+    );
+    const actions = screen.getByRole("button", { name: "使用已配置的服务" }).parentElement;
+    expect(actions).toHaveClass("flex-wrap", "justify-end", "ml-auto");
+    expect(actions?.parentElement).toHaveClass("flex-wrap");
+  });
+
   // Found 2026-09-29 (built-in scenes, 恢复默认): a confirmation over the scene editor was named
   // after the editor (both used one fixed title id), and Esc closed the editor under it.
   it("regression: a dialog over another one has its own name, and Esc closes only the one on top", () => {

@@ -304,7 +304,7 @@ async fn the_computers_settings_reach_the_phone_and_the_phone_keeps_its_own_look
     wait_mirror(&mut phone, &key, |v| v.profile.as_ref().is_some_and(|p| p.locale == voltip_core::Locale::ZhTw)).await;
     // The phone's own look is its own.
     let own = SettingsStore::new(phone.dir.path()).load().unwrap();
-    assert_eq!((own.theme, own.locale), (voltip_core::ThemeId::Glass, voltip_core::Locale::System));
+    assert_eq!((own.theme, own.locale), (voltip_core::ThemeId::Light, voltip_core::Locale::System));
 }
 
 #[tokio::test]

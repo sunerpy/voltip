@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import {
+  phoneInstallUrl,
   CHINESE_SCRIPTS,
   DEFAULT_EDIT_HOTKEY,
   DEFAULT_HOLD_THRESHOLD_MS,
@@ -17,12 +19,14 @@ import {
   MODEL_ENGINES,
   MODEL_TIERS,
   OUTPUT_MODES,
+  OVERLAY_WAVES,
   applyEvent,
   phoneTakeFinal,
   sentTextFinal,
   DEFAULT_DONE_DWELL_MS,
   doneDwellMs,
   defaultEngineSettings,
+  defaultOverlayStyle,
   defaultSettings,
   dictationPhaseSchema,
   isStreamingOutputMode,
@@ -34,16 +38,21 @@ import {
   engineReady,
   engineSettingsSchema,
   engineStatusSchema,
+  appIconsSchema,
   historyEntrySchema,
   isRecognitionModel,
   isStreamingModel,
   liveTextSchema,
   modelStateSchema,
+  overlayStyleSchema,
   idleDictation,
   idleSnapshot,
   idleUpdate,
   pairingStateSchema,
   BUILTIN_PRESETS,
+  OFFERED_PRESETS,
+  isOfferedPreset,
+  listedPresets,
   presetIdSchema,
   presetTryOutcomeSchema,
   dictationStatusSchema,
@@ -85,6 +94,7 @@ function baseState(): UiState {
     pairing: idleSnapshot(),
     devices: sampleDevices(1_700_000_000),
     hotkey: emptyHotkeyStatus(),
+    recommended_keys: true,
     dictation: idleDictation(),
     audio_cache: { available: true, recordings: [], bytes: 0 },
     history_recent: [],
@@ -534,7 +544,7 @@ describe("dictation contract (docs/dictation.md)", () => {
       insert_check: true,
       result_cards_stay: true,
       follow_edits: false,
-      done_dwell_ms: 2500,
+      done_dwell_ms: 1500,
     });
     // `#[serde(default)]` everywhere: an empty block is the defaults, an empty status the empty one.
     expect(engineSettingsSchema.parse({})).toEqual(defaultEngineSettings());
@@ -593,8 +603,39 @@ describe("dictation contract (docs/dictation.md)", () => {
     expect(uiEventSchema.safeParse({ type: "engines", ...ENGINES }).success).toBe(true);
   });
 
+  it("docs/dictation.md §39.6: a look a later version wrote reads as the default where it is not known, and the rest of the settings stay", () => {
+    const written = {
+      ...defaultSettings(),
+      theme: "dark",
+      overlay_style: {
+        layout: "round",
+        wave: "a_later_one",
+        color: "plaid",
+        surface: 7,
+        size: "large",
+        text: "line",
+        later: true,
+      },
+    };
+    expect(settingsSchema.parse(written)).toMatchObject({
+      theme: "dark",
+      overlay_style: { ...defaultOverlayStyle(), size: "large", text: "line" },
+    });
+    // A waveform this version has not got changes the waveform alone.
+    const known = { ...defaultOverlayStyle(), layout: "panel", color: "#0a84ff" } as const;
+    expect(overlayStyleSchema.parse({ ...known, wave: "a_later_one" })).toEqual(known);
+    // So does a background.
+    const inked = { ...defaultOverlayStyle(), wave: "prism", surface: "ink" } as const;
+    expect(overlayStyleSchema.parse(inked)).toEqual(inked);
+    expect(overlayStyleSchema.parse({ ...inked, surface: "a_later_one" })).toEqual({
+      ...inked,
+      surface: "auto",
+    });
+    expect(OVERLAY_WAVES[0]).toBe(defaultOverlayStyle().wave);
+  });
+
   it("§2: done_dwell_ms takes any whole number a settings file can hold, so one edited by hand still loads", () => {
-    // The core checks a new 插入后提示显示时长 against its range (0.3–10 s), as it checks
+    // The core checks a new 写入后提示显示时长 against its range (0.3–10 s), as it checks
     // recording.max_minutes. A number outside it, edited by hand or written by a later version,
     // must not make `core_state` fail to parse: the window would fall back to placeholder settings.
     expect(engineSettingsSchema.parse({}).done_dwell_ms).toBe(DEFAULT_DONE_DWELL_MS);
@@ -1163,6 +1204,25 @@ describe("scenes and context (docs/dictation.md section 18)", () => {
     expect([named.app?.name, named.scene?.name]).toEqual(["Code", "聊天"]);
     expect(QUERY_COMMANDS).toContain("recent_apps");
   });
+
+  it("an application's icon is a PNG or an SVG in the address itself, nothing that is fetched or another kind of document (section 18.12)", () => {
+    expect(QUERY_COMMANDS).toContain("app_icons");
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const svg = "data:image/svg+xml;base64,PHN2Zy8+";
+    expect(appIconsSchema.parse({ code: png, slack: svg })).toEqual({ code: png, slack: svg });
+    expect(appIconsSchema.parse({})).toEqual({});
+    for (const bad of [
+      "",
+      "https://example.com/icon.png",
+      "data:text/html;base64,PGI+",
+      "data:image/svg+xml,<svg/>",
+      ` ${png}`,
+      0,
+    ])
+      expect(appIconsSchema.safeParse({ code: bad }).success).toBe(false);
+    // On its way: the system has not answered for it yet.
+    expect(appIconsSchema.parse({ code: null })).toEqual({ code: null });
+  });
 });
 
 describe("presets (docs/dictation.md section 21)", () => {
@@ -1178,12 +1238,11 @@ describe("presets (docs/dictation.md section 21)", () => {
     expect(BUILTIN_PRESETS).toEqual([
       "proofread",
       "prompt",
-      "intent",
+      "notes",
+      "formal",
       "chat",
       "translate",
-      "notes",
       "punctuation",
-      "formal",
     ]);
     for (const id of [...BUILTIN_PRESETS, custom.id]) expect(presetIdSchema.parse(id)).toBe(id);
     // The core writes the canonical name only; `default` of the refine styles of old never
@@ -1194,7 +1253,22 @@ describe("presets (docs/dictation.md section 21)", () => {
     expect(engineSettingsSchema.parse(old).refine_preset).toBe("proofread");
   });
 
-  it("carries the custom presets in the state and as an event, and 试一试 answers by id", () => {
+  it("offers four built-in presets, and one no longer offered only while it is in use", () => {
+    const offered = ["proofread", "prompt", "notes", "formal"];
+    expect(OFFERED_PRESETS).toEqual(offered);
+    for (const current of [...offered, custom.id, ""])
+      expect(listedPresets(current)).toEqual(offered);
+    for (const kept of ["chat", "translate", "punctuation"]) {
+      expect(listedPresets(kept)).toEqual([...offered, kept]);
+      // A list that has another one selected than the settings.
+      expect(listedPresets("formal", kept)).toEqual([...offered, kept]);
+      expect(isOfferedPreset(kept)).toBe(false);
+    }
+    expect(isOfferedPreset("notes")).toBe(true);
+    expect(isOfferedPreset(custom.id)).toBe(true);
+  });
+
+  it("carries the custom presets in the state and as an event, and 试运行 answers by id", () => {
     const { presets: _p, ...old } = baseState();
     expect(uiStateSchema.parse(old).presets).toEqual([]);
     const state = uiStateSchema.parse({ ...baseState(), presets: [custom] });
@@ -1210,7 +1284,8 @@ describe("presets (docs/dictation.md section 21)", () => {
     expect(
       presetTryOutcomeSchema.parse({
         status: "failed",
-        reason: "尚未配置 AI 润色服务，无法试运行预设",
+        reason:
+          "尚未配置 AI 服务，无法试运行预设。请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
       }).status,
     ).toBe("failed");
     for (const bad of [
@@ -1264,8 +1339,9 @@ describe("voice edit (section 19)", () => {
   };
 
   it("regression: the take kind rides on the status and the history and an old payload reads as dictation and an edit row carries its record", () => {
-    // The home take of docs/dictation.md §36 is the third kind.
-    expect(TAKE_KINDS).toEqual(["dictation", "edit", "home"]);
+    // The home take of docs/dictation.md §36 is the third kind, the translation and the question
+    // of §39 are the fourth and the fifth.
+    expect(TAKE_KINDS).toEqual(["dictation", "edit", "home", "translate", "ask"]);
     expect(dictationStatusSchema.parse({ session: 1, phase: { phase: "idle" } }).kind).toBe(
       "dictation",
     );
@@ -1451,7 +1527,6 @@ describe("the home take (section 36)", () => {
 
 describe("release facts", () => {
   it("regression: the About pane's license is the one package.json and LICENSE publish", async () => {
-    const { readFileSync } = await import("node:fs");
     const root = new URL("../../../", import.meta.url);
     const pkg: unknown = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
     const license = typeof pkg === "object" && pkg !== null && "license" in pkg ? pkg.license : "";
@@ -1499,5 +1574,20 @@ describe("release facts", () => {
         last: { ...view.last, kind: "daily" },
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("the phone app's page (docs/pairing.md)", () => {
+  it("the address in the QR code is the page the shell opens", () => {
+    const shell = readFileSync(
+      new URL("../../../crates/voltip-core/src/ui.rs", import.meta.url),
+      "utf8",
+    );
+    const site = /GUIDE_SITE: &str = "([^"]+)"/.exec(shell)?.[1];
+    const page = /Self::Phone => \("([^"]+)", "([^"]+)"\)/.exec(shell);
+    expect(page).not.toBeNull();
+    expect(phoneInstallUrl("en")).toBe(`${site}/${page?.[1]}`);
+    expect(phoneInstallUrl("zh-CN")).toBe(`${site}/zh/${page?.[2]}`);
+    expect(phoneInstallUrl("zh-TW")).toBe(`${site}/zh/${page?.[2]}`);
   });
 });

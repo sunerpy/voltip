@@ -8,8 +8,9 @@
   },
   "settings": {
     "schema": 1,
-    "theme": "graphite",
+    "theme": "dawn",
     "follow_system_theme": true,
+    "system_theme_pair": "mint",
     "relay_url": "wss://relay.example.test/ws",
     "relay_enabled": true,
     "hotkey": "Ctrl+Alt+Space",
@@ -46,6 +47,7 @@
       "output_mode": "whole_take",
       "vad_trim": false,
       "chinese_script": "simplified",
+      "output_language": "en",
       "inject": "paste",
       "clipboard_after": "keep",
       "switched_window": "paste_here",
@@ -97,7 +99,12 @@
     "edit_hotkey": "Ctrl+Alt+E",
     "copy_last_hotkey": "Ctrl+Shift+V",
     "home_hotkey": "Ctrl+Alt+H",
+    "ask_hotkey": "Ctrl+Alt+Q",
     "solo_key": "right_ctrl",
+    "translate_combo": "right_shift",
+    "ask_combo": "space",
+    "translate_targets": ["en", "zh", "ja"],
+    "translate_target": "ja",
     "pairing_always_on": true,
     "phone_talk": "tap",
     "history": {
@@ -118,6 +125,14 @@
       "monitor": "\\\\.\\DISPLAY2",
       "x": 2500,
       "y": 9000
+    },
+    "overlay_style": {
+      "layout": "minimal",
+      "wave": "prism",
+      "color": "#0a84ff",
+      "surface": "ink",
+      "size": "small",
+      "text": "line"
     },
     "microphone": "wasapi:{0.0.1.00000000}.{c2}",
     "recording": {
@@ -219,10 +234,13 @@
     "registered": "Ctrl+Alt+Space",
     "pressed": false,
     "capturing": false,
+    "capture_hook": false,
     "backend": "global-shortcut · Windows · RegisterHotKey",
     "edit_registered": "Ctrl+Alt+E",
     "copy_last_registered": "Ctrl+Shift+V",
     "learn_registered": "Ctrl+Alt+L",
+    "translate_registered": "Ctrl+Alt+Y",
+    "ask_registered": "Ctrl+Alt+Q",
     "home_registered": "Ctrl+Alt+H",
     "capabilities": {
       "global": true,
@@ -239,10 +257,23 @@
         "mouse_middle",
         "mouse_back",
         "mouse_forward"
-      ]
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_registered": "right_ctrl",
-    "solo_pressed": false
+    "solo_pressed": false,
+    "cancel_key_active": true
   },
   "dictation": {
     "phase": {
@@ -482,6 +513,7 @@
       {
         "id": "1c2d3e4f-5a6b-4c8e-9f7a-0f3f1a1e8d4b",
         "format": "opus",
+        "kind": "translate",
         "at_ms": 1758700360000,
         "duration_ms": 3725000,
         "bytes": 10057500,
@@ -1813,7 +1845,8 @@
         "output_mode": "streaming_final",
         "language": "en",
         "chinese_script": "as_is",
-        "prompt": "这是代码评审意见：保留代码标识符原样。"
+        "prompt": "这是代码评审意见：保留代码标识符原样。",
+        "output_language": "en"
       },
       "created_at_ms": 1758614200000,
       "updated_at_ms": 1758697000000
@@ -1992,6 +2025,7 @@
         "refine_enabled": true,
         "llm_provider": "builtin",
         "refine_model": "qwen/qwen3.8-27b",
+        "refine_issue": "key_missing",
         "preset": "7e57ab1e-0b0e-4c0d-9e5e-7e57ab1e0b0e",
         "presets": [],
         "dictionary": [],
@@ -2015,6 +2049,7 @@
         "refine_enabled": true,
         "llm_provider": "builtin",
         "refine_model": "qwen/qwen3.8-27b",
+        "refine_issue": "key_missing",
         "preset": "7e57ab1e-0b0e-4c0d-9e5e-7e57ab1e0b0e",
         "presets": [],
         "dictionary": [],
@@ -2038,6 +2073,7 @@
         "refine_enabled": true,
         "llm_provider": "builtin",
         "refine_model": "qwen/qwen3.8-27b",
+        "refine_issue": "key_missing",
         "preset": "7e57ab1e-0b0e-4c0d-9e5e-7e57ab1e0b0e",
         "presets": [],
         "dictionary": [],
@@ -2126,8 +2162,18 @@
     "failure": "rate_limited",
     "at_ms": 1727400000000
   },
+  "refine_retired": {
+    "scenes": 1
+  },
+  "refine_closing": {
+    "closes_on": "2027-01-15",
+    "due": false,
+    "reminder": "dialog"
+  },
+  "recommended_keys": false,
   "usage": {
     "builtin": true,
+    "builtin_refine": true,
     "quota": {
       "mode": "limit",
       "basis": "device",

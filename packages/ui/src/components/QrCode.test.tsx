@@ -18,4 +18,11 @@ describe("QrCode", () => {
     render(<QrCode value="x" />);
     expect(screen.getAllByRole("img")).toHaveLength(2);
   });
+
+  it("regression: is dark on white in every theme, since some cameras do not read a light code on a dark one", () => {
+    render(<QrCode value="x" />);
+    const code = screen.getByRole("img");
+    expect(code.querySelector("rect")).toHaveAttribute("fill", "#fff");
+    expect(code.querySelector("path")).toHaveAttribute("fill", "#000");
+  });
 });

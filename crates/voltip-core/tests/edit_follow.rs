@@ -284,7 +284,7 @@ async fn regression_a_home_take_does_not_end_the_follow() {
     node.feed.field(&pasted(), "", "");
     let entry = node.followed_take().await;
     // `voltip --home-toggle` twice: a home take from listening to Home Assistant's answer.
-    let toggle = || CoreCommand::HotkeyEdge { pressed: true, at_ms: now_ms(), source: EdgeSource::Cli, purpose: TakeKind::Home, chorded: false };
+    let toggle = || CoreCommand::HotkeyEdge { pressed: true, at_ms: now_ms(), source: EdgeSource::Cli, purpose: TakeKind::Home, chorded: false, joined: None };
     node.handle.send(toggle()).await.unwrap();
     node.wait(|e| matches!(e, CoreEvent::Dictation(s) if s.kind == TakeKind::Home && matches!(s.phase, DictationPhase::Listening { .. })).then_some(())).await;
     tokio::time::sleep(Duration::from_millis(60)).await;

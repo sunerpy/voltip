@@ -4,6 +4,7 @@
 
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use voltip_core::{OVERLAY_POSITION_MAX, OverlayPosition};
 
 /// A drag that hears nothing for this long ends by itself, at the place the pill was last moved to:
@@ -18,7 +19,7 @@ pub const DRAG_LIMIT: Duration = Duration::from_secs(60);
 pub const DROPPED_WINS_FOR: Duration = Duration::from_secs(5);
 
 /// A rectangle in physical pixels: origin and size.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rect {
     /// Left edge.
     pub x: i32,

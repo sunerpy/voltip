@@ -3,7 +3,7 @@
 //! command channel. WAL lets it read while the core writes; before the core has created the
 //! database every query answers empty.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use parking_lot::Mutex;
@@ -15,6 +15,7 @@ use uuid::Uuid;
 use super::store::{BUSY_TIMEOUT, NEWEST_FIRST, decode, int};
 use super::{CorrectionVia, HISTORY_DB_FILE_NAME, HistoryEntry, derived};
 use crate::CoreError;
+use crate::dictation::TakeKind;
 use crate::scenes::AppRef;
 use crate::vocabulary::VocabularyHits;
 
@@ -36,6 +37,9 @@ pub struct HistoryQuery {
     /// Entries whose text was not inserted (left on the clipboard, or failed).
     #[serde(default)]
     pub failed: bool,
+    /// Entries of this kind only (docs/dictation.md §39: the translations, the questions).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TakeKind>,
     /// Case-insensitive text the entry contains (the fields the page's search always used).
     #[serde(default)]
     pub query: String,
@@ -108,6 +112,9 @@ pub struct HistoryText {
     pub text: String,
     /// The AI polish made the text (`HistoryEntry.refined`).
     pub refined: bool,
+    /// The polish was asked to write in this language (`HistoryEntry.output_language`,
+    /// docs/dictation.md §21.7): the text is a translation, so its polish teaches nothing.
+    pub translated: bool,
     /// The corrections and rules that fired (`HistoryEntry.vocabulary`; empty when none did).
     pub vocabulary: VocabularyHits,
     /// The whole take as the user corrected it in the application it went to
@@ -207,7 +214,11 @@ impl HistoryReader {
             filter.push_str(" AND starred = 1");
         }
         if query.failed {
-            filter.push_str(" AND outcome <> 'inserted'");
+            filter.push_str(" AND outcome NOT IN ('inserted', 'answered')");
+        }
+        if let Some(kind) = query.kind {
+            filter.push_str(" AND kind = ?");
+            args.push(Value::Text(derived::kind_name(kind).to_owned()));
         }
         if let Some(needle) = derived::search_needle(&query.query) {
             let scenes = derived::additional_scene_matches(&needle);
@@ -300,8 +311,9 @@ impl HistoryReader {
     }
 
     /// The newest `limit` (1..=[`MAX_RECENT_TEXTS`]) recognised takes, newest first: dictations
-    /// only — no voice edits, none of the texts a phone sent as text, which nothing recognised, and
-    /// no imported file (docs/dictation.md §31), which may hold other people's words.
+    /// and translations only — no voice edits, no questions, none of the texts a phone sent as text,
+    /// which nothing recognised, and no imported file (docs/dictation.md §31), which may hold other
+    /// people's words.
     pub fn recent_texts(&self, limit: usize) -> Result<Vec<HistoryText>, CoreError> {
         if !(1..=MAX_RECENT_TEXTS).contains(&limit) {
             return Err(CoreError::Invalid(format!("recent_texts: limit 1–{MAX_RECENT_TEXTS}")));
@@ -310,8 +322,8 @@ impl HistoryReader {
             let mut stmt = conn.prepare(&format!(
                 "SELECT id, at_ms, json_extract(json, '$.raw_text'), json_extract(json, '$.text'), json_extract(json, '$.refined'), \
                  json_extract(json, '$.vocabulary'), json_extract(json, '$.corrected.text'), \
-                 json_extract(json, '$.corrected.via') FROM entries \
-                 WHERE kind = 'dictation' AND COALESCE(json_extract(json, '$.origin.kind'), '') NOT IN ('typed', 'clipboard') \
+                 json_extract(json, '$.corrected.via'), json_extract(json, '$.output_language') FROM entries \
+                 WHERE kind IN ('dictation', 'translate') AND COALESCE(json_extract(json, '$.origin.kind'), '') NOT IN ('typed', 'clipboard') \
                  AND json_extract(json, '$.file') IS NULL {NEWEST_FIRST} LIMIT ?1"
             ))?;
             let rows = stmt.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
@@ -324,11 +336,12 @@ impl HistoryReader {
                     row.get::<_, Option<String>>(5)?,
                     row.get::<_, Option<String>>(6)?,
                     row.get::<_, Option<String>>(7)?,
+                    row.get::<_, Option<String>>(8)?,
                 ))
             })?;
             let mut out = Vec::new();
             for row in rows {
-                let (id, at_ms, raw_text, text, refined, vocabulary, corrected, via) = row?;
+                let (id, at_ms, raw_text, text, refined, vocabulary, corrected, via, output_language) = row?;
                 let Ok(id) = id.parse::<Uuid>() else { continue };
                 out.push(HistoryText {
                     id,
@@ -336,6 +349,7 @@ impl HistoryReader {
                     raw_text: raw_text.unwrap_or_default(),
                     text: text.unwrap_or_default(),
                     refined: refined == Some(1),
+                    translated: output_language.is_some(),
                     vocabulary: vocabulary.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
                     corrected,
                     corrected_via: via.and_then(|v| serde_json::from_value(serde_json::Value::String(v)).ok()),
@@ -415,6 +429,37 @@ impl HistoryReader {
             Ok(out)
         })?;
         Ok(apps.unwrap_or_default())
+    }
+
+    /// Which of `ids` are applications the history saw. Read newest first, up to the last one
+    /// found: the interface asks for the applications of the entries it shows.
+    pub fn known_apps(&self, ids: &HashSet<&str>) -> Result<HashSet<String>, CoreError> {
+        if ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let known = self.read(|conn| {
+            let mut out = HashSet::new();
+            let mut stmt = conn.prepare(&format!("SELECT app_id FROM entries WHERE app_id IS NOT NULL {NEWEST_FIRST}"))?;
+            let mut rows = stmt.query([])?;
+            while out.len() < ids.len() {
+                let Some(row) = rows.next()? else { break };
+                let id = row.get_ref(0)?.as_str()?;
+                if ids.contains(id) && !out.contains(id) {
+                    out.insert(id.to_owned());
+                }
+            }
+            Ok(out)
+        })?;
+        Ok(known.unwrap_or_default())
+    }
+
+    /// Every application the history saw, by id.
+    pub fn app_ids(&self) -> Result<HashSet<String>, CoreError> {
+        let ids = self.read(|conn| {
+            let mut stmt = conn.prepare("SELECT DISTINCT app_id FROM entries WHERE app_id IS NOT NULL")?;
+            stmt.query_map([], |row| row.get(0))?.collect()
+        })?;
+        Ok(ids.unwrap_or_default())
     }
 }
 

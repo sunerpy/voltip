@@ -4,8 +4,9 @@ import {
   createTranslator,
   defaultEngineSettings,
   defaultRecordingSettings,
-  formatCount,
-  formatDuration,
+  periodBoundaries,
+  periodStats,
+  zhT,
 } from "@voltip/shared";
 import {
   MOCK_ASR_MS,
@@ -26,11 +27,11 @@ import {
 } from "@voltip/shared/mock";
 import { MockBackend } from "../test/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { homeStats, statsBoundaries } from "../features/history/stats";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { SETUP_GUIDE_WAIT_MS } from "../app/setup-guide";
 import { renderApp } from "../test/render";
 import { MIC_TEST_MS } from "../features/audio/useMicrophoneTest";
-import { appHue } from "./Home";
+import { appHue } from "../features/apps/AppTile";
 
 /** Fixed pixel panel sizes and two-fixed-column grids are what broke the 1440 / 1920 px windows
  *  (Windows test 2026-09-24). `max-w-[…]` / `min-w-[…]` caps stay allowed: the page root itself is
@@ -44,13 +45,20 @@ function fixedSizeOffenders(root: HTMLElement): string[] {
 }
 
 /** The recent results' layout, which jsdom does not do: one row 60 px, a day heading 28 px, the
- *  rest of the page 500 px. */
+ *  rest of the page 500 px: 440 above the list and 60 under it. */
 const RECENT_ROW = 60;
 const RECENT_HEADING = 28;
 const RECENT_REST = 500;
+const RECENT_TOP = 440;
 
-/** Stubs the scroll area's height and the page's boxes; `resize` sets the area and measures. */
-function recentLayout() {
+/** Stubs the scroll area's height and the page's boxes; `resize` sets the area and measures.
+ *  `aside` is the height of the column of the statistics and the services, beside the list or,
+ *  `stacked`, under it; `gained` is what stretching it to the list's height added. */
+function recentLayout({
+  aside = 0,
+  stacked = false,
+  gained = 0,
+}: { aside?: number; stacked?: boolean; gained?: number } = {}) {
   let area = 0;
   const observers = new Set<() => void>();
   vi.stubGlobal(
@@ -83,17 +91,20 @@ function recentLayout() {
     this: Element,
   ) {
     const el = this as HTMLElement;
-    const height =
-      el.dataset.testid === "page-home"
-        ? RECENT_REST + list()
-        : el.dataset.testid === "home-recent-list"
-          ? list()
-          : el.hasAttribute("data-recent-row")
-            ? RECENT_ROW
-            : el.hasAttribute("data-recent-day")
-              ? RECENT_HEADING
-              : 0;
-    return new DOMRect(0, 0, 1000, height);
+    const under = stacked ? aside : 0;
+    const box = (top: number, height: number) => new DOMRect(0, top, 1000, height);
+    // The page ends 60 px under the longer of the two columns.
+    const beside = stacked ? 0 : RECENT_TOP - 40 + aside + gained;
+    if (el.dataset.testid === "page-home")
+      return box(0, Math.max(RECENT_REST + under + list(), beside + RECENT_REST - RECENT_TOP));
+    if (el.dataset.testid === "home-recent") return box(RECENT_TOP - 40, 40 + list());
+    if (el.dataset.testid === "home-recent-list") return box(RECENT_TOP, list());
+    if (el.dataset.testid === "home-aside")
+      return stacked ? box(RECENT_TOP + list(), aside) : box(RECENT_TOP - 40, aside + gained);
+    if (el.hasAttribute("data-grow"))
+      return box(0, el === document.querySelector("[data-grow]") ? gained : 0);
+    if (el.hasAttribute("data-recent-row")) return box(0, RECENT_ROW);
+    return box(0, el.hasAttribute("data-recent-day") ? RECENT_HEADING : 0);
   });
   return {
     resize(height: number) {
@@ -134,10 +145,29 @@ function liveClock() {
   return { now: () => Date.now() };
 }
 
-/** What the home page shows for the backend's history: the core's answer, turned into tiles. */
-async function homeStatsOf(backend: Backend) {
-  const boundaries = statsBoundaries(Date.now());
-  return homeStats(await backend.historyStats(boundaries), boundaries, Date.now());
+/** The whole history's numbers, as the core counts them and the statistics show them first. */
+async function totalOf(backend: Backend) {
+  const boundaries = periodBoundaries("all", Date.now());
+  return periodStats("all", await backend.historyStats(boundaries), boundaries).total;
+}
+
+/** The page once the core has reported and nothing keeps a take from starting. */
+async function untilReady(): Promise<void> {
+  await waitFor(() => {
+    expect(screen.getByTestId("home-readiness")).toHaveTextContent(/^可以开始听写/);
+  });
+}
+
+/** Opens one of the three services in place and answers its panel. */
+async function openService(user: UserEvent, id: "speech" | "polish" | "microphone") {
+  await user.click(await screen.findByTestId(`home-${id}-open`));
+  return screen.getByTestId(`home-${id}-open-panel`);
+}
+
+/** The menu a row keeps its less frequent actions in. */
+async function rowMenu(user: UserEvent, row: HTMLElement) {
+  await user.click(within(row).getByTestId("home-row-more"));
+  return within(row).getByRole("menu", { name: "更多操作" });
 }
 
 // CI 50765385541: the card rendered before core_state, and firstRow saw no rows.
@@ -161,7 +191,7 @@ function firstRow(rows: readonly HTMLElement[]): HTMLElement {
 }
 
 describe("Home page", () => {
-  it("regression: a recent row copies and pastes without opening it, by mouse and by keyboard", async () => {
+  it("regression: a recent row copies and pastes without opening it, by mouse and by keyboard; a press on the row opens it in place", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -177,19 +207,25 @@ describe("Home page", () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId("page-home")).toBeInTheDocument();
     // Paste into the previous window: the text goes to paste_text, the answer becomes a toast.
-    await user.click(within(row).getByRole("button", { name: "粘贴到上一个窗口" }));
+    const paste = async () =>
+      within(await rowMenu(user, row)).getByRole("menuitem", { name: "粘贴到上一个窗口" });
+    await user.click(await paste());
     expect(backend.pastes).toEqual([newest.text]);
     expect(await screen.findByText("已粘贴到上一个窗口")).toBeInTheDocument();
     expect(screen.getByTestId("page-home")).toBeInTheDocument();
     // The keyboard reaches the button, not the row; a copy instead says why.
     backend.setPasteOutcome({ kind: "copied", reason: "target_changed" });
-    within(row).getByRole("button", { name: "粘贴到上一个窗口" }).focus();
+    (await paste()).focus();
     await user.keyboard("{Enter}");
     expect(await screen.findByText("前台窗口已变化 · 仅复制到剪贴板")).toBeInTheDocument();
     expect(backend.pastes).toHaveLength(2);
-    expect(screen.getByTestId("page-home")).toBeInTheDocument();
-    // The row itself still opens the entry.
+    expect(screen.queryByTestId("home-row-detail")).toBeNull();
+    // The row itself opens the entry, where it stands; from there it leads to the history.
     await user.click(within(row).getByTestId("home-row-open"));
+    expect(within(row).getByTestId("home-row-open")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("home-row-detail")).toBeInTheDocument();
+    expect(screen.getByTestId("page-home")).toBeInTheDocument();
+    await user.click(screen.getByTestId("home-row-history"));
     expect(await screen.findByTestId("page-history")).toBeInTheDocument();
   });
 
@@ -198,13 +234,14 @@ describe("Home page", () => {
     const { backend } = renderApp({ mock: liveClock() });
     const before = backend.peek().history_recent.length;
     const row = firstRow(await recentRows());
-    // Board 01: hidden at rest, shown on hover and on focus within the row.
+    // Hidden at rest, shown on hover and on focus within the row; always where nothing hovers.
     expect(within(row).getByTestId("home-row-actions")).toHaveClass(
       "opacity-0",
       "group-hover:opacity-100",
       "group-focus-within:opacity-100",
+      "pointer-coarse:opacity-100",
     );
-    await user.click(within(row).getByRole("button", { name: "删除" }));
+    await user.click(within(await rowMenu(user, row)).getByRole("menuitem", { name: "删除" }));
     const dialog = await screen.findByRole("dialog", { name: "删除这条记录？" });
     await user.click(within(dialog).getByRole("button", { name: "删除" }));
     await waitFor(() => {
@@ -213,7 +250,7 @@ describe("Home page", () => {
     expect(screen.getByTestId("page-home")).toBeInTheDocument();
   });
 
-  // User request 2026-10-01: on a tall window the rows left a large blank space under the list.
+  // On a tall window the rows left a large blank space under the list.
   it("regression: the recent results fill a tall window with more rows and give them back when the window shrinks", async () => {
     const layout = recentLayout();
     try {
@@ -229,7 +266,7 @@ describe("Home page", () => {
       // Taller than thirty rows need: all thirty, the most the core sends.
       layout.resize(2600);
       expect(rows()).toBe(30);
-      // Back to a short window: the four rows of the board, the page scrolls as before.
+      // Back to a short window: the fewest rows, four, and the page scrolls as before.
       layout.resize(600);
       expect(rows()).toBe(4);
     } finally {
@@ -237,7 +274,84 @@ describe("Home page", () => {
     }
   });
 
-  // User report 2026-10-11: a maximized window flickered for ever. With room for one row more, the
+  // Coming back from another page left four rows and a large blank space under them: the list
+  // measured before the page around it was there, and nothing measured it again.
+  it("regression: the recent results fill the window again after another page and back", async () => {
+    const user = userEvent.setup();
+    const layout = recentLayout();
+    try {
+      const now = new Date(2026, 9, 11, 12).getTime();
+      renderApp({ mock: { now: () => now, history: takes(now, 30) } });
+      const rows = async () =>
+        (await populatedRecentCard()).querySelectorAll("[data-recent-row]").length;
+      await rows();
+      layout.resize(1021);
+      expect(await rows()).toBe(8);
+      await user.click(screen.getByRole("button", { name: /^词典/ }));
+      expect(screen.queryByTestId("home-recent")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "首页" }));
+      expect(await rows()).toBe(8);
+      // And it still follows the window.
+      layout.resize(841);
+      expect(await rows()).toBe(5);
+    } finally {
+      layout.restore();
+    }
+  });
+
+  // Opening a long entry stretched the statistics beside it to the same height, and their chart
+  // with it.
+  it("regression: the column beside the list keeps its height while an entry is open", async () => {
+    const user = userEvent.setup();
+    const layout = recentLayout({ aside: 640 });
+    try {
+      const now = new Date(2026, 9, 11, 12).getTime();
+      renderApp({ mock: { now: () => now, history: takes(now, 30) } });
+      await populatedRecentCard();
+      const aside = screen.getByTestId("home-aside");
+      const held = () => aside.style.getPropertyValue("--held-h");
+      expect(held()).toBe("");
+      const [first, second] = await recentRows();
+      if (first === undefined || second === undefined) throw new Error("rows");
+      await user.click(within(first).getByTestId("home-row-open"));
+      expect(held()).toBe("640px");
+      expect(aside).toHaveClass("@min-[60rem]:self-start");
+      // Another one in its place: still the height from before the first.
+      await user.click(within(second).getByTestId("home-row-open"));
+      expect(held()).toBe("640px");
+      await user.click(within(second).getByTestId("home-row-open"));
+      expect(held()).toBe("");
+      expect(aside).not.toHaveClass("@min-[60rem]:self-start");
+    } finally {
+      layout.restore();
+    }
+  });
+
+  it("in a low window the recent results reach down to the end of the column beside them, and only count the window when it moves under them", async () => {
+    const now = new Date(2026, 9, 11, 12).getTime();
+    for (const [stacked, gained, count] of [
+      // 640 px beside a list that begins 40 px lower: the heading and nine rows end above it.
+      [false, 0, 9],
+      // The columns end on one line. What the other one gained by that is not its own height, or
+      // each row more would make room for the next.
+      [false, 600, 9],
+      // Under the list it takes room away instead: the fewest rows.
+      [true, 0, 4],
+    ] as const) {
+      const layout = recentLayout({ aside: 640, stacked, gained });
+      const { unmount } = renderApp({ mock: { now: () => now, history: takes(now, 30) } });
+      try {
+        const card = await populatedRecentCard();
+        layout.resize(600);
+        expect(card.querySelectorAll("[data-recent-row]")).toHaveLength(count);
+      } finally {
+        unmount();
+        layout.restore();
+      }
+    }
+  });
+
+  // A maximized window flickered for ever. With room for one row more, the
   // 17th row came in and opened 昨天; its heading took the page past the bottom, the row went, the
   // heading with it, and there was room again.
   it("regression: at a day boundary the recent results settle on one count instead of flickering", async () => {
@@ -274,16 +388,19 @@ describe("Home page", () => {
   // The real window under Xvfb (2026-10-01) showed 润色模型「关」 beside a title bar naming the
   // model, and the button's name (AI 润色模型：qwen3.8-27b) did not contain what it showed.
   it("regression: the engine card names the polish model while 润色 is off, as the title bar does, and its button is named by what it shows", async () => {
+    const user = userEvent.setup();
     renderApp({
       mock: { settings: { engines: { ...defaultEngineSettings(), refine_enabled: false } } },
     });
     const model = await screen.findByTestId("home-refine-model");
     expect(model).toHaveTextContent("qwen3.8-27b");
-    expect(model).toHaveAccessibleName("AI 润色模型：qwen3.8-27b");
+    expect(screen.getByTestId("home-polish-state")).toHaveTextContent("已关闭");
+    expect(screen.getByTestId("home-polish-open")).toHaveAccessibleName("AI 润色：已关闭，展开");
+    await user.click(screen.getByRole("button", { name: /^历史记录/ }));
     expect(screen.getByTestId("polish-model")).toHaveTextContent("qwen3.8-27b");
   });
 
-  it("docs/dictation.md section 3.6: the built-in AI polish service's notice leads to AI 模型 and closes", async () => {
+  it("docs/dictation.md section 3.6: the built-in AI polish service's notice leads to 润色与问答模型 and closes", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ mock: liveClock() });
     await screen.findByTestId("home-engine");
@@ -300,7 +417,7 @@ describe("Home page", () => {
       backend.simulateRefineNotice("quota");
     });
     expect(await screen.findByText("内置 AI 润色服务的额度已用完")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "打开 AI 模型" }));
+    await user.click(screen.getByRole("button", { name: "打开 AI 与模型" }));
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
   });
 
@@ -367,83 +484,43 @@ describe("Home page", () => {
     await act(async () => {
       await backend.invoke("dictation_start");
     });
-    await user.click(within(row).getByRole("button", { name: "粘贴到上一个窗口" }));
+    await user.click(
+      within(await rowMenu(user, row)).getByRole("menuitem", { name: "粘贴到上一个窗口" }),
+    );
     expect(await screen.findByText("正在听写 · 请结束后再粘贴")).toBeInTheDocument();
     expect(backend.pastes).toEqual([]);
   });
 
-  it("regression: the ready line says what is ready and reads whole on hover; the model is the engine card's", async () => {
-    // The 1280 px English check (plan 1.2) found 「Microphone, shortcut and recognition ready ·
-    // Qwen3-ASR-1.7B · Built-in…」 cut: the line names no model, the 识别与润色 card does.
+  it("regression: the guide's line reads whole on hover, a screen reader hears what is ready, and the model is the engine card's", async () => {
+    // A ready line that named the model was cut at 1280 px in English (「Microphone, shortcut and
+    // recognition ready · Qwen3-ASR-1.7B · Built-in…」): the guide names no model.
     renderApp({ mock: liveClock() });
-    const phase = await screen.findByTestId("home-phase");
-    await waitFor(() => expect(phase).toHaveTextContent(/^麦克风、快捷键和识别服务已就绪$/));
-    expect(phase).toHaveAttribute("title", "麦克风、快捷键和识别服务已就绪");
-    expect(phase).toHaveClass("truncate");
-    expect(screen.getByTestId("home-readiness")).toHaveClass("min-w-0");
+    await untilReady();
+    expect(screen.getByTestId("home-readiness")).toHaveTextContent(
+      /^可以开始听写 · 麦克风、快捷键和识别服务已就绪$/,
+    );
+    const phase = screen.getByTestId("home-phase");
+    expect(phase).toHaveTextContent(/^松开即结束，文字会写到光标所在的位置。$/);
+    expect(phase).toHaveAttribute("title", phase.textContent);
+    expect(phase).not.toHaveClass("truncate");
     const engine = screen.getByTestId("home-engine");
     expect(within(engine).getByTestId("home-engine-model")).toHaveTextContent("Qwen3-ASR-1.7B");
     expect(within(engine).getByTestId("home-engine-detail")).toHaveTextContent(
-      "内置服务 · 语言 自动",
+      "· 内置服务 · 语言 自动",
     );
   });
 
-  it("regression: the line under the dictation button wraps instead of being cut, and reads whole on hover", async () => {
+  it("regression: the line under the dictation button wraps instead of being cut", async () => {
     // The 1440 px English capture (2026-10-11) cut 「Idle · microphone closed」 to 「Idle · microphone clos…」.
     renderApp({ mock: { settings: { locale: "en" } } });
-    const line = await screen.findByTestId("home-mic-state");
-    await waitFor(() => expect(line).toHaveTextContent("Idle · microphone closed"));
-    expect(line).toHaveAttribute("title", "Idle · microphone closed");
-    expect(line).toHaveClass("line-clamp-2", "text-center");
+    const line = await screen.findByTestId("home-mic-caption");
+    await waitFor(() => expect(line).toHaveTextContent("Click or press Ctrl+Alt+Space"));
+    expect(line).toHaveClass("flex-wrap", "text-center");
     expect(line).not.toHaveClass("truncate");
   });
 
-  it("regression: a stat tile's note reads whole on hover when the default window cuts it", async () => {
-    // The 1152 px check (the default window, plan 1.2): 「Keeps the newest 500」 was cut with no way
-    // to read it.
-    renderApp({ mock: liveClock() });
-    const notes = await screen.findAllByTestId("home-tile-note");
-    expect(notes).toHaveLength(4);
-    for (const note of notes) expect(note).toHaveAttribute("title", note.textContent);
-    // The total tile's note is its character count (docs/dictation.md §4.5).
-    expect(notes[3]).toHaveTextContent(/^[\d,]+ 字$/);
-  });
-
-  it("regression: each stat tile takes its span's hue and the total is the lit ink card", async () => {
-    // User decision 2026-10-10 (Penpot 「Voltip 统计卡」, option C, total ①): today, this week and
-    // this month in the accent, ok and warning hues, the total an ink card lit by the accent; the
-    // themes pick the colours through tokens.css. Board 01 (0.1.1) keeps the hues on 100 px tiles.
-    renderApp({ mock: liveClock() });
-    const values = await screen.findAllByTestId("home-tile-value");
-    expect(values).toHaveLength(4);
-    const tiles = values.map((value) => value.closest('[role="button"]'));
-    expect(tiles.map((tile) => tile?.getAttribute("data-span"))).toEqual([
-      "today",
-      "week",
-      "month",
-      "all",
-    ]);
-    expect(tiles[0]).toHaveClass("stat-tile", "stat-tile-today", "min-h-[100px]");
-    expect(tiles[1]).toHaveClass("stat-tile", "stat-tile-week");
-    expect(tiles[2]).toHaveClass("stat-tile", "stat-tile-month");
-    expect(tiles[3]).toHaveClass("stat-tile-total");
-    expect(tiles[3]).not.toHaveClass("stat-tile");
-    expect(tiles[0]).toHaveAccessibleName(/^今天 节省 /);
-    for (const value of values) expect(value).toHaveClass("text-[26px]", "font-semibold");
-    const icons = screen.getAllByTestId("home-tile-icon");
-    expect(icons.map((icon) => icon.querySelector("svg")?.dataset.icon)).toEqual([
-      "sun",
-      "calendar",
-      "calendarGrid",
-      "clock",
-    ]);
-    for (const count of screen.getAllByTestId("home-tile-count"))
-      expect(count).toHaveTextContent(/^听写 [\d,]+ 次$/);
-    for (const caption of screen.getAllByTestId("home-tile-caption"))
-      expect(caption).toHaveTextContent(/^节省时间[\d,]+ 字$/);
-  });
-
-  it("regression: a recent row's line under the text names the time, the app and each timing once", async () => {
+  it("regression: a recent row names the time and the app, and opened each timing once", async () => {
+    const user = userEvent.setup();
     // 2026-10-11: the first draft of the rows read 「识别 412 ms ms」.
     const now = Date.now();
     renderApp({
@@ -471,31 +548,49 @@ describe("Home page", () => {
       }),
     });
     const row = firstRow(await recentRows());
-    const meta = within(row).getByTestId("home-row-meta");
-    expect(meta).toHaveTextContent(/ · VS Code · 6\.8 s · 识别 412 ms · 润色 210 ms$/);
-    expect(meta.textContent).not.toMatch(/ms ms/);
+    expect(within(row).getByTestId("home-row-app")).toHaveTextContent("VS Code");
     // The app's letter tile, in a hue that stays with the app.
     const tile = within(row).getByTestId("home-app");
     expect(tile).toHaveTextContent("V");
     for (const cls of appHue("com.microsoft.VSCode").split(" ")) expect(tile).toHaveClass(cls);
     expect(appHue("com.microsoft.VSCode")).toBe(appHue("com.microsoft.VSCode"));
-    expect(within(row).getByTestId("home-outcome")).toHaveTextContent("已插入 · 粘贴");
+    // A text that got there needs no word in the row; opened, everything about the take is there.
+    expect(within(row).queryByTestId("home-outcome")).toBeNull();
+    await user.click(within(row).getByTestId("home-row-open"));
+    const meta = screen.getByTestId("home-row-meta");
+    expect(
+      [...meta.querySelectorAll("dt")].map((name) => [
+        name.textContent,
+        name.nextElementSibling?.textContent,
+      ]),
+    ).toEqual([
+      ["来源应用", "VS Code"],
+      ["录音时长", "6.8 s"],
+      ["识别耗时", "412 ms"],
+      ["润色耗时", "210 ms"],
+      ["识别模型", "Qwen3-ASR-1.7B"],
+      ["润色模型", "qwen3.8-27b"],
+      ["结果去向", "已写入 · 粘贴"],
+    ]);
   });
 
-  it("renders the 听写 card, the 识别与润色 card, the tiles and the recent results from the core's state", async () => {
+  it("renders the guide, the services, the statistics and the recent results from the core's state", async () => {
+    const user = userEvent.setup();
     const { backend } = renderApp({ mock: liveClock() });
-    expect(await screen.findByText("可以开始听写")).toBeInTheDocument();
-    expect(screen.getByTestId("home-phase")).toHaveTextContent(/^麦克风、快捷键和识别服务已就绪$/);
-    // Board 01: the chord in keycaps, how it drives a take, and where the text goes.
+    await untilReady();
+    // The chord in keycaps, how it drives a take, and where the text goes.
     expect(screen.getByTestId("home-hotkey")).toHaveAccessibleName("Ctrl Alt Space");
-    expect(screen.getByTestId("home-activation")).toHaveTextContent("按住说话");
-    expect(screen.getByTestId("home-hint")).toHaveTextContent(
-      "松开后，文字插入到当前光标处 · 按 Esc 取消",
+    expect(
+      screen.getByRole("heading", { level: 2, name: /^按住.+Space ?说话$/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("home-phase")).toHaveTextContent(
+      /^松开即结束，文字会写到光标所在的位置。$/,
     );
-    expect(screen.getByTestId("home-mic-state")).toHaveTextContent("空闲 · 未打开麦克风");
-    // The engine card reads state.engines, not a fixture.
+    expect(screen.getByTestId("home-activation")).toHaveTextContent("更改说话方式");
+    expect(screen.getByTestId("home-mic-state")).toHaveTextContent("空闲");
+    // The services read state.engines, not a fixture.
     const engine = screen.getByTestId("home-engine");
-    expect(within(engine).getByText("识别与润色")).toBeInTheDocument();
+    expect(within(engine).getByRole("heading", { name: "当前服务" })).toBeInTheDocument();
     expect(within(engine).getByText("Qwen3-ASR-1.7B")).toBeInTheDocument();
     expect(within(engine).getByText(/内置服务 · 语言 自动/)).toBeInTheDocument();
     expect(within(engine).getByText("qwen3.8-27b")).toBeInTheDocument();
@@ -512,32 +607,20 @@ describe("Home page", () => {
     expect(
       [...document.querySelectorAll("[title]")].map((e) => e.getAttribute("title")).join(" "),
     ).not.toMatch(/voltip\.example/);
-    // The panels the board left out are gone from the page.
     for (const gone of ["home-mic", "home-devices", "home-session", "home-mic-source"])
       expect(screen.queryByTestId(gone)).toBeNull();
     expect(screen.queryByRole("meter", { name: "强度" })).toBeNull();
 
-    // Stats and tiles come from the core's history_stats (the sample rows dated relative to now):
-    // each tile names the time saved, speaking time × 1.9 (docs/dictation.md §4.5).
-    const stats = await homeStatsOf(backend);
-    expect(stats.today.count).toBe(2);
-    const saved = (ms: number) => `节省 ${formatDuration(ms)}`;
-    expect(
-      await screen.findByRole("button", { name: `今天 ${saved(stats.today.savedMs)}` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: `本周 ${saved(stats.week.savedMs)}` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: `本月 ${saved(stats.month.savedMs)}` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: `总计 ${saved(stats.total.savedMs)}` }),
-    ).toBeInTheDocument();
-    // The title bar's line under 首页 counts today and the whole history.
-    expect(await screen.findByTestId("title-bar-summary")).toHaveTextContent(
-      `今天听写 2 次 · 节省 ${formatDuration(stats.today.savedMs)} · 历史记录 ${formatCount(backend.peek().history_total)} 条`,
-    );
+    // The statistics come from the core's history_stats: the whole history first.
+    const total = await totalOf(backend);
+    expect(total.count).toBe(backend.peek().history_total);
+    await waitFor(() => {
+      expect(screen.getByTestId("home-stat-count")).toHaveTextContent(`${total.count} 次`);
+    });
+    await user.click(screen.getByRole("radio", { name: "今日" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("home-stat-count")).toHaveTextContent("2 次");
+    });
     const card = screen.getByTestId("home-recent");
     const rows = await recentRows();
     expect(rows.length).toBeGreaterThanOrEqual(4);
@@ -547,12 +630,12 @@ describe("Home page", () => {
     // A clipboard fallback's chip is the short label; the reason is explained in the history entry.
     expect(within(card).getByText("已复制到剪贴板")).toBeInTheDocument();
     expect(within(card).queryByText(/目标窗口没有焦点/)).toBeNull();
-    // Nothing on the page talks about phases or sample data any more.
-    expect(screen.getByTestId("page-home").textContent).not.toMatch(/第二阶段|示例数据/);
+    // Nothing on the page talks about sample data.
+    expect(screen.getByTestId("page-home").textContent).not.toMatch(/示例数据/);
     expect(screen.queryByTestId("deferred-badge")).toBeNull();
   });
 
-  // 2026-12-21: the home device menu only switched microphones. Changing the
+  // The home device menu only switched microphones. Changing the
   // recording source required a trip to settings even for the very next take.
   it("regression: the home recording switch keeps the other recording preferences", async () => {
     const user = userEvent.setup();
@@ -574,8 +657,12 @@ describe("Home page", () => {
     expect(system).toBeChecked();
     expect(backend.peek().settings.recording).toEqual({ ...recording, source: "system" });
     expect(screen.getByTestId("home-output-device")).toHaveTextContent("Sony WH-1000XM5");
-    expect(screen.queryByTestId("home-mic-test")).toBeNull();
-    expect(screen.getByTestId("home-phase")).toHaveTextContent("系统音频");
+    // Nothing to test without a microphone, and the ready line names what is recorded.
+    const panel = await openService(user, "microphone");
+    expect(within(panel).queryByTestId("home-mic-test")).toBeNull();
+    expect(within(panel).getByTestId("home-output")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByTestId("home-readiness")).toHaveTextContent("系统音频");
     await user.click(mixed);
     expect(mixed).toBeChecked();
     expect(backend.peek().settings.recording).toEqual({ ...recording, source: "mixed" });
@@ -583,17 +670,15 @@ describe("Home page", () => {
     await user.click(screen.getByTestId("home-start"));
     expect(backend.peek().dictation.source).toBe("mixed");
     for (const option of [mic, system, mixed]) expect(option).toBeDisabled();
-    await user.click(mic);
-    expect(backend.peek().settings.recording.source).toBe("mixed");
+    // The take shows what it records, and nothing to switch it with.
+    expect(screen.getByTestId("home-guide")).toHaveAttribute("inert");
+    expect(screen.getByTestId("home-live-source")).toHaveTextContent("麦克风 + 系统音频");
     await act(async () => {
       await backend.invoke("dictation_cancel");
     });
     await user.click(mic);
     expect(backend.peek().settings.recording).toEqual(recording);
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
-    await user.click(screen.getByTestId("home-mic-test"));
-    expect(system).toBeDisabled();
-    await user.click(screen.getByTestId("home-mic-test"));
     expect(system).toBeEnabled();
   });
 
@@ -605,11 +690,12 @@ describe("Home page", () => {
     vi.spyOn(backend, "audioDevices").mockResolvedValue([]);
     const meter = vi.spyOn(backend, "meter");
     renderApp({ backend });
-    expect(await screen.findByTestId("permission-notice")).toBeInTheDocument();
+    const refused = { level: 2, name: "需要麦克风权限" };
+    expect(await screen.findByRole("heading", refused)).toBeInTheDocument();
     expect(screen.getByTestId("home-start")).toBeDisabled();
     const control = within(await screen.findByTestId("home-recording-source"));
     await user.click(control.getByRole("radio", { name: "系统音频" }));
-    expect(screen.queryByTestId("permission-notice")).toBeNull();
+    expect(screen.queryByRole("heading", refused)).toBeNull();
     expect(screen.getByTestId("home-start")).toBeEnabled();
     await user.click(screen.getByTestId("home-start"));
     expect(backend.peek().dictation.source).toBe("system");
@@ -619,7 +705,7 @@ describe("Home page", () => {
     });
     await user.click(control.getByRole("radio", { name: "麦克风 + 系统音频" }));
     expect(screen.getByTestId("home-start")).toBeDisabled();
-    expect(await screen.findByTestId("permission-notice")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", refused)).toBeInTheDocument();
   });
 
   it("keeps an unavailable system source visible and lets the user return to microphone", async () => {
@@ -642,66 +728,80 @@ describe("Home page", () => {
     expect(screen.getByTestId("home-start")).toBeEnabled();
   });
 
-  it("regression: the microphone stays closed while idle; 测试麦克风 meters it for 15 s, a take meters its own recording (user feedback 2026-09-28)", async () => {
+  it("regression: the microphone stays closed while idle; 测试麦克风 meters it for 15 s, a take meters its own recording", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     try {
       const { backend, unmount } = renderApp();
-      expect(await screen.findByText("可以开始听写")).toBeInTheDocument();
+      await untilReady();
       await waitFor(() => {
         expect(screen.getByTestId("home-mic-device")).toHaveTextContent(
           MOCK_AUDIO_DEVICES[0]?.name ?? "",
         );
       });
-      const halo = screen.getByTestId("home-halo");
-      // jsdom 31 serializes scale(0.860) as scale(0.86). Check the exact scale.
-      const haloScale = () => Number(/^scale\(([\d.]+)\)$/.exec(halo.style.transform)?.[1]);
-      // Idle: nothing opens the microphone, the rings rest and the line says why.
+      // Idle: nothing opens the microphone, no rings, and the row says why.
       act(() => {
         vi.advanceTimersByTime(MOCK_METER_INTERVAL_MS * 5);
       });
       expect(backend.activeMeters()).toBe(0);
-      expect(screen.getByTestId("home-mic-state")).toHaveTextContent("空闲 · 未打开麦克风");
-      expect(haloScale()).toBe(0.86);
+      expect(screen.getByTestId("home-mic-state")).toHaveTextContent("空闲");
+      expect(screen.getByTestId("home-start").querySelector("[data-ring]")).toBeNull();
       // No 电平 anywhere.
       expect(screen.getByTestId("page-home").textContent).not.toMatch(/电平/);
-      // 测试麦克风: the meter runs, the rings follow it, and it closes by itself after 15 s.
-      await user.click(screen.getByTestId("home-mic-test"));
+      // 测试麦克风: the meter runs and shows in the panel, and it closes by itself after 15 s.
+      const panel = await openService(user, "microphone");
+      expect(backend.activeMeters()).toBe(0);
+      const test = within(panel).getByTestId("home-mic-test");
+      expect(test).toHaveTextContent("测试麦克风");
+      await user.click(test);
       await waitFor(() => {
         expect(backend.activeMeters()).toBe(1);
       });
       act(() => {
         vi.advanceTimersByTime(MOCK_METER_INTERVAL_MS * 2 + 1);
       });
-      await waitFor(() => {
-        expect(haloScale()).toBeGreaterThan(0.86);
-      });
-      expect(screen.getByTestId("home-mic-state")).toHaveTextContent(/测试中 · 1[45] 秒/);
-      expect(screen.getByTestId("home-mic-test")).toHaveTextContent("停止测试");
+      expect(within(panel).getByTestId("home-mic-strength")).toBeInTheDocument();
+      expect(test).toHaveTextContent(/^停止测试 · 1[45]$/);
       act(() => {
         vi.advanceTimersByTime(MIC_TEST_MS + 500);
       });
       await waitFor(() => {
         expect(backend.activeMeters()).toBe(0);
       });
-      expect(screen.getByTestId("home-mic-state")).toHaveTextContent("空闲 · 未打开麦克风");
-      // 停止测试 ends a run early.
-      await user.click(screen.getByTestId("home-mic-test"));
-      await waitFor(() => {
-        expect(backend.activeMeters()).toBe(1);
-      });
-      await user.click(screen.getByTestId("home-mic-test"));
-      await waitFor(() => {
-        expect(backend.activeMeters()).toBe(0);
-      });
+      expect(test).toHaveTextContent("测试麦克风");
+      expect(within(panel).queryByTestId("home-mic-strength")).toBeNull();
+      // 停止测试 ends a run early, and so does closing the panel.
+      for (const stop of [() => user.click(test), () => user.keyboard("{Escape}")]) {
+        await user.click(test);
+        await waitFor(() => {
+          expect(backend.activeMeters()).toBe(1);
+        });
+        await stop();
+        await waitFor(() => {
+          expect(backend.activeMeters()).toBe(0);
+        });
+      }
       // A take meters its own recording, and the meter closes with it.
-      await user.click(screen.getByRole("button", { name: "开始听写" }));
+      await user.click(screen.getByRole("button", { name: "开始录音" }));
       await waitFor(() => {
         expect(screen.getByTestId("home-mic-state")).toHaveTextContent("录音中");
       });
       expect(backend.activeMeters()).toBe(1);
-      expect(screen.queryByTestId("home-mic-test")).toBeNull();
-      await user.click(screen.getByRole("button", { name: "取消" }));
+      const ring = () =>
+        Number(
+          /scale\(([\d.]+)\)/.exec(
+            screen.getByTestId("home-stop").querySelector<HTMLElement>("[data-ring]")?.style
+              .transform ?? "",
+          )?.[1],
+        );
+      const resting = ring();
+      act(() => {
+        vi.advanceTimersByTime(MOCK_METER_INTERVAL_MS * 3 + 1);
+      });
+      await waitFor(() => {
+        expect(ring()).toBeGreaterThan(resting);
+      });
+      await user.click(screen.getByRole("button", { name: /^取消( ?Esc)?$/ }));
       await waitFor(() => {
         expect(backend.activeMeters()).toBe(0);
       });
@@ -712,46 +812,52 @@ describe("Home page", () => {
     }
   });
 
-  // User request 2026-09-30: the device is switched in place. The device name is the menu; 录音来源
-  // 设置… in it opens 设置 › 录音来源.
-  it("regression: the device name opens the device menu, whose 录音来源设置… opens 设置 › 录音来源, and an unplugged choice is named as such", async () => {
+  // The device is switched in place, in the microphone's panel; 更多设置 in it opens the source's row
+  // in 设置 › 说话.
+  it("regression: the microphone's panel switches the device, 更多设置 opens 设置 › 说话 on the source, and an unplugged choice is named as such", async () => {
     const user = userEvent.setup();
-    renderApp({ mock: { settings: { microphone: "Blue Yeti" } } });
+    const { backend } = renderApp({ mock: { settings: { microphone: "Blue Yeti" } } });
     expect(await screen.findByTestId("home-mic-missing")).toHaveTextContent(
       "所选麦克风未连接 · 使用系统默认",
     );
-    const device = screen.getByTestId("home-mic-device");
-    expect(device).toHaveTextContent(MOCK_AUDIO_DEVICES[0]?.name ?? "");
-    await user.click(device);
-    const menu = screen.getByTestId("home-mic-device-menu");
+    const first = MOCK_AUDIO_DEVICES[0];
+    expect(screen.getByTestId("home-mic-device")).toHaveTextContent(first?.name ?? "");
+    const panel = await openService(user, "microphone");
     // The chosen microphone that is not plugged in: named, checked, not choosable.
-    const missing = within(menu).getByRole("menuitemradio", { name: "Blue Yeti · 未连接" });
+    const missing = await within(panel).findByRole("radio", { name: /^Blue Yeti ?未连接/ });
     expect(missing).toHaveAttribute("aria-checked", "true");
     expect(missing).toBeDisabled();
-    await user.click(within(menu).getByRole("menuitem", { name: "录音来源设置…" }));
+    await user.click(await within(panel).findByRole("radio", { name: "Fifine K669" }));
+    expect(backend.peek().settings.microphone).toBe(first?.id);
+    await waitFor(() => {
+      expect(screen.queryByTestId("home-mic-missing")).toBeNull();
+    });
+    await user.click(within(panel).getByTestId("home-microphone-more"));
     const dialog = await screen.findByRole("dialog", { name: "设置" });
-    expect(
-      within(dialog).getByRole("tab", { name: "录音来源", selected: true }),
-    ).toBeInTheDocument();
-    expect(within(dialog).getByTestId("microphone-pane")).toBeInTheDocument();
+    expect(within(dialog).getByRole("tab", { name: "说话", selected: true })).toBeInTheDocument();
+    const row = dialog.querySelector<HTMLElement>('[data-setting="source"]');
+    expect(row).toBeInTheDocument();
+    await waitFor(() => {
+      expect(row).toContainElement(document.activeElement as HTMLElement | null);
+    });
   });
 
-  it("regression: 开始听写 starts a real session and shows the phase; 停止 finishes with the inserted text", async () => {
+  it("regression: the microphone button starts a real session and shows the phase, and finishes it with the inserted text", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     try {
       const { backend } = renderApp({ mock: liveClock() });
-      await screen.findByText("可以开始听写");
+      await untilReady();
       const before = backend.peek().history_recent.length;
-      const start = screen.getByRole("button", { name: "开始听写" });
+      const start = screen.getByRole("button", { name: "开始录音" });
       expect(start).toBeEnabled();
       expect(start).not.toHaveAttribute("title");
       await user.click(start);
       expect(backend.peek().dictation.phase.phase).toBe("listening");
-      expect(screen.getByText("正在听写")).toBeInTheDocument();
+      expect(screen.getByTestId("home-readiness")).toHaveTextContent("正在听写");
       expect(screen.getByTestId("home-phase")).toHaveTextContent(/正在录音… 00:0\d/);
-      expect(screen.queryByRole("button", { name: "开始听写" })).toBeNull();
-      // The line under the button names the recording.
+      expect(screen.queryByRole("button", { name: "开始录音" })).toBeNull();
+      // The microphone's row names the recording.
       await waitFor(() => {
         expect(screen.getByTestId("home-mic-state")).toHaveTextContent("录音中");
       });
@@ -761,37 +867,33 @@ describe("Home page", () => {
         await vi.advanceTimersByTimeAsync(3000 + MOCK_MIC_READY_MS);
       });
       expect(screen.getByTestId("home-phase")).toHaveTextContent(/正在录音… 00:02/);
-      await user.click(screen.getByRole("button", { name: "停止" }));
+      await user.click(screen.getByRole("button", { name: "结束录音" }));
       expect(backend.peek().dictation.phase).toMatchObject({
         phase: "processing",
         stage: "transcribing",
       });
-      expect(screen.getByText("正在处理")).toBeInTheDocument();
-      expect(screen.getByTestId("home-phase")).toHaveTextContent("识别中…");
-      expect(screen.getByRole("button", { name: "处理中…" })).toBeDisabled();
+      expect(screen.getByTestId("home-readiness")).toHaveTextContent("正在处理");
+      expect(screen.getByTestId("home-phase")).toHaveTextContent("正在识别…");
+      expect(screen.getByRole("button", { name: "正在识别" })).toBeDisabled();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
       });
-      expect(screen.getByTestId("home-phase")).toHaveTextContent("润色中…");
+      expect(screen.getByTestId("home-phase")).toHaveTextContent("正在润色…");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS);
       });
       expect(screen.getByTestId("home-phase")).toHaveTextContent(
-        `已插入 ${MOCK_DICTATION_TEXT.length} 字 · 粘贴 · 已润色`,
+        `已写入 ${MOCK_DICTATION_TEXT.length} 字 · 已润色`,
       );
-      // The result landed in history: the list, the tiles and the sidebar count all moved.
+      expect(screen.getByRole("button", { name: "已完成，再次录音" })).toBeEnabled();
+      // The result landed in history: the list, the statistics and the sidebar count all moved.
       expect(backend.peek().history_recent).toHaveLength(before + 1);
       expect(firstRow(await recentRows())).toHaveTextContent(MOCK_DICTATION_TEXT);
-      const after = await homeStatsOf(backend);
-      expect([after.today.count, after.total.count]).toEqual([3, before + 1]);
-      expect(
-        await screen.findByRole("button", {
-          name: `今天 节省 ${formatDuration(after.today.savedMs)}`,
-        }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: `总计 节省 ${formatDuration(after.total.savedMs)}` }),
-      ).toBeInTheDocument();
+      const after = await totalOf(backend);
+      expect(after.count).toBe(before + 1);
+      await waitFor(() => {
+        expect(screen.getByTestId("home-stat-count")).toHaveTextContent(`${before + 1} 次`);
+      });
       expect(
         within(screen.getByRole("navigation")).getByText(String(before + 1)),
       ).toBeInTheDocument();
@@ -799,8 +901,8 @@ describe("Home page", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
       });
-      expect(screen.getByText("可以开始听写")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "开始听写" })).toBeEnabled();
+      await untilReady();
+      expect(screen.getByRole("button", { name: "开始录音" })).toBeEnabled();
       expect(screen.queryByText(/已开始听写/)).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -811,7 +913,7 @@ describe("Home page", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const { backend } = renderApp({ mock: liveClock() });
-      await screen.findByText("可以开始听写");
+      await untilReady();
       backend.setSelection("大家好，会议改到周四十点哈");
       const editEdge = async (pressed: boolean) => {
         await act(async () => {
@@ -824,28 +926,30 @@ describe("Home page", () => {
         await vi.advanceTimersByTimeAsync(MOCK_COPY_MS + MOCK_MIC_READY_MS + 1000);
       });
       await editEdge(false);
-      expect(screen.getByTestId("home-phase")).toHaveTextContent("识别中…");
+      expect(screen.getByTestId("home-phase")).toHaveTextContent("正在识别…");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
       });
-      expect(screen.getByTestId("home-phase")).toHaveTextContent("改写中…");
+      expect(screen.getByTestId("home-phase")).toHaveTextContent("正在改写…");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS + MOCK_FINALIZE_MS);
       });
       expect(screen.getByTestId("home-phase")).toHaveTextContent(
-        `已替换 ${Array.from(MOCK_EDIT_TEXT).length} 字 · 粘贴`,
+        `已替换 ${Array.from(MOCK_EDIT_TEXT).length} 字`,
       );
       const rows = await recentRows();
       const newest = firstRow(rows);
       expect(newest).toHaveTextContent(MOCK_EDIT_TEXT);
-      expect(within(newest).getByTestId("home-edit-badge")).toHaveTextContent("编辑");
-      expect(
-        within(screen.getByTestId("home-recent")).getAllByTestId("home-edit-badge"),
-      ).toHaveLength(1);
+      const kinds = () =>
+        within(screen.getByTestId("home-recent"))
+          .getAllByTestId("home-kind")
+          .map((kind) => kind.dataset.kind);
+      expect(within(newest).getByRole("img", { name: "编辑" })).toBeInTheDocument();
+      expect(kinds().filter((kind) => kind === "edit")).toHaveLength(1);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
       });
-      expect(screen.getByText("可以开始听写")).toBeInTheDocument();
+      await untilReady();
     } finally {
       vi.useRealTimers();
     }
@@ -861,7 +965,7 @@ describe("Home page", () => {
           home: { tokenSaved: true },
         },
       });
-      await screen.findByText("可以开始听写");
+      await untilReady();
       const before = backend.peek().history_recent.length;
       const homeEdge = async (pressed: boolean) => {
         await act(async () => {
@@ -883,7 +987,7 @@ describe("Home page", () => {
       });
       const phase = screen.getByTestId("home-phase");
       expect(phase).toHaveTextContent("已打开客厅的灯 · 成功：客厅、吸顶灯");
-      expect(phase).not.toHaveClass("text-danger");
+      expect(phase).not.toHaveClass("text-fn-warn-text");
       expect(backend.peek().history_recent).toHaveLength(before);
       // An answer Home Assistant did not carry out reads in the danger colour.
       backend.setHome({
@@ -903,7 +1007,7 @@ describe("Home page", () => {
       expect(screen.getByTestId("home-phase")).toHaveTextContent(
         "已打开客厅的灯 · 未成功：客厅、吸顶灯",
       );
-      expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
+      expect(screen.getByTestId("home-phase")).toHaveClass("text-fn-warn-text");
     } finally {
       vi.useRealTimers();
     }
@@ -914,28 +1018,28 @@ describe("Home page", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     try {
       const { backend } = renderApp({ mock: liveClock() });
-      await screen.findByText("可以开始听写");
+      await untilReady();
       const before = backend.peek().history_recent.length;
-      await user.click(screen.getByRole("button", { name: "开始听写" }));
-      await user.click(screen.getByRole("button", { name: "取消" }));
+      await user.click(screen.getByRole("button", { name: "开始录音" }));
+      await user.click(screen.getByRole("button", { name: /^取消( ?Esc)?$/ }));
       expect(backend.peek().dictation.phase).toEqual({ phase: "cancelled", injected_chars: 0 });
       expect(screen.getByTestId("home-phase")).toHaveTextContent("已取消");
       expect(backend.peek().history_recent).toHaveLength(before);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(MOCK_DICTATION_DWELL_MS);
       });
-      await user.click(screen.getByRole("button", { name: "开始听写" }));
+      await user.click(screen.getByRole("button", { name: "开始录音" }));
       act(() => {
         backend.simulateDictationFailed("没有听到声音");
       });
       expect(screen.getByTestId("home-phase")).toHaveTextContent("失败 · 没有听到声音");
-      expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
+      expect(screen.getByTestId("home-phase")).toHaveClass("text-fn-warn-text");
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("regression: in 边说边识别 and 边说边输入 the engine card's note says the rest is recognised whole after the release, not that the text is unaffected (docs/dictation.md §12)", async () => {
+  it("regression: in 边说边识别 and 边说边输入 the take's note says the rest is recognised whole after the release, not that the text is unaffected (docs/dictation.md §12)", async () => {
     // The review of 边说边输入 on realtime models, 2026-11-23: a streaming take's live session
     // writes its text, so when it stops the text is not unaffected: the rest is recognised whole
     // once the key is released (`LiveText.streaming`).
@@ -952,15 +1056,15 @@ describe("Home page", () => {
         },
       });
       const { unmount } = renderApp({ backend });
-      const engine = await screen.findByTestId("home-engine");
+      await screen.findByTestId("home-engine");
       await act(async () => {
         await backend.invoke("dictation_start");
       });
       act(() => {
         backend.simulateLiveDegraded("live tap overrun");
       });
-      expect(await within(engine).findByTestId("home-live-degraded")).toHaveTextContent(
-        "实时识别已中断 · 松开后改用整段识别补齐",
+      expect(await screen.findByTestId("home-live-degraded")).toHaveTextContent(
+        "实时识别已中断 · 录音结束后改用整段识别补齐",
       );
       await act(async () => {
         await backend.invoke("dictation_cancel");
@@ -1002,7 +1106,7 @@ describe("Home page", () => {
     act(() => {
       backend.simulateLiveDegraded("live tap overrun: the decoder fell behind the microphone");
     });
-    const note = within(engine).getByTestId("home-live-degraded");
+    const note = screen.getByTestId("home-live-degraded");
     expect(note).toHaveTextContent("实时预览已中断 · 最终文本不受影响");
     expect(note).toHaveAttribute(
       "title",
@@ -1055,8 +1159,9 @@ describe("Home page", () => {
     expect(screen.getByTestId("page-home").textContent).not.toContain("Ctrl Alt Space");
   });
 
-  // Windows 0.3.3 stayed at 「语音模型尚未就绪 · 正在启动」. Reproduce a refused first
-  // core_state read, then let the full state arrive with the real provider issue.
+  // Windows 0.3.3 stayed at 「语音模型尚未就绪 · 正在启动」. Reproduce a first core_state read that
+  // takes longer than the window waits for it (`SETUP_GUIDE_WAIT_MS`) and is refused then; let the
+  // full state arrive after that, with the real provider issue.
   it.each([
     ["zh-CN", "暂时无法读取语音模型状态，正在重试…"],
     ["zh-TW", "暫時無法讀取語音模型狀態，正在重試…"],
@@ -1068,12 +1173,25 @@ describe("Home page", () => {
       const backend = new MockBackend({
         settings: { engines: { ...defaultEngineSettings(), asr_provider: "groq" } },
       });
-      vi.spyOn(backend, "getState").mockRejectedValue(
-        new Error("/private/config: sensitive-detail"),
+      let refuse: (reason: Error) => void = () => undefined;
+      vi.spyOn(backend, "getState").mockReturnValue(
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
       );
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
       const { container } = renderApp({ backend, systemLanguage: locale });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(SETUP_GUIDE_WAIT_MS);
+      });
       const phase = screen.getByTestId("home-phase");
       expect(phase).toHaveTextContent(t("home.blocked.waitingCore"));
+      act(() => {
+        refuse(new Error("/private/config: sensitive-detail"));
+      });
       await waitFor(() => expect(phase).toHaveTextContent(retrying));
       expect(phase).toHaveAttribute("title", retrying);
       expect(screen.getByTestId("home-start")).toHaveAttribute("title", retrying);
@@ -1096,40 +1214,67 @@ describe("Home page", () => {
         },
       }),
     });
-    expect(await screen.findByText("还不能开始听写")).toBeInTheDocument();
-    const start = screen.getByRole("button", { name: "开始听写" });
+    expect(await screen.findByRole("heading", { name: "还不能开始听写" })).toBeInTheDocument();
+    const start = screen.getByRole("button", { name: "开始录音" });
     expect(start).toBeDisabled();
     // The reason follows `state.engines`, which the backend reports asynchronously after the first
     // paint (until then the button says the core is still being awaited): wait for it explicitly.
     await waitFor(() => {
       expect(start).toHaveAttribute(
         "title",
-        "语音识别服务商不可用：缺少密钥 · 请在「语音模型」页配置",
+        "语音识别服务商不可用：缺少密钥 · 请在「AI 与模型」的「语音模型」页配置",
       );
     });
     expect(screen.getByTestId("home-phase")).toHaveTextContent("缺少密钥");
-    expect(screen.getByTestId("home-phase")).toHaveClass("text-danger");
-    expect(screen.getByRole("button", { name: "今天 节省 0 秒" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "总计 节省 0 秒" })).toBeInTheDocument();
+    expect(screen.getByTestId("home-phase")).toHaveClass("text-fn-warn-text");
+    // Nothing on the card invites a take that cannot start, and the service that is at fault says so.
+    expect(screen.getByTestId("home-mic-caption")).toHaveTextContent("暂不可用");
+    for (const mode of ["talk", "translate", "ask"])
+      expect(screen.getByTestId(`home-mode-${mode}`)).toHaveAttribute("data-idle", "true");
+    const speech = within(screen.getByTestId("home-speech"));
+    expect(speech.getByTestId("home-engine-missing")).toHaveTextContent("缺少密钥");
+    expect(
+      speech.getByTestId("home-engine-missing").querySelector("[data-tone='warn']"),
+    ).not.toBeNull();
+    expect(await screen.findByTestId("home-stats-empty")).toHaveTextContent("暂无记录");
     expect(screen.getByTestId("home-recent").querySelectorAll("[data-recent-row]")).toHaveLength(0);
-    expect(screen.getByText("暂无听写结果")).toBeInTheDocument();
-    expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即插入")).toBeInTheDocument();
+    expect(within(screen.getByTestId("home-recent")).getByText("暂无记录")).toBeInTheDocument();
+    expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即写入")).toBeInTheDocument();
     expect(await screen.findByText("Fifine K669 USB Microphone")).toBeInTheDocument();
   });
 
-  it("regression: the activation chip, the hint and the empty-state hint follow settings.activation (docs/dictation.md §13)", async () => {
+  it("regression: a service without its key is one press from the form that asks for it", async () => {
+    const user = userEvent.setup();
+    const settings = { engines: { ...defaultEngineSettings(), asr_provider: "groq" as const } };
+    const { unmount } = renderApp({ mock: { settings } });
+    await user.click(await screen.findByRole("button", { name: "填写密钥" }));
+    expect(await screen.findByTestId("provider-asr-groq-detail")).toBeInTheDocument();
+    unmount();
+    // The page with every service is still there to choose another one.
+    const second = renderApp({ mock: { settings } });
+    await user.click(await screen.findByRole("button", { name: "打开「语音模型」" }));
+    expect(await screen.findByTestId("speech-pane")).toBeInTheDocument();
+    expect(screen.queryByTestId("provider-asr-groq-detail")).toBeNull();
+    second.unmount();
+    // A model on this computer that is not there is downloaded in its own drawer.
+    renderApp({
+      mock: { settings: { engines: { ...defaultEngineSettings(), asr_provider: "local" } } },
+    });
+    await user.click(await screen.findByRole("button", { name: "下载模型" }));
+    expect(await screen.findByTestId("provider-asr-local-detail")).toBeInTheDocument();
+  });
+
+  it("regression: the title, the line under it and the empty-state hint follow settings.activation (docs/dictation.md §13)", async () => {
     const { backend } = renderApp({
       mock: { history: [], settings: { activation: "toggle" } },
     });
-    expect(
-      await screen.findByRole("button", { name: "按一下开始 · 再按结束" }),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("home-hint")).toHaveTextContent(
-      "再按一次结束，文字插入到当前光标处 · 按 Esc 取消",
-    );
+    await untilReady();
+    const title = () => screen.getByTestId("home-guide").querySelector("h2")?.textContent;
+    const hint = screen.getByTestId("home-phase");
+    expect(title()).toBe("按一下 Ctrl+Alt+Space 开始说话");
+    expect(hint).toHaveTextContent("再按一下结束，文字会写到光标所在的位置。");
     expect(screen.getByText("按一下 Ctrl Alt Space 开始，再按一下结束")).toBeInTheDocument();
-    expect(screen.queryByText("按住说话")).toBeNull();
-    // The core switches the mode (settings event): chip and hints follow at once.
+    // The core switches the mode (settings event): title and hints follow at once.
     act(() => {
       backend.publish({
         type: "settings",
@@ -1137,27 +1282,27 @@ describe("Home page", () => {
         activation: "hold_or_toggle",
       });
     });
-    expect(await screen.findByRole("button", { name: "按住说话 · 短按锁定" })).toBeInTheDocument();
-    expect(screen.getByTestId("home-hint")).toHaveTextContent(
-      "松开即结束，短按锁定继续录音 · 文字插入到当前光标处",
+    await waitFor(() => expect(title()).toBe("按住 Ctrl+Alt+Space 说话"));
+    expect(hint).toHaveTextContent(
+      "松开即结束；短按可锁定录音，再按一下结束。文字会写到光标所在的位置。",
     );
     expect(screen.getByText("按住 Ctrl Alt Space 说话，短按锁定")).toBeInTheDocument();
     act(() => {
       backend.publish({ type: "settings", ...backend.peek().settings, activation: "hold" });
     });
-    expect(await screen.findByRole("button", { name: "按住说话" })).toBeInTheDocument();
-    expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即插入")).toBeInTheDocument();
+    await waitFor(() => expect(hint).toHaveTextContent(/^松开即结束，文字会写到/));
+    expect(screen.getByText("按住 Ctrl Alt Space 说一句，松开即写入")).toBeInTheDocument();
   });
 
-  it("the hint says the text is only copied when the output mode is the clipboard", async () => {
+  it("the guide says the text is only copied when the output mode is the clipboard", async () => {
     renderApp({
       mock: {
         settings: { engines: { ...defaultEngineSettings(), inject: "clipboard_only" } },
       },
     });
     await waitFor(() => {
-      expect(screen.getByTestId("home-hint")).toHaveTextContent(
-        "松开后，文字复制到剪贴板 · 按 Esc 取消",
+      expect(screen.getByTestId("home-phase")).toHaveTextContent(
+        "松开即结束，文字会复制到剪贴板。",
       );
     });
   });
@@ -1172,19 +1317,47 @@ describe("Home page", () => {
     ).toBeNull();
   });
 
+  // Measured at 1280 × 900: the page was 881 px high in the 852 px under the strip and scrolled.
+  it("regression: in a low window the cards stand closer, and the compact density keeps its own padding", async () => {
+    const was = window.innerHeight;
+    const at = async (height: number) => {
+      window.innerHeight = height;
+      const { unmount } = renderApp();
+      const page = await screen.findByTestId("page-home");
+      const look = {
+        low: page.classList.contains("gap-3") && page.classList.contains("pb-3"),
+        padding: page.classList.contains("[--card-pad:18px]"),
+        aside: screen.getByTestId("home-aside").classList.contains("gap-3"),
+      };
+      unmount();
+      return look;
+    };
+    try {
+      expect(await at(1000)).toEqual({ low: false, padding: false, aside: false });
+      expect(await at(900)).toEqual({ low: true, padding: true, aside: true });
+      localStorage.setItem("voltip.appearance", JSON.stringify({ density: "compact" }));
+      expect(await at(900)).toEqual({ low: true, padding: false, aside: true });
+    } finally {
+      localStorage.removeItem("voltip.appearance");
+      window.innerHeight = was;
+    }
+  });
+
   it("regression: home is fluid (no fixed-width panels)", async () => {
     renderApp();
     const page = await screen.findByTestId("page-home");
     expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1600px]", "p-6");
+    // With few entries the two columns still end where the window does.
+    expect(page).toHaveClass("min-h-full");
     expect(fixedSizeOffenders(page)).toEqual([]);
     for (const grid of page.querySelectorAll<HTMLElement>(".grid"))
       expect(grid.className).not.toMatch(/(?:^|\s)(?:lg:|xl:)?grid-cols-\[[^\]]*\d+px/);
   });
 
-  it("the AI 润色 toggle writes settings_set_engines and the card follows the core", async () => {
+  it("the AI 润色 toggle writes settings_patch_engines and the card follows the core", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp();
-    await screen.findByText("可以开始听写");
+    await untilReady();
     const card = screen.getByTestId("home-engine");
     await user.click(within(card).getByRole("switch", { name: /AI 润色 开/ }));
     await waitFor(() => {
@@ -1194,15 +1367,25 @@ describe("Home page", () => {
     expect(within(card).getByRole("switch", { name: "AI 润色 关" })).not.toBeChecked();
     // Off, no text leaves for clean-up, and the card no longer says it does.
     expect(screen.queryByTestId("home-privacy")).toBeNull();
-    // The 润色模型 menu keeps naming the model (it is the menu that switches it).
+    // The row keeps naming the model.
     expect(within(card).getByTestId("home-refine-model")).toHaveTextContent("qwen3.8-27b");
-    // 配置 opens the 语音模型 page (a page of the main layout since 2026-09-28).
-    await user.click(within(card).getByTestId("home-configure"));
+    // 已关闭 beside it, and nothing asks for the polish back.
+    expect(within(card).getByTestId("home-polish-state")).toHaveTextContent("已关闭");
+    expect(within(card).queryByTestId("home-polish-setup")).toBeNull();
+    // Each panel's 更多设置 opens its own page.
+    await user.click(
+      within(await openService(user, "polish")).getByRole("button", { name: "更多设置" }),
+    );
+    expect(await screen.findByTestId("page-ai")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^首页$/ }));
+    await user.click(
+      within(await openService(user, "speech")).getByRole("button", { name: "更多设置" }),
+    );
     expect(await screen.findByTestId("page-speech")).toBeInTheDocument();
     expect(screen.getByTestId("speech-pane")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     await user.click(screen.getByRole("button", { name: /^首页$/ }));
-    await user.click(screen.getByRole("button", { name: "查看全部 →" }));
+    await user.click(screen.getByRole("button", { name: "全部历史" }));
     expect(screen.getByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();
   });
 
@@ -1216,31 +1399,21 @@ describe("Home page", () => {
       updated_at_ms: 1,
     };
     const { backend } = renderApp({ mock: { presets: [weekly] } });
-    await screen.findByText("可以开始听写");
+    await untilReady();
     const card = screen.getByTestId("home-engine");
     expect(within(card).getByTestId("home-engine-preset")).toHaveTextContent("校对");
-    await user.click(within(card).getByRole("button", { name: "AI 预设：校对" }));
-    const menu = within(card).getByRole("menu", { name: "AI 预设" });
+    await user.click(within(card).getByRole("button", { name: "润色预设：校对" }));
+    const menu = within(card).getByRole("menu", { name: "润色预设" });
     expect(
       within(menu)
         .getAllByRole("menuitemradio")
         .map((i) => i.textContent),
-    ).toEqual([
-      "校对",
-      "提示词优化",
-      "意图整理",
-      "口语聊天",
-      "中英互译",
-      "要点纪要",
-      "只加标点",
-      "书面语",
-      "周报",
-    ]);
+    ).toEqual(["校对", "提示词优化", "要点整理", "书面语", "周报"]);
     await user.click(within(menu).getByRole("menuitemradio", { name: "周报" }));
     await waitFor(() => {
       expect(backend.peek().settings.engines.refine_preset).toBe(weekly.id);
     });
-    expect(within(card).getByRole("button", { name: "AI 预设：周报" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "润色预设：周报" })).toBeInTheDocument();
     expect(within(card).getByTestId("home-engine-preset")).toHaveTextContent("周报");
     expect(within(card).getByTestId("home-engine-preset")).toHaveAttribute("data-user-text");
     // With AI polish off the menu stays and says so on hover.
@@ -1248,61 +1421,54 @@ describe("Home page", () => {
     await waitFor(() => {
       expect(backend.peek().engines.refine_enabled).toBe(false);
     });
-    expect(within(card).getByRole("button", { name: "AI 预设：周报" })).toHaveAttribute(
+    expect(within(card).getByRole("button", { name: "润色预设：周报" })).toHaveAttribute(
       "title",
       "AI 润色 关",
     );
-    // 管理预设… opens the presets of the AI 模型 page.
-    await user.click(within(card).getByRole("button", { name: "AI 预设：周报" }));
+    // 管理预设… opens the presets of the 润色与问答模型 page.
+    await user.click(within(card).getByRole("button", { name: "润色预设：周报" }));
     await user.click(within(card).getByRole("menuitem", { name: "管理预设…" }));
     expect(await screen.findByTestId("presets-section")).toBeInTheDocument();
   });
 
-  it("stat tiles, the activation chip, the model menu and recent rows navigate on every platform", async () => {
+  it("the statistics, the way of talking, the speech panel and recent rows navigate on every platform", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({
+    renderApp({
       backend: new MockBackend({
         identity: { ...phoneIdentity(), platform: "macos" },
         now: () => Date.now(),
       }),
     });
-    await screen.findByText("可以开始听写");
-    expect(screen.getByRole("button", { name: "开始听写" })).toBeEnabled();
-    const stats = await homeStatsOf(backend);
-    const saved = (ms: number) => `节省 ${formatDuration(ms)}`;
-    await user.click(
-      await screen.findByRole("button", { name: `本周 ${saved(stats.week.savedMs)}` }),
-    );
+    await untilReady();
+    expect(screen.getByRole("button", { name: "开始录音" })).toBeEnabled();
+    const count = async () => (await screen.findByTestId("home-stat-count")).closest("button");
+    await user.click((await count()) ?? document.body);
     expect(screen.getByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /首页/ }));
-    // Settings open as a modal over the page (Shell); 按住说话 lands on the 快捷键 group.
-    await user.click(screen.getByRole("button", { name: "按住说话" }));
+    // Settings open as a modal over the page (Shell); 更改说话方式 lands on 说话.
+    await user.click(screen.getByTestId("home-activation"));
     const settings = screen.getByRole("dialog", { name: "设置" });
-    expect(within(settings).getByRole("tab", { name: /快捷键/ })).toHaveAttribute(
+    expect(within(settings).getByRole("tab", { name: "说话" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
-    // The model is a menu (user request 2026-09-30): its 管理语音模型… leads to the page.
-    const model = screen.getByTestId("home-engine-model");
-    expect(model).toHaveAccessibleName("语音模型：Qwen3-ASR-1.7B");
-    await user.click(model);
-    await user.click(
-      within(screen.getByTestId("home-engine-model-menu")).getByRole("menuitem", {
-        name: "管理语音模型…",
-      }),
+    // The speech service opens in place, named by what it runs on; 更多设置 leads to the page.
+    expect(screen.getByTestId("home-speech-open")).toHaveAccessibleName(
+      "语音识别：Qwen3-ASR-1.7B，展开",
     );
+    await user.click(within(await openService(user, "speech")).getByTestId("home-speech-more"));
     expect(await screen.findByTestId("page-speech")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^首页$/ }));
-    const tile = await screen.findByRole("button", { name: `本月 ${saved(stats.month.savedMs)}` });
-    tile.focus();
+    (await count())?.focus();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /首页/ }));
     const latency = (await recentRows()).find((r) => /latency report/.test(r.textContent ?? ""));
     if (latency === undefined) throw new Error("fixture");
     await user.click(within(latency).getByTestId("home-row-open"));
+    await user.click(await screen.findByTestId("home-row-history"));
     expect(screen.getByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();
     // The recent row's id pre-selects it in the history detail.
     expect(screen.getByTestId("entry-text")).toHaveTextContent(/attach the latency report/);
@@ -1310,19 +1476,28 @@ describe("Home page", () => {
 });
 
 describe("Home page · time saved (docs/dictation.md section 4.5)", () => {
-  it("explains the 1.9 factor and its source in the 依据 popover beside the title bar's summary", async () => {
+  it("explains the 1.9 factor and its source in the 计算依据 popover beside the time saved", async () => {
     const user = userEvent.setup();
     renderApp();
-    await screen.findByText("可以开始听写");
-    const basis = screen.getByRole("button", { name: "节省时间的依据" });
-    expect(screen.getByTestId("title-bar-subtitle")).toContainElement(basis);
+    await untilReady();
+    const basis = await screen.findByRole("button", { name: "计算依据" });
+    expect(screen.getByTestId("home-stats")).toContainElement(basis);
     await user.click(basis);
-    const panel = screen.getByRole("dialog", { name: "节省时间的依据" });
-    expect(panel).toHaveTextContent(
-      "节省时间 = 说话时长 × 1.9。依据：Ruan 等 2016（arXiv:1608.07323）的实验里，说话输入比手机打字快约 2.9 倍（英文 153 vs 52 词/分，中文 123 vs 43）。只统计保存在历史记录里的听写。",
-    );
+    const panel = screen.getByRole("dialog", { name: "计算依据" });
+    for (const text of [
+      "节省时间 = 说话时长 × 1.9",
+      zhT.t("home.stats.basis.source"),
+      zhT.t("home.stats.basis.scope"),
+    ])
+      expect(panel).toHaveTextContent(text);
+    // This history's own numbers: typing it, saying it, and the difference.
+    expect(
+      within(panel)
+        .getAllByRole("term")
+        .map((term) => term.textContent),
+    ).toEqual(["打字约需", "说话用时", "节省时间"]);
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog", { name: "节省时间的依据" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "计算依据" })).toBeNull();
     expect(basis).toHaveFocus();
   });
 });

@@ -105,6 +105,7 @@ fn check_reports_the_configuration_and_whether_recognition_can_run() {
         "voltip-server",
         "地址：http://127.0.0.1:47840/v1（仅本机）",
         "语音识别：内置服务",
+        "AI 润色：未配置（内置 AI 润色已停止提供，语音识别不受影响）",
         "默认处理方式：场景 编程开发；预设 提示词优化",
         "语言：zh",
         "状态：可用",

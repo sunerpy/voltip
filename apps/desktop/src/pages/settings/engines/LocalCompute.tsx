@@ -1,9 +1,9 @@
 import {
-  type EngineSettings,
   type GpuDevice,
   type LocalDevice,
   MAX_LOCAL_THREADS,
   type TFunction,
+  type EngineSettingsPatch,
 } from "@voltip/shared";
 import {
   Segmented,
@@ -39,8 +39,8 @@ export function gpuLabel(gpu: GpuDevice, t: TFunction): string {
   return `${gpu.description.length > 0 ? gpu.description : gpu.name} · ${detail}`;
 }
 
-/** Settings › 引擎 › 本机识别 › 运行设备 (docs/dictation.md §10.6): auto / CPU / GPU, which GPU,
- *  and the inference threads, written through `settings_set_engines`. The GPU choice is only
+/** AI 与模型 › 语音模型 › 本机 › 运行设备 (docs/dictation.md §10.6): auto / CPU / GPU, which GPU,
+ *  and the inference threads, written through `settings_patch_engines`. The GPU choice is only
  *  offered for GPUs the desktop reports this build can drive (`UiState.hardware`); without one the
  *  models run on the CPU and the row says so. */
 export function LocalCompute() {
@@ -49,8 +49,8 @@ export function LocalCompute() {
   const { settings, hardware } = useUiState();
   const engines = settings.engines;
   const gpus = hardware.gpus;
-  const write = (patch: Partial<EngineSettings>) => {
-    void backend.invoke("settings_set_engines", { engines: { ...engines, ...patch } });
+  const write = (patch: EngineSettingsPatch) => {
+    void backend.invoke("settings_patch_engines", { patch });
   };
   const device: LocalDevice = engines.local_device;
   const gpu = gpus.find((g) => g.name === engines.local_gpu) ?? gpus[0];
@@ -67,6 +67,7 @@ export function LocalCompute() {
       <SettingsRows>
         <StatusRow
           label={t("engines.compute.device")}
+          anchor="compute_device"
           help={gpus.length === 0 ? t("engines.compute.noGpu") : t("engines.compute.autoHelp")}>
           <Segmented
             label={t("engines.compute.device")}
@@ -99,6 +100,7 @@ export function LocalCompute() {
         )}
         <StatusRow
           label={t("engines.compute.threads")}
+          anchor="compute_threads"
           help={
             hardware.cpu_threads > 0
               ? t("engines.compute.threadsHelp", { n: hardware.cpu_threads })

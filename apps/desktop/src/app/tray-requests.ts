@@ -13,6 +13,7 @@ export const TRAY_EVENT = "voltip://tray";
 export type TrayRequest =
   | "settings"
   | "update"
+  | "feedback"
   | "history"
   | "suggestions"
   | "privacy"
@@ -25,6 +26,7 @@ export function trayRequestOf(payload: unknown): TrayRequest | undefined {
     return typeof path === "string" && path.startsWith("/") ? { navigate: path } : undefined;
   return action === "settings" ||
     action === "update" ||
+    action === "feedback" ||
     action === "history" ||
     action === "suggestions" ||
     action === "privacy"

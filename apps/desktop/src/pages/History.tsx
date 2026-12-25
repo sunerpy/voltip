@@ -3,9 +3,12 @@ import {
   type Labelled,
   type Locale,
   type TFunction,
-  baseName,
-  formatCount,
   activationHint,
+  baseName,
+  emptyChoiceHint,
+  entryExcerpt,
+  entryPreview,
+  formatCount,
   formatMs,
   formatTakeLength,
   isImported,
@@ -15,18 +18,23 @@ import {
   skippedFilesText,
   splitDrop,
   syncsToPhones,
+  takeKeys,
 } from "@voltip/shared";
 import {
   Badge,
   Button,
   Card,
   EmptyState,
+  IconButton,
   Input,
   Lamp,
+  KindBadge,
   LampText,
+  MoreMenu,
   Panel,
   Readout,
-  Segmented,
+  SegmentedFit,
+  Select,
   useBackend,
   useI18n,
   useUiState,
@@ -35,14 +43,19 @@ import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "rea
 import { inTextField, usePageShortcuts, withCommand } from "../app/page-shortcuts";
 import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
+import { AppTile } from "../features/apps/AppTile";
 import { useTickingNow } from "../features/dictation/useDictation";
 import {
-  HISTORY_FILTERS,
-  type HistoryFilter,
+  HISTORY_RANGES,
+  HISTORY_SHOWS,
+  type HistoryChoice,
   clockLabel,
   dayLabel,
   groupByDay,
+  historyChoice,
+  historyChoiceLabel,
   historyFilterLabel,
+  historyRangeLabel,
   isHistoryFilter,
   textChars,
 } from "../features/history/stats";
@@ -56,7 +69,7 @@ import { ImportQueue } from "../features/history/ImportQueue";
 import { UnrecognisedRecordings } from "../features/history/Recordings";
 import { ResultActions } from "../features/history/ResultActions";
 import { shortModel } from "../shell/page-meta";
-import { HistoryDetail, type View } from "./history/HistoryDetail";
+import { HistoryDetail, type View, shownText } from "./history/HistoryDetail";
 import { HistoryPager } from "./history-list/HistoryPager";
 import {
   SPLIT_FILLS,
@@ -67,10 +80,13 @@ import {
 } from "./history-list/layout";
 import { useHistoryPageSize } from "./history-list/page-size";
 import { useHistoryPages } from "./history-list/useHistoryPages";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 export interface HistoryProps {
-  /** `today | week | month | all | starred | failed` from the home tiles, or an entry id. */
+  /** One of `DESKTOP_HISTORY_FILTERS` (the home statistics lead to their span), or an entry id. */
   initialFilter?: string;
+  /** What the search field starts with. */
+  initialQuery?: string;
 }
 
 /** A phone's text rather than a recognised take (docs/dictation.md §20.6): no model, no timings. */
@@ -90,7 +106,8 @@ export function entryOutcome(entry: HistoryEntry, t: TFunction, locale: Locale):
  *  time through `history_query` — the filters and the search run in the core, the page buttons and
  *  the page size (10 / 20 / 50 / 100 / 200, this window remembers it) are at the foot of the log,
  *  the detail comes from the list or `history_entry`; the log and the detail fill the window's
- *  height side by side, each scrolling inside itself (user requests 2026-10-13, 2026-10-26). Star, delete, clear, copy and the raw-vs-refined diff are all real;
+ *  height side by side, each scrolling inside itself. Star, delete, clear, copy and the
+ *  raw-vs-refined diff are all real;
  *  the detail names the dictionary corrections and rules that fired (`HistoryEntry.vocabulary`)
  *  and 加入词典 sends `dictionary_add` with the row's id (docs/dictation.md §16). A take with a
  *  context shows its app and scene in the row and the detail (§18.6); search matches them too. A
@@ -98,22 +115,21 @@ export function entryOutcome(entry: HistoryEntry, t: TFunction, locale: Locale):
  *  instruction, the rewrite and the original selection (expandable) instead of the diff views.
  *  What a phone sent (§20.6) carries its origin: its takes are badged with the phone, its texts
  *  too, without the model and timings a text does not have. */
-export function History({ initialFilter }: HistoryProps) {
+export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
   const shell = useShell();
   const { backend } = useBackend();
   const { navigate } = useRouter();
   const { t, locale } = useI18n();
   const state = useUiState();
   const total = state.history_total;
-  // Settings › 隐私与历史: whether takes are recorded and how many are kept.
+  // Settings › 隐私与数据: whether takes are recorded and how many are kept.
   const retention = state.settings.history;
   // A phone with Sync on gets a copy (docs/dictation.md §20.8).
   const synced = syncsToPhones(state.devices);
   const now = useTickingNow(false);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<HistoryFilter>(
-    isHistoryFilter(initialFilter) ? initialFilter : "all",
-  );
+  const [query, setQuery] = useState(initialQuery);
+  const [filter, setFilter] = useState<HistoryChoice>(() => historyChoice(initialFilter));
+  const everything = filter.range === "all" && filter.show === "all";
   // A route value that is not a range name is an entry id (the home table's row click).
   const [selectedId, setSelectedId] = useState<string | undefined>(
     isHistoryFilter(initialFilter) ? undefined : initialFilter,
@@ -133,7 +149,7 @@ export function History({ initialFilter }: HistoryProps) {
       action: {
         label: t("history.imports.historyOffAction"),
         onClick: () => {
-          navigate({ name: "settings", section: "privacy" });
+          navigate({ name: "settings", section: "data", anchor: "history_record" });
         },
       },
     });
@@ -219,7 +235,7 @@ export function History({ initialFilter }: HistoryProps) {
       title: t("history.confirm.deleteTitle"),
       body: t("history.confirm.deleteBody", {
         when: `${dayLabel(entry.at_ms, now, locale)} ${clockLabel(entry.at_ms)}`,
-        excerpt: `${entry.text.slice(0, 40)}${entry.text.length > 40 ? "…" : ""}`,
+        excerpt: entryExcerpt(entry),
       }),
       confirmLabel: t("common.delete"),
       tone: "danger",
@@ -233,7 +249,7 @@ export function History({ initialFilter }: HistoryProps) {
   };
   const clearAll = () => {
     shell.confirm({
-      title: t("history.confirm.clearTitle", { n: total }),
+      title: t("history.confirm.clearTitle", { n: formatCount(total) }),
       body: t("history.confirm.clearBody"),
       confirmLabel: t("history.confirm.clear"),
       tone: "danger",
@@ -246,8 +262,8 @@ export function History({ initialFilter }: HistoryProps) {
   const starLabel = (entry: HistoryEntry) =>
     entry.starred ? t("history.unstar") : t("history.star");
   const copy = (entry: HistoryEntry) => {
-    // A voice edit copies its rewrite (the detail shows no raw / diff views).
-    const text = view === "raw" && entry.kind !== "edit" ? entry.raw_text : entry.text;
+    // The text the detail shows: a voice edit's rewrite, an answer.
+    const text = shownText(entry, view);
     void copyWithToast(shell, text, t("history.detail.copied", { n: textChars(text) }));
   };
 
@@ -277,18 +293,18 @@ export function History({ initialFilter }: HistoryProps) {
   return (
     <div
       ref={pageRef}
-      className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-6"
+      className={`mx-auto flex w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
       data-testid="page-history">
       <Card
         padding="none"
-        className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+        className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 px-[var(--card-pad)] py-3">
         <Lamp tone={retention.enabled && total > 0 ? "ok" : "idle"} />
-        <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-medium text-fg" data-testid="history-banner-title">
+        <div className="min-w-0 grow basis-60">
+          <div className="text-body font-medium text-fg" data-testid="history-banner-title">
             {synced ? t("history.banner.titleSynced") : t("history.banner.title")}
           </div>
           <div
-            className="text-[12px] text-fg-muted"
+            className="text-aux text-fg-muted"
             data-testid="history-retention"
             data-enabled={retention.enabled}>
             {retention.enabled
@@ -296,44 +312,58 @@ export function History({ initialFilter }: HistoryProps) {
               : t("history.banner.off", { n: formatCount(total) })}
           </div>
         </div>
-        <Readout
-          label={t("history.banner.saved")}
-          value={`${formatCount(total)} / ${formatCount(retention.keep)}`}
-          size="sm"
-        />
-        {imports.available && (
+        {/* Together: in a narrow window they move under the words as one. */}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+          <Readout
+            label={t("history.banner.saved")}
+            value={`${formatCount(total)} / ${formatCount(retention.keep)}`}
+            size="sm"
+          />
+          {imports.available && (
+            <Button
+              size="sm"
+              variant="outline"
+              icon="upload"
+              title={t("history.imports.buttonHint")}
+              data-testid="history-import"
+              onClick={() => {
+                if (!retention.enabled) {
+                  historyOffToast();
+                  return;
+                }
+                void pickFiles();
+              }}>
+              {t("history.imports.button")}
+            </Button>
+          )}
           <Button
             size="sm"
-            variant="outline"
-            icon="upload"
-            title={t("history.imports.buttonHint")}
-            data-testid="history-import"
+            variant="text"
             onClick={() => {
-              if (!retention.enabled) {
-                historyOffToast();
-                return;
-              }
-              void pickFiles();
+              navigate({ name: "settings", section: "data", anchor: "history_record" });
             }}>
-            {t("history.imports.button")}
+            {t("history.banner.settings")}
           </Button>
-        )}
-        <Button
-          size="sm"
-          variant="text"
-          onClick={() => {
-            navigate({ name: "settings", section: "privacy" });
-          }}>
-          {t("history.banner.settings")}
-        </Button>
-        <Button
-          size="sm"
-          variant="text-danger"
-
-          onClick={clearAll}
-          disabled={total === 0}>
-          {t("history.banner.clearAll")}
-        </Button>
+          <MoreMenu
+            label={t("history.more")}
+            align="end"
+            data-testid="history-more"
+            sections={[
+              {
+                items: [
+                  {
+                    kind: "action",
+                    id: "clear",
+                    label: t("history.banner.clearAll"),
+                    icon: "trash",
+                    disabled: total === 0,
+                  },
+                ],
+              },
+            ]}
+            onSelect={clearAll}
+          />
+        </div>
       </Card>
 
       {/* docs/dictation.md §31: the files being imported, until Voltip closes. */}
@@ -357,18 +387,15 @@ export function History({ initialFilter }: HistoryProps) {
       )}
 
       {/* session log left, entry detail right, two parts to three: at 1440 px the log is wide
-          enough for a row's model, time and result on one line (user feedback 2026-09-29, plan
-          1.6), and never narrower than 280 px; below `lg` they stack. From `lg` on both fill the
-          window's height and scroll inside themselves (`SPLIT_FILLS`, user requests 2026-10-13
-          and 2026-10-26). */}
+          enough for a row's model, time and result on one line, and never narrower than 280 px; below `lg` they stack. From `lg` on both fill the
+          window's height and scroll inside themselves (`SPLIT_FILLS`). */}
       <div
         ref={splitRef}
         className={`grid grid-cols-1 gap-4 lg:grid-cols-[minmax(280px,2fr)_minmax(0,3fr)] ${SPLIT_FILLS}`}>
         <Panel
           id={logId}
           data-testid="history-log"
-          eyebrow={t("history.eyebrow.log")}
-          title={formatCount(list.matching)}
+          eyebrow={t("history.logCount", { n: list.matching, count: formatCount(list.matching) })}
           className="min-h-[552px] scroll-mt-6 lg:min-h-0"
           bodyClassName="flex flex-col gap-3 lg:min-h-0">
           <Input
@@ -383,18 +410,44 @@ export function History({ initialFilter }: HistoryProps) {
             size="sm"
             aria-label={t("history.search.label")}
           />
-          <Segmented
-            label={t("history.filter.label")}
-            variant="ink"
-            size="sm"
-            value={filter}
-            onChange={setFilter}
-            options={HISTORY_FILTERS.map((f) => ({ value: f, label: historyFilterLabel(f, t) }))}
-          />
+          {/* One line: how far back, then what is shown of it; the two hold together. */}
+          <div className="flex items-center gap-2" data-testid="history-filters">
+            <Select
+              size="sm"
+              className="shrink-0"
+              aria-label={t("history.filter.rangeLabel")}
+              value={filter.range}
+              onChange={(range) => {
+                setFilter({ ...filter, range });
+              }}
+              options={HISTORY_RANGES.map((range) => ({
+                value: range,
+                label: historyRangeLabel(range, t),
+              }))}
+            />
+            <SegmentedFit
+              label={t("history.filter.label")}
+              variant="ink"
+              size="sm"
+              value={filter.show}
+              onChange={(show) => {
+                setFilter({ ...filter, show });
+              }}
+              className="[&_button]:px-2"
+              options={HISTORY_SHOWS.map((show) => ({
+                value: show,
+                label: historyFilterLabel(show, t),
+              }))}
+            />
+          </div>
           {total === 0 && (
-            <EmptyState compact title={t("history.empty.none")}>
+            <EmptyState compact icon="history" title={t("history.empty.none")}>
               {t("history.empty.noneBody", {
-                hint: activationHint(state.settings.activation, state.settings.hotkey, locale),
+                hint: activationHint(
+                  state.settings.activation,
+                  takeKeys(state, t).talk?.join("+") ?? state.settings.hotkey,
+                  locale,
+                ),
               })}
             </EmptyState>
           )}
@@ -404,15 +457,16 @@ export function History({ initialFilter }: HistoryProps) {
             // A search inside a filter says where it looked and can widen to all entries.
             <EmptyState
               compact
+              icon={search ? "search" : "history"}
               title={
                 search
-                  ? filter === "all"
+                  ? everything
                     ? t("history.empty.noMatch", { query: search })
                     : t("history.empty.noMatchInFilter", {
-                        filter: historyFilterLabel(filter, t),
+                        filter: historyChoiceLabel(filter, t),
                         query: search,
                       })
-                  : t("history.empty.noneInFilter", { filter: historyFilterLabel(filter, t) })
+                  : t("history.empty.noneInFilter", { filter: historyChoiceLabel(filter, t) })
               }
               actions={
                 search ? (
@@ -425,12 +479,12 @@ export function History({ initialFilter }: HistoryProps) {
                       }}>
                       {t("history.empty.clearSearch")}
                     </Button>
-                    {filter !== "all" && (
+                    {!everything && (
                       <Button
                         size="sm"
                         variant="text"
                         onClick={() => {
-                          setFilter("all");
+                          setFilter(historyChoice("all"));
                         }}>
                         {t("history.empty.searchAll")}
                       </Button>
@@ -439,12 +493,10 @@ export function History({ initialFilter }: HistoryProps) {
                 ) : undefined
               }>
               {search
-                ? filter === "all"
+                ? everything
                   ? t("history.empty.noMatchBody", { n: formatCount(total) })
                   : t("history.empty.noMatchInFilterBody")
-                : filter === "starred"
-                  ? t("history.empty.starHint")
-                  : t("history.empty.rangeHint")}
+                : emptyChoiceHint(filter, t)}
             </EmptyState>
           )}
           <ul
@@ -454,61 +506,73 @@ export function History({ initialFilter }: HistoryProps) {
             aria-label={t("history.log")}>
             {groups.map((g) => (
               <li key={g.day}>
-                <div className="flex items-center justify-between py-1 text-[12px] text-fg-muted">
+                <div className="flex items-center justify-between py-1 pr-2.5 text-aux text-fg-muted">
                   <span>{g.day}</span>
-                  <span className="mono">{g.items.length}</span>
+                  <span className="tabular-nums">{g.items.length}</span>
                 </div>
                 <ul>
                   {g.items.map((e) => {
                     const active = e.id === selected?.id;
                     const outcome = entryOutcome(e, t, locale);
-                    // An imported file: its length rather than the time it took (§31).
-                    const meta = sentAsText(e)
-                      ? outcome.text
-                      : e.file !== undefined
-                        ? `${shortModel(e.asr_model)} · ${formatTakeLength(e.file.duration_ms, locale)} · ${outcome.text}`
-                        : `${shortModel(e.asr_model)} · ${formatMs(e.asr_ms + (e.refine_ms ?? 0))} · ${outcome.text}`;
+                    // The model and its times, or an imported file's length (§31); a phone's text
+                    // has neither.
+                    const facts = sentAsText(e)
+                      ? undefined
+                      : [
+                          shortModel(e.asr_model),
+                          e.file !== undefined
+                            ? formatTakeLength(e.file.duration_ms, locale)
+                            : formatMs(e.asr_ms + (e.refine_ms ?? 0)),
+                        ];
+                    const meta = [...(facts ?? []), outcome.text].join(" · ");
+                    // The buttons sit at the end of the first line: on the chosen row, and on the
+                    // others while hovered or focused; the text has the whole width until then.
+                    const reveal = active
+                      ? "flex"
+                      : "flex max-w-0 overflow-hidden opacity-0 group-focus-within:max-w-none group-focus-within:overflow-visible group-focus-within:opacity-100 group-hover:max-w-none group-hover:overflow-visible group-hover:opacity-100";
+                    const room = active
+                      ? "mr-[72px]"
+                      : `group-focus-within:mr-[72px] group-hover:mr-[72px] ${e.starred ? "mr-6" : ""}`;
                     return (
                       <li
                         key={e.id}
                         data-testid="history-row"
                         data-entry-id={e.id}
-                        className={`group flex items-start rounded-6 hover:bg-canvas ${active ? "bg-canvas shadow-[inset_2px_0_0_var(--primary)]" : ""}`}>
+                        className={`group relative rounded-row transition-colors ${active ? "row-selected" : "hover:bg-inset"}`}>
                         <button
                           type="button"
                           aria-pressed={active}
                           onClick={() => {
                             setSelectedId(e.id);
                           }}
-                          className="flex min-w-0 flex-1 items-start gap-2 rounded-6 px-2 py-2 text-left">
-                          <span className="mono pt-0.5 text-[12px] text-fg-subtle">
+                          className="flex w-full min-w-0 items-start gap-2.5 rounded-row px-2.5 py-2 text-left">
+                          <span className="pt-0.5 text-aux text-fg-subtle tabular-nums">
                             {clockLabel(e.at_ms).slice(0, 5)}
                           </span>
-                          <span className="min-w-0 flex-1">
-                            {e.kind === "edit" && e.edit !== undefined ? (
-                              // docs/dictation.md §19.5: instruction → result.
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            {e.kind === "ask" || (e.kind === "edit" && e.edit !== undefined) ? (
+                              // docs/dictation.md §19.5, §39.3: instruction → result, question →
+                              // answer.
                               <span
-                                className="block truncate text-[14px] text-fg"
-                                data-testid="history-edit-row">
+                                className={`block truncate text-body text-fg ${room}`}
+                                data-testid={`history-${e.kind}-row`}>
                                 <span className="text-fg-muted" data-user-text>
-                                  {e.edit.instruction}
+                                  {e.edit?.instruction ?? e.raw_text}
                                 </span>
                                 <span className="px-1 text-fg-subtle" aria-hidden>
                                   →
                                 </span>
-                                <span data-user-text>{e.text}</span>
+                                <span data-user-text>{entryPreview(e)}</span>
                               </span>
                             ) : (
-                              <span className="block truncate text-[14px] text-fg" data-user-text>
+                              <span
+                                className={`block truncate text-body text-fg ${room}`}
+                                data-user-text>
                                 {e.text}
                               </span>
                             )}
-                            <span className="mono flex items-center gap-1.5 truncate text-[11px] text-fg-subtle">
-                              {e.kind === "edit" && (
-                                <span data-testid="history-kind" data-kind={e.kind}>
-                                  <Badge tone="accent">{t("history.edit.badge")}</Badge>
-                                </span>
-                              )}
+                            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-subtle tabular-nums">
+                              <KindBadge kind={e.kind} testId="history-kind" />
                               {e.file !== undefined && (
                                 // docs/dictation.md §31: an imported file, by its name.
                                 <span
@@ -542,13 +606,17 @@ export function History({ initialFilter }: HistoryProps) {
                               )}
                               {e.app !== undefined && (
                                 // docs/dictation.md §18.6: the app the take was dictated into and
-                                // the scene that ran it.
+                                // the scene that ran it. A name longer than its first few letters
+                                // is cut before the line breaks: its icon says the same.
                                 <span
-                                  className="flex min-w-0 shrink items-center gap-1"
+                                  className="contents"
                                   data-testid="history-context"
                                   title={t("history.context.label")}>
-                                  <span className="truncate text-fg-muted" data-user-text>
-                                    {e.app.name}
+                                  <span className="flex max-w-max min-w-0 grow basis-[3.5rem] items-center gap-1">
+                                    <AppTile app={e.app} size="line" />
+                                    <span className="truncate text-fg-muted" data-user-text>
+                                      {e.app.name}
+                                    </span>
                                   </span>
                                   {e.scene !== undefined && (
                                     <Badge>
@@ -562,42 +630,45 @@ export function History({ initialFilter }: HistoryProps) {
                                   )}
                                 </span>
                               )}
+                              {/* How it ended reads whole; a long model name gives way to it. */}
                               <span
-                                className="truncate"
+                                className="flex max-w-full min-w-0 whitespace-pre"
                                 title={meta}
                                 data-testid="history-row-meta">
-                                {meta}
+                                {facts !== undefined && (
+                                  <>
+                                    <span className="min-w-0 shrink-[99] truncate">{facts[0]}</span>
+                                    <span className="shrink-0">{` · ${facts[1]} · `}</span>
+                                  </>
+                                )}
+                                <span
+                                  className={`min-w-0 truncate ${
+                                    outcome.tone === "danger"
+                                      ? "text-danger"
+                                      : outcome.tone === "warn"
+                                        ? "text-warning"
+                                        : ""
+                                  }`}>
+                                  {outcome.text}
+                                </span>
                               </span>
                             </span>
                           </span>
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            aria-label={starLabel(e)}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              star(e);
-                            }}
-                            onKeyDown={(ev) => {
-                              if (ev.key === "Enter") {
-                                ev.stopPropagation();
-                                star(e);
-                              }
-                            }}
-                            className={
-                              e.starred
-                                ? "text-fg"
-                                : "text-fg-subtle opacity-0 group-hover:opacity-100 hover:text-fg"
-                            }>
-                            ★
-                          </span>
                         </button>
-                        {/* Copy / paste into the previous window (plan 1.4): shown on the chosen row,
-                            and on the others while hovered or focused. */}
-                        <ResultActions
-                          entry={e}
-                          className={`pt-1.5 pr-1 ${active ? "" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"}`}
-                        />
+                        <span className="absolute top-1.5 right-2 flex items-center">
+                          <span className={e.starred ? "flex" : reveal}>
+                            <IconButton
+                              icon="star"
+                              label={starLabel(e)}
+                              className={e.starred ? "star-on!" : undefined}
+                              onClick={() => {
+                                star(e);
+                              }}
+                            />
+                          </span>
+                          {/* Copy, or paste into the window the user came from. */}
+                          <ResultActions entry={e} className={reveal} />
+                        </span>
                       </li>
                     );
                   })}
@@ -620,8 +691,7 @@ export function History({ initialFilter }: HistoryProps) {
         </Panel>
 
         <Panel
-          eyebrow={t("history.eyebrow.entry")}
-          title={
+          eyebrow={
             selected
               ? `${dayLabel(selected.at_ms, now, locale)} · ${clockLabel(selected.at_ms)}`
               : undefined
@@ -630,11 +700,7 @@ export function History({ initialFilter }: HistoryProps) {
           right={
             selected && (
               <span className="flex items-center gap-2">
-                {selected.kind === "edit" && (
-                  <span data-testid="history-detail-kind" data-kind={selected.kind}>
-                    <Badge tone="accent">{t("history.edit.badge")}</Badge>
-                  </span>
-                )}
+                <KindBadge kind={selected.kind} testId="history-detail-kind" />
                 {selected.origin !== undefined && (
                   <span data-testid="history-detail-origin" data-origin={selected.origin.kind}>
                     <Badge>
@@ -656,14 +722,16 @@ export function History({ initialFilter }: HistoryProps) {
                     <Badge tone="accent">{t("history.imports.badge")}</Badge>
                   </span>
                 )}
-                <LampText tone={entryOutcome(selected, t, locale).tone} mono>
+                <LampText tone={entryOutcome(selected, t, locale).tone}>
                   {entryOutcome(selected, t, locale).text}
                 </LampText>
               </span>
             )
           }>
           {!selected ? (
-            <EmptyState title={t("history.empty.pick")} mono={t("history.empty.pickHint")} />
+            <EmptyState icon="history" title={t("history.empty.pick")}>
+              {t("history.empty.pickHint")}
+            </EmptyState>
           ) : (
             <HistoryDetail
               entry={selected}

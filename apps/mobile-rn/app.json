@@ -5,9 +5,10 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#f2f3f6",
+    "backgroundColor": "#ffffff",
     "android": {
       "package": "dev.voltip.mobile",
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundImage": "./assets/adaptive-icon-background.png",
@@ -54,9 +55,10 @@
         {
           "image": "./assets/icon.png",
           "imageWidth": 96,
-          "backgroundColor": "#f2f3f6",
+          "backgroundColor": "#ffffff",
           "dark": {
-            "backgroundColor": "#0c0d11"
+            "image": "./assets/splash-dark.png",
+            "backgroundColor": "#1c1d20"
           }
         }
       ],

@@ -55,7 +55,7 @@ function DeviceRow({ view, now }: { view: DeviceView; now: number }) {
       )}
       data-testid="device-card">
       <div className="flex items-start justify-between gap-3">
-        <span className="min-w-0 text-[15px] font-semibold break-words text-fg" data-user-text>
+        <span className="min-w-0 text-body font-semibold break-words text-fg" data-user-text>
           {view.device.name}
         </span>
         <LampText
@@ -70,8 +70,8 @@ function DeviceRow({ view, now }: { view: DeviceView; now: number }) {
         aria-label={t("mobile.devices.details", { name: view.device.name })}>
         {COLUMNS.map((c) => (
           <div key={c} className="flex min-w-0 flex-col gap-0.5">
-            <dt className="text-[11px] text-fg-subtle">{t(`mobile.devices.column.${c}`)}</dt>
-            <dd className={cx("text-[13px] break-words text-fg", c === "trusted" && "mono")}>
+            <dt className="text-caption text-fg-subtle">{t(`mobile.devices.column.${c}`)}</dt>
+            <dd className={cx("text-body break-words text-fg", c === "trusted" && "mono")}>
               {cells[c]}
             </dd>
           </div>
@@ -79,16 +79,16 @@ function DeviceRow({ view, now }: { view: DeviceView; now: number }) {
       </dl>
       {copy !== undefined && (
         <p
-          className="text-[12px] leading-5 text-fg-muted"
+          className="text-aux leading-normal text-fg-muted"
           data-testid="device-sync"
           data-state={copy.state}>
           {mirrorStateText(copy, now, locale)}
         </p>
       )}
-      <div className="mono text-[11px] text-fg-subtle select-text">{view.device.fingerprint}</div>
+      <div className="mono text-caption text-fg-subtle select-text">{view.device.fingerprint}</div>
       {view.connection.state === "identity_changed" && (
         <div
-          className="rounded-6 bg-danger-soft px-3 py-2 text-[12px] leading-5 text-danger"
+          className="rounded-control bg-danger-soft px-3 py-2 text-aux leading-normal text-danger"
           role="alert">
           {t("mobile.devices.identityChanged", {
             fingerprint: view.connection.presented_fingerprint,
@@ -117,12 +117,12 @@ function DeviceRow({ view, now }: { view: DeviceView; now: number }) {
           className={cx(TOUCH_ICON, "ml-auto")}
           onClick={() => {
             shell.confirm({
-              title: t("mobile.devices.forgetTitle", { name: view.device.name }),
+              title: t("devices.confirm.forgetTitle", { name: view.device.name }),
               body: t("mobile.devices.forgetBody"),
-              confirmLabel: t("mobile.devices.forgetConfirm"),
+              confirmLabel: t("devices.confirm.forget"),
               onConfirm: () => {
                 void backend.invoke("device_forget", { publicKey: view.device.public_key });
-                shell.toast(t("mobile.devices.forgotten", { name: view.device.name }));
+                shell.toast(t("devices.confirm.forgotten", { name: view.device.name }));
               },
             });
           }}
@@ -143,7 +143,7 @@ export function Devices() {
   const online = devices.filter((d) => d.connection.state === "online").length;
   return (
     <div className={cx(PAGE, "min-h-full")}>
-      <div className="flex items-center justify-between gap-3 px-1 text-[12px] text-fg-muted">
+      <div className="flex items-center justify-between gap-3 px-1 text-aux text-fg-muted">
         <LampText tone={online > 0 ? "ok" : "idle"}>
           {t("mobile.devices.count", { paired: devices.length, online })}
         </LampText>

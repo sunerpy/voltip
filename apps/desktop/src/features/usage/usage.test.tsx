@@ -21,7 +21,7 @@ const BUILT_IN: MockBackendOptions["builtIn"] = {
 };
 
 /** The full card's container query: the class that shows it on a tall enough sidebar. */
-const FULL_QUERY = "[@container_sidebar_(min-height:calc(38rem_+_160px))]:flex";
+const FULL_QUERY = "[@container_sidebar_(min-height:45rem)]:flex";
 
 function withUsage(state: Parameters<typeof sampleUsage>[0], extra: MockBackendOptions = {}) {
   return renderApp({ mock: { builtIn: BUILT_IN, usage: sampleUsage(state), ...extra } });
@@ -62,6 +62,8 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       expect(title).toHaveTextContent(/^Usage$/);
       expect(title).toHaveClass("shrink-0", "whitespace-nowrap");
       expect(card).toHaveTextContent(/Resets \d\d:\d\d/);
+      // In a low window's one line the longer words cut the numbers off: "Today's usage · Polish 41 / …".
+      expect(screen.getByTestId("sidebar-usage-compact")).toHaveTextContent(/^Usage · Polish 41/);
     });
 
     it("turns amber from 80 % and red at the limit, the one line saying what is left", async () => {
@@ -76,7 +78,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
     });
 
     it("says only what was used in the counting period and 无法获取 when the service cannot be asked", async () => {
-      // 2026-11-07, the user: today's usage shows the amount used, not 暂不限量 or 统计期间不设上限.
+      // Today's usage shows the amount used, not 暂不限量 or 统计期间不设上限.
       const { unmount } = withUsage("count");
       const card = await screen.findByTestId("sidebar-usage-card");
       expect(card).toHaveTextContent(/^今日用量\d\d:\d\d 重置识别23 分钟润色41 次$/);
@@ -111,7 +113,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
         expect(within(card).getByTestId("sidebar-usage-llm")).toHaveTextContent(/^润色41 次$/);
         expect(within(card).queryAllByRole("meter")).toHaveLength(0);
         expect(screen.getByTestId("home-engine-usage")).toHaveTextContent(
-          /^内置服务 · 今日已用 23 分钟$/,
+          /^· 内置服务 · 今日已用 23 分钟$/,
         );
         expect(screen.getByTestId("home-refine-usage")).toHaveTextContent(/^· 今日已用 41 次$/);
         expect(screen.getByTestId("page-home")).not.toHaveTextContent(/暂不限量|不设上限/);
@@ -164,7 +166,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       await screen.findByTestId("sidebar-footer");
       expect(screen.queryByTestId("sidebar-usage-rail")).toBeNull();
       await userEvent.click(screen.getByTestId("sidebar-collapse"));
-      await screen.findByTestId("sidebar-status-card");
+      await screen.findByRole("button", { name: "收起为图标栏" });
       expect(screen.queryByTestId("sidebar-usage-card")).toBeNull();
       expect(screen.queryByTestId("sidebar-usage-compact")).toBeNull();
     });
@@ -229,7 +231,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       await userEvent.click(within(asr).getByTestId("usage-retry-asr"));
       expect(spy).toHaveBeenCalledWith("usage_refresh");
       expect(screen.getByTestId("usage-not-in-use-llm")).toHaveTextContent(
-        "润色现在使用的是Groq，不计入内置服务的额度",
+        "润色现在使用的是 Groq，不计入内置服务的额度",
       );
       expect(screen.queryByTestId("usage-not-in-use-asr")).toBeNull();
     });
@@ -238,7 +240,8 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       withUsage("ok");
       await screen.findByTestId("sidebar-usage-card");
       await userEvent.keyboard("{Control>}k{/Control}");
-      await userEvent.click(await screen.findByRole("option", { name: /打开用量/ }));
+      const pages = await screen.findByRole("group", { name: "前往" });
+      await userEvent.click(within(pages).getByRole("option", { name: "用量" }));
       expect(await screen.findByTestId("page-usage")).toBeInTheDocument();
     });
   });
@@ -250,10 +253,21 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
         "内置服务 · 今日剩余 8 分钟",
       );
       expect(screen.getByTestId("home-refine-usage")).toHaveTextContent("· 今日剩余 14 次");
+      // The row has room for one line; the panel under it always says it.
+      await userEvent.click(screen.getByTestId("home-polish-open"));
+      expect(screen.getByTestId("home-polish-usage")).toHaveTextContent(/^今日剩余 14 次$/);
+      await userEvent.keyboard("{Escape}");
       expect(screen.getByTestId("usage-notice-asr_near")).toHaveTextContent(
         /^明天 00:00 重置。用完后可以改用本机模型|重置。用完后可以改用本机模型/,
       );
-      expect(screen.getByTestId("usage-notice-refine_near")).toBeInTheDocument();
+      // The other notice waits behind a line, and shows its title once that is pressed.
+      expect(screen.queryByRole("button", { name: /^内置 AI 润色今日剩余 14 次/ })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "还有 1 条提示" }));
+      expect(screen.getByRole("button", { name: /^内置 AI 润色今日剩余 14 次/ })).toHaveAttribute(
+        "aria-expanded",
+        "false",
+      );
+      expect(screen.queryByTestId("usage-notice-refine_near")).toBeNull();
       const banner = screen.getByTestId("usage-notice-asr_near").closest("[role]");
       if (!(banner instanceof HTMLElement)) throw new Error("banner");
       expect(banner).toHaveTextContent("内置语音识别今日剩余 8 分钟");
@@ -266,7 +280,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       expect(screen.getByTestId("usage-notice-refine_near")).toBeInTheDocument();
     });
 
-    it("says on the 听写 card when the built-in recognition is used up, with the ways on", async () => {
+    it("says on the guide card when the built-in recognition is used up, with the ways on", async () => {
       withUsage("out");
       const hero = await screen.findByTestId("home-hero");
       expect(within(hero).getByTestId("home-readiness")).toHaveTextContent(
@@ -275,15 +289,46 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       expect(within(hero).getByTestId("home-phase")).toHaveTextContent(
         /重置；现在可以改用本机模型或其他服务商/,
       );
-      expect(within(hero).getByTestId("home-hint")).toHaveTextContent("快捷键仍然可用");
-      expect(within(hero).getByTestId("home-mic-state")).toHaveTextContent("内置识别不可用");
+      expect(within(hero).getByTestId("home-phase")).toHaveTextContent("快捷键仍然可用");
+      expect(
+        within(hero).getByRole("heading", { level: 2, name: "内置语音识别今日额度已用完" }),
+      ).toBeInTheDocument();
       // Still a take: the recording is kept to recognise again.
       expect(within(hero).getByTestId("home-start")).toBeEnabled();
-      expect(screen.getByTestId("usage-notice-asr_out")).toHaveTextContent(/录音保留在本机/);
+      expect(within(hero).getByTestId("home-phase")).toHaveTextContent(/录音保留在本机/);
+      expect(within(hero).getByTestId("home-phase").textContent).not.toMatch(/[。；] /);
+      // Said once: the notice above the card is the clean-up's alone.
       expect(screen.getByTestId("usage-notice-refine_out")).toBeInTheDocument();
+      expect(screen.queryByTestId("usage-notice-asr_out")).toBeNull();
+      expect(screen.queryByRole("button", { name: /^还有 \d 条提示$/ })).toBeNull();
       // Nothing on-device yet: 下载本机模型 opens the on-device models' drawer.
       await userEvent.click(within(hero).getByTestId("home-use-local"));
       expect(await screen.findByTestId("provider-asr-local-detail")).toBeInTheDocument();
+    });
+
+    // With the microphone refused the card says that, and nothing else says the day is used up.
+    it("regression: keeps the used-up notice while the card says something else, and while a take runs neither comes nor goes", async () => {
+      const refused = renderApp({
+        mock: {
+          builtIn: BUILT_IN,
+          usage: sampleUsage("out"),
+          permissions: {
+            platform: "windows",
+            microphone: "denied",
+            accessibility: "not_applicable",
+          },
+        },
+      });
+      expect(await screen.findByTestId("home-open-permission")).toBeInTheDocument();
+      expect(screen.getByTestId("usage-notice-asr_out")).toBeInTheDocument();
+      refused.unmount();
+
+      withUsage("out");
+      await userEvent.click(await screen.findByTestId("home-start"));
+      await waitFor(() => {
+        expect(screen.queryByTestId("home-usage-out")).toBeNull();
+      });
+      expect(screen.queryByTestId("usage-notice-asr_out")).toBeNull();
     });
 
     it("switches recognition to an installed on-device model", async () => {
@@ -336,7 +381,7 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       renderApp({ backend });
       const notice = await screen.findByTestId("usage-notice-asr_out");
       expect(backend.peek().engines.asr_fallback?.in_use).toBe(true);
-      expect(notice).toHaveTextContent(/在此之前由候补模型 qwen3-asr-flash 识别/);
+      expect(notice).toHaveTextContent(/在此之前由备用模型 qwen3-asr-flash 识别/);
       expect(screen.queryByTestId("home-usage-out")).toBeNull();
       expect(screen.queryByTestId("usage-use-local")).toBeNull();
       expect(screen.getByTestId("home-readiness")).toHaveTextContent("可以开始听写");
@@ -413,6 +458,85 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
       await userEvent.click(within(drawer).getByTestId("usage-rules"));
       expect(spy).toHaveBeenCalledWith("usage", "zh-CN");
     });
+  });
+});
+
+describe("usage in a build without the built-in clean-up (docs/dictation.md section 27.6)", () => {
+  /** The day's report as `state` has it, and nothing recorded of the clean-up unless asked. */
+  const stopped = (
+    state: Parameters<typeof sampleUsage>[0],
+    { recorded = false, ...extra }: MockBackendOptions & { recorded?: boolean } = {},
+  ) => {
+    const usage = sampleUsage(state);
+    return {
+      builtIn: BUILT_IN,
+      builtinRefine: false,
+      usage: recorded
+        ? usage
+        : {
+            ...usage,
+            days: (usage.days ?? []).map((d) => ({ ...d, refine: 0 })),
+            refine_purposes: [],
+            ...(usage.quota === undefined
+              ? {}
+              : { quota: { ...usage.quota, refine: { ...usage.quota.refine, used: 0 } } }),
+          },
+      ...extra,
+    } satisfies MockBackendOptions;
+  };
+
+  it("the sidebar's card counts the recognition alone, in the rail as well", async () => {
+    renderApp({ mock: stopped("near") });
+    const card = await screen.findByTestId("sidebar-usage-card");
+    expect(within(card).getByTestId("sidebar-usage-asr")).toHaveTextContent("剩余 8 分钟");
+    expect(within(card).queryByTestId("sidebar-usage-llm")).toBeNull();
+    expect(screen.getByTestId("sidebar-usage-compact")).not.toHaveTextContent("润色");
+    await userEvent.click(screen.getByTestId("sidebar-collapse"));
+    const rail = await screen.findByTestId("sidebar-usage-rail");
+    expect(rail).toHaveAccessibleName(/^今日用量：识别 剩余 8 分钟 · \d\d:\d\d 重置$/);
+    expect(rail.querySelectorAll("circle")).toHaveLength(2);
+    await userEvent.click(screen.getByTestId("sidebar-collapse"));
+  });
+
+  it("a personal service's clean-ups of the day still show in the card", async () => {
+    renderApp({
+      mock: {
+        ...stopped("ok"),
+        usage: {
+          ...stopped("ok").usage,
+          others_today: [{ provider: "groq", service: "llm", amount: 12 }],
+        },
+      },
+    });
+    expect(await screen.findByTestId("sidebar-usage-llm")).toHaveTextContent("12 次 · Groq");
+  });
+
+  it("the page has no limit and no number of today for the clean-up, and keeps the other providers", async () => {
+    renderApp({ path: "/usage", mock: stopped("ok") });
+    expect(await screen.findByTestId("usage-card-asr")).toBeInTheDocument();
+    expect(screen.queryByTestId("usage-card-llm")).toBeNull();
+    expect(screen.queryByTestId("usage-card-llm-stopped")).toBeNull();
+    expect(screen.getByTestId("usage-detail-asr")).toBeInTheDocument();
+    expect(screen.queryByTestId("usage-detail-llm")).toBeNull();
+    expect(screen.getByTestId("usage-others")).toHaveTextContent("Groq");
+  });
+
+  it("what was recorded before stays, without a limit", async () => {
+    renderApp({ path: "/usage", mock: stopped("ok", { recorded: true }) });
+    const card = await screen.findByTestId("usage-card-llm-stopped");
+    expect(card).toHaveTextContent("已停止提供");
+    expect(within(card).getAllByTestId("usage-week-bar")).toHaveLength(7);
+    expect(card.querySelector(".border-dashed")).toBeNull();
+    expect(card).not.toHaveTextContent(/剩余|上限/);
+  });
+
+  it("home shows no notice and no line about the clean-up's quota", async () => {
+    renderApp({ mock: stopped("out", { recorded: true }) });
+    // The recognition's day is used up too, and the card says so.
+    expect(await screen.findByTestId("home-usage-out")).toBeInTheDocument();
+    expect(screen.queryByTestId("usage-notice-asr_out")).toBeNull();
+    expect(screen.queryByTestId("usage-notice-refine_out")).toBeNull();
+    expect(screen.queryByTestId("home-refine-usage")).toBeNull();
   });
 });
 

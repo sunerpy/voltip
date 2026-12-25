@@ -1,6 +1,5 @@
 // The phone's screens (docs/mobile-rn.md §5): a native stack whose first screen holds the three
-// tabs (说话 / 记录 / 设置, a dock floating over the page, Penpot 「澄空 Glass · Voltip」 board 03),
-// with every other page pushed on top of it, so a detail page has the whole screen and the
+// tabs (说话 / 记录 / 设置, a dock floating over the page), with every other page pushed on top of it, so a detail page has the whole screen and the
 // system's own transition. Android's back pops the stack; 记录 and 设置 go back to 说话; 说话 says a
 // second back leaves (Talk.tsx).
 import {
@@ -22,65 +21,68 @@ import { useT } from "./backend/i18n";
 import { About } from "./screens/About";
 import { Bubble } from "./screens/Bubble";
 import { AiModels } from "./screens/AiModels";
-import { Appearance } from "./screens/Appearance";
 import { ComputerSettings } from "./screens/ComputerSettings";
 import { Dictionary } from "./screens/Dictionary";
 import { Entry } from "./screens/Entry";
 import { Feedback } from "./screens/Feedback";
 import { History } from "./screens/History";
-import { HistorySettings } from "./screens/HistorySettings";
-import { Network } from "./screens/Network";
 import { MirrorEntry } from "./screens/MirrorEntry";
 import { Pair } from "./screens/Pair";
-import { Recording } from "./screens/Recording";
+import { Presets } from "./screens/Presets";
 import { Rules } from "./screens/Rules";
 import { Scanner } from "./screens/Scanner";
 import { Scenes } from "./screens/Scenes";
 import { Settings } from "./screens/Settings";
+import { SettingsGroup } from "./screens/settings/SettingsGroup";
 import { SpeechModels } from "./screens/SpeechModels";
 import { Talk } from "./screens/Talk";
 import { ThisDevice } from "./screens/ThisDevice";
 import { Usage } from "./screens/Usage";
 import { Verify } from "./screens/Verify";
 import { type RootParams, type TabParams } from "./routes";
-import { cardShadow, useAppTheme } from "./ui/kit";
+import { Aurora, HEADER_HEIGHT, floatShadow, useAppTheme } from "./ui/kit";
 import { RAIL_GAP, RAIL_WIDTH, isRailWindow } from "./ui/rail";
 
 const Stack = createNativeStackNavigator<RootParams>();
 const Tab = createBottomTabNavigator<TabParams>();
 
-/** The top app bars sit on the page's own colour: one surface from the status bar down. */
-function useHeaderStyle() {
-  const theme = useAppTheme();
-  return { backgroundColor: theme.colors.background };
-}
-
 /** Material 3's small top app bar: back when there is somewhere to go back to, the title, and the
- *  screen's actions. */
+ *  screen's actions. It shows the top of the theme's lights, which the page below continues
+ *  (`Aurora`): one surface from the status bar down. */
 function StackHeader({ navigation, options, back }: NativeStackHeaderProps) {
   const t = useT();
-  const style = useHeaderStyle();
+  const theme = useAppTheme();
   const title = typeof options.title === "string" ? options.title : "";
   return (
-    <Appbar.Header mode="small" statusBarHeight={undefined} style={style}>
-      {back !== undefined && (
-        <Appbar.BackAction
-          testID="header-back"
-          accessibilityLabel={t("mobile.back")}
-          onPress={() => {
-            navigation.goBack();
-          }}
-        />
-      )}
-      <Appbar.Content title={title} />
-      {options.headerRight?.({ canGoBack: back !== undefined })}
-    </Appbar.Header>
+    <View style={{ overflow: "hidden", backgroundColor: theme.colors.background }}>
+      <Aurora testID="header-aurora" />
+      <Appbar.Header
+        mode="small"
+        statusBarHeight={undefined}
+        style={{ height: HEADER_HEIGHT, backgroundColor: "transparent" }}>
+        {back !== undefined && (
+          <Appbar.BackAction
+            testID="header-back"
+            accessibilityLabel={t("mobile.back")}
+            onPress={() => {
+              navigation.goBack();
+            }}
+          />
+        )}
+        {/* As Android's own app bars: a title grows with the font size, up to what its bar holds. */}
+        <Appbar.Content title={title} titleStyle={styles.title} titleMaxFontSizeMultiplier={1.3} />
+        {options.headerRight?.({ canGoBack: back !== undefined })}
+      </Appbar.Header>
+    </View>
   );
 }
 
-/** The dock's height and its gap to the bottom inset and to a snackbar above it (board 03). */
+/** The dock's height and its gap to the bottom inset and to a snackbar above it. */
 export const DOCK_HEIGHT = 64;
 export const DOCK_GAP = 8;
+/** The corners of the dock and of the chosen tab in it. */
+const DOCK_RADIUS = 22;
+const TAB_RADIUS = 16;
 /** The dock keeps a phone's width on a wide window (a tablet, a phone on its side). */
 export const DOCK_MAX_WIDTH = 480;
 
@@ -95,9 +97,9 @@ export function aboveDock(inset: number): number {
   return dockBottom(inset) + DOCK_HEIGHT + DOCK_GAP;
 }
 
-/** The tabs' dock (board 03): a pill floating over the page, 24 dp from the sides (and their
+/** The tabs' dock: a panel floating over the page, 24 dp from the sides (and their
  *  insets) and clear of the system's bottom inset, at most [DOCK_MAX_WIDTH] wide and centred, the
- *  chosen tab on a pill of the accent's soft tone. It tells the pages how tall it is, so their ends
+ *  chosen tab on the accent's soft tone. It tells the pages how tall it is, so their ends
  *  scroll clear of it. On a phone on its side it is a rail at the left instead ([isRailWindow]),
  *  as tall as its tabs and centred between the status bar and the bottom inset; the pages keep
  *  clear of it at the side ([besideRail]) and it reports no height. */
@@ -140,7 +142,7 @@ function TabDock({ state, descriptors, navigation, insets }: BottomTabBarProps) 
         style={[
           rail ? styles.rail : styles.dock,
           { backgroundColor: theme.voltip.dock, borderColor: theme.voltip.dockEdge },
-          theme.voltip.glass ? cardShadow(theme, 16, 40, 0.16) : styles.dockFlat,
+          floatShadow(theme, 16, 40, 0.16),
         ]}>
         {state.routes.map((route, index) => {
           const focused = state.index === index;
@@ -192,7 +194,7 @@ function tabIcon(name: string, focusedName: string) {
   );
 }
 
-/** The three tabs. Each page draws its own title ([TabTitle]), so the aurora runs behind it. */
+/** The three tabs. Each page draws its own title ([TabTitle]), so the lights run behind it. */
 function Tabs() {
   const t = useT();
   return (
@@ -223,13 +225,14 @@ function Tabs() {
 }
 
 const styles = StyleSheet.create({
+  title: { fontSize: 20, lineHeight: 28, fontWeight: "600" },
   dockWrap: { position: "absolute", left: 0, right: 0, bottom: 0 },
   dock: {
     width: "100%",
     maxWidth: DOCK_MAX_WIDTH,
     alignSelf: "center",
     height: DOCK_HEIGHT,
-    borderRadius: DOCK_HEIGHT / 2,
+    borderRadius: DOCK_RADIUS,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
@@ -237,42 +240,39 @@ const styles = StyleSheet.create({
   railWrap: { position: "absolute", left: 0, top: 0, bottom: 0, justifyContent: "center" },
   rail: {
     width: RAIL_WIDTH,
-    borderRadius: RAIL_WIDTH / 2,
+    borderRadius: DOCK_RADIUS,
     borderWidth: 1,
     paddingVertical: 8,
     alignItems: "center",
     gap: 4,
   },
-  dockFlat: { elevation: 3 },
   tabCell: { flex: 1, alignItems: "center" },
-  tab: { width: 82, height: 52, borderRadius: 26, justifyContent: "center" },
+  tab: { width: 82, height: 52, borderRadius: TAB_RADIUS, justifyContent: "center" },
   railCell: { alignItems: "center" },
-  railTab: { width: 60, height: 56, borderRadius: 28, justifyContent: "center" },
+  railTab: { width: 60, height: 56, borderRadius: TAB_RADIUS, justifyContent: "center" },
   tabInner: { alignItems: "center", gap: 2 },
   tabLabel: { fontSize: 11, lineHeight: 15, fontWeight: "500" },
 });
 
-/** Every pushed page, with the title key of apps/mobile's header. */
+/** Every pushed page with its title, but a group of the settings, which takes its own from the
+ *  group. */
 const PAGES: {
-  name: Exclude<keyof RootParams, "Tabs" | "Scanner">;
+  name: Exclude<keyof RootParams, "Tabs" | "SettingsGroup" | "Scanner">;
   title: MessageKey;
   component: ComponentType<object>;
 }[] = [
   { name: "ThisDevice", title: "mobile.title.device", component: ThisDevice },
   { name: "Pair", title: "mobile.title.pair", component: Pair },
   { name: "Verify", title: "mobile.title.verify", component: Verify },
-  { name: "Speech", title: "mobile.title.speech", component: SpeechModels },
-  { name: "Ai", title: "mobile.title.ai", component: AiModels },
-  { name: "Appearance", title: "mobile.title.appearance", component: Appearance },
-  { name: "Recording", title: "mobile.title.recording", component: Recording },
-  { name: "About", title: "mobile.title.about", component: About },
-  { name: "Dictionary", title: "mobile.title.dictionary", component: Dictionary },
-  { name: "Rules", title: "mobile.title.rules", component: Rules },
+  { name: "Speech", title: "page.title.speech", component: SpeechModels },
+  { name: "Ai", title: "page.title.ai", component: AiModels },
+  { name: "About", title: "settings.group.about", component: About },
+  { name: "Presets", title: "presets.section.title", component: Presets },
+  { name: "Dictionary", title: "page.title.dictionary", component: Dictionary },
+  { name: "Rules", title: "settings.words.rules", component: Rules },
   { name: "Scenes", title: "mobile.title.scenes", component: Scenes },
-  { name: "HistorySettings", title: "mobile.title.historySettings", component: HistorySettings },
-  { name: "Network", title: "mobile.title.network", component: Network },
   { name: "Feedback", title: "mobile.title.feedback", component: Feedback },
-  { name: "Usage", title: "mobile.title.usage", component: Usage },
+  { name: "Usage", title: "page.title.usage", component: Usage },
   { name: "Bubble", title: "mobile.title.bubble", component: Bubble },
   { name: "ComputerSettings", title: "mobile.title.computerSettings", component: ComputerSettings },
   { name: "Entry", title: "mobile.title.entry", component: Entry },
@@ -286,6 +286,11 @@ export function RootNavigator({ initial }: { initial: "Tabs" | "Verify" }) {
       initialRouteName={initial}
       screenOptions={{ header: (props) => <StackHeader {...props} />, animation: "default" }}>
       <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="SettingsGroup"
+        component={SettingsGroup}
+        options={({ route }) => ({ title: t(`settings.group.${route.params.group}`) })}
+      />
       {PAGES.map((page) => (
         <Stack.Screen
           key={page.name}

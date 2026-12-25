@@ -1,19 +1,34 @@
 import {
   Button,
-  Icon,
   IconButton,
   Lamp,
+  SIDEBAR_TALL_ONLY,
   Sidebar,
   SidebarButton,
   type SidebarGroup,
+  type SidebarItemState,
   ThemeSwitch,
   type ThemeChoice,
+  cx,
   useI18n,
   useUiState,
 } from "@voltip/ui";
-import { type TFunction, formatCount, pendingRules, relayLabel, relayTooOld } from "@voltip/shared";
+import {
+  type DeviceView,
+  type RelayStatus,
+  type TFunction,
+  type Translator,
+  engineReady,
+  enginesReported,
+  formatCount,
+  pendingRules,
+  relayLabel,
+  relayTooOld,
+} from "@voltip/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { AI_ROUTE, type Route, SPEECH_ROUTE, isDialogRoute } from "../app/router";
+import { type Route, SETTINGS_ROUTE, SPEECH_ROUTE, isDialogRoute } from "../app/router";
+import { usePermissionGate } from "../features/permissions/usePermissionGate";
+import { UpdateEntry } from "../features/update/UpdateEntry";
 import { useUpdateAction } from "../features/update/useUpdateAction";
 import { SidebarUsage } from "../features/usage/SidebarUsage";
 import type { SidebarLayoutControls } from "./sidebar-layout";
@@ -24,12 +39,48 @@ function count(n: number): { count?: string } {
   return n > 0 ? { count: formatCount(n) } : {};
 }
 
-/** Sidebar groups: 工作台 (the content) and 语音输入 (where the voice comes from and what turns it
- *  into text). The history, dictionary and rule counts are the core's lists, never a fixture; rules
- *  an AI tool created that wait for approval put an amber dot before the rule count (§25). */
+/** What the 手机 entry says about the phones: a phone is connected or none is, and what is wrong
+ *  with the relay when that is why; the whole of it (the relay, the phones, the encryption) as the
+ *  entry's tooltip. */
+export function phonesState(
+  devices: readonly DeviceView[],
+  relay: RelayStatus,
+  { t, locale }: Translator,
+): { state: SidebarItemState; hint: string } {
+  const online = devices.filter((d) => d.connection.state === "online").length;
+  const link = relayLabel(relay, locale);
+  const hint = [
+    t("shell.status.relay", { state: link.text }),
+    devices.length === 0
+      ? t("shell.status.none")
+      : t("shell.status.phones", { paired: devices.length, online }),
+    t("shell.status.e2ee"),
+  ].join("\n");
+  const trouble = relay.state === "reconnecting" || relay.state === "closed";
+  const state: SidebarItemState =
+    relayTooOld(relay) !== undefined
+      ? { tone: "warn", label: link.text }
+      : online > 0
+        ? { tone: "ok", label: t("shell.phones.connected") }
+        : devices.length === 0
+          ? { tone: "idle", label: t("shell.phones.none") }
+          : trouble
+            ? {
+                tone: relay.state === "closed" ? "danger" : "warn",
+                label: t("shell.phones.trouble"),
+              }
+            : { tone: "idle", label: t("shell.phones.offline") };
+  return { state, hint };
+}
+
+/** Sidebar groups: the content, and what turns the voice into text with the phones it may come from
+ *  (语音模型 and 润色与问答模型 are two views of AI 与模型, docs/frontend.md §4). The history, dictionary and
+ *  rule counts are the core's lists, never a fixture; rules an AI tool created that wait for
+ *  approval put an amber dot before the rule count (docs/dictation.md §25). */
 export function navGroups(
   counts: { history: number; dictionary: number; rules: number; pendingRules?: number },
   t: TFunction,
+  phones?: { state: SidebarItemState; hint: string },
 ): SidebarGroup[] {
   return [
     {
@@ -46,7 +97,7 @@ export function navGroups(
         {
           id: "rules",
           label: t("shell.nav.rules"),
-          icon: "sparkles",
+          icon: "sliders",
           ...count(counts.rules),
           ...((counts.pendingRules ?? 0) > 0 ? { attention: t("rules.pending.dot") } : {}),
         },
@@ -55,22 +106,22 @@ export function navGroups(
     {
       title: t("shell.nav.voice"),
       items: [
-        { id: "speech", label: t("shell.nav.speech"), icon: "wave" },
-        { id: "ai", label: t("shell.nav.ai"), icon: "wand" },
-        { id: "devices", label: t("shell.nav.devices"), icon: "phone" },
+        { id: "models", label: t("shell.nav.models"), icon: "cpu" },
+        { id: "devices", label: t("shell.nav.devices"), icon: "phone", ...phones },
       ],
     },
   ];
 }
 
-export const ALL_NAV_IDS = ["home", "history", "dictionary", "rules", "speech", "ai", "devices"];
+export const ALL_NAV_IDS = ["home", "history", "dictionary", "rules", "models", "devices"];
 
-/** The sidebar entry a route lights up: every entry but 设置 and 反馈 is a page of the main layout
- *  (user feedback and decision 2026-09-28), so a page lights up its own entry; 设置 and 反馈 are
- *  dialogs over the page beneath, which keeps its entry lit. */
+/** The sidebar entry a route lights up: every entry but 设置 and 反馈 is a page of the main layout,
+ *  so a page lights up its own entry; 设置 and 反馈 are dialogs over the page beneath, which keeps
+ *  its entry lit. */
 export function navIdFor(route: Route): string {
   if (route.name === "onboarding" || route.name === "overlay" || route.name === "notfound")
     return "home";
+  if (route.name === "speech" || route.name === "ai") return "models";
   return route.name;
 }
 
@@ -81,10 +132,8 @@ export function routeForNav(id: string): Route {
     case "rules":
     case "devices":
       return { name: id };
-    case "speech":
+    case "models":
       return SPEECH_ROUTE;
-    case "ai":
-      return AI_ROUTE;
     default:
       return { name: "home" };
   }
@@ -96,9 +145,9 @@ export interface ShellSidebarProps {
   background: Route;
   navigate: (route: Route) => void;
   sidebar: SidebarLayoutControls;
+  /** Opens the command menu. */
+  onSearch: () => void;
   onTheme: (choice: ThemeChoice) => void;
-  /** The setup guide: only 首页 stays live. */
-  onboarding: boolean;
   trafficLights: boolean;
 }
 
@@ -111,14 +160,14 @@ export function ShellSidebar({
   background,
   navigate,
   sidebar,
+  onSearch,
   onTheme,
-  onboarding,
   trafficLights,
 }: ShellSidebarProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const state = useUiState();
-  const { layout, toggleCollapsed, toggleHidden, reveal } = sidebar;
+  const { layout, toggleCollapsed, reveal } = sidebar;
   const [preview, setPreview] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const previewing = layout.hidden && preview;
@@ -141,36 +190,33 @@ export function ShellSidebar({
   }, [previewing]);
 
   const collapsed = layout.collapsed;
-  const collapseControl = (
-    <IconButton
-      icon={collapsed ? "railExpand" : "railCollapse"}
-      label={collapsed ? t("ui.sidebar.expand") : t("ui.sidebar.collapse")}
-      size={28}
-      aria-pressed={collapsed}
-      data-testid="sidebar-collapse"
-      onClick={toggleCollapsed}
-    />
-  );
   const settings = state.settings;
   // A dialog route floats over the page beneath (`background`), whose entry stays lit.
   const activeId = navIdFor(isDialogRoute(route) ? background : route);
-  // The status card over the footer (board 01): the relay and the phones, a way to 手机.
-  const relay = relayLabel(state.relay, i18n.locale);
-  const online = state.devices.filter((d) => d.connection.state === "online").length;
   const tooOld = relayTooOld(state.relay);
   const update = useUpdateAction();
-  // Below the relay's minimum version (board 20): what is wrong, and the update, in place of the
-  // phones; a card with a button in it is no longer a button itself.
-  const status = tooOld ? (
+  // Why no take can be recognised, once the core and the system have said so.
+  const { engines } = state;
+  const gate = usePermissionGate(settings.recording.source !== "system");
+  const blocked =
+    enginesReported(engines) && !engineReady(engines)
+      ? t(`engines.issue.${engines.asr_issue ?? "unavailable"}`)
+      : gate.blocking.length > 0
+        ? t("home.permission.title")
+        : undefined;
+  // Below the relay's minimum version: what is wrong, and the update.
+  const status = tooOld && (
     <div
       data-testid="sidebar-status-card"
       data-state="too_old"
-      className="flex w-full flex-col gap-1.5 rounded-row border border-field-edge bg-field px-3.5 py-3 text-left">
-      <span className="flex items-center gap-2 text-[13px] font-medium text-fg">
+      className="flex w-full flex-col gap-1.5 rounded-row bg-warning-soft px-3 py-2.5 text-left">
+      <span className="flex items-center gap-2 text-control font-medium text-fg">
         <Lamp tone="warn" size={8} />
-        <span className="truncate">{t("shell.status.relay", { state: relay.text })}</span>
+        <span className="truncate">
+          {t("shell.status.relay", { state: relayLabel(state.relay, i18n.locale).text })}
+        </span>
       </span>
-      <span className="text-[12px] leading-4 text-fg-muted">
+      <span className="text-aux leading-normal text-fg-muted">
         {tooOld.min_version === undefined
           ? t("shell.status.tooOldAny")
           : t("shell.status.tooOld", { version: tooOld.min_version })}
@@ -180,7 +226,6 @@ export function ShellSidebar({
         variant="primary"
         icon="download"
         className="mt-1 self-start"
-        disabled={onboarding}
         data-testid="sidebar-update"
         onClick={() => {
           update.open();
@@ -191,32 +236,9 @@ export function ShellSidebar({
           : t("shell.status.updateTo", { version: update.version })}
       </Button>
     </div>
-  ) : (
-    <button
-      type="button"
-      data-testid="sidebar-status-card"
-      title={t("shell.status.open")}
-      disabled={onboarding}
-      onClick={() => {
-        navigate({ name: "devices" });
-        setPreview(false);
-      }}
-      className="flex w-full flex-col gap-1.5 rounded-row border border-field-edge bg-field px-3.5 py-3 text-left transition-colors hover:border-fg-subtle disabled:cursor-not-allowed disabled:opacity-40">
-      <span className="flex items-center gap-2 text-[13px] font-medium text-fg">
-        <Lamp tone={relay.tone === "neutral" ? "idle" : relay.tone} size={8} />
-        <span className="truncate">{t("shell.status.relay", { state: relay.text })}</span>
-      </span>
-      <span className="truncate text-[12px] text-fg-muted">
-        {state.devices.length === 0
-          ? t("shell.status.none")
-          : t("shell.status.phones", { paired: state.devices.length, online })}
-      </span>
-      <span className="flex items-center gap-1.5 text-[12px] text-fg-muted">
-        <Icon name="shield" size={14} className="shrink-0 text-fg-subtle" />
-        <span className="truncate">{t("shell.status.e2ee")}</span>
-      </span>
-    </button>
   );
+  // The card over the footer has the same button.
+  const updateSaid = Boolean(status) && !collapsed && state.update.state === "available";
   const rail = (floating: boolean): ReactNode => (
     <Sidebar
       groups={navGroups(
@@ -227,10 +249,10 @@ export function ShellSidebar({
           pendingRules: pendingRules(state.rules).length,
         },
         t,
+        phonesState(state.devices, state.relay, i18n),
       )}
       activeId={activeId}
-      disabledIds={onboarding ? ALL_NAV_IDS.filter((id) => id !== "home") : []}
-      statusTone={state.identity ? "ok" : "idle"}
+      problem={blocked === undefined ? undefined : `${t("home.status.notReady")} · ${blocked}`}
       trafficLights={trafficLights}
       collapsed={collapsed}
       floating={floating}
@@ -238,10 +260,13 @@ export function ShellSidebar({
         navigate(routeForNav(id));
         setPreview(false);
       }}
+      onSearch={() => {
+        setPreview(false);
+        onSearch();
+      }}
       controls={
         <>
-          {collapseControl}
-          {floating ? (
+          {floating && (
             <IconButton
               icon="pin"
               label={t("ui.sidebar.pin")}
@@ -252,64 +277,80 @@ export function ShellSidebar({
                 reveal();
               }}
             />
-          ) : (
-            <IconButton
-              icon="sidebarHide"
-              label={`${t("ui.sidebar.hide")} · Ctrl B`}
-              size={28}
-              data-testid="sidebar-hide"
-              onClick={toggleHidden}
-            />
           )}
+          <IconButton
+            icon={collapsed ? "railExpand" : "railCollapse"}
+            label={collapsed ? t("ui.sidebar.expand") : t("ui.sidebar.collapse")}
+            size={28}
+            aria-pressed={collapsed}
+            data-testid="sidebar-collapse"
+            onClick={toggleCollapsed}
+          />
         </>
       }
       status={status}
+      update={
+        updateSaid ? undefined : (
+          <UpdateEntry
+            collapsed={collapsed}
+            onOpen={() => {
+              setPreview(false);
+            }}
+          />
+        )
+      }
       // docs/dictation.md §27: today's use of the built-in service, over the footer.
       usage={
         <SidebarUsage
           collapsed={collapsed}
           active={route.name === "usage"}
-          disabled={onboarding}
           onOpen={() => {
             navigate({ name: "usage" });
             setPreview(false);
           }}
         />
       }
-      footer={
-        <>
+      // The line for 反馈 leaves a low panel: the command menu has it as well. The rail keeps it.
+      aside={
+        <span className={collapsed ? "flex" : cx(SIDEBAR_TALL_ONLY, "w-full")}>
           <SidebarButton
             icon="chat"
             label={t("shell.nav.feedback")}
+            named={!collapsed}
             opensDialog
-            disabled={onboarding}
             data-testid="sidebar-feedback"
             onClick={() => {
               navigate({ name: "feedback" });
               setPreview(false);
             }}
           />
-          <ThemeSwitch
-            value={settings.follow_system_theme ? "system" : settings.theme}
-            onChange={onTheme}
-          />
+        </span>
+      }
+      footer={
+        <>
           <SidebarButton
             icon="settings"
             label={t("shell.nav.settings")}
+            named={!collapsed}
             opensDialog
-            disabled={onboarding}
             data-testid="sidebar-settings"
             onClick={() => {
-              navigate({ name: "settings", section: "general" });
+              navigate(SETTINGS_ROUTE);
               setPreview(false);
             }}
           />
+          <span className="flex shrink-0">
+            <ThemeSwitch
+              value={settings.follow_system_theme ? "system" : settings.theme}
+              onChange={onTheme}
+            />
+          </span>
         </>
       }
     />
   );
 
-  // Docked, the panel floats 16 px from the window's top, left and bottom edges (board 01).
+  // Docked, the panel floats 16 px from the window's top, left and bottom edges.
   if (!layout.hidden) return <div className="flex h-full shrink-0 py-4 pl-4">{rail(false)}</div>;
   return (
     <>

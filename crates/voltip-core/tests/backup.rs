@@ -18,7 +18,8 @@ use voltip_core::scenes::SceneStore;
 use voltip_core::vocabulary::{DictionaryStore, RuleStore};
 use voltip_core::{
     AppCore, CoreCommand, CoreConfig, CoreEvent, CoreHandle, CustomPreset, DictionaryDraft, DictionaryEntry, EntrySource, HistoryEntry, HistorySettings,
-    HistoryStore, ImportMode, PresetDraft, ReplacementRule, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch, SceneOverrides, Settings, SettingsStore,
+    HistoryStore, HostKeys, ImportMode, KeyHost, ModeKeys, PresetDraft, RefineReminder, ReplacementRule, RuleDraft, RuleKind, Scene, SceneDraft, SceneMatch,
+    SceneOverrides, Settings, SettingsStore, SoloCombo, SoloKey,
 };
 use voltip_identity::MemorySecretStore;
 use voltip_protocol::Platform;
@@ -38,8 +39,14 @@ fn start(dir: &std::path::Path, keep: u32) -> Node {
 fn start_with(dir: &std::path::Path, settings: Settings) -> Node {
     let settings = Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..settings };
     SettingsStore::new(dir).save(&settings).unwrap();
+    start_over(dir, None)
+}
+
+/// A core over what `dir` holds, on a computer with the keyboard `host_keys`.
+fn start_over(dir: &std::path::Path, host_keys: Option<HostKeys>) -> Node {
     let mut cfg = CoreConfig::new(dir.to_path_buf());
     cfg.default_device_name = "Backup Test".into();
+    cfg.host_keys = host_keys;
     let (handle, events) = AppCore::start(cfg, Arc::new(MemorySecretStore::new())).unwrap();
     Node { handle, events }
 }
@@ -413,4 +420,94 @@ async fn a_merging_import_makes_no_backup() {
     assert_eq!(report.snapshot, None);
     assert_eq!(auto_backups(new.path()), Vec::new());
     stop(node).await;
+}
+
+/// Whether the setup guide still opens by itself (docs/dictation.md §15.1), and how far this user was
+/// told that the built-in clean-up closes (§3.19), are this computer's alone: no backup says anything
+/// of either, neither the one written by hand nor the one an import makes first, and no import
+/// changes them, whatever it restores and either way.
+#[tokio::test]
+async fn a_backup_neither_carries_nor_changes_the_setup_guide_or_the_reminder_of_the_closing() {
+    let silent = |said: &str| !["setup_guide", "refine_reminder", "reminded"].iter().any(|word| said.contains(word));
+    let here = |dir: &std::path::Path| {
+        let settings = SettingsStore::new(dir).load().unwrap();
+        (settings.setup_guide_pending, settings.refine_reminder)
+    };
+    let old = tempfile::tempdir().unwrap();
+    let file = old.path().join("b.voltip-backup");
+    // The computer the backup comes from never left its guide, and its user read about the closing.
+    let theirs = Settings { setup_guide_pending: true, refine_reminder: RefineReminder::Reminded, ..Settings::default() };
+    SettingsStore::new(old.path()).save(&theirs).unwrap();
+    old_computer(old.path(), &file);
+    let said = std::fs::read_to_string(&file).unwrap();
+    assert!(said.contains("\"dictionary\":[") && silent(&said), "{said}");
+    let backup = Arc::new(backup::read(&file).unwrap());
+
+    for state in [(true, RefineReminder::Unseen), (false, RefineReminder::Unseen), (false, RefineReminder::Dismissed)] {
+        let new = tempfile::tempdir().unwrap();
+        let mut node = start_with(new.path(), Settings { setup_guide_pending: state.0, refine_reminder: state.1, ..Settings::default() });
+        let told = wait(&mut node, |e| {
+            let CoreEvent::Ready { settings, .. } = e else { return None };
+            Some((settings.setup_guide_pending, settings.refine_reminder))
+        })
+        .await;
+        assert_eq!(told, state);
+        for (parts, mode) in [
+            (BackupParts::ALL, ImportMode::Merge),
+            (BackupParts::ALL, ImportMode::Replace),
+            (BackupParts { scenes: true, ..BackupParts::default() }, ImportMode::Replace),
+        ] {
+            let report = import(&mut node, &backup, parts, mode).await;
+            if let Some(snapshot) = report.snapshot {
+                assert!(silent(&std::fs::read_to_string(&snapshot).unwrap()), "{snapshot}");
+            }
+            assert_eq!(here(new.path()), state, "{parts:?} {mode:?}");
+        }
+        assert_eq!(auto_backups(new.path()).len(), 2);
+        stop(node).await;
+        assert_eq!(here(new.path()), state, "and after the core stopped");
+    }
+}
+
+/// The keys of the translation and the question, and that they were given (docs/dictation.md §39.5),
+/// are settings: a backup says nothing of either, so restoring one takes no key away and brings back
+/// none that the user cleared, then or at the next start.
+#[tokio::test]
+async fn a_backup_neither_carries_nor_changes_the_keys_of_translation_and_question() {
+    let windows = Some(HostKeys { host: KeyHost::Windows, solo_combos: true, altgr: false });
+    let here = |dir: &std::path::Path| SettingsStore::new(dir).load().unwrap();
+    let old = tempfile::tempdir().unwrap();
+    let file = old.path().join("b.voltip-backup");
+    // The computer the backup comes from has keys of its own.
+    let theirs = Settings { translate_combo: Some(SoloCombo::Comma), ask_hotkey: Some("Ctrl+Alt+T".into()), mode_keys_given: true, ..Settings::default() };
+    SettingsStore::new(old.path()).save(&theirs).unwrap();
+    old_computer(old.path(), &file);
+    let said = std::fs::read_to_string(&file).unwrap();
+    for name in ["translate_combo", "ask_combo", "translate_hotkey", "ask_hotkey", "mode_keys_given"] {
+        assert!(said.contains("\"dictionary\":[") && !said.contains(name), "{name}: {said}");
+    }
+    let backup = Arc::new(backup::read(&file).unwrap());
+
+    for clear in [false, true] {
+        let new = tempfile::tempdir().unwrap();
+        let engines = voltip_core::dictation::fakes::fake_engines();
+        let settings = Settings { relay_enabled: false, engines, solo_key: Some(SoloKey::RightAlt), ..Settings::default() };
+        SettingsStore::new(new.path()).save(&settings).unwrap();
+        let mut node = start_over(new.path(), windows);
+        let given = ModeKeys { translate_combo: Some(SoloCombo::RightShift), ask_combo: Some(SoloCombo::Slash), ..ModeKeys::default() };
+        assert_eq!(ModeKeys::of(&here(new.path())), given);
+        if clear {
+            node.handle.send(CoreCommand::SetModeKeys(ModeKeys::default())).await.unwrap();
+            wait(&mut node, |e| matches!(e, CoreEvent::Settings(_)).then_some(())).await;
+            assert_eq!(ModeKeys::of(&here(new.path())), ModeKeys::default());
+        }
+        let before = here(new.path());
+        for mode in [ImportMode::Merge, ImportMode::Replace] {
+            import(&mut node, &backup, BackupParts::ALL, mode).await;
+            assert_eq!(here(new.path()), before, "{mode:?}");
+        }
+        stop(node).await;
+        stop(start_over(new.path(), windows)).await;
+        assert_eq!(here(new.path()), before, "and after the next start");
+    }
 }

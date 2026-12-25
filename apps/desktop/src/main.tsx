@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
 import { installContextMenuPolicy } from "./app/context-menu";
+import { installErrorReports } from "./app/error-reports";
 import "./index.css";
 
 async function createBackend(): Promise<Backend> {
@@ -16,21 +17,24 @@ async function createBackend(): Promise<Backend> {
     const {
       MOCK_ENGINE_BUILTIN,
       MockBackend,
+      mockOptionsFromQuery,
       sampleDevices,
       sampleHistory,
       sampleSuggestionTakes,
       sampleUsage,
+      sampleVocabulary,
     } = await import("@voltip/shared/mock");
     const query = new URLSearchParams(window.location.search);
     // `?usage=near` (ok, near, out, count, unknown) previews the built-in service's day in that state.
     const usageState = query.get("usage");
     // `?history=suggestions` adds older polished takes, so the dictionary's learning suggestions
-    // have pairs seen twice or more (its screenshots, docs/site/README.md).
+    // have pairs seen twice or more (its screenshots, docs/site/README.md), none of them in the
+    // dictionary yet.
     const now = Date.now();
     const history =
       query.get("history") === "suggestions"
         ? { history: [...sampleHistory(now), ...sampleSuggestionTakes(now)] }
-        : {};
+        : sampleVocabulary(now);
     return new MockBackend({
       ...history,
       autoPeer: { joinAfterMs: 20_000, confirmAfterMs: 6000, scanned: true },
@@ -51,6 +55,10 @@ async function createBackend(): Promise<Backend> {
           ? usageState
           : "ok",
       ),
+      // `?refine=announced&keys=groq&keystore=fail…`: the built-in clean-up about to close, services
+      // set up already, writes that fail; `?start=new`: a new install's first start.
+      // `mockOptionsFromQuery` lists the parameters.
+      ...mockOptionsFromQuery(query),
     });
   }
   return new TauriBackend();
@@ -60,12 +68,13 @@ async function createBackend(): Promise<Backend> {
 // the `pnpm dev` browser preview is left alone.
 installContextMenuPolicy(document, { enabled: isTauri() });
 
-// Every launch opens where the window points (the home page): the defaults work out of the box, so
-// the setup guide waits in 设置 › 通用 and a missing permission shows on the home page
-// (user feedback 2026-09-28).
+// The window opens where its address points (the home page). A new install's first start goes on to
+// the setup guide (`useSetupGuide`, in the shell), which is in 设置 › 通用与外观 from then on; a missing
+// permission shows on the home page.
 const container = document.getElementById("root");
 if (!container) throw new Error("#root missing");
 const backend = await createBackend();
+installErrorReports(window, backend);
 /** The mounted app: a test unmounts it before its environment goes away. */
 export const root = createRoot(container);
 root.render(

@@ -1,5 +1,6 @@
 //! The HTTP client.
 
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use reqwest::header::{HeaderMap, RETRY_AFTER};
@@ -7,9 +8,10 @@ use reqwest::multipart::{Form, Part};
 use reqwest::{Client, StatusCode};
 use serde::Deserialize;
 
-use crate::config::{AsrConfig, AudioUpload, MAX_ERROR_BODY_CHARS, QUOTA_HEADER, normalize_base_url, report_reset_ms};
-use crate::error::{AsrError, quota_error};
+use crate::config::{AsrConfig, AudioUpload, QUOTA_HEADER, normalize_base_url, report_reset_ms};
+use crate::error::{AsrError, quota_error, summary};
 use crate::ogg_opus;
+use voltip_reply::reason::{Reason, connection_cause};
 
 /// The HTTP client builder with the trust roots of this platform. Elsewhere reqwest verifies with
 /// the system's own store (rustls-platform-verifier); on Android that verifier needs a JNI context
@@ -23,6 +25,12 @@ pub(crate) fn client_builder() -> reqwest::ClientBuilder {
     let builder = builder.tls_certs_only(mozilla_roots());
     builder
 }
+
+/// The call this client makes, behind the address of the service.
+const TRANSCRIPTIONS: &str = "/audio/transcriptions";
+
+/// The models of the same service: the least there is to ask for ([`AsrClient::connect`]).
+const MODELS: &str = "/models";
 
 /// The pauses before a request goes again after its connection failed: DNS, TCP or the TLS
 /// handshake, so nothing reached the service and any request may be sent again. A timeout is not
@@ -44,11 +52,14 @@ pub(crate) async fn send(build: impl Fn() -> Result<reqwest::RequestBuilder, Asr
         let pause = if error.is_connect() && !error.is_timeout() { pauses.next() } else { None };
         match (pause, map_reqwest(error)) {
             (Some(pause), failure) => {
-                tracing::info!(attempt = attempts, error = %failure, ?pause, "could not connect; trying again");
+                tracing::info!(attempt = attempts, kind = failure.kind(), cause = failure.cause(), ?pause, "could not connect; trying again");
                 tokio::time::sleep(*pause).await;
                 attempts += 1;
             }
-            (None, AsrError::Network(message)) if attempts > 1 => return Err(AsrError::Network(format!("{message} ({attempts} attempts)"))),
+            (None, AsrError::Network(reason)) if attempts > 1 => {
+                let text = format!("{reason} ({attempts} attempts)");
+                return Err(AsrError::Network(reason.reworded(text)));
+            }
             (None, failure) => return Err(failure),
         }
     }
@@ -84,6 +95,8 @@ pub struct AsrClient {
     config: AsrConfig,
     endpoint: String,
     http: Client,
+    /// The sentence [`AsrClient::transcribe_growing`] sent last, encoded.
+    growing: Arc<Mutex<ogg_opus::Growing>>,
 }
 
 impl AsrClient {
@@ -102,14 +115,14 @@ impl AsrClient {
             .timeout(config.timeout)
             .user_agent(concat!("voltip-asr/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|e| AsrError::InvalidConfig(format!("http client: {e}")))?;
+            .map_err(no_client)?;
         Ok(Self::with_http(config, &base, http))
     }
 
     /// The client of `config` (base URL `base`, normalised) on the HTTP client `http`.
     fn with_http(config: AsrConfig, base: &str, http: Client) -> Self {
-        let endpoint = format!("{base}/audio/transcriptions");
-        Self { config, endpoint, http }
+        let endpoint = format!("{base}{TRANSCRIPTIONS}");
+        Self { config, endpoint, http, growing: Arc::default() }
     }
 
     /// The configuration this client was built from (token still redacted in `Debug`).
@@ -147,12 +160,41 @@ impl AsrClient {
         headers: &[(&str, String)],
     ) -> Result<Transcript, AsrError> {
         let started = Instant::now();
+        let upload = self.upload(wav, false).await;
+        self.request(started, wav.len(), upload, language, prompt, headers).await
+    }
+
+    /// [`AsrClient::transcribe_with_headers`] for audio that is sent again as it grows (the live
+    /// preview, docs/dictation.md §11.8): with [`AudioUpload::OggOpus`] only what is new since the
+    /// last call is encoded. The next whole take forgets it.
+    pub async fn transcribe_growing(
+        &self,
+        wav: &[u8],
+        language: Option<&str>,
+        prompt: Option<&str>,
+        headers: &[(&str, String)],
+    ) -> Result<Transcript, AsrError> {
+        let started = Instant::now();
+        let upload = self.upload(wav, true).await;
+        self.request(started, wav.len(), upload, language, prompt, headers).await
+    }
+
+    async fn request(
+        &self,
+        started: Instant,
+        wav_bytes: usize,
+        upload: Upload,
+        language: Option<&str>,
+        prompt: Option<&str>,
+        headers: &[(&str, String)],
+    ) -> Result<Transcript, AsrError> {
+        let encode_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let language = language.map(str::trim).filter(|l| !l.is_empty());
         let prompt = prompt.map(str::trim).filter(|p| !p.is_empty());
-        let upload = self.upload(wav).await;
         // A multipart form is sent once: each attempt builds its own.
         let request = || {
-            let file = Part::bytes(upload.bytes.clone()).file_name(upload.name).mime_str(upload.mime).map_err(|e| AsrError::InvalidConfig(e.to_string()))?;
+            let file =
+                Part::bytes(upload.bytes.clone()).file_name(upload.name).mime_str(upload.mime).map_err(|e| AsrError::InvalidConfig(e.to_string().into()))?;
             let mut form = Form::new().part("file", file).text("model", self.config.model.clone()).text("response_format", "json");
             if let Some(language) = language {
                 form = form.text("language", language.to_string());
@@ -160,22 +202,8 @@ impl AsrClient {
             if let Some(prompt) = prompt {
                 form = form.text("prompt", prompt.to_string());
             }
-            let mut request = self.http.post(&self.endpoint).multipart(form);
-            if let Some(metering) = &self.config.metering {
-                for (name, value) in &metering.headers {
-                    request = request.header(name.as_str(), value.as_str());
-                }
-                for (name, value) in metering.per_request.as_ref().map(|f| f()).unwrap_or_default() {
-                    request = request.header(name, value);
-                }
-            }
-            for (name, value) in headers {
-                request = request.header(*name, value.as_str());
-            }
-            Ok(match &self.config.token {
-                Some(token) => request.bearer_auth(token),
-                None => request,
-            })
+            let request = self.identified(self.http.post(&self.endpoint).multipart(form));
+            Ok(headers.iter().fold(request, |request, (name, value)| request.header(*name, value.as_str())))
         };
         // The prompt is the user's vocabulary: its length goes to the log, never its words.
         tracing::debug!(
@@ -183,7 +211,8 @@ impl AsrClient {
             model = %self.config.model,
             file = upload.name,
             bytes = upload.bytes.len(),
-            wav_bytes = wav.len(),
+            wav_bytes,
+            encode_ms,
             ?language,
             prompt_chars = prompt.map_or(0, |p| p.chars().count()),
             "transcribing"
@@ -203,12 +232,45 @@ impl AsrClient {
             });
         }
         let body = response.text().await.map_err(map_reqwest)?;
-        let parsed: TranscriptionResponse =
-            serde_json::from_str(&body).map_err(|e| AsrError::BadResponse(format!("{e}: {}", truncate_chars(&body, MAX_ERROR_BODY_CHARS))))?;
+        let parsed: TranscriptionResponse = serde_json::from_str(&body).map_err(|e| AsrError::not_json("", &e, &body))?;
         let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let text = parsed.text.trim().to_string();
         tracing::debug!(latency_ms, chars = text.chars().count(), "transcribed");
         Ok(Transcript { text, latency_ms, model: self.config.model.clone() })
+    }
+
+    /// Open the connection the next request uses: a small request with this client's credentials and
+    /// no audio, whose answer says nothing worth reading. The pool keeps the connection for a
+    /// minute and a half. A failure is only logged; the request itself connects again.
+    pub async fn connect(&self) {
+        let started = Instant::now();
+        let models = format!("{}{MODELS}", self.endpoint.trim_end_matches(TRANSCRIPTIONS));
+        // Read to its end, or the connection does not go back to the pool.
+        let answer = match self.identified(self.http.get(models).timeout(voltip_net::CONNECT_TIMEOUT)).send().await {
+            Ok(response) => response.bytes().await,
+            Err(error) => Err(error),
+        };
+        let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        match answer.map_err(map_reqwest) {
+            Ok(_) => tracing::debug!(latency_ms, "connected ahead of the first request"),
+            Err(failure) => tracing::debug!(latency_ms, kind = failure.kind(), cause = failure.cause(), "could not connect ahead of the first request"),
+        }
+    }
+
+    /// `request` with the metering's headers and the token.
+    fn identified(&self, mut request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        if let Some(metering) = &self.config.metering {
+            for (name, value) in &metering.headers {
+                request = request.header(name.as_str(), value.as_str());
+            }
+            for (name, value) in metering.per_request.as_ref().map(|f| f()).unwrap_or_default() {
+                request = request.header(name, value);
+            }
+        }
+        match &self.config.token {
+            Some(token) => request.bearer_auth(token),
+            None => request,
+        }
     }
 
     /// The usage report of an answer ([`QUOTA_HEADER`]), handed to the metering; `None` without
@@ -220,13 +282,22 @@ impl AsrClient {
         Some(report)
     }
 
-    /// The multipart `file` for `wav` ([`AsrConfig::upload`]): the WAV, or its Ogg Opus. The encoder
-    /// runs on the blocking pool: a 36 s take is about half a second of one core, and the live
-    /// preview sends its growing sentence every second (docs/dictation.md §11.8).
-    async fn upload(&self, wav: &[u8]) -> Upload {
+    /// The multipart `file` for `wav` ([`AsrConfig::upload`]): the WAV, or its Ogg Opus, `growing`
+    /// from the last one or by itself. The encoder runs on the blocking pool: a 36 s take is about
+    /// half a second of one core.
+    async fn upload(&self, wav: &[u8], growing: bool) -> Upload {
         if self.config.upload == AudioUpload::OggOpus {
-            let owned = wav.to_vec();
-            match tokio::task::spawn_blocking(move || ogg_opus::from_wav(&owned)).await {
+            let (owned, state) = (wav.to_vec(), self.growing.clone());
+            let encode = move || {
+                let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                if growing {
+                    return state.file(&owned);
+                }
+                *state = ogg_opus::Growing::default();
+                drop(state);
+                ogg_opus::from_wav(&owned)
+            };
+            match tokio::task::spawn_blocking(encode).await {
                 Ok(Some(bytes)) => return Upload { bytes, name: "audio.ogg", mime: "audio/ogg" },
                 Ok(None) => tracing::debug!(bytes = wav.len(), "not a 16-bit mono WAV at a rate Opus takes; uploading the WAV"),
                 Err(error) => tracing::warn!(%error, "the Opus encoder failed; uploading the WAV"),
@@ -247,10 +318,14 @@ struct Upload {
 /// services send OpenAI's `insufficient_quota` with 403, others with 429), then by status, each
 /// with what the service said (§3.12).
 pub(crate) fn http_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
+    sort_error(status, retry_after_ms, body).answered(status)
+}
+
+fn sort_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
     if let Some(quota) = quota_error(body) {
         return quota;
     }
-    let message = voltip_reply::summary(body);
+    let message = summary(body);
     if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
         return AsrError::Unauthorized { message };
     }
@@ -268,6 +343,7 @@ pub(crate) fn map_reqwest(error: reqwest::Error) -> AsrError {
     // No URL in the message: it reaches the UI and the history, and the built-in service's host
     // must not (docs/dictation.md §3). reqwest's Display already chains the source.
     let error = error.without_url();
+    let cause = connection_cause(&error);
     let mut message = error.to_string();
     let mut source = std::error::Error::source(&error);
     while let Some(inner) = source {
@@ -278,7 +354,13 @@ pub(crate) fn map_reqwest(error: reqwest::Error) -> AsrError {
         }
         source = inner.source();
     }
-    AsrError::Network(message)
+    AsrError::Network(Reason::new(message, cause))
+}
+
+/// The HTTP client could not be made: the trust store, the proxy's setting.
+pub(crate) fn no_client(error: reqwest::Error) -> AsrError {
+    let error = error.without_url();
+    AsrError::InvalidConfig(Reason::new(format!("http client: {error}"), format!("http client: {}", connection_cause(&error))))
 }
 
 /// `Retry-After` as milliseconds when it is a delay in seconds (HTTP-dates are not parsed).
@@ -291,11 +373,12 @@ pub(crate) fn truncate_chars(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
-/// The path of `endpoint` without scheme and host (`https://h.example/v1/x` → `/v1/x`), for log
-/// lines: a debug log users paste into a bug report must not carry the built-in service's host.
-fn log_path(endpoint: &str) -> &str {
-    let rest = endpoint.split_once("://").map_or(endpoint, |(_, rest)| rest);
-    rest.find('/').map_or("/", |i| &rest[i..])
+/// The part of `endpoint` this client put behind the address
+/// (`https://h.example/team/v1/audio/transcriptions` → `/audio/transcriptions`), for log lines: a
+/// log goes along with a feedback report and must carry neither the built-in service's host nor a
+/// path the user typed.
+fn log_path(endpoint: &str) -> &'static str {
+    if endpoint.ends_with(TRANSCRIPTIONS) { TRANSCRIPTIONS } else { "/" }
 }
 
 #[cfg(test)]
@@ -325,10 +408,11 @@ mod tests {
     /// Regression (2026-09-27): the debug log carried the whole endpoint URL, host included.
     #[test]
     fn regression_the_request_log_names_the_path_not_the_host() {
-        assert_eq!(log_path("https://asr.example.test/v1/audio/transcriptions"), "/v1/audio/transcriptions");
-        assert_eq!(log_path("http://127.0.0.1:8001/v1/chat/completions"), "/v1/chat/completions");
+        assert_eq!(log_path("https://asr.example.test/v1/audio/transcriptions"), "/audio/transcriptions");
+        assert_eq!(log_path("http://127.0.0.1:8001/v1/audio/transcriptions"), "/audio/transcriptions");
+        assert_eq!(log_path("https://asr.example.test/a-path-of-the-users/v1/audio/transcriptions"), "/audio/transcriptions");
         assert_eq!(log_path("https://host.example.test"), "/");
-        assert_eq!(log_path("/v1/models"), "/v1/models");
+        assert_eq!(log_path("/v1/models"), "/");
     }
 
     const WAV: &[u8] = b"RIFF\x24\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\x3e\0\0\0\x7d\0\0\x02\0\x10\0data\0\0\0\0";
@@ -529,6 +613,22 @@ mod tests {
         assert!(requests[0].body.len() * 10 < take.len(), "{} bytes sent for a {}-byte WAV", requests[0].body.len(), take.len());
         let empty = String::from_utf8_lossy(&requests[1].body);
         assert!(empty.contains("filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n") && empty.contains("RIFF"), "no samples: the WAV as it is: {empty}");
+
+        // A sentence sent again as it grows goes on from its last file; the take is encoded by
+        // itself, to its last sample, and forgets the sentence.
+        let contains = |request: &wiremock::Request, file: &[u8]| request.body.windows(file.len()).any(|part| part == file);
+        let encoded = |client: &AsrClient| format!("{:?}", client.growing.lock().unwrap());
+        for bytes in [44 + 32_000, take.len()] {
+            client.transcribe_growing(&take[..bytes], None, None, &[]).await.unwrap();
+        }
+        assert!(encoded(&client).contains("80000"), "{}", encoded(&client));
+        client.transcribe(&take, None).await.unwrap();
+        assert!(encoded(&client).contains("samples: 0"), "{}", encoded(&client));
+        let requests = server.received_requests().await.unwrap();
+        let mut growing = ogg_opus::Growing::default();
+        assert!(contains(&requests[2], &growing.file(&take[..44 + 32_000]).unwrap()));
+        assert!(contains(&requests[3], &growing.file(&take).unwrap()));
+        assert!(contains(&requests[4], &ogg_opus::from_wav(&take).unwrap()));
     }
 
     /// docs/dictation.md §16.3: the dictionary terms travel as the multipart `prompt` field, and only
@@ -577,6 +677,49 @@ mod tests {
             assert_eq!(err, AsrError::Unauthorized { message: "nope".into() }, "status {status}");
             assert!(!err.is_retryable());
         }
+    }
+
+    /// A forwarder to `server` that counts the connections it takes.
+    async fn counting_forwarder(server: std::net::SocketAddr) -> (std::net::SocketAddr, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let taken = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = taken.clone();
+        tokio::spawn(async move {
+            while let Ok((mut client, _)) = listener.accept().await {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut server = tokio::net::TcpStream::connect(server).await.unwrap();
+                    let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
+                });
+            }
+        });
+        (addr, taken)
+    }
+
+    /// docs/dictation.md §11.8: the connection opened as a recording starts carries its first
+    /// request. What opens it names the client and holds no audio; a service that refuses it, or
+    /// that is not there, costs nothing but a line in the log.
+    #[tokio::test]
+    async fn the_connection_opened_ahead_carries_the_next_request() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET")).and(path("/v1/models")).respond_with(ResponseTemplate::new(404)).mount(&server).await;
+        Mock::given(method("POST")).respond_with(ResponseTemplate::new(200).set_body_json(json!({"text": "你好"}))).mount(&server).await;
+        let (addr, taken) = counting_forwarder(*server.address()).await;
+        let reports = std::sync::Arc::default();
+        let config = AsrConfig::new(format!("http://{addr}/v1"), "m").with_token(Some("secret".into())).with_metering(Some(metering(&reports)));
+        let client = AsrClient::new(config).unwrap();
+        client.connect().await;
+        client.transcribe(WAV, None).await.unwrap();
+        assert_eq!(taken.load(std::sync::atomic::Ordering::SeqCst), 1, "one connection for both");
+        let requests = server.received_requests().await.unwrap();
+        let asked: Vec<_> = requests.iter().map(|r| (r.method.as_str(), r.url.path())).collect();
+        assert_eq!(asked, [("GET", "/v1/models"), ("POST", "/v1/audio/transcriptions")]);
+        assert!(requests[0].body.is_empty(), "nothing of the recording");
+        assert!(requests.iter().all(|r| r.headers.get("authorization").is_some_and(|v| v == "Bearer secret")));
+        let named = |r: &wiremock::Request| r.headers.keys().filter(|name| name.as_str().starts_with("x-voltip")).cloned().collect::<Vec<_>>();
+        assert!(!named(&requests[0]).is_empty() && named(&requests[0]) == named(&requests[1]), "both name the device: {requests:?}");
+        AsrClient::new(AsrConfig::new("http://127.0.0.1:1", "m")).unwrap().connect().await;
     }
 
     /// The built-in service's metering (docs/dictation.md §27): what it collected.
@@ -677,17 +820,17 @@ mod tests {
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(429).insert_header("Retry-After", "3")).await;
         let err = client(&server, None).transcribe(WAV, None).await.unwrap_err();
-        assert_eq!(err, AsrError::RateLimited { retry_after_ms: Some(3000), message: String::new() });
+        assert_eq!(err, AsrError::RateLimited { retry_after_ms: Some(3000), message: Reason::default() });
         assert!(err.is_retryable());
 
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(429).insert_header("Retry-After", "Wed, 21 Oct 2015 07:28:00 GMT")).await;
         let err = client(&server, None).transcribe(WAV, None).await.unwrap_err();
-        assert_eq!(err, AsrError::RateLimited { retry_after_ms: None, message: String::new() });
+        assert_eq!(err, AsrError::RateLimited { retry_after_ms: None, message: Reason::default() });
 
         let server = MockServer::start().await;
         mount(&server, ResponseTemplate::new(429)).await;
-        assert_eq!(client(&server, None).transcribe(WAV, None).await.unwrap_err(), AsrError::RateLimited { retry_after_ms: None, message: String::new() });
+        assert_eq!(client(&server, None).transcribe(WAV, None).await.unwrap_err(), AsrError::RateLimited { retry_after_ms: None, message: Reason::default() });
     }
 
     #[tokio::test]
@@ -699,7 +842,7 @@ mod tests {
         match &err {
             AsrError::Server { status, body } => {
                 assert_eq!(*status, 500);
-                assert_eq!(body.chars().count(), MAX_ERROR_BODY_CHARS);
+                assert_eq!(body.chars().count(), crate::MAX_ERROR_BODY_CHARS);
             }
             other => panic!("{other:?}"),
         }

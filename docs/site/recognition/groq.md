@@ -6,7 +6,7 @@ description: Sign up for GroqCloud with your GitHub account, create a free API k
 
 This page shows how to sign up for Groq with your GitHub account, create a free API key and use it for AI polish in Voltip. It takes about 3 minutes.
 
-The built-in service's AI polish is shared by everyone who uses it. When it has too many requests or its quota is used up, it skips AI polish for a while, and dictations then insert the recognised text without polish. With a Groq key of your own, polish uses only your own quota. Speech recognition can stay on the built-in service and is not affected.
+The built-in AI polish needs no key, but it closes on January 15, 2027; from then on, AI polish and, on the computer, translation and the assistant need an AI service of your own (see [Built-in AI polish closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027)). With a Groq key, the text to polish goes only to Groq and uses only your own quota. Speech recognition is not affected: it can stay on the built-in service, which needs no setup.
 
 ## Before you start
 
@@ -25,7 +25,7 @@ Groq's Free Plan limits requests per model. The three polish models Voltip sugge
 
 These numbers come from Groq's [rate limits](https://console.groq.com/docs/rate-limits) page as of 21 December 2026. The [Limits](https://console.groq.com/settings/limits) page of your account has the numbers that apply to you.
 
-Polishing one dictation is one request, and so is one voice edit. One model polishes at most about 100 dictations a day, and with a long preset or a lot of text the token limits can run out first; with the other two models as fallbacks ([step 4](#step-4-three-models-take-over-from-one-another)), at most about 300.
+Polishing one dictation is one request, and so is one translation or one use of the assistant. One model polishes at most about 100 dictations a day, and with a long preset or a lot of text the token limits can run out first; with the other two models as fallbacks ([step 4](#step-4-three-models-take-over-from-one-another)), at most about 300.
 
 ## Step 1: Sign in to GroqCloud with GitHub
 
@@ -65,11 +65,11 @@ Polishing one dictation is one request, and so is one voice edit. One model poli
 
 ## Step 3: Set up Groq in Voltip
 
-1. Open the **AI models** page and click the Groq card under **AI polish provider**.
+1. Open **AI and models** in the sidebar, switch to the **Polish and answer models** page and click the Groq card. While another service is in use and Groq is not set up, its card is under **More providers**. **Set up a Groq key** in the reminder about the built-in AI polish opens the same settings. In the setup guide, choose **Set up AI polish** in the third step, then **Enter your own Groq key**, and enter the key (**Get a key** below the field opens Groq's key page): **Turn on AI polish** goes on by itself, and **Save and continue** puts Groq to use.
 
 <ScreenFigure src="/screens/groq-card-en-light.webp" width="1440" height="900"
-  alt="The AI polish provider list on the AI models page: the Groq card says Key missing, with qwen/qwen3.8-27b as its model."
-  caption="The Groq card under AI polish provider." />
+  alt="The Polish and answer models page: under More providers, the Groq card says Not set up, with qwen/qwen3.8-27b as its model and the Add key button."
+  caption="The Groq card on the Polish and answer models page." />
 
 2. Groq's settings open on the right. Keep the default model, `qwen/qwen3.8-27b`, paste the key from step 2 into **API key**, and choose **Test connection**. **Connected** means the key works.
 
@@ -77,26 +77,26 @@ Polishing one dictation is one request, and so is one voice edit. One model poli
   alt="Groq's settings: a key in the API key field, and Connected next to Test connection."
   caption="Enter the key and test the connection." />
 
-3. Choose **Set as current** at the bottom right. The Groq card says **In use**, and the line above the provider list reads **Now: Groq · qwen3.8-27b**.
+3. If AI polish is off, choose **Set as current and turn on polish** at the bottom right: Groq becomes the current service and AI polish is turned on. If AI polish is already on, choose **Save and set as current**. The Groq card then says **In use**; until January 15, 2027 the built-in service keeps its card beside it. **Try the polish**, below the cards, shows what Groq makes of a sample text.
 
 <ScreenFigure src="/screens/groq-current-en-light.webp" width="1440" height="900"
-  alt="The AI models page: the Groq card says In use and Current, and the line above the list reads Now: Groq · qwen3.8-27b."
+  alt="The Polish and answer models page: the Groq card says In use, with qwen/qwen3.8-27b as its model."
   caption="Groq is now the AI polish service." />
 
 The key is stored in the system keychain and is not shown again once saved. Groq uses the same key for speech recognition and AI polish: to recognise with Groq as well, choose Groq on the **Speech models** page; there is no need to enter the key again.
 
-On the phone, open **Settings** in the bar at the bottom, choose **AI models and presets**, then choose Groq and enter the same key.
+On the phone, open **Settings** in the bar at the bottom, choose **AI and models** › **Polish and answer models**, then choose Groq, enter the same key and set it as current in the same way. The phone and the computer are set up separately.
 
 ## Step 4: Three models take over from one another
 
 Adding the other two Groq models as fallbacks on the computer is recommended. When one model reaches its per-minute or per-day limit, Voltip polishes with the next one and the dictation completes as usual.
 
-1. At the bottom of the **AI models** page, turn on **When a model's quota runs out**.
+1. At the bottom of the **Polish and answer models** page, under **When a model's quota runs out**, turn on **Use other models when the quota runs out**.
 2. Turn on **Also switch when a service fails**.
 3. Under **Provider** choose Groq, under **Model** choose `openai/gpt-oss-120b`, then choose **Add**. Add `openai/gpt-oss-20b` the same way.
 
 <ScreenFigure src="/screens/groq-fallback-en-light.webp" width="1440" height="900"
-  alt="The bottom of the AI models page: When a model's quota runs out and Also switch when a service fails are both on, and the list holds Groq's qwen/qwen3.8-27b, openai/gpt-oss-120b and openai/gpt-oss-20b in that order."
+  alt="The bottom of the Polish and answer models page: Use other models when the quota runs out and Also switch when a service fails are both on, and the list holds Groq's qwen/qwen3.8-27b, openai/gpt-oss-120b and openai/gpt-oss-20b in that order."
   caption="Three Groq models take over from one another." />
 
 Do not skip item 2. When a Groq model reaches its limit, Groq answers that there are too many requests, not that the quota is used up, so with item 1 alone Voltip does not move on to another model. A model that reached its limit is tried again after about a minute, or after the wait Groq names. See [When a model's quota runs out](/recognition/cloud#when-a-model-s-quota-runs-out).
@@ -117,6 +117,6 @@ The GroqCloud console's [Limits](https://console.groq.com/settings/limits) page 
 
 **The overlay says not polished, service busy**: the selected model reached its per-minute or per-day limit, and the dictation inserted the recognised text. The history's details show what Groq said: requests per day (RPD) in it means the model's requests for the day are used up. Set up fallback models as in [step 4](#step-4-three-models-take-over-from-one-another); Groq's message also says how long to wait.
 
-**GroqCloud does not open, or Test connection times out**: the GroqCloud console opens in your browser and uses the browser's own proxy settings; **Test connection** and AI polish connect through the [proxy](/recognition/cloud#network-proxy) set under **Settings → Network** in Voltip. Check both. Another provider with a free quota works too, for example Zhipu GLM's `glm-4.7-flash`; see [Provider setup](/recognition/providers#glm).
+**GroqCloud does not open, or Test connection times out**: the GroqCloud console opens in your browser and uses the browser's own proxy settings; **Test connection** and AI polish connect through the [proxy](/recognition/cloud#network-proxy) set under **Settings → Connections → Network proxy** in Voltip. Check both. Another provider with a free quota works too, for example Zhipu GLM's `glm-4.7-flash`; see [Provider setup](/recognition/providers#glm).
 
-**What Groq receives**: for AI polish, the recognised text after the dictionary's corrections, the current preset's instructions, the right spellings from your dictionary, the active scene's extra instructions and the name of the app you are typing in, never the audio. The app name can be turned off under **Settings → Scenes**, in **Context sent to AI polish**, and the window title is sent only if you turn it on; [AI polish and presets](/recognition/polish#what-the-ai-service-receives) has the full list. If you also choose Groq on the **Speech models** page, your recordings go to Groq for recognition. See also [Privacy](/privacy).
+**What Groq receives**: for AI polish, the recognised text after the dictionary's corrections, the current preset's instructions, the right spellings from your dictionary, the active scene's extra instructions and the name of the app you are typing in, never the audio. The app name can be turned off under **Settings → Privacy and data**, in **Context sent to AI**, and the window title is sent only if you turn it on; [AI polish and presets](/recognition/polish#what-the-ai-service-receives) has the full list. If you also choose Groq on the **Speech models** page, your recordings go to Groq for recognition. See also [Privacy](/privacy).

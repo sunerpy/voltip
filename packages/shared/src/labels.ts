@@ -2,9 +2,12 @@
 // secondary mono text. Everything here is pure; the words come from the i18n dictionaries and every
 // helper takes the locale last, defaulting to Simplified Chinese so callers without a provider (and
 // the existing tests) keep their wording.
-import { HOME_FAILURE_CORE_TEXT, homeAnswerFailed } from "./home";
-import { type Locale, DEFAULT_LOCALE, type MessageKey, translate } from "./i18n";
+import { outputLanguageShortName } from "./engine-drafts";
+import { HOME_FAILURE_CORE_TEXT, type HomeOutcome, homeAnswerOutcome } from "./home";
+import { type Locale, DEFAULT_LOCALE, type MessageKey, createTranslator, translate } from "./i18n";
+import { intlTag } from "./i18n/runtime";
 import { HOME_FAILURES, MAX_SYNC_PEERS, isBuiltinPreset } from "./schema";
+import { isDarkTheme, isGlassTheme } from "./themes";
 import type {
   HomeAnswer,
   HomeTarget,
@@ -35,36 +38,35 @@ import type {
   RelayStatus,
   SecretState,
   SegmentProgress,
+  SwitchRefusal,
   SystemAudio,
   TakeKind,
   ThemeId,
+  UiEvent,
   Via,
 } from "./schema";
 
 export const THEME_NAMES: Readonly<Record<ThemeId, string>> = {
   glass: "澄空",
   glass_dark: "夜空",
+  dawn: "晨曦",
+  dusk: "暮霞",
+  mint: "青岚",
+  deepsea: "深海",
   light: "明亮",
   dark: "暗黑",
   warm: "暖纸",
   graphite: "石墨",
 };
 
-export const THEME_SUBTITLES: Readonly<Record<ThemeId, string>> = {
-  glass: "玻璃",
-  glass_dark: "深色玻璃",
-  light: "白瓷",
-  dark: "夜灯",
-  warm: "手稿",
-  graphite: "仪表",
-};
-
 export function themeName(theme: ThemeId, locale: Locale = DEFAULT_LOCALE): string {
   return translate(locale, `theme.name.${theme}`);
 }
 
+/** 「浅色 · 玻璃」: what a theme is, beside its name. */
 export function themeSubtitle(theme: ThemeId, locale: Locale = DEFAULT_LOCALE): string {
-  return translate(locale, `theme.subtitle.${theme}`);
+  const scheme = translate(locale, isDarkTheme(theme) ? "theme.kind.dark" : "theme.kind.light");
+  return `${scheme} · ${translate(locale, isGlassTheme(theme) ? "theme.kind.glass" : "theme.kind.opaque")}`;
 }
 
 export const PLATFORM_LABELS: Readonly<Record<Platform, string>> = {
@@ -266,32 +268,57 @@ export function formatCount(n: number): string {
   return n.toLocaleString("en-US");
 }
 
+/** A count for the statistics: `1,384`, and from ten thousand on in the language's own short form
+ *  (`46万`, `460K`). */
+export function compactCount(n: number, locale: Locale = DEFAULT_LOCALE): string {
+  if (n < 10_000) return formatCount(n);
+  return new Intl.NumberFormat(intlTag(locale), {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(n);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Dictation pipeline labels (docs/dictation.md): the phase line on the home page, the pill and
 // the history list all read the same words.
 
-/** `paste` → `粘贴`, `clipboard` → `剪贴板`. */
+/** What the AI model did with an entry (`history.llm`): it answered a question, translated what was
+ *  said, or polished it, as it does for a voice edit too. */
+export type LlmWork = "polish" | "translate" | "answer";
+
+export function llmWork(kind: HistoryEntry["kind"] | undefined): LlmWork {
+  return kind === "ask" ? "answer" : kind === "translate" ? "translate" : "polish";
+}
+
 /** 「未润色 · 服务繁忙」: why a requested clean-up's text was not used (docs/dictation.md §3.6), as
- *  the history detail and the overlay say it. An answer cut off at the output limit (§3.12) says
- *  in one sentence that the transcript was kept. */
-export function notRefinedText(failure: RefineFailure, locale: Locale = DEFAULT_LOCALE): string {
-  if (failure === "truncated") return translate(locale, "history.detail.refineTruncated");
-  return translate(locale, "history.detail.notRefinedBecause", {
+ *  the history detail and the overlay say it, and 「未翻译」 or 「未回答」 for an entry of that `kind`.
+ *  A text cut off at the output limit (§3.12) says in one sentence what became of it. */
+export function notRefinedText(
+  failure: RefineFailure,
+  locale: Locale = DEFAULT_LOCALE,
+  kind?: HistoryEntry["kind"],
+): string {
+  const work = llmWork(kind);
+  if (failure === "truncated") return translate(locale, `history.llm.${work}.cut`);
+  return translate(locale, `history.llm.${work}.noneBecause`, {
     reason: translate(locale, `dictation.refineFailure.${failure}`),
   });
 }
 
-/** The history detail's 润色模型 line (docs/dictation.md §3.6): the model that polished the text,
- *  or 「未润色」 with the reason a requested clean-up's text was not used. */
+/** The history detail's line of the AI model (docs/dictation.md §3.6): the one that wrote the text,
+ *  or 「未润色」 (「未翻译」, 「未回答」) with the reason its text was not used. */
 export function refineModelText(
-  entry: Pick<HistoryEntry, "refined" | "refine_model" | "refine_failure">,
+  entry: Pick<HistoryEntry, "refined" | "refine_model" | "refine_failure"> &
+    Partial<Pick<HistoryEntry, "kind">>,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   if (entry.refined) return entry.refine_model ?? "—";
-  if (entry.refine_failure === undefined) return translate(locale, "history.detail.notRefined");
-  return notRefinedText(entry.refine_failure, locale);
+  if (entry.refine_failure === undefined)
+    return translate(locale, `history.llm.${llmWork(entry.kind)}.none`);
+  return notRefinedText(entry.refine_failure, locale, entry.kind);
 }
 
+/** `paste` → `粘贴`, `clipboard` → `剪贴板`. */
 export function viaLabel(via: Via, locale: Locale = DEFAULT_LOCALE): string {
   return translate(locale, `via.${via}`);
 }
@@ -358,8 +385,28 @@ export function dictationFailureText(phase: FailedPhase, locale: Locale = DEFAUL
   return failureText(phase, "dictation", locale);
 }
 
-/** [`dictationFailureText`] for a take of either kind: a failed rewrite says the selection was left
- *  alone (docs/dictation.md §19.4). */
+/** The name of a take's kind (`voltip_core::TakeKind`). */
+export function takeKindLabel(kind: TakeKind, locale: Locale = DEFAULT_LOCALE): string {
+  return translate(locale, `takeKind.${kind}`);
+}
+
+/** The core's own sentences for a translation and an answer that came to nothing
+ *  (`dictation::engine`, docs/dictation.md §39.2, §39.3; keep them in step). */
+const MODE_FAILURE_TEXTS = {
+  没有得到译文: "dictation.translate.empty",
+  "文字过长，内置服务无法翻译": "dictation.translate.tooLong",
+  没有得到回答: "dictation.ask.empty",
+} as const satisfies Record<string, MessageKey>;
+
+/** Why a translation or an answer came to nothing: the core's own sentence in the interface's
+ *  language, or what the service said. */
+function modeFailureReason(message: string, locale: Locale): string {
+  const key = (MODE_FAILURE_TEXTS as Record<string, MessageKey | undefined>)[message];
+  return key === undefined ? serviceReasonText(message, locale) : translate(locale, key);
+}
+
+/** [`dictationFailureText`] for a take of any kind: a failed rewrite says the selection was left
+ *  alone (docs/dictation.md §19.4), a question that it was not answered (§39.3). */
 export function takeFailureText(
   status: { phase: FailedPhase; kind: TakeKind; source?: RecordingSource },
   locale: Locale = DEFAULT_LOCALE,
@@ -384,6 +431,16 @@ function failureText(
   const message = phase.message.startsWith(prefix)
     ? phase.message.slice(prefix.length)
     : phase.message;
+  if (kind === "ask" && code === "refine")
+    return translate(locale, "dictation.ask.failed", {
+      reason: modeFailureReason(message, locale),
+    });
+  if (kind === "ask" && code === "selection_too_long")
+    return translate(locale, "dictation.ask.selectionTooLong");
+  if (code === "translate")
+    return translate(locale, "dictation.failureCode.translate", {
+      reason: modeFailureReason(message, locale),
+    });
   const reason =
     code === "asr" || code === "refine"
       ? serviceReasonText(message, locale, kind === "edit" && code === "refine")
@@ -454,30 +511,33 @@ function targetNames(
   });
 }
 
-/** What the command acted on and what it could not (`成功：客厅灯、灯带 · 未成功：卧室灯`), each
- *  part left out when it has no names, `undefined` when neither has; at most `limit` names of
- *  each (`undefined`: all). */
+/** What the command acted on (`成功：客厅灯、灯带`) and what it could not (`未成功：卧室灯`), each left
+ *  out when it has no names; at most `limit` names of each (`undefined`: all). */
+function targetParts(
+  answer: HomeAnswer,
+  locale: Locale,
+  limit: number | undefined,
+): { done?: string; failed?: string } {
+  const part = (key: "succeeded" | "notSucceeded", targets: readonly HomeTarget[]) =>
+    targets.length === 0
+      ? undefined
+      : translate(locale, `dictation.homeTake.${key}`, {
+          names: targetNames(targets, locale, limit),
+        });
+  const done = part("succeeded", answer.success);
+  const failed = part("notSucceeded", answer.failed);
+  return { ...(done === undefined ? {} : { done }), ...(failed === undefined ? {} : { failed }) };
+}
+
+/** Both parts on one line (`成功：客厅灯、灯带 · 未成功：卧室灯`), `undefined` when the command named
+ *  nothing. */
 export function homeAnswerTargets(
   answer: HomeAnswer,
   locale: Locale = DEFAULT_LOCALE,
   limit: number | undefined = HOME_CARD_NAMES,
 ): string | undefined {
-  const parts = [
-    ...(answer.success.length === 0
-      ? []
-      : [
-          translate(locale, "dictation.homeTake.succeeded", {
-            names: targetNames(answer.success, locale, limit),
-          }),
-        ]),
-    ...(answer.failed.length === 0
-      ? []
-      : [
-          translate(locale, "dictation.homeTake.notSucceeded", {
-            names: targetNames(answer.failed, locale, limit),
-          }),
-        ]),
-  ];
+  const { done, failed } = targetParts(answer, locale, limit);
+  const parts = [done, failed].filter((part) => part !== undefined);
   return parts.length === 0 ? undefined : parts.join(" · ");
 }
 
@@ -490,57 +550,51 @@ export function homeAnswerLine(answer: HomeAnswer, locale: Locale = DEFAULT_LOCA
 }
 
 /** A home take's answer card (docs/dictation.md §36): the command as it went to Home Assistant
- *  (row 1), Home Assistant's sentence and the targets (row 2), the hint when Home Assistant asked
- *  something back, the tooltip with all of it in full — the transcript next to the command when
- *  the dictionary changed it, and every target — and whether it reads as an error. */
+ *  (row 1), Home Assistant's sentence and what it acted on (row 2), what it could not act on in a
+ *  row of its own, the hint when Home Assistant asked something back, the tooltip with all of it in
+ *  full — the transcript next to the command when the dictionary changed it, and every target — and
+ *  how the command came out. */
 export interface HomeAnswerCard {
   command: string;
   speech: string;
   targets?: string;
+  failedTargets?: string;
   reply?: string;
   title: string;
-  failed: boolean;
+  outcome: HomeOutcome;
 }
 
+/** `replyKey`: the shortcut that starts a home take, named in the hint (`homeKey`). */
 export function homeAnswerCard(
   phase: AnsweredPhase,
   locale: Locale = DEFAULT_LOCALE,
+  replyKey?: string,
 ): HomeAnswerCard {
   const { answer } = phase;
   const speech = homeAnswerSpeech(answer, locale);
-  const targets = homeAnswerTargets(answer, locale);
-  const reply = answer.continue_conversation
-    ? translate(locale, "dictation.homeTake.reply")
-    : undefined;
+  const { done: targets, failed: failedTargets } = targetParts(answer, locale, HOME_CARD_NAMES);
+  const all = targetParts(answer, locale, undefined);
+  const reply = !answer.continue_conversation
+    ? undefined
+    : replyKey === undefined
+      ? translate(locale, "dictation.homeTake.reply")
+      : translate(locale, "dictation.homeTake.replyKey", { key: replyKey });
   // The tooltip: one line each, every name.
   const title = [
     phase.raw_text === phase.text
       ? phase.text
       : translate(locale, "dictation.homeTake.heard", { raw: phase.raw_text, text: phase.text }),
     speech,
-    ...(answer.success.length === 0
-      ? []
-      : [
-          translate(locale, "dictation.homeTake.succeeded", {
-            names: targetNames(answer.success, locale, undefined),
-          }),
-        ]),
-    ...(answer.failed.length === 0
-      ? []
-      : [
-          translate(locale, "dictation.homeTake.notSucceeded", {
-            names: targetNames(answer.failed, locale, undefined),
-          }),
-        ]),
-    ...(reply === undefined ? [] : [reply]),
+    ...[all.done, all.failed, reply].filter((line) => line !== undefined),
   ].join("\n");
   return {
     command: phase.text,
     speech,
     ...(targets === undefined ? {} : { targets }),
+    ...(failedTargets === undefined ? {} : { failedTargets }),
     ...(reply === undefined ? {} : { reply }),
     title,
-    failed: homeAnswerFailed(answer),
+    outcome: homeAnswerOutcome(answer),
   };
 }
 
@@ -556,7 +610,9 @@ export function dictationPhaseLabel(
 /** [`dictationPhaseLabel`] for the core's status (`state.dictation`): a voice edit
  *  (docs/dictation.md §19, `kind: "edit"`) listens for an instruction, rewrites instead of
  *  polishing and reports the replaced text; a home take (§36, `kind: "home"`) listens for a
- *  command and ends with Home Assistant's answer, as the answer card's second row says it. */
+ *  command and ends with Home Assistant's answer, as the answer card's second row says it; a
+ *  translation (§39.2) translates instead of polishing, and a question (§39.3) is answered or
+ *  replaces the selection. */
 export function takePhaseLabel(
   status: Pick<DictationStatus, "phase" | "kind" | "segments" | "source">,
   now: number,
@@ -591,13 +647,20 @@ export function systemAudioNote(
   }
 }
 
-/** `mixed` → 混合 / Mixed: what a take records (docs/dictation.md §22). */
+/** `mixed` → 麦克风 + 系统音频 / Microphone + system audio: what a take records (docs/dictation.md §22). */
 export function recordingSourceLabel(
   source: RecordingSource,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   return translate(locale, `recordingSource.name.${source}`);
 }
+
+const HOME_OUTCOME_TONE: Readonly<Record<HomeOutcome, Tone>> = {
+  done: "ok",
+  partial: "warn",
+  asking: "accent",
+  failed: "danger",
+};
 
 function phaseLabel(
   phase: DictationPhase,
@@ -607,18 +670,19 @@ function phaseLabel(
   segments?: SegmentProgress,
   source?: RecordingSource,
 ): Labelled {
-  const edit = kind === "edit";
+  // A question whose answer took the selection's place ends as a voice edit does.
+  const edit = kind === "edit" || kind === "ask";
   switch (phase.phase) {
     case "idle":
       return { text: translate(locale, "dictation.idle"), tone: "idle" };
     case "listening": {
       const line = translate(
         locale,
-        edit
-          ? "dictation.edit.listening"
-          : kind === "home"
-            ? "dictation.homeTake.listening"
-            : "dictation.listening",
+        kind === "home"
+          ? "dictation.homeTake.listening"
+          : kind === "dictation"
+            ? "dictation.listening"
+            : `dictation.${kind}.listening`,
         { elapsed: formatElapsed(now - phase.started_at) },
       );
       return {
@@ -629,8 +693,8 @@ function phaseLabel(
     case "processing":
       return {
         text:
-          edit && phase.stage === "refining"
-            ? translate(locale, "dictation.edit.refining")
+          kind !== "dictation" && kind !== "home" && phase.stage === "refining"
+            ? translate(locale, `dictation.${kind}.refining`)
             : phase.stage === "transcribing" && segments !== undefined
               ? translate(locale, "dictation.segments.processing", {
                   done: segments.done,
@@ -645,7 +709,7 @@ function phaseLabel(
           text: translate(
             locale,
             phase.via === "paste" ? "dictation.edit.donePaste" : "dictation.edit.doneClipboard",
-            { n: phase.chars, via: viaLabel(phase.via, locale) },
+            { n: phase.chars },
           ),
           tone: "ok",
         };
@@ -658,11 +722,13 @@ function phaseLabel(
               // §12, §14.3: after 边说边输入 typed sentences, only the rest was copied; the pill
               // counts it too (`doneChars`).
               n: phase.rest === undefined ? phase.chars : Array.from(phase.rest).length,
-              via: viaLabel(phase.via, locale),
             },
           ) +
           (phase.refined
-            ? translate(locale, "dictation.refinedSuffix")
+            ? translate(
+                locale,
+                kind === "translate" ? "dictation.translate.doneSuffix" : "dictation.refinedSuffix",
+              )
             : phase.refine_failure !== undefined
               ? translate(locale, "dictation.notRefinedSuffix")
               : ""),
@@ -672,7 +738,15 @@ function phaseLabel(
       // docs/dictation.md §36: the answer card's second row.
       return {
         text: homeAnswerLine(phase.answer, locale),
-        tone: homeAnswerFailed(phase.answer) ? "danger" : "ok",
+        tone: HOME_OUTCOME_TONE[homeAnswerOutcome(phase.answer)],
+      };
+    case "replied":
+      return {
+        text: translate(
+          locale,
+          phase.replacement ? "dictation.ask.rewritten" : "dictation.ask.replied",
+        ),
+        tone: "ok",
       };
     case "failed":
       return {
@@ -762,7 +836,7 @@ export function activationShortcut(
 }
 
 /** The one-sentence how-to with the chord spelled out (`Ctrl Alt Space`), e.g. the empty states:
- *  `按住 Ctrl Alt Space 说一句，松开即插入` / `按一下 … 开始，再按一下结束` / `按住 … 说话，短按锁定`. */
+ *  `按住 Ctrl Alt Space 说一句，松开即写入` / `按一下 … 开始，再按一下结束` / `按住 … 说话，短按锁定`. */
 export function activationHint(
   activation: Activation,
   hotkey: string,
@@ -832,22 +906,28 @@ export function liveCaptionParts(live: Pick<LiveText, "committed" | "current">):
   };
 }
 
-/** The pill's preview tag (docs/dictation.md §11.10): `预览 · 豆包语音`, `预览 · 本地模型` — the
- *  service's short name, or the local model's; plain `预览` while the core does not say whose
- *  words they are. */
+/** Who recognises a take, as the pill says it (docs/dictation.md §11.10): the service's short name,
+ *  or 本机. */
+export function recognitionName(provider: ProviderId, locale: Locale = DEFAULT_LOCALE): string {
+  return translate(locale, `ui.pill.sourceName.${provider}`);
+}
+
+/** The pill's preview tag (docs/dictation.md §11.10): `预览 豆包语音`, `预览 本机` — whose words they
+ *  are, by the short name. Plain `预览` where the service that recognises (`recognition`), which the
+ *  pill names already, writes them itself, and while the core does not say whose they are; empty
+ *  where its words are the take's text (`streaming`), not a preview of it. Another one is named in
+ *  every case: the pill names only the selected service beside it. */
 export function livePreviewTag(
-  live: Pick<LiveText, "source" | "provider">,
-  locale: Locale = DEFAULT_LOCALE,
+  live: Pick<LiveText, "source" | "provider"> & Partial<Pick<LiveText, "streaming">>,
+  { recognition, locale = DEFAULT_LOCALE }: { recognition?: ProviderId; locale?: Locale } = {},
 ): string {
-  const name =
-    live.provider !== undefined
-      ? translate(locale, `ui.pill.sourceName.${live.provider}`)
-      : live.source === "local"
-        ? translate(locale, "ui.pill.sourceName.local")
-        : undefined;
-  return name === undefined
-    ? translate(locale, "ui.pill.livePreview")
-    : translate(locale, "ui.pill.livePreviewFrom", { source: name });
+  const provider = live.provider ?? (live.source === "local" ? "local" : undefined);
+  if (provider !== undefined && provider === recognition && live.streaming === true) return "";
+  if (provider === undefined || provider === recognition)
+    return translate(locale, "ui.pill.livePreview");
+  return translate(locale, "ui.pill.livePreviewFrom", {
+    source: recognitionName(provider, locale),
+  });
 }
 
 /** Whose words the pill shows, as the 实时预览 status line names it (docs/dictation.md §11.10):
@@ -945,6 +1025,25 @@ export function coreMessageText(message: string): string {
   return message.replace(MACHINE_PREFIX, "");
 }
 
+/** Why the recording take could not become another kind (docs/dictation.md §39.4), as the pill says
+ *  it: short, and with what happens to the take when that is not plain. */
+export function switchRefusedText(reason: SwitchRefusal, locale: Locale = DEFAULT_LOCALE): string {
+  return translate(locale, `dictation.switchRefused.${reason}`);
+}
+
+/** An `error` event as a toast says it: a refused switch in the interface's language, naming the
+ *  page where a missing AI service is set up; every other message as the core worded it. */
+export function errorEventText(
+  event: Pick<Extract<UiEvent, { type: "error" }>, "message" | "switch_refused">,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const reason = event.switch_refused;
+  if (reason === undefined) return coreMessageText(event.message);
+  return reason === "translate_unavailable" || reason === "ask_unavailable"
+    ? translate(locale, `dictation.failureCode.${reason}`)
+    : switchRefusedText(reason, locale);
+}
+
 type ServiceReasonKey =
   | "unauthorized"
   | "unverified"
@@ -958,6 +1057,7 @@ type ServiceReasonKey =
   | "empty"
   | "truncated"
   | "quota"
+  | "closed"
   | "service"
   | "config"
   | "audio";
@@ -1020,6 +1120,11 @@ const SERVICE_REASONS: readonly {
     read: (m) => ({ key: "quota", params: { code: m[1] ?? "" }, said: m[2] }),
   },
   {
+    // docs/dictation.md §3.19: the built-in service itself said that its clean-up has closed.
+    pattern: /^refine service closed: ([\s\S]*)$/,
+    read: (m) => ({ key: "closed", said: m[1] }),
+  },
+  {
     pattern: /^ASR service error (\S+): ([\s\S]*)$/,
     read: (m) => ({ key: "service", params: { code: m[1] ?? "" }, said: m[2] }),
   },
@@ -1031,8 +1136,9 @@ const SERVICE_REASONS: readonly {
 ];
 
 /** The core's own name for the kind of a refusal, before the client's words (`DictationError`'s
- *  `RateLimited`, `Overloaded` and `QuotaExhausted`); the client's words name the kind again. */
-const CORE_KIND_PREFIX = /^(?:请求过于频繁|服务繁忙|额度已用完)：/;
+ *  `RateLimited`, `Overloaded`, `QuotaExhausted` and `RefineClosed`); the client's words name the
+ *  kind again. */
+const CORE_KIND_PREFIX = /^(?:请求过于频繁|服务繁忙|额度已用完|内置 AI 润色已关闭)：/;
 
 /** Why a recognition or a polish request failed, as the interface shows it (docs/dictation.md
  *  §3.12): the clients' own English words (`ASR rejected the credentials`) in the interface's
@@ -1075,6 +1181,50 @@ export function hotkeyMethodText(backend: string): string {
 
 export type PhoneTextView = "polished" | "raw" | "processed";
 
+/** The badge of an entry that is no dictation; a dictation is the usual thing and has none. */
+export function historyKindLabel(
+  kind: TakeKind,
+  locale: Locale = DEFAULT_LOCALE,
+): string | undefined {
+  if (kind === "dictation") return undefined;
+  return kind === "edit" ? translate(locale, "history.edit.badge") : takeKindLabel(kind, locale);
+}
+
+/** The answer to a question was written over the selected text (docs/dictation.md §39.3). */
+export function replacedSelection(entry: Pick<HistoryEntry, "kind" | "edit" | "outcome">): boolean {
+  return (
+    entry.kind === "ask" &&
+    entry.edit !== undefined &&
+    entry.outcome.kind === "inserted" &&
+    entry.outcome.check !== "not_written"
+  );
+}
+
+/** What an entry's two texts are called: a question and its answer, what was recognised and its
+ *  translation with the language it is in, the instruction and the text of a rewrite, or what was
+ *  recognised and what became of it (docs/dictation.md §39.2, §39.3). */
+export function historyTextLabels(
+  entry: Pick<HistoryEntry, "kind" | "refined" | "raw_text" | "text" | "output_language">,
+  locale: Locale = DEFAULT_LOCALE,
+): { raw: string; text: string } {
+  const t = (key: MessageKey) => translate(locale, key);
+  if (entry.kind === "edit")
+    return { raw: t("history.edit.instruction"), text: t("history.edit.result") };
+  if (entry.kind === "ask")
+    return { raw: t("history.ask.question"), text: t("history.ask.answer") };
+  if (entry.kind === "translate") {
+    const raw = t("history.view.recognised");
+    // Without a translation the text is what was recognised, corrected by the dictionary.
+    if (!entry.refined) return { raw, text: raw };
+    if (entry.output_language === undefined) return { raw, text: t("history.view.translated") };
+    const language = outputLanguageShortName(entry.output_language, createTranslator(locale).t);
+    return { raw, text: translate(locale, "history.view.translatedTo", { language }) };
+  }
+  const raw = t("history.view.raw");
+  if (entry.refined) return { raw, text: t("history.view.polished") };
+  return { raw, text: entry.raw_text === entry.text ? raw : t("history.view.inserted") };
+}
+
 /** Both phone apps copy and share the text currently displayed. An edit stores the
  *  instruction as raw text. A take sent to a computer returns only its result.
  *  A local dictation may have three versions even when automatic polish failed. */
@@ -1084,14 +1234,15 @@ export function phoneHistoryText(
   view: PhoneTextView,
   locale: Locale = DEFAULT_LOCALE,
 ) {
-  const localDictation = entry.kind === "dictation" && entry.origin === undefined;
+  const localDictation =
+    entry.kind !== "edit" && entry.kind !== "home" && entry.origin === undefined;
   const original = !entry.refined && entry.raw_text === entry.text;
-  const result = entry.refined ? "polished" : original ? "raw" : "inserted";
+  const labels = historyTextLabels(entry, locale);
   const views: { value: PhoneTextView; label: string }[] = [
-    { value: "polished", label: translate(locale, `history.view.${result}`) },
+    { value: "polished", label: labels.text },
   ];
   if (localDictation && !original && entry.raw_text.trim())
-    views.push({ value: "raw", label: translate(locale, "history.view.raw") });
+    views.push({ value: "raw", label: labels.raw });
   if (localDictation && processed !== undefined)
     views.push({ value: "processed", label: translate(locale, "history.view.processed") });
   const shown = views.some((option) => option.value === view) ? view : "polished";
@@ -1100,18 +1251,15 @@ export function phoneHistoryText(
   return { views, shown, text };
 }
 
-/** History row outcome: `已插入 · 粘贴`, `仅剪贴板 · <reason>`, `失败 · <reason>`; a paste the
- *  field never received is `没有写进去` (docs/dictation.md §28). */
+/** History row outcome: `已写入`, `已复制到剪贴板`, `未写入 · <reason>`; a paste the field never
+ *  received is `未写入` (docs/dictation.md §28). */
 export function outcomeLabel(outcome: HistoryOutcome, locale: Locale = DEFAULT_LOCALE): Labelled {
   switch (outcome.kind) {
     case "inserted":
       if (outcome.check === "not_written") {
         return { text: translate(locale, "insertCheck.notWritten"), tone: "warn" };
       }
-      return {
-        text: translate(locale, "outcome.inserted", { via: viaLabel(outcome.via, locale) }),
-        tone: "ok",
-      };
+      return { text: translate(locale, "outcome.inserted"), tone: "ok" };
     case "clipboard":
       // The reason is explained under the entry (docs/dictation.md §4.2), never in the label.
       return { text: translate(locale, "outcome.clipboard"), tone: "warn" };
@@ -1120,17 +1268,22 @@ export function outcomeLabel(outcome: HistoryOutcome, locale: Locale = DEFAULT_L
         text: translate(locale, "outcome.failed", { reason: outcome.reason }),
         tone: "danger",
       };
+    case "answered":
+      return { text: translate(locale, "outcome.answered"), tone: "ok" };
   }
 }
 
-/** The outcome in an entry's details: the row's label, and for a paste the insert check could not
- *  confirm (docs/dictation.md §28) `· 未确认是否写入` — it counts as inserted everywhere else. */
+/** The outcome in an entry's details: the row's label with the way it went in (`已写入 · 粘贴`), and
+ *  for a paste the insert check could not confirm (docs/dictation.md §28) `· 未确认是否写入` — it
+ *  counts as inserted everywhere else. */
 export function outcomeDetailText(
   outcome: HistoryOutcome,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
-  const label = outcomeLabel(outcome, locale).text;
-  return outcome.kind === "inserted" && outcome.check === "unconfirmed"
+  if (outcome.kind !== "inserted" || outcome.check === "not_written")
+    return outcomeLabel(outcome, locale).text;
+  const label = translate(locale, "outcome.insertedVia", { via: viaLabel(outcome.via, locale) });
+  return outcome.check === "unconfirmed"
     ? `${label} · ${translate(locale, "insertCheck.unconfirmed")}`
     : label;
 }

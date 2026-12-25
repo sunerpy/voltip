@@ -23,7 +23,7 @@ The platform list covers computers and phones. Recognition options refer to the 
 
 ## Pricing and source code
 
-- Voltip and [Handy](https://handy.computer/) are free to download. Voltip's [built-in service](/recognition/cloud) is free and shared by all users. If you choose your own cloud provider, its rates apply.
+- Voltip and [Handy](https://handy.computer/) are free to download. Voltip's [built-in speech recognition](/recognition/cloud) is free and shared by all users. The built-in AI polish is free [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027); after that, AI polish uses an AI service of your own. For a cloud provider of your own, its rates apply.
 - [Wispr Flow](https://wisprflow.ai/pricing), [Superwhisper](https://superwhisper.com/docs/billing/plans), [Typeless](https://www.typeless.com/pricing) and [OpenWhispr](https://openwhispr.com/pricing) offer free and paid plans. [VoiceInk for Mac](https://tryvoiceink.com/pricing) offers a one-time purchase.
 
 These projects publish their source code. Each licence applies to the linked repository.

@@ -1,5 +1,5 @@
 // The history hooks the phone's 记录 and 记录详情 run on (docs/dictation.md §4.4, §20.8, §22), on the
-// mock core: the list a page at a time, the entry the detail asks for, and 用 AI 预设处理.
+// mock core: the list a page at a time, the entry the detail asks for, and 用润色预设处理.
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { type HistoryEntry, type HistoryPage, type HistoryQueryArgs } from "@voltip/shared";
 import { MockBackend, type MockMirror, mockMirrorProfile } from "@voltip/shared/mock";

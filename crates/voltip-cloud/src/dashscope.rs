@@ -15,7 +15,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tokio::sync::mpsc;
 use voltip_asr::duplex::{self, DuplexEvent, DuplexOptions};
-use voltip_asr::{AsrConfig, DashscopeClient, DashscopeMode};
+use voltip_asr::{AsrConfig, AsrError, DashscopeClient, DashscopeMode};
 use voltip_core::dictation::{
     DictationError, LIVE_SAMPLE_RATE_HZ, Segment, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, Transcriber, Transcript,
 };
@@ -34,7 +34,11 @@ pub struct DashscopeTranscriber {
 impl DashscopeTranscriber {
     /// Build the client for `mode`; fails on an unusable configuration (bad URL, empty model).
     pub fn new(config: AsrConfig, mode: DashscopeMode) -> Result<Self, DictationError> {
-        Ok(Self { client: DashscopeClient::new(config, mode).map_err(crate::asr_error)? })
+        Self::build(config, mode).map_err(crate::asr_failure)
+    }
+
+    pub(crate) fn build(config: AsrConfig, mode: DashscopeMode) -> Result<Self, AsrError> {
+        Ok(Self { client: DashscopeClient::new(config, mode)? })
     }
 }
 
@@ -83,11 +87,18 @@ impl StreamingTranscriber for DashscopeStreaming {
         let (events_tx, events) = std_mpsc::channel();
         let (done_tx, done) = std_mpsc::sync_channel(1);
         runtime.spawn(async move {
-            let result = drive(&options, inbox, &events_tx).await;
-            if let Err(reason) = &result {
+            let result = drive(&options, inbox, &events_tx).await.map_err(|ended| {
+                let reason = match &ended {
+                    Ended::Failed(e) => {
+                        crate::log_asr_failure(e);
+                        e.to_string()
+                    }
+                    Ended::Unwanted(reason) => (*reason).to_owned(),
+                };
                 let _ = events_tx.send(StreamEvent::Error(reason.clone()));
-            }
-            let _ = done_tx.send(result.map_err(DictationError::Asr));
+                DictationError::Asr(reason)
+            });
+            let _ = done_tx.send(result);
         });
         Ok(Box::new(DashscopeSession { commands, events, done, finish_timeout: self.finish_timeout, model, glossary_sent, fed: Fed::default() }))
     }
@@ -143,20 +154,28 @@ impl StreamingSession for DashscopeSession {
                 let note = silent.then(|| self.fed.note(None));
                 StreamFinal { glossary_sent: Some(self.glossary_sent), note, ..fin }
             }),
-            // docs/dictation.md §3.14: the service went silent, a timeout.
-            Err(_) => Err(DictationError::Unreachable {
-                service: voltip_core::ServiceKind::Asr,
-                cause: voltip_core::dictation::Outage::Timeout,
-                detail: format!("realtime model: no last sentence within {} s", self.finish_timeout.as_secs()),
-            }),
+            Err(_) => Err(crate::no_last_sentence(self.finish_timeout)),
         }
     }
 }
 
+/// How a task ended without the take's text; either is the reason the preview reports.
+enum Ended {
+    /// The connection or the service failed.
+    Failed(AsrError),
+    /// Nobody waits for the text any more: the take was cancelled, or `finish` gave up.
+    Unwanted(&'static str),
+}
+
+impl From<AsrError> for Ended {
+    fn from(error: AsrError) -> Self {
+        Self::Failed(error)
+    }
+}
+
 /// The task: connect, then pass audio on and results back until the service has said everything.
-/// The error is the reason, as the preview reports it.
-async fn drive(options: &DuplexOptions, mut inbox: mpsc::UnboundedReceiver<Command>, events: &std_mpsc::Sender<StreamEvent>) -> Result<StreamFinal, String> {
-    let (mut sender, mut receiver) = duplex::connect(options).await.map_err(|e| e.to_string())?;
+async fn drive(options: &DuplexOptions, mut inbox: mpsc::UnboundedReceiver<Command>, events: &std_mpsc::Sender<StreamEvent>) -> Result<StreamFinal, Ended> {
+    let (mut sender, mut receiver) = duplex::connect(options).await?;
     let (mut committed, mut current) = (Vec::new(), String::new());
     let mut finishing = false;
     loop {
@@ -167,22 +186,22 @@ async fn drive(options: &DuplexOptions, mut inbox: mpsc::UnboundedReceiver<Comma
                 // docs/dictation.md §3.15).
                 Some(Command::Audio(pcm)) if !finishing => {
                     for packet in voltip_asr::realtime::live_packets(&pcm) {
-                        sender.audio(packet.to_vec()).await.map_err(|e| e.to_string())?;
+                        sender.audio(packet.to_vec()).await?;
                     }
                 }
                 Some(Command::Finish) if !finishing => {
                     finishing = true;
-                    sender.finish().await.map_err(|e| e.to_string())?;
+                    sender.finish().await?;
                 }
                 Some(_) => {}
                 // The session was dropped: the take was cancelled (nothing more goes out), or
                 // `finish` gave up waiting. Either way the connection closes now.
                 None => {
                     sender.close().await;
-                    return Err(if finishing { "realtime model: the last sentence came too late" } else { "realtime model: the take was cancelled" }.into());
+                    return Err(Ended::Unwanted(if finishing { "realtime model: the last sentence came too late" } else { "realtime model: the take was cancelled" }));
                 }
             },
-            event = receiver.next() => match event.map_err(|e| e.to_string())? {
+            event = receiver.next() => match event? {
                 DuplexEvent::Partial { text } => {
                     current.clone_from(&text);
                     let _ = events.send(StreamEvent::Partial { current: text });

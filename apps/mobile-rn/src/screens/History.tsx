@@ -4,21 +4,26 @@
 // the phone's copy of it (docs/dictation.md §20.8), read-only, with the copy's state and no counts.
 import { type RouteProp, useRoute } from "@react-navigation/native";
 import {
-  HISTORY_FILTERS,
   type HistoryBucket,
   type HistoryFilter,
+  type TakeKind,
+  HISTORY_FILTERS,
+  OWN_PHONE_HISTORY_FILTERS,
   durationParts,
+  emptyFilterHint,
+  entryPreview,
   formatCount,
   groupByDay,
   historyFilterLabel,
+  historyKindLabel,
   mirrorStateText,
   outcomeLabel,
   sceneLabel,
   shortClockLabel,
 } from "@voltip/shared";
 import { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { Chip, Icon, Searchbar, Text, TouchableRipple } from "react-native-paper";
+import { StyleSheet, View } from "react-native";
+import { Icon, Text, TouchableRipple } from "react-native-paper";
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { useUiState } from "../backend/BackendProvider";
@@ -26,19 +31,24 @@ import { useI18n } from "../backend/i18n";
 import { useNow } from "../backend/useNow";
 import { useDebounced, useHistoryList } from "../hooks/useHistoryList";
 import { useHomeStats } from "../hooks/useHomeStats";
-import { type TabParams, useRootNavigation } from "../routes";
+import { type TabParams, openSettingsGroup, useRootNavigation } from "../routes";
 import { Button } from "../ui/Button";
 import {
   CARD_RADIUS,
   EmptyState,
+  FilterChips,
   Mono,
   Page,
   RowDivider,
+  SearchField,
   Section,
   TabTitle,
   useAppTheme,
 } from "../ui/kit";
 import { type StatSpan, type StatTileColors, statTileColors } from "../ui/statTile";
+
+/** Among the computers' keys in the choice of whose history shows. */
+const THIS_PHONE = "";
 
 /** How long the search waits after the last keystroke, as on the desktop. */
 const SEARCH_DEBOUNCE_MS = 200;
@@ -58,6 +68,32 @@ function Saved({ ms, ink, quiet }: { ms: number; ink: string; quiet: string }) {
         </Text>
       ))}
     </Text>
+  );
+}
+
+const KIND_ICONS: Record<TakeKind, string> = {
+  dictation: "microphone-outline",
+  edit: "pencil-outline",
+  home: "home-outline",
+  translate: "translate",
+  ask: "chat-question-outline",
+};
+
+/** What a computer's take was for (docs/dictation.md §19.5, §39); a dictation says nothing. */
+function KindLabel({ kind }: { kind: TakeKind }) {
+  const theme = useAppTheme();
+  const { locale } = useI18n();
+  const label = historyKindLabel(kind, locale);
+  if (label === undefined) return null;
+  return (
+    <View
+      testID="phone-history-kind"
+      style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      <Icon source={KIND_ICONS[kind]} size={14} color={theme.colors.primary} />
+      <Text variant="bodySmall" style={{ color: theme.colors.primary }}>
+        {label}
+      </Text>
+    </View>
   );
 }
 
@@ -98,8 +134,9 @@ function TotalBackdrop({ gradient }: { gradient: NonNullable<StatTileColors["gra
   );
 }
 
-/** One span's time saved, in its own hue (`statTileColors`; user decision 2026-10-10, Penpot
- *  「Voltip 统计卡」 option C with total ①): a large figure under the span's name and icon. */
+/** One span's time saved, in its own hue (`statTileColors`): a large figure under the span's name
+ *  and icon. A narrow screen or a large font size gives a text a second line rather than cut it:
+ *  the count stands nowhere else on the page. */
 function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: HistoryBucket }) {
   const theme = useAppTheme();
   const { t } = useI18n();
@@ -108,11 +145,12 @@ function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: Hist
     <View
       testID={`phone-history-stat-${id}`}
       style={{
-        width: "48.5%",
-        minHeight: 120,
+        width: "48.4%",
+        minHeight: 124,
         justifyContent: "space-between",
         gap: 12,
-        padding: 14,
+        paddingVertical: 16,
+        paddingHorizontal: 14,
         borderRadius: CARD_RADIUS,
         overflow: "hidden",
         backgroundColor: colors.background ?? colors.border,
@@ -126,17 +164,14 @@ function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: Hist
           style={{
             width: 28,
             height: 28,
-            borderRadius: 8,
+            borderRadius: 9,
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: colors.chip,
           }}>
           <Icon source={TILE_ICONS[id]} size={16} color={colors.icon} />
         </View>
-        <Text
-          variant="labelLarge"
-          numberOfLines={1}
-          style={{ flexShrink: 1, fontWeight: "700", color: colors.fg }}>
+        <Text variant="labelLarge" style={{ flexShrink: 1, fontWeight: "700", color: colors.fg }}>
           {label}
         </Text>
       </View>
@@ -144,7 +179,6 @@ function Tile({ id, label, bucket }: { id: StatSpan; label: string; bucket: Hist
         <Saved ms={bucket.savedMs} ink={colors.fg} quiet={colors.muted} />
         <Text
           variant="labelSmall"
-          numberOfLines={1}
           style={{ color: colors.muted }}
           testID="phone-history-stat-caption">
           {`${t("home.session.saved")} · ${t("home.session.count", { n: formatCount(bucket.count) })}`}
@@ -169,7 +203,11 @@ export function History() {
   const now = useNow() * 1000;
   const stats = useHomeStats(now);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<HistoryFilter>("all");
+  const [chosen, setFilter] = useState<HistoryFilter>("all");
+  // docs/dictation.md §39: translations and questions are the computer's takes; a filter chosen
+  // there does not follow back to this phone's own.
+  const filters = desktop === undefined ? OWN_PHONE_HISTORY_FILTERS : HISTORY_FILTERS;
+  const filter = filters.includes(chosen) ? chosen : "all";
   const search = useDebounced(query, SEARCH_DEBOUNCE_MS);
   const list = useHistoryList(filter, search, now, desktop);
   const groups = useMemo(() => groupByDay(list.entries, now, locale), [list.entries, now, locale]);
@@ -188,29 +226,15 @@ export function History() {
       title={<TabTitle title={t("mobile.tab.history")} />}
       onEndReached={list.more ? list.loadMore : undefined}>
       {state.mirrors.length > 0 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 8 }}
-          accessibilityLabel={t("mirror.source")}>
-          <Chip
-            selected={desktop === undefined}
-            showSelectedCheck
-            onPress={() => show(undefined)}
-            icon="cellphone">
-            {t("mirror.thisPhone")}
-          </Chip>
-          {state.mirrors.map((m) => (
-            <Chip
-              key={m.desktop}
-              selected={desktop === m.desktop}
-              showSelectedCheck
-              onPress={() => show(m.desktop)}
-              icon="monitor">
-              {m.name}
-            </Chip>
-          ))}
-        </ScrollView>
+        <FilterChips
+          label={t("mirror.source")}
+          value={desktop ?? THIS_PHONE}
+          onChange={(key) => show(key === THIS_PHONE ? undefined : key)}
+          options={[
+            { value: THIS_PHONE, label: t("mirror.thisPhone"), icon: "cellphone" },
+            ...state.mirrors.map((m) => ({ value: m.desktop, label: m.name, icon: "monitor" })),
+          ]}
+        />
       )}
       {copy === undefined ? (
         <View style={{ gap: 8 }}>
@@ -219,7 +243,7 @@ export function History() {
               flexDirection: "row",
               flexWrap: "wrap",
               justifyContent: "space-between",
-              rowGap: 8,
+              rowGap: 12,
             }}
             testID="phone-history-stats">
             <Tile id="today" label={t("home.tiles.today")} bucket={stats.today} />
@@ -231,7 +255,7 @@ export function History() {
             testID="phone-history-retention"
             accessibilityRole="button"
             onPress={() => {
-              navigation.navigate("HistorySettings");
+              openSettingsGroup(navigation, "data", "history_keep");
             }}
             style={{ borderRadius: 8 }}>
             <View
@@ -239,7 +263,7 @@ export function History() {
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 8,
-                minHeight: 40,
+                minHeight: 48,
                 paddingHorizontal: 4,
               }}>
               <Text variant="bodySmall" style={{ flex: 1, color: theme.colors.onSurfaceVariant }}>
@@ -259,30 +283,23 @@ export function History() {
           {mirrorStateText(copy, Math.floor(now / 1000), locale)}
         </Text>
       )}
-      <Searchbar
+      <SearchField
         testID="phone-history-search"
         placeholder={t("mobile.history.search")}
         accessibilityLabel={t("history.search.label")}
         value={query}
         onChangeText={setQuery}
-        mode="bar"
       />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 8 }}
-        accessibilityLabel={t("history.filter.label")}>
-        {HISTORY_FILTERS.map((f) => (
-          <Chip
-            key={f}
-            selected={filter === f}
-            showSelectedCheck
-            onPress={() => setFilter(f)}
-            testID={`history-filter-${f}`}>
-            {filterLabel(f)}
-          </Chip>
-        ))}
-      </ScrollView>
+      <FilterChips
+        label={t("history.filter.label")}
+        value={filter}
+        onChange={setFilter}
+        options={filters.map((f) => ({
+          value: f,
+          label: filterLabel(f),
+          testID: `history-filter-${f}`,
+        }))}
+      />
       {total === 0 && (
         <Section>
           <EmptyState
@@ -305,7 +322,7 @@ export function History() {
               ? t("history.empty.noMatchBody", { n: formatCount(total) })
               : filter === "starred" && copy === undefined
                 ? t("mobile.history.starHint")
-                : t("history.empty.rangeHint")}
+                : emptyFilterHint(filter, t)}
           </EmptyState>
           {search.length > 0 && (
             <Button
@@ -334,12 +351,13 @@ export function History() {
                   }}>
                   <View style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 4 }}>
                     <Text variant="bodyLarge" numberOfLines={2}>
-                      {entry.text.trim().length > 0 ? entry.text : entry.raw_text}
+                      {entry.text.trim().length > 0 ? entryPreview(entry) : entry.raw_text}
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <Mono style={{ color: theme.voltip.subtle }}>
                         {shortClockLabel(entry.at_ms)}
                       </Mono>
+                      <KindLabel kind={entry.kind} />
                       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
                         {outcome.text}
                       </Text>

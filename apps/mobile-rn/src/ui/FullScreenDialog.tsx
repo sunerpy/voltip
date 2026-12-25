@@ -9,7 +9,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useT } from "../backend/i18n";
 import { Button } from "./Button";
-import { useAppTheme } from "./kit";
+import { Aurora, HEADER_HEIGHT, useAppTheme } from "./kit";
+import { useOccupies } from "./occupied";
 
 export function FullScreenDialog({
   visible,
@@ -18,6 +19,7 @@ export function FullScreenDialog({
   action,
   children,
   testID,
+  scrolls = true,
 }: {
   visible: boolean;
   title: string;
@@ -26,10 +28,13 @@ export function FullScreenDialog({
   action?: { label: string; onPress: () => void; disabled?: boolean };
   children: ReactNode;
   testID?: string;
+  /** Off for content that scrolls by itself (a long list). */
+  scrolls?: boolean;
 }) {
   const theme = useAppTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
+  useOccupies(visible);
   return (
     <Modal
       visible={visible}
@@ -39,10 +44,11 @@ export function FullScreenDialog({
       navigationBarTranslucent>
       <Portal.Host>
         <View style={{ flex: 1, backgroundColor: theme.colors.background }} testID={testID}>
+          <Aurora testID="dialog-aurora" />
           <Appbar.Header
             mode="small"
             statusBarHeight={insets.top}
-            style={{ backgroundColor: theme.colors.background }}>
+            style={{ height: HEADER_HEIGHT, backgroundColor: "transparent" }}>
             <Appbar.Action icon="close" accessibilityLabel={t("common.close")} onPress={onClose} />
             <Appbar.Content title={title} />
             {action !== undefined && (
@@ -56,13 +62,17 @@ export function FullScreenDialog({
               </Button>
             )}
           </Appbar.Header>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-            <ScrollView
-              contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}
-              keyboardShouldPersistTaps="handled">
-              {children}
-            </ScrollView>
-          </KeyboardAvoidingView>
+          {scrolls ? (
+            <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+              <ScrollView
+                contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}
+                keyboardShouldPersistTaps="handled">
+                {children}
+              </ScrollView>
+            </KeyboardAvoidingView>
+          ) : (
+            <View style={{ flex: 1, paddingBottom: insets.bottom }}>{children}</View>
+          )}
         </View>
       </Portal.Host>
     </Modal>

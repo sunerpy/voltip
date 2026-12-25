@@ -49,5 +49,6 @@ webpki-root-certs.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber.workspace = true
 webpki-root-certs.workspace = true
 wiremock.workspace = true

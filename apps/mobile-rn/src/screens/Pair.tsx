@@ -8,7 +8,7 @@ import { failureLabel, relayLabel, relayTooOld } from "@voltip/shared";
 import { useCameraPermissions } from "expo-camera";
 import { useState } from "react";
 import { View } from "react-native";
-import { Icon, ProgressBar, SegmentedButtons, Text, TextInput } from "react-native-paper";
+import { Icon, ProgressBar, Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
@@ -16,7 +16,17 @@ import { ConnectivityCheck } from "../features/Devices";
 import { useRootNavigation } from "../routes";
 import { Button } from "../ui/Button";
 import { CodeInput } from "../ui/CodeInput";
-import { Lede, Notice, Page, Section, StateLine, labelTone, useAppTheme } from "../ui/kit";
+import {
+  Lede,
+  Notice,
+  Page,
+  Section,
+  StateLine,
+  labelTone,
+  useAppTheme,
+  Segmented,
+} from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 
 type Method = "scan" | "code";
 
@@ -168,12 +178,13 @@ export function Pair() {
   return (
     <Page testID="phone-pair">
       <Lede>{t("mobile.pair.intro")}</Lede>
-      <SegmentedButtons
+      <Segmented
+        label={t("mobile.pair.method")}
         value={method}
-        onValueChange={(v) => {
+        onChange={(v) => {
           setMethod(v);
         }}
-        buttons={[
+        options={[
           {
             value: "scan",
             label: t("mobile.pair.scan"),

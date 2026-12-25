@@ -7,6 +7,7 @@ import { Keycaps } from "./Keycap";
 
 export type ButtonVariant =
   | "primary"
+  | "soft"
   | "outline"
   | "ghost"
   | "danger"
@@ -26,12 +27,14 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
-  // The glass themes light the fill with the accent (`--primary-glow`); elsewhere no shadow.
+  // The one thing to do here, lit with its own colour (`--primary-glow`).
   primary: "bg-primary text-primary-fg shadow-primary hover:opacity-90",
-  outline: "border border-field-edge bg-field text-fg hover:bg-inset",
+  // An action that stands out among others without being the main one.
+  soft: "border border-accent/25 bg-accent-soft text-accent-text hover:border-accent/50",
+  outline: "border border-line bg-float text-fg hover:bg-inset",
   ghost: "bg-transparent text-fg hover:bg-inset",
   danger: "bg-danger text-surface hover:opacity-90",
-  // Links as Codex draws them: the accent text colour, no underline, a stronger shade on hover.
+  // A link: the accent text colour, no underline, a stronger shade on hover.
   text: "bg-transparent px-0 text-accent-text hover:text-accent-text-hover",
   // A destructive or secondary action in the same place: its own colour, and its own hover.
   "text-danger": "bg-transparent px-0 text-danger hover:underline",
@@ -39,14 +42,25 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASS: Record<ButtonSize, string> = {
-  sm: "h-7 px-2.5 text-[12px] gap-1.5",
-  md: "h-8 px-3 text-[13px] gap-2",
+  sm: "h-control-sm px-2.5 text-aux gap-1.5",
+  md: "h-control px-3.5 text-control gap-2",
 };
+
+const BASE_CLASS = cx(
+  "inline-flex shrink-0 items-center justify-center rounded-control font-medium whitespace-nowrap transition-colors select-none",
+  "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:opacity-50",
+);
+
+/** A button's look, for a control that is not a `Button`: a `Menu`'s trigger among buttons. */
+export function buttonClass(variant: ButtonVariant, size: ButtonSize): string {
+  return cx(BASE_CLASS, VARIANT_CLASS[variant], SIZE_CLASS[size]);
+}
 
 /** The pressed state under the touch presentation, where no hover comes before the tap: a step
  *  past the hover colour on surfaces, a little lighter for fills and links. */
 const PRESSED_CLASS: Record<ButtonVariant, string> = {
   primary: "active:opacity-80",
+  soft: "active:opacity-80",
   outline: "active:bg-inset2",
   ghost: "active:bg-inset2",
   danger: "active:opacity-80",
@@ -76,10 +90,7 @@ export function Button({
       aria-busy={loading || undefined}
       data-variant={variant}
       className={cx(
-        "inline-flex shrink-0 items-center justify-center rounded-control font-medium whitespace-nowrap transition-colors select-none",
-        "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:opacity-50",
-        VARIANT_CLASS[variant],
-        SIZE_CLASS[size],
+        buttonClass(variant, size),
         // The phone: the same size, a 44 px target around it, and a pressed state.
         touch && TOUCH_CONTROL,
         touch && TOUCH_TARGET,
@@ -87,9 +98,9 @@ export function Button({
         className,
       )}
       {...rest}>
-      {icon && <Icon name={icon} size={size === "sm" ? 13 : 14} />}
+      {icon && <Icon name={icon} size={size === "sm" ? 14 : 16} />}
       {children}
-      {keys && <Keycaps keys={keys} className="ml-1" />}
+      {keys && <Keycaps keys={keys} size="sm" className="ml-1" />}
     </button>
   );
 }

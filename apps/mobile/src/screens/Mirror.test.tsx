@@ -268,7 +268,7 @@ describe("a computer's history on the phone", () => {
     expect(text).toHaveTextContent("处理后的会议纪要。");
     expect(within(entry).getByText("由「会议纪要」处理 · 原文保留")).toBeInTheDocument();
     expect(fact(entry, "来源")).toBe("手机 · Pixel 8");
-    expect(fact(entry, "AI 预设")).toBe("校对");
+    expect(fact(entry, "润色预设")).toBe("校对");
     expect(fact(entry, "应用")).toBe("微信");
     expect(fact(entry, "场景")).toBe("即时聊天");
     expect(fact(entry, "润色模型")).toBe("clean-up");
@@ -283,9 +283,114 @@ describe("a computer's history on the phone", () => {
     // Neither polished nor processed: one text, no views to switch.
     expect(within(second).queryByRole("radiogroup", { name: "文本视图" })).toBeNull();
     expect(fact(second, "润色模型")).toBe("未润色");
-    expect(fact(second, "AI 预设")).toBe("我的预设");
+    expect(fact(second, "润色预设")).toBe("我的预设");
     expect(fact(second, "耗时")).toBe("总计 300 ms");
     expect(within(second).queryByText("来源")).toBeNull();
+    backend.destroy();
+  });
+
+  it("a question and a translation of a computer say what they are and name their texts", async () => {
+    const user = userEvent.setup();
+    const question = take(4, {
+      kind: "ask",
+      raw_text: "几点开会",
+      text: "上午十点。",
+      outcome: { kind: "answered" },
+    });
+    const translation = take(5, {
+      kind: "translate",
+      raw_text: "十点开会",
+      text: "The meeting is at ten.",
+      output_language: "en",
+    });
+    const backend = phone([mirror({ history: [question, translation] })]);
+    renderApp({ backend, initialScreen: "history" });
+    await user.click(await screen.findByRole("radio", { name: "MacBook Pro" }));
+    await user.click(await screen.findByText("上午十点。"));
+    const entry = await screen.findByTestId("phone-mirror-entry");
+    expect(fact(entry, "类型")).toBe("AI 助手");
+    expect(entry).toHaveTextContent("已显示回答");
+    await user.click(within(entry).getByRole("radio", { name: "问题" }));
+    expect(within(entry).getByTestId("phone-mirror-entry-text")).toHaveTextContent("几点开会");
+    expect(within(entry).getByRole("radio", { name: "回答" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "返回" }));
+    await user.click(await screen.findByText("The meeting is at ten."));
+    await waitFor(() => {
+      expect(fact(screen.getByTestId("phone-mirror-entry"), "类型")).toBe("翻译");
+    });
+    const second = screen.getByTestId("phone-mirror-entry");
+    expect(within(second).getByRole("radio", { name: "译文（English）" })).toBeInTheDocument();
+    expect(within(second).getByRole("radio", { name: "识别的原文" })).toBeInTheDocument();
+    expect(fact(second, "输出语言")).toBe("English · en");
+    backend.destroy();
+  });
+
+  it("regression: a computer's translations and questions are named in the list, have their filters and say when an answer replaced the selection", async () => {
+    const user = userEvent.setup();
+    const edit = { instruction: "译成英文", selection: "周四见" };
+    const history = [
+      take(1, { text: "听写的一条。" }),
+      take(2, { kind: "translate", text: "Ten o'clock.", output_language: "en" }),
+      take(3, { kind: "ask", text: "**上午**十点。", outcome: { kind: "answered" } }),
+      take(4, { kind: "ask", raw_text: "译成英文", text: "See you.", edit }),
+    ];
+    const backend = phone([mirror({ history })]);
+    renderApp({ backend, initialScreen: "history" });
+    const page = await screen.findByTestId("phone-history");
+    const options = () =>
+      within(page)
+        .getAllByTestId("phone-history-kind")
+        .map((b) => b.textContent);
+    // This phone's own takes are dictations: it does not offer the two.
+    await user.click(selectTrigger("筛选", page));
+    expect(await screen.findByRole("option", { name: "已收藏" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "AI 助手" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(await within(page).findByRole("radio", { name: "MacBook Pro" }));
+    expect(await within(page).findByText("听写的一条。")).toBeInTheDocument();
+    expect(options()).toEqual(["翻译", "AI 助手", "AI 助手"]);
+    await chooseOption(user, selectTrigger("筛选", page), "translate");
+    await waitFor(() => {
+      expect(options()).toEqual(["翻译"]);
+    });
+    await chooseOption(user, selectTrigger("筛选", page), "ask");
+    await waitFor(() => {
+      expect(options()).toEqual(["AI 助手", "AI 助手"]);
+    });
+    await user.click(within(page).getByText("上午十点。"));
+    const answered = await screen.findByTestId("phone-mirror-entry");
+    expect(within(answered).queryByText("已替换选中的文字")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "返回" }));
+    await user.click(await screen.findByText("See you."));
+    expect(await screen.findByText("已替换选中的文字")).toBeInTheDocument();
+    // Back to this phone: the filter it does not have is off.
+    await user.click(screen.getByRole("button", { name: "返回" }));
+    await user.click(await screen.findByRole("radio", { name: "这部手机" }));
+    await waitFor(() => {
+      expect(selectTrigger("筛选", screen.getByTestId("phone-history"))).toHaveTextContent("全部");
+    });
+    backend.destroy();
+  });
+
+  it("regression: a computer's translation that failed says that the text is not a translation", async () => {
+    const user = userEvent.setup();
+    const failed = take(1, {
+      kind: "translate",
+      text: "十点开会。",
+      refined: false,
+      refine_failure: "failed",
+      output_language: "en",
+      outcome: { kind: "failed", reason: "translate: HTTP 500" },
+    });
+    const backend = phone([mirror({ history: [failed] })]);
+    renderApp({ backend, initialScreen: "history" });
+    const page = await screen.findByTestId("phone-history");
+    await user.click(await within(page).findByRole("radio", { name: "MacBook Pro" }));
+    await user.click(await within(page).findByText("十点开会。"));
+    expect(await screen.findByTestId("phone-mirror-entry")).toHaveTextContent(
+      "没有得到译文，未写入任何文字。",
+    );
     backend.destroy();
   });
 
@@ -467,6 +572,64 @@ describe("a computer's settings on the phone", () => {
   });
 });
 
+describe("the state of a computer's AI polish", () => {
+  // A computer with no polish service chosen sends no provider: 「已开启」 beside a model of 「— · —」.
+  it("regression: on without a service, it says that it still has to be set up", async () => {
+    const user = userEvent.setup();
+    const profile = { ...mockMirrorProfile(), refine_enabled: true, refine_model: "" };
+    delete profile.llm_provider;
+    const backend = phone([mirror({ profile })]);
+    renderApp({ backend, initialScreen: "settings" });
+    await user.click(await screen.findByTestId(`settings-computerSettings-${DESK}`));
+    const page = await screen.findByTestId("phone-computer-settings");
+    const polish = within(page).getByRole("region", { name: "AI 润色" });
+    expect(fact(polish, "状态")).toBe("待配置 · 仅识别尚未选择 AI 服务，直接写入识别原文");
+    expect(fact(polish, "润色模型")).toBe("— · —");
+    backend.destroy();
+  });
+
+  // Groq chosen on the computer without a key: its own pages say 「缺少密钥」 and paste the text as
+  // recognised, while the phone said 「已开启」.
+  it("regression: a polish whose service has no key says so instead of 已开启", async () => {
+    const user = userEvent.setup();
+    const open = async (profile: MirrorProfile) => {
+      const backend = phone([mirror({ profile })]);
+      const { unmount } = renderApp({ backend, initialScreen: "settings" });
+      await user.click(await screen.findByTestId(`settings-computerSettings-${DESK}`));
+      const page = await screen.findByTestId("phone-computer-settings");
+      const polish = within(page).getByRole("region", { name: "AI 润色" });
+      return {
+        state: fact(polish, "状态"),
+        model: fact(polish, "润色模型"),
+        close: () => {
+          unmount();
+          backend.destroy();
+        },
+      };
+    };
+    const keyless: MirrorProfile = {
+      ...mockMirrorProfile(),
+      refine_enabled: true,
+      llm_provider: "groq",
+      refine_model: "openai/gpt-oss-120b",
+      refine_issue: "key_missing",
+    };
+    const shown = await open(keyless);
+    expect(shown.state).toBe("待配置 · 仅识别Groq：缺少密钥");
+    expect(shown.model).toBe("Groq · openai/gpt-oss-120b");
+    shown.close();
+    // Off is the computer's choice, whatever its service lacks.
+    const off = await open({ ...keyless, refine_enabled: false });
+    expect(off.state).toBe("未开启");
+    off.close();
+    const ready = { ...keyless };
+    delete ready.refine_issue;
+    const on = await open(ready);
+    expect(on.state).toBe("已开启");
+    on.close();
+  });
+});
+
 describe("the phone's other sync surfaces", () => {
   it("the computer's card says how its copy stands, and forgetting it says the copy goes", async () => {
     const user = userEvent.setup();
@@ -474,7 +637,7 @@ describe("the phone's other sync surfaces", () => {
     renderApp({ backend, initialScreen: "devices" });
     const card = await screen.findByTestId("device-card");
     expect(within(card).getByTestId("device-sync")).toHaveTextContent("已同步 2 条 · 刚刚");
-    await user.click(within(card).getByRole("button", { name: "忘记 MacBook Pro" }));
+    await user.click(within(card).getByRole("button", { name: "与 MacBook Pro 解除配对" }));
     expect(await screen.findByText(/这台电脑同步到手机的记录和设置也会删除/)).toBeInTheDocument();
     backend.destroy();
   });

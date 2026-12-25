@@ -13,4 +13,10 @@ workspace = true
 [dependencies]
 # Credentials and account ids masked out of a service's words.
 regex.workspace = true
+# Telling a refused certificate from the other failures of a connection (src/reason.rs).
+rustls.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+thiserror.workspace = true

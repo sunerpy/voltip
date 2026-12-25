@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::{UsageEvent, UsageOrigin, UsagePurpose, beijing_day_index, day_string};
+use crate::logged;
 use crate::providers::{ProviderId, ServiceKind};
 
 /// The file under the data directory.
@@ -90,7 +91,7 @@ pub struct OriginUse {
 /// Today's built-in clean-up for one purpose.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PurposeUse {
-    /// [`UsagePurpose::Refine`] or [`UsagePurpose::Edit`].
+    /// [`UsagePurpose::Refine`], [`UsagePurpose::Edit`] or [`UsagePurpose::Ask`].
     pub purpose: UsagePurpose,
     /// Requests.
     pub count: u64,
@@ -149,7 +150,7 @@ impl UsageLedger {
                     Vec::new()
                 }
                 Err(e) => {
-                    tracing::warn!(error = %e, "usage.json could not be read; starting a new record");
+                    tracing::warn!(error = %logged::json(&e), "usage.json could not be read; starting a new record");
                     set_aside(&path);
                     Vec::new()
                 }
@@ -288,6 +289,13 @@ fn other_providers<'a>(days: impl Iterator<Item = &'a Day>) -> Vec<ProviderUse> 
     others
 }
 
+/// A use was ever recorded in `dir`: its [`LEDGER_FILE_NAME`], or one [`UsageLedger::open`] set
+/// aside. The first recognition writes the record; a start alone does not, and clearing the
+/// history leaves it.
+pub fn has_record(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| entries.flatten().any(|e| e.file_name().to_str().is_some_and(|name| name.starts_with(LEDGER_FILE_NAME))))
+}
+
 /// Milliseconds as whole seconds, rounded.
 fn seconds(ms: u64) -> u64 {
     ms.saturating_add(500) / 1000
@@ -390,5 +398,21 @@ mod tests {
         std::fs::write(dir.path().join(LEDGER_FILE_NAME), "{ not json").unwrap();
         assert!(UsageLedger::open(dir.path()).days.is_empty(), "an unreadable record starts again");
         assert!(std::fs::read_dir(dir.path()).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with("usage.json.corrupt-")), "kept aside");
+    }
+
+    /// docs/dictation.md §3.19: a directory the app only started in has no record; one a use was
+    /// written to has, also after the record could not be read and was set aside.
+    #[test]
+    fn only_a_directory_a_use_was_recorded_in_has_a_record() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!has_record(&dir.path().join("not-there-yet")));
+        crate::usage::device_id(dir.path()).unwrap();
+        let mut ledger = UsageLedger::open(dir.path());
+        assert!(!has_record(dir.path()), "opening it writes nothing, and the usage id is no use");
+        ledger.record(&asr(NOON, 1_000, UsageOrigin::ThisDevice));
+        assert!(has_record(dir.path()));
+        std::fs::write(dir.path().join(LEDGER_FILE_NAME), "{ not json").unwrap();
+        UsageLedger::open(dir.path());
+        assert!(!dir.path().join(LEDGER_FILE_NAME).exists() && has_record(dir.path()), "set aside");
     }
 }

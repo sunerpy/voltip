@@ -4,9 +4,12 @@
 //! `WH_KEYBOARD_LL` / `WH_MOUSE_LL`, a macOS event tap, X11 XInput 2 raw events) and feeds what it
 //! sees into a [`SoloTracker`].
 //!
+//! A second key that joins the held one ([`SoloCombo`]) says what the take is for. Where the hook
+//! can keep it from the application in front (Windows, macOS), [`SoloFold::swallow`] says when.
+//!
 //! Everything here is a table or a pure state machine, tested on every host: which keys a platform
-//! offers, the codes its hook reports them with, and how raw input becomes press / release /
-//! chorded edges.
+//! offers, the codes its hook reports them with, how raw input becomes press / joined / release /
+//! chorded edges, and whether the keyboard layout needs the right Alt key for typing.
 
 use serde::{Deserialize, Serialize};
 
@@ -75,6 +78,68 @@ impl std::fmt::Display for SoloKey {
     }
 }
 
+/// The second key pressed while the lone key ([`SoloKey`]) is held (docs/dictation.md §13.1): it
+/// says what the take is for (`Settings.translate_combo`, `Settings.ask_combo`). Any other key that
+/// joins the lone key is still a shortcut of the application in front. These are physical keys:
+/// what the current layout types with one does not matter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SoloCombo {
+    /// The space bar.
+    Space,
+    /// The left Shift key.
+    LeftShift,
+    /// The right Shift key.
+    RightShift,
+    /// The right Ctrl key (Control on macOS).
+    RightCtrl,
+    /// The comma key.
+    Comma,
+    /// The full stop key.
+    Period,
+    /// The slash key.
+    Slash,
+}
+
+impl SoloCombo {
+    /// Every second key, in the order the settings page lists them.
+    pub const ALL: [Self; 7] = [Self::Space, Self::LeftShift, Self::RightShift, Self::RightCtrl, Self::Comma, Self::Period, Self::Slash];
+
+    /// Wire name (`space`, `right_shift`, …).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Space => "space",
+            Self::LeftShift => "left_shift",
+            Self::RightShift => "right_shift",
+            Self::RightCtrl => "right_ctrl",
+            Self::Comma => "comma",
+            Self::Period => "period",
+            Self::Slash => "slash",
+        }
+    }
+
+    /// A modifier: it is passed on to the application in front, which does nothing with one alone.
+    /// The others type something, so the hook keeps them (docs/dictation.md §13.1).
+    pub const fn is_modifier(self) -> bool {
+        matches!(self, Self::LeftShift | Self::RightShift | Self::RightCtrl)
+    }
+
+    /// The lone key that is this very key: a key cannot join itself.
+    pub const fn solo_key(self) -> Option<SoloKey> {
+        match self {
+            Self::RightShift => Some(SoloKey::RightShift),
+            Self::RightCtrl => Some(SoloKey::RightCtrl),
+            Self::Space | Self::LeftShift | Self::Comma | Self::Period | Self::Slash => None,
+        }
+    }
+}
+
+impl std::fmt::Display for SoloCombo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// A mouse button as the Windows low-level mouse hook names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowsButton {
@@ -92,6 +157,11 @@ pub enum WindowsButton {
 /// as its Chinese / English switch). Applications ignore the key.
 pub const WINDOWS_MASK_VK: u16 = 0xE8;
 
+/// What Voltip stamps on every key it sends itself, its paste and its copy ("VLTP"): `dwExtraInfo` on
+/// Windows, `EVENT_SOURCE_USER_DATA` on macOS. The hooks skip these keys and no others. The default
+/// of enigo, which sends them, is no mark of Voltip's: remote desktops are built on enigo too.
+pub const OWN_INPUT: u32 = 0x564C_5450;
+
 /// The virtual-key code of `key` in a `KBDLLHOOKSTRUCT` (the low-level hook reports left and right
 /// modifiers apart): `VK_RCONTROL`, `VK_RMENU`, `VK_RSHIFT`, `VK_RWIN`.
 pub const fn windows_vk(key: SoloKey) -> Option<u16> {
@@ -102,6 +172,29 @@ pub const fn windows_vk(key: SoloKey) -> Option<u16> {
         SoloKey::RightMeta => Some(0x5C),
         SoloKey::Fn | SoloKey::MouseMiddle | SoloKey::MouseBack | SoloKey::MouseForward => None,
     }
+}
+
+/// The virtual-key code of a second key in a `KBDLLHOOKSTRUCT`: `VK_SPACE`, `VK_LSHIFT`,
+/// `VK_RSHIFT`, `VK_RCONTROL`, `VK_OEM_COMMA`, `VK_OEM_PERIOD`, `VK_OEM_2`.
+pub const fn windows_combo_vk(combo: SoloCombo) -> u16 {
+    match combo {
+        SoloCombo::Space => 0x20,
+        SoloCombo::LeftShift => 0xA0,
+        SoloCombo::RightShift => 0xA1,
+        SoloCombo::RightCtrl => 0xA3,
+        SoloCombo::Comma => 0xBC,
+        SoloCombo::Period => 0xBE,
+        SoloCombo::Slash => 0xBF,
+    }
+}
+
+/// The scan code of the left Ctrl key Windows makes up in front of the right Alt key on a layout
+/// with AltGr. Nobody pressed it: it neither joins a held lone key nor belongs to a recorded chord.
+pub const WINDOWS_ALTGR_CTRL_SCAN: u32 = 0x21D;
+
+/// Whether a low-level keyboard event is that made-up left Ctrl ([`WINDOWS_ALTGR_CTRL_SCAN`]).
+pub const fn windows_altgr_ctrl(vk: u32, scan: u32) -> bool {
+    vk == 0xA2 && scan == WINDOWS_ALTGR_CTRL_SCAN
 }
 
 /// The low-level mouse hook's name for `key`.
@@ -128,6 +221,20 @@ pub const fn macos_modifier(key: SoloKey) -> Option<(u16, u64)> {
     }
 }
 
+/// The `kVK_*` virtual keycode of a second key, and, for a modifier (which `flagsChanged` reports),
+/// the device-dependent flag that is set while it is down.
+pub const fn macos_combo(combo: SoloCombo) -> (u16, Option<u64>) {
+    match combo {
+        SoloCombo::Space => (0x31, None),
+        SoloCombo::LeftShift => (0x38, Some(0x02)),
+        SoloCombo::RightShift => (0x3C, Some(0x04)),
+        SoloCombo::RightCtrl => (0x3E, Some(0x2000)),
+        SoloCombo::Comma => (0x2B, None),
+        SoloCombo::Period => (0x2F, None),
+        SoloCombo::Slash => (0x2C, None),
+    }
+}
+
 /// `kCGMouseEventButtonNumber` of an `otherMouseDown` / `otherMouseUp` for `key`.
 pub const fn macos_button(key: SoloKey) -> Option<i64> {
     match key {
@@ -151,6 +258,46 @@ pub const fn x11_keycode(key: SoloKey) -> Option<u8> {
     }
 }
 
+/// The X11 keycode of a second key (Linux input code + 8, as [`x11_keycode`]): `KEY_SPACE`,
+/// `KEY_LEFTSHIFT`, `KEY_RIGHTSHIFT`, `KEY_RIGHTCTRL`, `KEY_COMMA`, `KEY_DOT`, `KEY_SLASH`.
+pub const fn x11_combo_keycode(combo: SoloCombo) -> u8 {
+    match combo {
+        SoloCombo::Space => 65,
+        SoloCombo::LeftShift => 50,
+        SoloCombo::RightShift => 62,
+        SoloCombo::RightCtrl => 105,
+        SoloCombo::Comma => 59,
+        SoloCombo::Period => 60,
+        SoloCombo::Slash => 61,
+    }
+}
+
+/// The characters layouts put on the right Alt key's level: ASCII, Latin-1, Latin Extended-A, and
+/// the few beyond them that keyboards print (the euro, quotes, dashes, the Vietnamese dong, …).
+fn altgr_candidates() -> impl Iterator<Item = char> {
+    ('!'..='~').chain('\u{A1}'..='\u{17F}').chain("ƏəȘșȚț€₫₤₹₺₽“”„‘’‚‹›–—…•™‰ẞ∙√".chars())
+}
+
+/// Whether a Windows keyboard layout types characters with the right Alt key (AltGr), so that key
+/// is no lone key for its user. `scan` answers as `VkKeyScanExW` does for the layout: the high
+/// byte's bits say which modifiers type the character (1 Shift, 2 Ctrl, 4 Alt), -1 that none does.
+/// AltGr is Ctrl and Alt together to Windows.
+pub fn windows_layout_has_altgr(scan: impl Fn(char) -> i16) -> bool {
+    altgr_candidates().any(|c| {
+        let answer = scan(c);
+        answer != -1 && (answer >> 8) & 0x06 == 0x06
+    })
+}
+
+/// `ISO_Level3_Shift` (`X11/keysymdef.h`): what the right Alt key is on a layout with AltGr.
+pub const X11_ISO_LEVEL3_SHIFT: u32 = 0xFE03;
+
+/// Whether an X11 layout types characters with the right Alt key: `keysyms` is the row of that
+/// key ([`x11_keycode`] of [`SoloKey::RightAlt`]) in the server's keyboard mapping.
+pub fn x11_layout_has_altgr(keysyms: &[u32]) -> bool {
+    keysyms.contains(&X11_ISO_LEVEL3_SHIFT)
+}
+
 /// The X11 button number of `key` (2 = middle, 8 = back, 9 = forward).
 pub const fn x11_button(key: SoloKey) -> Option<u8> {
     match key {
@@ -168,8 +315,22 @@ pub enum SoloInput {
     TriggerDown,
     /// The trigger went up.
     TriggerUp,
+    /// A second key went down (auto-repeat included).
+    ComboDown(SoloCombo),
+    /// A second key went up.
+    ComboUp(SoloCombo),
     /// Any other key or mouse button went down.
     OtherDown,
+}
+
+/// Who pressed the key a hook saw (docs/dictation.md §13.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoloOrigin {
+    /// A keyboard or a mouse.
+    Device,
+    /// A program, but not Voltip: a remote desktop, which types for the finger at the other end, a key
+    /// remapper, an on-screen keyboard, or one that pastes its own text.
+    Injected,
 }
 
 /// What a hook reports: the edges the core hears (a `HotkeyEdge`), and the hook's own health
@@ -180,12 +341,17 @@ pub enum SoloEdge {
     Press,
     /// It went up without anything joining it.
     Release,
+    /// A second key joined it (docs/dictation.md §13.1): the take that press started is for what
+    /// the second key says. The trigger is still held, and its release is reported as usual;
+    /// another second key may join during the same hold.
+    Joined(SoloCombo),
     /// Another key or button went down while it was held: the press was the start of a shortcut
     /// (Right Ctrl + C), not a take. Its physical release is not reported.
     Chorded,
     /// The hook was put back (the system had removed it, the computer woke, the session was
-    /// unlocked, a disabled tap or a lost X connection came back). Nothing counts as held from
-    /// here: a key that was down when it came back reports no edge until it has gone up.
+    /// unlocked, a disabled tap or a lost X connection came back). A key that was down when it came
+    /// back reports no edge until it has gone up, unless something else went on hearing it: Windows'
+    /// Raw Input does while the hook is gone, and the hold's release is reported as usual.
     Recovered,
     /// The hook stopped and could not be put back yet; it keeps trying, and says
     /// [`SoloEdge::Recovered`] when it is back.
@@ -219,29 +385,92 @@ impl SoloLoss {
     }
 }
 
-/// Raw input → edges for one trigger: auto-repeat is dropped, the first other key or button during
-/// a modifier's hold turns the press into [`SoloEdge::Chorded`], and a mouse trigger never chords
-/// (typing while the side button is held is not a shortcut).
+/// A set of second keys, one bit each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ComboSet(u8);
+
+impl ComboSet {
+    const fn bit(combo: SoloCombo) -> u8 {
+        1 << combo as u8
+    }
+
+    const fn has(self, combo: SoloCombo) -> bool {
+        self.0 & Self::bit(combo) != 0
+    }
+
+    const fn insert(&mut self, combo: SoloCombo) {
+        self.0 |= Self::bit(combo);
+    }
+
+    /// Take `combo` out; whether it was in.
+    const fn remove(&mut self, combo: SoloCombo) -> bool {
+        let had = self.has(combo);
+        self.0 &= !Self::bit(combo);
+        had
+    }
+}
+
+/// What one input means: the edge to report, and whether the hook keeps the event from the
+/// application in front.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SoloFold {
+    /// The edge to report, if any.
+    pub edge: Option<SoloEdge>,
+    /// Keep the event: it belongs to a second key that joined the trigger and types something. A
+    /// platform whose hook only observes ignores this.
+    pub swallow: bool,
+}
+
+/// Raw input → edges for one trigger: auto-repeat is dropped, a second key from its table that goes
+/// down during the hold is [`SoloEdge::Joined`], the first other key or button during a modifier's
+/// hold turns the press into [`SoloEdge::Chorded`], and a mouse trigger never chords (typing while
+/// the side button is held is not a shortcut).
+///
+/// A second key that joined belongs to the trigger until it goes up: its auto-repeat and its
+/// release are kept from the application too, also when the trigger went up first. One that was
+/// down before the trigger joins nothing.
+///
+/// A program may press the trigger as well as a finger ([`SoloOrigin`]), and then its keys count
+/// for that hold. While a finger holds the trigger, they say nothing ([`Self::hears`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SoloTracker {
     chords: bool,
+    /// The second keys that may join.
+    combos: ComboSet,
     held: bool,
     chorded: bool,
+    /// The second keys that are down, and those of them that joined the trigger.
+    down: ComboSet,
+    joined: ComboSet,
+    /// A finger on a device holds the trigger.
+    by_device: bool,
 }
 
 impl SoloTracker {
-    /// A tracker for `key`, with nothing held.
+    /// A tracker for `key`, with nothing held and no second key.
     pub const fn new(key: SoloKey) -> Self {
-        Self { chords: !key.is_mouse(), held: false, chorded: false }
+        Self { chords: !key.is_mouse(), combos: ComboSet(0), held: false, chorded: false, down: ComboSet(0), joined: ComboSet(0), by_device: false }
     }
 
-    /// A tracker for a hook that has just come back (docs/dictation.md §29), when the trigger is
-    /// physically `down` or not. A trigger held across the gap is let go without an edge: its
+    /// A tracker for `key` that `combos` may join. A key cannot join itself, so that one is left
+    /// out.
+    pub fn with_combos(key: SoloKey, combos: &[SoloCombo]) -> Self {
+        let mut tracker = Self::new(key);
+        for combo in combos.iter().filter(|combo| combo.solo_key() != Some(key)) {
+            tracker.combos.insert(*combo);
+        }
+        tracker
+    }
+
+    /// This tracker for a hook that starts, or has just come back (docs/dictation.md §29), when the
+    /// trigger is physically `down` or not. A trigger held across the gap is let go without an edge: its
     /// auto-repeat and its release report nothing, so a press the hook never saw neither starts a
-    /// take nor ends one; the next press after it is a take again.
-    pub const fn resumed(key: SoloKey, down: bool) -> Self {
+    /// take nor ends one; the next press after it is a take again. No second key counts as joined:
+    /// one that is still down goes to the application rather than being kept for good.
+    pub const fn resumed(self, down: bool) -> Self {
         // `chorded` is what keeps a release from being reported: the press it ends was never one.
-        Self { chords: !key.is_mouse(), held: down, chorded: down }
+        // Nobody knows who holds it, so whoever lets go of it does.
+        Self { held: down, chorded: down, by_device: false, down: ComboSet(0), joined: ComboSet(0), ..self }
     }
 
     /// Whether the trigger is down, as far as the input says.
@@ -249,9 +478,61 @@ impl SoloTracker {
         self.held
     }
 
-    /// Fold one input; the edge to report, if any.
+    /// Whether input of `origin` counts now: not a program's while a finger holds the trigger.
+    pub const fn hears(&self, origin: SoloOrigin) -> bool {
+        matches!(origin, SoloOrigin::Device) || !(self.held && self.by_device)
+    }
+
+    /// Fold one input of a device or a program.
+    pub fn fold_from(&mut self, origin: SoloOrigin, input: SoloInput) -> SoloFold {
+        if !self.hears(origin) {
+            // Only what it had pressed before the trigger goes up again.
+            if let SoloInput::ComboUp(combo) = input
+                && !self.joined.has(combo)
+            {
+                self.down.remove(combo);
+            }
+            return SoloFold::default();
+        }
+        let fold = self.step(input);
+        if fold.edge == Some(SoloEdge::Press) {
+            let by_device = matches!(origin, SoloOrigin::Device);
+            // What joined the other hand's hold may go up unheard now: it is the application's again.
+            if by_device != self.by_device {
+                self.joined = ComboSet::default();
+            }
+            self.by_device = by_device;
+        }
+        fold
+    }
+
+    /// As [`Self::fold_from`], for an input that has reached the application in front already. A second
+    /// key that it saw go down, or repeat, is the application's, so it sees it go up.
+    pub fn fold_passed(&mut self, origin: SoloOrigin, input: SoloInput) -> Option<SoloEdge> {
+        let edge = self.fold_from(origin, input).edge;
+        if let SoloInput::ComboDown(combo) = input {
+            self.joined.remove(combo);
+        }
+        edge
+    }
+
+    /// Fold one input of a device; the edge to report, if any.
     pub fn feed(&mut self, input: SoloInput) -> Option<SoloEdge> {
-        match input {
+        self.fold(input).edge
+    }
+
+    /// Fold one input of a device: the edge to report and whether the hook keeps the event.
+    pub fn fold(&mut self, input: SoloInput) -> SoloFold {
+        self.fold_from(SoloOrigin::Device, input)
+    }
+
+    fn step(&mut self, input: SoloInput) -> SoloFold {
+        let edge = match input {
+            SoloInput::ComboDown(combo) if self.combos.has(combo) => return self.combo_down(combo),
+            SoloInput::ComboUp(combo) => {
+                self.down.remove(combo);
+                return SoloFold { edge: None, swallow: self.joined.remove(combo) && !combo.is_modifier() };
+            }
             SoloInput::TriggerDown if self.held => None,
             SoloInput::TriggerDown => {
                 self.held = true;
@@ -263,12 +544,23 @@ impl SoloTracker {
                 self.held = false;
                 (!std::mem::take(&mut self.chorded)).then_some(SoloEdge::Release)
             }
-            SoloInput::OtherDown if self.held && self.chords && !self.chorded => {
+            SoloInput::ComboDown(_) | SoloInput::OtherDown if self.held && self.chords && !self.chorded => {
                 self.chorded = true;
                 Some(SoloEdge::Chorded)
             }
-            SoloInput::OtherDown => None,
+            SoloInput::ComboDown(_) | SoloInput::OtherDown => None,
+        };
+        SoloFold { edge, swallow: false }
+    }
+
+    fn combo_down(&mut self, combo: SoloCombo) -> SoloFold {
+        let first = !self.down.has(combo);
+        self.down.insert(combo);
+        let joins = first && self.held && !self.chorded;
+        if joins {
+            self.joined.insert(combo);
         }
+        SoloFold { edge: joins.then_some(SoloEdge::Joined(combo)), swallow: self.joined.has(combo) && !combo.is_modifier() }
     }
 }
 
@@ -276,8 +568,9 @@ impl SoloTracker {
 mod tests {
     use super::*;
 
-    use SoloEdge::{Chorded, Press, Release};
-    use SoloInput::{OtherDown, TriggerDown, TriggerUp};
+    use SoloCombo::{Comma, LeftShift, RightCtrl, RightShift, Space};
+    use SoloEdge::{Chorded, Joined, Press, Release};
+    use SoloInput::{ComboDown, ComboUp, OtherDown, TriggerDown, TriggerUp};
 
     fn run(key: SoloKey, inputs: &[SoloInput]) -> Vec<Option<SoloEdge>> {
         let mut tracker = SoloTracker::new(key);
@@ -304,17 +597,289 @@ mod tests {
         assert_eq!(run(SoloKey::RightShift, &[OtherDown, TriggerDown, TriggerUp]), vec![None, Some(Press), Some(Release)]);
     }
 
+    /// docs/dictation.md §13.1: a remote desktop types for the finger, and Windows calls all of it
+    /// injected. The trigger it presses is a press, and what follows during that hold counts.
+    #[test]
+    fn regression_a_trigger_pressed_by_injected_input_hears_the_injected_keys_after_it() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
+        let mut remote = |input| tracker.fold_from(SoloOrigin::Injected, input).edge;
+        assert_eq!(
+            [TriggerDown, TriggerDown, ComboDown(Space), ComboUp(Space), TriggerUp].map(&mut remote),
+            [Some(Press), None, Some(Joined(Space)), None, Some(Release)]
+        );
+        assert_eq!([TriggerDown, OtherDown, TriggerUp].map(&mut remote), [Some(Press), Some(Chorded), None]);
+        // A remapper made the trigger of another key; the space is the keyboard's own.
+        assert_eq!(remote(TriggerDown), Some(Press));
+        assert_eq!(tracker.fold(ComboDown(Space)).edge, Some(Joined(Space)));
+        assert_eq!(tracker.fold(TriggerUp).edge, Some(Release), "whoever says so");
+    }
+
+    /// docs/dictation.md §13.1: while the finger holds the trigger, what a program types is
+    /// neither a second key, nor a shortcut, nor the release.
+    #[test]
+    fn injected_input_says_nothing_while_the_finger_holds_the_trigger() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
+        // A space a program pressed before, and lets go of during the hold.
+        assert_eq!(tracker.fold_from(SoloOrigin::Injected, ComboDown(Space)), SoloFold::default());
+        assert_eq!(tracker.fold(TriggerDown).edge, Some(Press));
+        assert!(!tracker.hears(SoloOrigin::Injected) && tracker.hears(SoloOrigin::Device));
+        for input in [ComboUp(Space), OtherDown, ComboDown(Space), ComboUp(Space), TriggerUp, TriggerDown] {
+            assert_eq!(tracker.fold_from(SoloOrigin::Injected, input), SoloFold::default(), "{input:?}");
+        }
+        assert!(tracker.held());
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold { edge: Some(Joined(Space)), swallow: true }, "the finger's own space joins");
+        assert_eq!(tracker.fold_from(SoloOrigin::Injected, ComboUp(Space)), SoloFold::default());
+        assert_eq!(tracker.fold(ComboUp(Space)), SoloFold { edge: None, swallow: true });
+        assert_eq!(tracker.fold(TriggerUp).edge, Some(Release));
+        assert!(tracker.hears(SoloOrigin::Injected));
+    }
+
+    /// A space of a remote desktop still down when the finger takes the trigger: its release
+    /// goes unheard, and must not leave a space that nobody presses.
+    #[test]
+    fn regression_a_second_key_of_the_other_hand_does_not_stay_down() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
+        for input in [TriggerDown, ComboDown(Space), TriggerUp] {
+            tracker.fold_from(SoloOrigin::Injected, input);
+        }
+        assert_eq!(tracker.fold(TriggerDown).edge, Some(Press));
+        assert_eq!(tracker.fold_from(SoloOrigin::Injected, ComboUp(Space)), SoloFold::default());
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold { edge: Some(Joined(Space)), swallow: true }, "the finger's own space joins");
+        assert_eq!(tracker.fold(ComboUp(Space)), SoloFold { edge: None, swallow: true });
+        assert_eq!(tracker.fold(TriggerUp).edge, Some(Release));
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold::default(), "the next space is the user's own");
+    }
+
+    /// docs/dictation.md §29.1: a space that went past the hook joins the trigger, and the application
+    /// in front has it: neither its auto-repeat nor its release is kept. The next one is.
+    #[test]
+    fn a_second_key_that_is_through_already_joins_and_is_not_kept() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space, Comma]);
+        assert_eq!(tracker.fold(TriggerDown).edge, Some(Press));
+        assert_eq!(tracker.fold(ComboDown(Comma)), SoloFold { edge: Some(Joined(Comma)), swallow: true });
+        assert_eq!(tracker.fold_passed(SoloOrigin::Device, ComboDown(Space)), Some(Joined(Space)));
+        assert_eq!([ComboDown(Space), ComboUp(Space)].map(|input| tracker.fold(input)), [SoloFold::default(); 2]);
+        assert!(tracker.fold(ComboUp(Comma)).swallow, "the hook kept this one");
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold { edge: Some(Joined(Space)), swallow: true });
+        // Its auto-repeat alone got through: the application has a space that goes up again.
+        assert_eq!(tracker.fold_passed(SoloOrigin::Device, ComboDown(Space)), None);
+        assert_eq!(tracker.fold(ComboUp(Space)), SoloFold::default());
+    }
+
+    /// docs/dictation.md §29: nobody knows who holds a trigger that is down when its hook comes
+    /// back, so either release ends it. Otherwise a remote desktop's trigger would count as held for good.
+    #[test]
+    fn a_trigger_held_when_its_hook_comes_back_is_let_go_by_either_kind_of_input() {
+        for origin in [SoloOrigin::Device, SoloOrigin::Injected] {
+            let mut tracker = SoloTracker::new(SoloKey::RightAlt).resumed(true);
+            assert_eq!([TriggerDown, TriggerUp, TriggerDown, TriggerUp].map(|i| tracker.fold_from(origin, i).edge), [None, None, Some(Press), Some(Release)]);
+        }
+    }
+
+    /// docs/dictation.md §13.1: the settings, the hotkey status and the interface name the second
+    /// keys by these words.
+    #[test]
+    fn the_second_keys_have_their_wire_names_and_a_key_cannot_join_itself() {
+        let names: Vec<&str> = SoloCombo::ALL.into_iter().map(SoloCombo::as_str).collect();
+        assert_eq!(names, ["space", "left_shift", "right_shift", "right_ctrl", "comma", "period", "slash"]);
+        for combo in SoloCombo::ALL {
+            let wire = serde_json::to_string(&combo).unwrap();
+            assert_eq!(wire, format!("\"{}\"", combo.as_str()));
+            assert_eq!(serde_json::from_str::<SoloCombo>(&wire).unwrap(), combo);
+            assert_eq!(combo.to_string(), combo.as_str());
+        }
+        let same: Vec<(SoloCombo, SoloKey)> = SoloCombo::ALL.into_iter().filter_map(|c| c.solo_key().map(|k| (c, k))).collect();
+        assert_eq!(same, [(SoloCombo::RightShift, SoloKey::RightShift), (SoloCombo::RightCtrl, SoloKey::RightCtrl)]);
+    }
+
     /// docs/dictation.md §29: a hook put back while its key is held starts no take with that hold.
     #[test]
     fn regression_a_hook_that_comes_back_during_a_hold_reports_nothing_until_the_next_press() {
-        let mut tracker = SoloTracker::resumed(SoloKey::RightShift, true);
+        let mut tracker = SoloTracker::new(SoloKey::RightShift).resumed(true);
         assert!(tracker.held());
         assert_eq!([TriggerDown, TriggerDown, OtherDown, TriggerUp].map(|i| tracker.feed(i)), [None, None, None, None]);
         assert_eq!([TriggerDown, TriggerUp].map(|i| tracker.feed(i)), [Some(Press), Some(Release)]);
-        let mut mouse = SoloTracker::resumed(SoloKey::MouseBack, true);
+        let mut mouse = SoloTracker::new(SoloKey::MouseBack).resumed(true);
         assert_eq!([TriggerDown, TriggerUp, TriggerDown, TriggerUp].map(|i| mouse.feed(i)), [None, None, Some(Press), Some(Release)]);
         // Nothing held: a new tracker.
-        assert_eq!(SoloTracker::resumed(SoloKey::RightCtrl, false), SoloTracker::new(SoloKey::RightCtrl));
+        assert_eq!(SoloTracker::new(SoloKey::RightCtrl).resumed(false), SoloTracker::new(SoloKey::RightCtrl));
+    }
+
+    /// The folds of `inputs` with every second key in the table.
+    fn folds(key: SoloKey, inputs: &[SoloInput]) -> Vec<(Option<SoloEdge>, bool)> {
+        let mut tracker = SoloTracker::with_combos(key, &SoloCombo::ALL);
+        inputs
+            .iter()
+            .map(|input| {
+                let fold = tracker.fold(*input);
+                (fold.edge, fold.swallow)
+            })
+            .collect()
+    }
+
+    /// docs/dictation.md §13.1: a second key during the hold says what the take is for; the
+    /// trigger's release still ends it, and the application in front never sees the space.
+    #[test]
+    fn a_second_key_joins_the_held_trigger_and_what_it_types_is_kept() {
+        assert_eq!(
+            folds(SoloKey::RightAlt, &[TriggerDown, ComboDown(Space), ComboDown(Space), TriggerDown, ComboUp(Space), TriggerUp]),
+            [(Some(Press), false), (Some(Joined(Space)), true), (None, true), (None, false), (None, true), (Some(Release), false)]
+        );
+        // A modifier types nothing: it is passed on.
+        assert_eq!(
+            folds(SoloKey::RightAlt, &[TriggerDown, ComboDown(RightShift), ComboDown(RightShift), ComboUp(RightShift), TriggerUp]),
+            [(Some(Press), false), (Some(Joined(RightShift)), false), (None, false), (None, false), (Some(Release), false)]
+        );
+        // The mouse trigger never chords, and a second key joins it all the same.
+        assert_eq!(
+            folds(SoloKey::MouseBack, &[TriggerDown, OtherDown, ComboDown(Space), ComboUp(Space), TriggerUp]),
+            [(Some(Press), false), (None, false), (Some(Joined(Space)), true), (None, true), (Some(Release), false)]
+        );
+    }
+
+    #[test]
+    fn a_joined_key_let_go_after_the_trigger_is_kept_to_its_release() {
+        assert_eq!(
+            folds(SoloKey::RightAlt, &[TriggerDown, ComboDown(Space), TriggerUp, ComboDown(Space), ComboUp(Space), ComboDown(Space), ComboUp(Space)]),
+            [
+                (Some(Press), false),
+                (Some(Joined(Space)), true),
+                (Some(Release), false),
+                (None, true),
+                (None, true),
+                // The next space is the user's own.
+                (None, false),
+                (None, false)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_second_key_that_was_down_first_joins_nothing() {
+        assert_eq!(
+            folds(SoloKey::RightAlt, &[ComboDown(Space), TriggerDown, ComboDown(Space), ComboUp(Space), ComboDown(Space), ComboUp(Space), TriggerUp]),
+            [
+                (None, false),
+                (Some(Press), false),
+                // Its auto-repeat goes on typing, and so does its release.
+                (None, false),
+                (None, false),
+                // Pressed again during the hold, it joins.
+                (Some(Joined(Space)), true),
+                (None, true),
+                (Some(Release), false)
+            ]
+        );
+    }
+
+    #[test]
+    fn one_hold_can_be_joined_by_another_second_key_and_a_shortcut_still_ends_it() {
+        assert_eq!(
+            folds(SoloKey::RightAlt, &[TriggerDown, ComboDown(RightShift), ComboUp(RightShift), ComboDown(Space), ComboUp(Space), TriggerUp]),
+            [(Some(Press), false), (Some(Joined(RightShift)), false), (None, false), (Some(Joined(Space)), true), (None, true), (Some(Release), false)]
+        );
+        // Another key after the second one: a shortcut. A second key pressed during a shortcut is
+        // part of it, so it reports nothing and is passed on; one that had joined stays kept.
+        assert_eq!(
+            folds(SoloKey::RightAlt, &[TriggerDown, ComboDown(Comma), OtherDown, ComboDown(Space), ComboUp(Space), ComboUp(Comma), TriggerUp]),
+            [(Some(Press), false), (Some(Joined(Comma)), true), (Some(Chorded), false), (None, false), (None, false), (None, true), (None, false)]
+        );
+    }
+
+    /// Without the second keys (the user set none, X11) they are keys like any other: Right Alt +
+    /// Space is a shortcut of the application in front.
+    #[test]
+    fn a_key_outside_the_table_is_a_chord_and_a_key_cannot_join_itself() {
+        assert_eq!(run(SoloKey::RightAlt, &[TriggerDown, ComboDown(Space), ComboUp(Space), TriggerUp]), [Some(Press), Some(Chorded), None, None]);
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[RightShift]);
+        assert_eq!(tracker.fold(TriggerDown).edge, Some(Press));
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold { edge: Some(Chorded), swallow: false });
+        for (key, own) in [(SoloKey::RightCtrl, RightCtrl), (SoloKey::RightShift, RightShift)] {
+            let mut tracker = SoloTracker::with_combos(key, &SoloCombo::ALL);
+            assert_eq!(tracker.feed(TriggerDown), Some(Press));
+            assert_eq!(tracker.feed(ComboDown(own)), Some(Chorded), "{key}");
+        }
+    }
+
+    /// docs/dictation.md §29: nothing stays kept across a gap, or the user's next space would
+    /// vanish.
+    #[test]
+    fn a_hook_that_comes_back_forgets_the_second_keys_but_not_its_table() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space, LeftShift]);
+        assert_eq!([TriggerDown, ComboDown(Space)].map(|i| tracker.feed(i)), [Some(Press), Some(Joined(Space))]);
+        let mut tracker = tracker.resumed(true);
+        assert_eq!(tracker.fold(ComboDown(Space)), SoloFold::default());
+        assert_eq!(tracker.fold(ComboUp(Space)), SoloFold::default());
+        assert_eq!(tracker.fold(TriggerUp), SoloFold::default());
+        assert_eq!([TriggerDown, ComboDown(LeftShift), TriggerUp].map(|i| tracker.feed(i)), [Some(Press), Some(Joined(LeftShift)), Some(Release)]);
+    }
+
+    /// docs/dictation.md §29.1: the computer slept while Right Alt and the space were held. The space,
+    /// whose release nobody saw, is not kept from the user's text.
+    #[test]
+    fn a_second_key_held_while_nobody_watched_is_forgotten() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
+        assert_eq!([TriggerDown, ComboDown(Space)].map(|input| tracker.feed(input)), [Some(Press), Some(Joined(Space))]);
+        let mut tracker = tracker.resumed(true);
+        assert_eq!([ComboUp(Space), TriggerUp, ComboDown(Space)].map(|input| tracker.fold(input)), [SoloFold::default(); 3], "the next space is typed");
+    }
+
+    #[test]
+    fn every_platform_names_the_second_keys_and_they_agree_with_the_lone_keys() {
+        for combo in SoloCombo::ALL {
+            if let Some(key) = combo.solo_key() {
+                assert_eq!(Some(windows_combo_vk(combo)), windows_vk(key), "{combo}");
+                assert_eq!(macos_modifier(key), Some((macos_combo(combo).0, macos_combo(combo).1.unwrap())), "{combo}");
+                assert_eq!(Some(x11_combo_keycode(combo)), x11_keycode(key), "{combo}");
+            }
+            assert_eq!(macos_combo(combo).1.is_some(), combo.is_modifier(), "{combo}: only a modifier comes as flagsChanged");
+        }
+        let distinct = |mut codes: Vec<u32>| {
+            let n = codes.len();
+            codes.sort_unstable();
+            codes.dedup();
+            assert_eq!(codes.len(), n);
+        };
+        distinct(SoloCombo::ALL.into_iter().map(|c| u32::from(windows_combo_vk(c))).collect());
+        distinct(SoloCombo::ALL.into_iter().map(|c| u32::from(macos_combo(c).0)).collect());
+        distinct(SoloCombo::ALL.into_iter().map(|c| u32::from(x11_combo_keycode(c))).collect());
+        assert_eq!(windows_combo_vk(Space), 0x20);
+        assert_eq!(macos_combo(LeftShift), (0x38, Some(0x02)));
+        assert_eq!(x11_combo_keycode(Comma), 59);
+    }
+
+    /// `VkKeyScanExW`'s answers: the euro on AltGr+E (German), on Ctrl+Alt+4 (United Kingdom),
+    /// nothing with Ctrl and Alt on the US layout.
+    #[test]
+    fn a_windows_layout_that_types_with_ctrl_and_alt_has_altgr() {
+        let us = |c: char| match c {
+            '@' => 0x0132,
+            '{' => 0x01DB,
+            'a'..='z' => (c as i16) - 0x20,
+            _ => -1,
+        };
+        assert!(!windows_layout_has_altgr(us));
+        assert!(windows_layout_has_altgr(|c| if c == '€' { 0x0645 } else { us(c) }), "German");
+        assert!(windows_layout_has_altgr(|c| if c == 'ą' { 0x0641 } else { us(c) }), "Polish");
+        assert!(windows_layout_has_altgr(|c| if c == '`' { 0x0731 } else { us(c) }), "with Shift too");
+        // Ctrl alone types control characters, Alt alone nothing: neither is AltGr.
+        assert!(!windows_layout_has_altgr(|c| if c == '[' { 0x02DB } else { us(c) }));
+        assert!(!windows_layout_has_altgr(|c| if c == '[' { 0x04DB } else { us(c) }));
+        assert!(!windows_layout_has_altgr(|_| -1), "a layout that types none of them");
+    }
+
+    #[test]
+    fn the_left_ctrl_windows_makes_up_for_altgr_is_told_by_its_scan_code() {
+        assert!(windows_altgr_ctrl(0xA2, 0x21D));
+        assert!(!windows_altgr_ctrl(0xA2, 0x1D), "the left Ctrl key itself");
+        assert!(!windows_altgr_ctrl(0xA3, 0x21D), "only ever the left one");
+    }
+
+    #[test]
+    fn an_x11_layout_with_level_3_on_the_right_alt_key_has_altgr() {
+        assert!(x11_layout_has_altgr(&[0xFE03, 0xFF7E, 0xFE03, 0xFF7E]));
+        assert!(!x11_layout_has_altgr(&[0xFFEA, 0xFFE8, 0xFFEA, 0xFFE8]), "Alt_R");
+        assert!(!x11_layout_has_altgr(&[]));
     }
 
     #[test]

@@ -19,6 +19,7 @@ const NOTICE: Notice = {
   contact: true,
   diagnostics: { app_version: "0.1.7", os: "windows", arch: "x86_64", locale: "zh-CN" },
   attachments: 2,
+  log: true,
   country: "CN",
 };
 
@@ -31,7 +32,7 @@ describe("noticeText", () => {
         "松开热键后没有粘贴",
         "",
         "0.1.7 · windows x86_64 · zh-CN · CN",
-        "附件 2 个 · 留了联系方式",
+        "附件 2 个 · 带运行日志 · 留了联系方式",
         "https://admin.example.test/admin",
         `id ${NOTICE.id}`,
       ].join("\n"),
@@ -47,6 +48,7 @@ describe("noticeText", () => {
       contact: false,
       diagnostics: {},
       attachments: 0,
+      log: false,
       country: null,
     });
     expect(text).toBe(

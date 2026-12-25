@@ -60,7 +60,7 @@ async function settle() {
 describe("设置 in a window of its own (user request 2026-12-02)", () => {
   /** User 2026-12-02: 「让设置框可以拖拽移动，不能再与主窗口一起移动。」 Settings were a dialog in the
    *  main window: its header dragged the main window along (ed4c62d5, for the report of
-   *  2026-11-19), and in a window of the default size (1152×720) the dialog (1104×660) had about
+   *  2026-11-19), and in a window of the size it had by default then (1152×720) the dialog (1104×660) had about
    *  24 px to move in. Where the shell can (Windows, Linux), settings open in a window of their own,
    *  and the main window stays on its page, usable. */
   it("regression: opening settings asks the shell for their own window, and the main window stays on its page", async () => {
@@ -73,9 +73,7 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
 
     await user.keyboard("{Control>},{/Control}");
     await waitFor(() => {
-      expect(backend.settingsWindowOpens).toEqual([
-        { section: "appearance", title: "设置 - Voltip" },
-      ]);
+      expect(backend.settingsWindowOpens).toEqual([{ section: "general", title: "设置 - Voltip" }]);
     });
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     expect(screen.queryByTestId("page-background")).toBeNull();
@@ -87,10 +85,10 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
     await user.click(screen.getByTestId("home-activation"));
     await waitFor(() => {
       expect(backend.settingsWindowOpens.map((o) => o.section)).toEqual([
-        "appearance",
         "general",
         "general",
-        "hotkey",
+        "general",
+        "speak?focus=activation",
       ]);
     });
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
@@ -108,7 +106,7 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
     await settle();
     await user.click(screen.getByTestId("sidebar-settings"));
     const dialog = await screen.findByRole("dialog", { name: "设置" });
-    expect(within(dialog).getByRole("tab", { name: "通用" })).toHaveAttribute(
+    expect(within(dialog).getByRole("tab", { name: "通用与外观" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -125,11 +123,11 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
   it("the window holds the settings alone: no scrim and no main window around them, and it shows once its state is in", async () => {
     const { host } = fakeHost();
     const backend = new MockBackend({ settingsWindow: true });
-    renderApp({ path: "/settings-window/dictation", backend, settingsWindowHost: host });
+    renderApp({ path: "/settings-window/speak", backend, settingsWindowHost: host });
     const panel = await screen.findByRole("dialog", { name: "设置" });
     expect(panel).toHaveAttribute("data-frame", "window");
     expect(panel).not.toHaveAttribute("aria-modal");
-    expect(within(panel).getByTestId("dictation-pane")).toBeInTheDocument();
+    expect(within(panel).getByTestId("speak-pane")).toBeInTheDocument();
     expect(screen.queryByTestId("settings-scrim")).toBeNull();
     expect(screen.queryByTestId("sidebar-settings")).toBeNull();
     expect(screen.queryByRole("heading", { name: "首页", level: 1 })).toBeNull();
@@ -153,7 +151,7 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
         }),
     };
     const backend = new MockBackend({ settingsWindow: true });
-    const ready = vi.spyOn(backend, "settingsWindowReady").mockResolvedValue("hotkey");
+    const ready = vi.spyOn(backend, "settingsWindowReady").mockResolvedValue("recording");
     renderApp({ path: "/settings-window/general", backend, settingsWindowHost: host });
     const panel = await screen.findByRole("dialog", { name: "设置" });
     await settle();
@@ -162,7 +160,7 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
       listening?.(() => undefined);
     });
     await waitFor(() => {
-      expect(within(panel).getByRole("tab", { name: "快捷键" })).toHaveAttribute(
+      expect(within(panel).getByRole("tab", { name: "说话" })).toHaveAttribute(
         "aria-selected",
         "true",
       );
@@ -203,19 +201,24 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
     const { host, close, ask } = fakeHost();
     renderApp({ path: "/settings-window/general", settingsWindowHost: host });
     const panel = await screen.findByRole("dialog", { name: "设置" });
-    await user.click(within(panel).getByRole("tab", { name: "快捷键" }));
-    expect(within(panel).getByRole("tab", { name: "快捷键" })).toHaveAttribute(
+    await user.click(within(panel).getByRole("tab", { name: "说话" }));
+    expect(within(panel).getByRole("tab", { name: "说话" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    ask("network");
-    expect(within(panel).getByRole("tab", { name: "网络" })).toHaveAttribute(
+    ask("connect");
+    expect(within(panel).getByRole("tab", { name: "连接" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
+    // A second-level page, and the row it is about.
+    ask("connect/service?focus=service_token");
+    expect(within(panel).getByTestId("service-pane")).toBeInTheDocument();
+    expect(within(panel).getByTestId("settings-content")).toHaveAttribute("data-page", "service");
+    ask("connect");
     // A request for a group there is not leaves the window where it is.
     ask("engines");
-    expect(within(panel).getByRole("tab", { name: "网络" })).toHaveAttribute(
+    expect(within(panel).getByRole("tab", { name: "连接" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -226,7 +229,38 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
     expect(close).toHaveBeenCalledTimes(2);
   });
 
-  it("hands a page of the main window over to it and closes: 反馈 from 关于, the guide from 通用", async () => {
+  // The window stays open behind the main one with a search typed in it: 管理预设…, 录音来源设置… and
+  // Ctrl K ask the shell for a row, 设置… for the page that may be open already.
+  it("regression: a request from the shell ends a search and shows the page and the row asked for", async () => {
+    const user = userEvent.setup();
+    const { host, ask } = fakeHost();
+    renderApp({ path: "/settings-window/general", settingsWindowHost: host });
+    const panel = await screen.findByRole("dialog", { name: "设置" });
+    const field = within(panel).getByRole("combobox", { name: "搜索设置" });
+    await settle();
+    await user.type(field, "主题");
+    expect(within(panel).getByTestId("settings-heading")).toHaveTextContent("搜索结果");
+    ask("speak?focus=source");
+    expect(field).toHaveValue("");
+    expect(within(panel).getByTestId("settings-heading")).toHaveTextContent("说话");
+    await waitFor(() => {
+      expect(panel.querySelector('[data-setting="source"]')).toHaveAttribute("data-setting-shown");
+    });
+    // Dropping the anchor is the page's own doing: it leaves what is typed next alone.
+    await user.type(field, "主题");
+    await settle();
+    expect(field).toHaveValue("主题");
+    // The page that is open already, without a row.
+    ask("speak");
+    expect(field).toHaveValue("");
+    expect(within(panel).getByTestId("speak-pane")).toBeInTheDocument();
+    // A group there is not changes nothing.
+    await user.type(field, "主题");
+    ask("engines");
+    expect(field).toHaveValue("主题");
+  });
+
+  it("hands a page of the main window over to it and closes: 反馈 from 关于与更新, the guide from 通用与外观", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ settingsWindow: true });
     const first = fakeHost();
@@ -247,12 +281,14 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
     expect(second.close).toHaveBeenCalledTimes(1);
   });
 
-  it("shows its own messages: a theme switched in 外观 offers its undo in the window", async () => {
+  it("shows its own messages: a theme switched in 通用与外观 offers its undo in the window", async () => {
     const user = userEvent.setup();
     const { host } = fakeHost();
     renderApp({ path: "/settings-window/appearance", settingsWindowHost: host });
     const panel = await screen.findByRole("dialog", { name: "设置" });
-    const tiles = within(panel).getAllByRole("radio");
+    const tiles = within(within(panel).getByRole("radiogroup", { name: "主题" })).getAllByRole(
+      "radio",
+    );
     const other = tiles.find((tile) => tile.getAttribute("aria-checked") !== "true");
     expect(other).toBeDefined();
     if (other !== undefined) await user.click(other);

@@ -163,7 +163,7 @@ export function Feedback() {
               setMessage(e.target.value);
             }}
           />
-          <span className="mono self-end text-[11px] text-fg-subtle" data-testid="feedback-count">
+          <span className="mono self-end text-caption text-fg-subtle" data-testid="feedback-count">
             {t("feedback.count", { n: message.length, max: FEEDBACK_MESSAGE_MAX })}
           </span>
         </div>
@@ -216,7 +216,7 @@ export function Feedback() {
                   return (
                     <li
                       key={file.id}
-                      className="flex min-h-12 items-center gap-2 pr-1 pl-4 text-[13px]"
+                      className="flex min-h-12 items-center gap-2 pr-1 pl-4 text-body"
                       data-testid="feedback-attachment">
                       <Icon
                         name={video ? "video" : "image"}
@@ -226,7 +226,7 @@ export function Feedback() {
                         aria-label={t(`feedback.attachKind.${video ? "video" : "image"}`)}
                       />
                       <span className="min-w-0 flex-1 truncate text-fg">{file.name}</span>
-                      <span className="mono shrink-0 text-[11px] text-fg-subtle">
+                      <span className="mono shrink-0 text-caption text-fg-subtle">
                         {attachmentSize(file.size)}
                       </span>
                       <IconButton
@@ -248,7 +248,7 @@ export function Feedback() {
           {refusal !== undefined && (
             <p
               role="alert"
-              className="px-1 text-[12px] leading-5 text-danger"
+              className="px-1 text-aux leading-normal text-danger"
               data-testid="feedback-attach-error">
               {t(`feedback.attachError.${refusal.reason}`, {
                 ...FEEDBACK_LIMITS,
@@ -256,14 +256,14 @@ export function Feedback() {
               })}
             </p>
           )}
-          <p className="px-1 text-[12px] leading-5 text-fg-subtle">
+          <p className="px-1 text-aux leading-normal text-fg-subtle">
             {t("mobile.feedback.attachHelp", FEEDBACK_LIMITS)}
           </p>
         </div>
       )}
       {!configured && (
         <p
-          className="px-1 text-[12px] leading-5 text-fg-muted"
+          className="px-1 text-aux leading-normal text-fg-muted"
           data-testid="feedback-not-configured">
           {t("feedback.notConfigured")}
         </p>
@@ -271,7 +271,7 @@ export function Feedback() {
       {error !== undefined && (
         <p
           role="alert"
-          className="px-1 text-[12px] leading-5 text-danger"
+          className="px-1 text-aux leading-normal text-danger"
           data-testid="feedback-error">
           {t(`feedback.error.${error}`, { max: FEEDBACK_MESSAGE_MAX })}
         </p>
@@ -306,9 +306,9 @@ export function Feedback() {
       <section aria-label={t("feedback.attached")} data-testid="feedback-attached">
         <Panel eyebrow={t("feedback.attached")} bodyClassName="flex flex-col gap-3">
           {info === undefined ? (
-            <p className="text-[12px] text-fg-muted">{t("feedback.loading")}</p>
+            <p className="text-aux text-fg-muted">{t("feedback.loading")}</p>
           ) : (
-            <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[12px]">
+            <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-aux">
               {FEEDBACK_DIAGNOSTIC_ORDER.flatMap((key) => {
                 const value = info.diagnostics[key];
                 if (value === undefined) return [];
@@ -323,7 +323,7 @@ export function Feedback() {
               })}
             </dl>
           )}
-          <p className="text-[12px] leading-5 text-fg-subtle">{t("feedback.attachedHelp")}</p>
+          <p className="text-aux leading-normal text-fg-subtle">{t("feedback.attachedHelp")}</p>
         </Panel>
       </section>
     </div>

@@ -1,131 +1,63 @@
-import { formatCount, formatDuration, isBuiltinPreset, presetLabel } from "@voltip/shared";
+import { formatCount } from "@voltip/shared";
 import {
   Button,
   CommandPalette,
-  cx,
-  Icon,
   isThemeId,
-  Lamp,
-  Popover,
   type ThemeChoice,
+  ThemeSwitch,
   TitleBar,
   useBackend,
-  useHomeStats,
   useI18n,
-  useNow,
   useRelayRecheck,
   useUiState,
 } from "@voltip/ui";
 import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { useAppearance } from "../app/appearance";
-import { buildCommands } from "../app/commands";
-import { useRouter } from "../app/router";
+import { buildCommands, historyCommands, settingCommands } from "../app/commands";
+import { SETTINGS_ROUTE, isDialogRoute, useRouter } from "../app/router";
+import { useSetupGuide } from "../app/setup-guide";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { type TrayRequest, type TrayRequestSource, useTrayRequests } from "../app/tray-requests";
 import { useWindowChrome } from "../app/window";
+import { useWindowSeen } from "../app/window-seen";
 import { microphoneReadoutValue, useMicrophoneReadout } from "../features/audio/mic-store";
 import { useDictation } from "../features/dictation/useDictation";
 import { useMcpWriteToasts } from "../features/mcp/useMcpWriteToasts";
-import { PresetMenu } from "../features/presets/PresetMenu";
-import {
-  MicrophoneMenu,
-  PolishModelMenu,
-  SpeechModelMenu,
-} from "../features/switchers/SwitcherMenus";
-import { UpdateBadge } from "../features/update/UpdateDialog";
+import { UpdateBadge } from "../features/update/UpdateEntry";
+import { useUpdateAction } from "../features/update/useUpdateAction";
+import { errorText } from "../features/vocabulary/vocabulary";
 import { pageMeta } from "./page-meta";
+import { GuideBrand, LanguageMenu } from "./GuideBar";
+import { PolishClosing } from "./PolishClosing";
+import { PolishToggle } from "./PolishToggle";
+import { QuickSwitches } from "./QuickSwitches";
 import { ShellOverlays } from "./ShellOverlays";
 import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
-import { useSidebarLayout } from "./sidebar-layout";
+import { narrowWindowWidth, useNarrowWindow, useSidebarLayout } from "./sidebar-layout";
+import { PAGE_SCROLL } from "./page-margins";
 
-/** The 润色 switch on the title bar: wand icon + a short text label (`AI 润色` / `AI Polish`) +
- *  lamp (user feedback 2026-09-25: the icon alone did not read as a switch). It is the real LLM
- *  pass: a click writes `settings_set_engines { refine_enabled }` with the rest of the current
- *  engine settings, and `aria-pressed` follows what the core reports back. Next to it, the current
- *  preset opens the same preset menu as the home page (docs/dictation.md §21), and the model the
- *  clean-up runs on is shown and switched in place (user request 2026-09-30, option A). */
-export function PolishToggle({ className }: { className?: string }) {
-  const { backend } = useBackend();
-  const { t, locale } = useI18n();
-  const state = useUiState();
-  const on = state.engines.refine_enabled;
-  const tooltip = on ? t("shell.polish.tooltipOn") : t("shell.polish.tooltipOff");
-  const preset = state.settings.engines.refine_preset;
+/** What the window says while it waits for the core: nothing at first, since the answer is there a
+ *  moment later as a rule. */
+function Starting() {
+  const { t } = useI18n();
   return (
-    // A pill on the header's line (Penpot 「澄空 Glass · Voltip」 board 01): the switch, a rule, the
-    // preset and, where the window is wide enough, the model.
-    <div
-      data-testid="polish-chip"
-      className={cx(
-        "inline-flex h-12 items-center gap-1 rounded-pill border border-field-edge bg-field px-3 shadow-field",
-        className,
-      )}>
-      <button
-        type="button"
-        data-testid="polish-toggle"
-        aria-label={t("shell.polish.aria")}
-        aria-pressed={on}
-        title={tooltip}
-        onClick={() => {
-          void backend.invoke("settings_set_engines", {
-            engines: { ...state.settings.engines, refine_enabled: !on },
-          });
-        }}
-        className="inline-flex h-9 items-center gap-2 rounded-pill px-2 text-fg-muted transition-colors hover:bg-inset hover:text-fg">
-        <Icon name="wand" size={18} className={on ? "text-primary" : "text-fg-subtle"} />
-        <span
-          data-testid="polish-toggle-label"
-          className={cx(
-            "text-[14px] font-medium whitespace-nowrap",
-            on ? "text-fg" : "text-fg-muted",
-          )}>
-          {t("shell.polish.label")}
-        </span>
-        <Lamp tone={on ? "ok" : "idle"} size={6} />
-      </button>
-      <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-      <PresetMenu
-        align="end"
-        data-testid="polish-preset"
-        triggerClassName={cx(
-          "inline-flex h-9 items-center gap-1 rounded-pill px-2 text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-inset hover:text-fg",
-          on ? "text-fg" : "text-fg-muted",
-        )}
-        trigger={
-          <>
-            <span
-              data-testid="polish-preset-name"
-              {...(isBuiltinPreset(preset) ? {} : { "data-user-text": "" })}>
-              {presetLabel(preset, state.presets, locale)}
-            </span>
-            <Icon name="chevronDown" size={12} className="text-fg-subtle" />
-          </>
-        }
-      />
-      {/* Only where the window is wide enough (xl): the menu's own `inline-flex` would win over a
-          `hidden` beside it, so a wrapper hides it (1152 px window, 2026-10-11). */}
-      <span className="hidden xl:contents">
-        <PolishModelMenu
-          align="end"
-          data-testid="polish-model"
-          triggerClassName={cx(
-            "mono inline-flex h-9 max-w-[160px] min-w-0 items-center gap-1 rounded-pill px-2 text-[11px] transition-colors hover:bg-inset hover:text-fg",
-            on ? "text-fg-muted" : "text-fg-subtle",
-          )}
-        />
-      </span>
-    </div>
+    <p
+      data-testid="shell-starting"
+      className="flex h-full items-center justify-center text-body text-fg-muted [animation:vt-appear_200ms_ease-out_600ms_backwards]">
+      {t("shell.readout.waitingCore")}
+    </p>
   );
 }
 
 /** The floating sidebar (232, inset 16) + the page header + content on the canvas, plus the global
- *  palette, confirm dialog and toasts (Penpot 「澄空 Glass · Voltip」 board 01, every theme). The
- *  main window is frameless (tauri.conf.json `decorations: false`; macOS keeps its traffic lights
- *  via tauri.macos.conf.json), so the sidebar's brand row and the page header *are* the window
- *  title bar: drag regions, with the window controls in the top-right corner on Windows / Linux.
- *  The header carries the title over its subtitle (home: today's summary; other pages: the speech
- *  model and microphone menus, user request 2026-09-30), the `Ctrl K` command field and the AI 润色
- *  chip with its preset and model. */
+ *  palette, confirm dialog and toasts. The main window is frameless (tauri.conf.json
+ *  `decorations: false`; macOS keeps its traffic lights via tauri.macos.conf.json), so the
+ *  sidebar's brand row and the page header *are* the window title bar: drag regions, with the
+ *  window controls in the top-right corner on Windows / Linux. The header carries the title,
+ *  the quick switches (the recording source, the speech model; `titleBarSwitches`) and the AI 润色
+ *  chip with its preset and model. On home it is a strip with both pills, smaller and without the
+ *  polish model. In a narrow window the sidebar gives way before the page does (`sidebar-layout.ts`). Until the core has said whether the setup
+ *  guide opens, the window is the canvas under an empty strip (`useSetupGuide`). */
 export function Shell({
   children,
   traySource,
@@ -147,11 +79,9 @@ export function Shell({
   const appearance = useAppearance();
   const microphone = useMicrophoneReadout();
   const chrome = useWindowChrome(state.identity?.platform);
+  useWindowSeen();
   const dictation = useDictation();
-  const sidebar = useSidebarLayout();
-  // The home page's subtitle counts today's takes (the same query as the page's tiles); `useNow`
-  // is in seconds.
-  const today = useHomeStats(useNow() * 1000);
+  const sidebar = useSidebarLayout(useNarrowWindow(narrowWindowWidth(appearance.local.fontSizePx)));
 
   const meta = useMemo(
     () =>
@@ -190,7 +120,7 @@ export function Shell({
   const historyCount = state.history_total;
   const clearHistory = useCallback(() => {
     shell.confirm({
-      title: t("shell.confirm.clearTitle", { n: historyCount }),
+      title: t("shell.confirm.clearTitle", { n: formatCount(historyCount) }),
       body: t("shell.confirm.clearBody"),
       confirmLabel: t("shell.confirm.clearConfirm"),
       tone: "danger",
@@ -199,6 +129,19 @@ export function Shell({
       },
     });
   }, [shell, historyCount, backend, t]);
+
+  const { open: checkUpdate } = useUpdateAction();
+  const opening = useSetupGuide();
+  // The setup guide has the window to itself: no sidebar, and nothing of it to hide.
+  const onboarding = route.name === "onboarding" || opening;
+  const { toggleHidden } = sidebar;
+  const sidebarHidden = sidebar.layout.hidden;
+  const { locale } = i18n;
+  const openGuide = useCallback(() => {
+    backend.guideOpen("start", locale).catch((e: unknown) => {
+      shell.toast({ message: errorText(e), duration: 5000 });
+    });
+  }, [backend, locale, shell]);
 
   const commands = useMemo(
     () =>
@@ -212,6 +155,10 @@ export function Shell({
         dictate: dictation.toggle,
         copyLast,
         clearHistory,
+        checkUpdate,
+        toggleSidebar: toggleHidden,
+        sidebarHidden,
+        openGuide,
         i18n,
       }),
     [
@@ -224,8 +171,22 @@ export function Shell({
       dictation.toggle,
       copyLast,
       clearHistory,
+      checkUpdate,
+      toggleHidden,
+      sidebarHidden,
+      openGuide,
       i18n,
     ],
+  );
+
+  const searchCommands = useCallback(
+    (query: string) => settingCommands(query, { state, i18n, navigate }),
+    [state, i18n, navigate],
+  );
+
+  const searchHistory = useCallback(
+    (query: string) => historyCommands(query, { backend, i18n, navigate, now: Date.now() }),
+    [backend, i18n, navigate],
   );
 
   useEffect(() => {
@@ -237,20 +198,20 @@ export function Shell({
         shell.setPaletteOpen(!shell.paletteOpen);
       } else if (key === ",") {
         e.preventDefault();
-        navigate({ name: "settings", section: "appearance" });
+        navigate(SETTINGS_ROUTE);
       } else if (key === "h" && !e.shiftKey) {
         e.preventDefault();
         navigate({ name: "history" });
       } else if (key === "b" && !e.shiftKey) {
         e.preventDefault();
-        sidebar.toggleHidden();
+        if (!onboarding) sidebar.toggleHidden();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, [shell, navigate, sidebar]);
+  }, [shell, navigate, sidebar, onboarding]);
 
   // The tray's 设置… and 检查更新…, and the result card's 打开历史 (docs/dictation.md §28); the
   // shell has already brought the window up.
@@ -263,7 +224,11 @@ export function Shell({
         return;
       }
       if (request === "settings") {
-        navigate({ name: "settings", section: "general" });
+        navigate(SETTINGS_ROUTE);
+        return;
+      }
+      if (request === "feedback") {
+        navigate({ name: "feedback" });
         return;
       }
       if (request === "history") {
@@ -275,7 +240,7 @@ export function Shell({
         return;
       }
       if (request === "privacy") {
-        navigate({ name: "settings", section: "privacy" });
+        navigate({ name: "settings", section: "data" });
         return;
       }
       shell.setUpdateOpen(true);
@@ -286,7 +251,10 @@ export function Shell({
   );
   useTrayRequests(onTray, traySource);
 
-  const onboarding = route.name === "onboarding";
+  // Under a dialog the page beneath keeps its header.
+  const home = (isDialogRoute(route) ? background : route).name === "home";
+  // A new version is in the sidebar, and here only while that is hidden.
+  const updateBadge = sidebar.layout.hidden ? <UpdateBadge /> : undefined;
   // The overlay showcase is a chrome-less spec sheet of the pill.
   const sheet = route.name === "overlay";
   const pickTheme = useCallback(
@@ -296,6 +264,9 @@ export function Shell({
     },
     [setTheme, state.settings.theme],
   );
+  const openPalette = useCallback(() => {
+    shell.setPaletteOpen(true);
+  }, [shell]);
   const closePalette = useCallback(() => {
     shell.setPaletteOpen(false);
     appearance.preview(undefined);
@@ -303,21 +274,21 @@ export function Shell({
 
   return (
     <div className="app-canvas flex h-full min-h-0 text-fg">
-      {!sheet && (
+      {!sheet && !onboarding && (
         <ShellSidebar
           route={route}
           background={background}
           navigate={navigate}
           sidebar={sidebar}
-          onboarding={onboarding}
+          onSearch={openPalette}
           trafficLights={chrome.platform === "macos"}
           onTheme={pickTheme}
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {sheet ? (
-          // is a chrome-less spec sheet: the showcase gets the full width and a way back,
-          // but the strip is still the window's title bar (drag region + window controls).
+          // The showcase gets the full width and a way back, but the strip is still the window's
+          // title bar (drag region + window controls).
           <TitleBar
             title={meta.title}
             trafficLights={chrome.platform === "macos"}
@@ -336,67 +307,72 @@ export function Shell({
               </Button>
             }
           />
-        ) : (
+        ) : opening ? (
+          <TitleBar
+            title="Voltip"
+            slim
+            trafficLights={chrome.platform === "macos"}
+            platform={chrome.platform}
+            controls={chrome.controls}
+            maximized={chrome.maximized}
+          />
+        ) : onboarding ? (
+          // The guide chooses the models and the microphone itself; what is left of the sidebar is
+          // the mark, the language and the theme.
           <TitleBar
             title={meta.title}
-            subtitle={
-              route.name === "home" ? (
-                // Board 01: today's takes and time saved, and the size of the history; 依据 says
-                // how the time saved is estimated (docs/dictation.md §4.5).
-                <span className="flex min-w-0 items-baseline gap-1.5">
-                  <span data-testid="title-bar-summary" className="truncate">
-                    {t("shell.subtitle.home", {
-                      n: formatCount(today.today.count),
-                      saved: formatDuration(today.today.savedMs, i18n.locale),
-                      total: formatCount(state.history_total),
-                    })}
-                  </span>
-                  <Popover
-                    trigger={t("home.session.basis")}
-                    label={t("home.session.basisLabel")}
-                    data-testid="home-saved-basis"
-                    triggerClassName="shrink-0 text-accent-text underline decoration-accent/40 underline-offset-2 hover:decoration-accent">
-                    {t("home.session.basisText")}
-                  </Popover>
-                </span>
-              ) : (
-                // Every other page keeps the speech model (with its lamp) and the microphone, each
-                // a menu that switches it (user request 2026-09-30).
-                <span className="mono flex min-w-0 items-center gap-1.5 text-[11px]">
-                  <SpeechModelMenu data-testid="title-bar-speech" />
-                  <span aria-hidden>·</span>
-                  <MicrophoneMenu withSource data-testid="title-bar-mic" />
-                </span>
-              )
-            }
-            subtitleLabel={route.name === "home" ? undefined : t("ui.titleBar.readout")}
-            left={
-              sidebar.layout.hidden ? <RevealSidebarButton onReveal={sidebar.reveal} /> : undefined
-            }
-            trafficLights={sidebar.layout.hidden && chrome.platform === "macos"}
-            onSearch={() => {
-              shell.setPaletteOpen(true);
-            }}
+            slim
+            left={<GuideBrand />}
+            trafficLights={chrome.platform === "macos"}
             platform={chrome.platform}
             controls={chrome.controls}
             maximized={chrome.maximized}
             right={
               <>
-                <UpdateBadge
-                  onOpen={() => {
-                    shell.setUpdateOpen(true);
-                  }}
-                />
-                <PolishToggle />
+                <UpdateBadge />
+                <span className="flex items-center gap-1">
+                  <LanguageMenu />
+                  <ThemeSwitch
+                    side="bottom"
+                    align="end"
+                    value={state.settings.follow_system_theme ? "system" : state.settings.theme}
+                    onChange={pickTheme}
+                  />
+                </span>
+              </>
+            }
+          />
+        ) : (
+          <TitleBar
+            title={meta.title}
+            slim={home}
+            left={
+              sidebar.layout.hidden ? <RevealSidebarButton onReveal={sidebar.reveal} /> : undefined
+            }
+            // The search field is in the sidebar; hidden, it leaves a button here.
+            onSearch={sidebar.layout.hidden ? openPalette : undefined}
+            trafficLights={sidebar.layout.hidden && chrome.platform === "macos"}
+            platform={chrome.platform}
+            controls={chrome.controls}
+            maximized={chrome.maximized}
+            right={
+              <>
+                {updateBadge}
+                {appearance.local.titleBarSwitches && (
+                  <QuickSwitches size={home ? "compact" : "regular"} />
+                )}
+                <PolishToggle size={home ? "compact" : "regular"} />
               </>
             }
           />
         )}
-        <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+        <main className={`min-h-0 flex-1 ${PAGE_SCROLL}`}>{opening ? <Starting /> : children}</main>
       </div>
       <CommandPalette
         open={shell.paletteOpen}
         items={commands}
+        search={searchCommands}
+        searchLater={searchHistory}
         onClose={closePalette}
         onHighlight={(item) => {
           if (item?.id.startsWith("theme-") && item.id !== "theme-system") {
@@ -405,6 +381,7 @@ export function Shell({
           } else appearance.preview(undefined);
         }}
       />
+      <PolishClosing />
       <ShellOverlays />
     </div>
   );

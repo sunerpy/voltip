@@ -1,11 +1,11 @@
 import {
-  BUILTIN_PRESETS,
   MIN_SERVE_PORT,
   type ServeSettings,
   errorText,
   isUnderTerms,
   presetLabel,
   sceneLabel,
+  listedPresets,
 } from "@voltip/shared";
 import {
   Button,
@@ -104,7 +104,10 @@ export function ServicePane() {
           : "off";
   const presetOptions = [
     { value: "", label: t("settings.service.presetFollow") },
-    ...BUILTIN_PRESETS.map((id) => ({ value: id, label: presetLabel(id, state.presets, locale) })),
+    ...listedPresets(serve.preset ?? "").map((id) => ({
+      value: id,
+      label: presetLabel(id, state.presets, locale),
+    })),
     ...state.presets.map((p) => ({ value: p.id, label: p.name })),
   ];
   const sceneOptions = [
@@ -114,7 +117,6 @@ export function ServicePane() {
 
   return (
     <SettingsPane
-      title={t("settings.service.title")}
       lede={t("settings.service.lede")}
       actions={
         <Button
@@ -129,7 +131,7 @@ export function ServicePane() {
         </Button>
       }
       data-testid="service-pane">
-      <SettingsSection title={t("settings.service.serviceTitle")}>
+      <SettingsSection title={t("settings.service.serviceTitle")} anchor="service">
         <SettingsRows>
           <StatusRow label={t("settings.service.enable")} help={t("settings.service.enableHelp")}>
             <Toggle
@@ -150,7 +152,7 @@ export function ServicePane() {
             </LampText>
           </StatusRow>
           {termsModel && (
-            <p className="text-[12px] leading-4 text-warning" data-testid="service-terms-model">
+            <p className="text-aux leading-normal text-warning" data-testid="service-terms-model">
               {t("settings.service.termsModel")}
             </p>
           )}
@@ -158,7 +160,7 @@ export function ServicePane() {
             <StatusRow
               label={t("settings.service.address")}
               help={t("settings.service.addressHelp")}>
-              <span className="mono text-[12px] text-fg" data-testid="service-address">
+              <span className="mono text-aux text-fg" data-testid="service-address">
                 {status.address}
               </span>
             </StatusRow>
@@ -202,13 +204,13 @@ export function ServicePane() {
       </SettingsSection>
 
       <SettingsSection title={t("settings.service.processingTitle")}>
-        <p className="mb-2 text-[12px] leading-5 text-fg-muted">
+        <p className="mb-2 text-aux leading-normal text-fg-muted">
           {t("settings.service.processingLede")}
         </p>
         <SettingsRows>
           <StatusRow label={t("settings.service.preset")} help={t("settings.service.presetHelp")}>
             <Select
-              label={t("settings.service.preset")}
+              aria-label={t("settings.service.preset")}
               size="sm"
               value={serve.preset ?? ""}
               data-testid="service-preset"
@@ -220,7 +222,7 @@ export function ServicePane() {
           </StatusRow>
           <StatusRow label={t("settings.service.scene")} help={t("settings.service.sceneHelp")}>
             <Select
-              label={t("settings.service.scene")}
+              aria-label={t("settings.service.scene")}
               size="sm"
               value={serve.scene ?? ""}
               data-testid="service-scene"
@@ -235,7 +237,10 @@ export function ServicePane() {
 
       <SettingsSection title={t("settings.service.tokenTitle")}>
         <SettingsRows>
-          <StatusRow label={t("settings.service.token")} help={t("settings.service.tokenHelp")}>
+          <StatusRow
+            label={t("settings.service.token")}
+            help={t("settings.service.tokenHelp")}
+            anchor="service_token">
             <div className="flex items-center gap-2">
               <Button
                 size="sm"

@@ -23,7 +23,7 @@ description: 比较 Voltip、Wispr Flow、Superwhisper、Typeless、Handy、Open
 
 ## 费用与源代码
 
-- Voltip 和 [Handy](https://handy.computer/) 可免费下载。Voltip 的[内置服务](/zh/recognition/cloud)免费，由所有用户共用。使用自己的云端服务时，费用取决于服务商。
+- Voltip 和 [Handy](https://handy.computer/) 可免费下载。Voltip 的[内置语音识别](/zh/recognition/cloud)免费，由所有用户共用；内置 AI 润色在 [2027 年 1 月 15 日](/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-15-日关闭)之前可以免费使用，之后 AI 润色使用自己的 AI 服务。使用自己的云端服务时，费用取决于服务商。
 - [Wispr Flow](https://wisprflow.ai/pricing)、[Superwhisper](https://superwhisper.com/docs/billing/plans)、[Typeless](https://www.typeless.com/pricing) 和 [OpenWhispr](https://openwhispr.com/pricing) 均有免费和付费方案。[VoiceInk 的 Mac 版](https://tryvoiceink.com/pricing)提供一次性购买的许可。
 
 下列项目提供源代码。每项许可证对应表中链接的代码仓库。

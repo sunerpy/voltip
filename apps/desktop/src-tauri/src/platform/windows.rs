@@ -18,7 +18,7 @@ use voltip_platform::foreground::from_exe_path;
 use voltip_platform::permissions::{Permission, PermissionReport};
 use voltip_platform::windows::{
     ConsentValue, ForegroundFacts, FrontWindow, InjectPreflight, IntegrityLevel, MicrophoneConsent, MicrophonePolicy, StackedWindow,
-    another_application_in_front, consent_store_app_key, is_paste_target, is_webview_image, microphone_consent,
+    another_application_in_front, consent_store_app_key, is_paste_target, is_webview_image, microphone_consent, no_application_because,
 };
 use windows_sys::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, HWND, RECT, S_OK};
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
@@ -80,16 +80,16 @@ pub fn inject_preflight() -> InjectPreflight {
 }
 
 /// The application in front when a take starts (docs/dictation.md §18.2): the foreground window's
-/// process image name (the same chain as the preflight) and the window's title. Voltip's own
+/// process image name (the same chain as the preflight) and the window's title, and with them the
+/// image's full path, which only the lookup of a better name reads. Voltip's own
 /// window, a WebView2 window and "no window has the focus" are no answer
-/// (`voltip_platform::windows::another_application_in_front`); a process that refuses to be
-/// opened is an error.
-pub fn foreground_app() -> Result<Option<ForegroundApp>, String> {
-    let Some(hwnd) = front_window() else { return Ok(None) };
-    let Some(pid) = process_of(hwnd) else { return Ok(None) };
+/// (`voltip_platform::windows::another_application_in_front`), and the log says which; a process that
+/// refuses to be opened is an error.
+pub fn foreground_app() -> Result<Option<(ForegroundApp, String)>, String> {
+    let Some((hwnd, pid)) = front_window().and_then(|hwnd| Some((hwnd, process_of(hwnd)?))) else { return Ok(unnamed(no_application_because(None))) };
     // SAFETY: no arguments.
     if pid == unsafe { GetCurrentProcessId() } {
-        return Ok(None);
+        return Ok(unnamed(no_application_because(Some(FrontWindow { own_process: true, webview: false }))));
     }
     // SAFETY: plain call with a valid access mask; a null handle is checked before use.
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
@@ -97,12 +97,27 @@ pub fn foreground_app() -> Result<Option<ForegroundApp>, String> {
         return Err(format!("OpenProcess refused for pid {pid}"));
     }
     let process = OwnedHandle(process);
-    let Some(image) = image_name(process.0) else { return Ok(None) };
-    if !another_application_in_front(Some(FrontWindow { own_process: false, webview: is_webview_image(&image) })) {
-        return Ok(None);
+    Ok(application(process.0, hwnd))
+}
+
+/// The application `process` runs, whose window `hwnd` is, and the full path of its image; `None`
+/// for a WebView2 window.
+fn application(process: HANDLE, hwnd: HWND) -> Option<(ForegroundApp, String)> {
+    let Some((image, identity)) = image_path(process).and_then(|image| from_exe_path(&image).map(|identity| (image, identity))) else {
+        return unnamed(Some("unreadable image path"));
+    };
+    let none = no_application_because(Some(FrontWindow { own_process: false, webview: is_webview_image(&image) }));
+    if none.is_some() {
+        return unnamed(none);
     }
-    let Some(identity) = from_exe_path(&image) else { return Ok(None) };
-    Ok(Some(ForegroundApp { app_id: identity.app_id, name: identity.name, title: window_title(hwnd), window: Some(hwnd as usize as u64) }))
+    let app = ForegroundApp { app_id: identity.app_id, name: identity.name, title: window_title(hwnd), window: Some(hwnd as usize as u64) };
+    Some((app, image))
+}
+
+/// No answer about the window in front, with `why` in the log: neither its title nor its name.
+fn unnamed<T>(why: Option<&'static str>) -> Option<T> {
+    tracing::debug!(why, "the window in front names no application");
+    None
 }
 
 /// The window in front, as the top-level window it is part of: `GetForegroundWindow` can name a
@@ -117,6 +132,11 @@ fn front_window() -> Option<HWND> {
     // SAFETY: `front` came from `GetForegroundWindow` a moment ago; a stale handle returns null.
     let root = unsafe { GetAncestor(front, GA_ROOT) };
     Some(if root.is_null() { front } else { root })
+}
+
+/// Whether the window in front is `hwnd` or part of it.
+pub fn is_in_front(hwnd: isize) -> bool {
+    front_window().is_some_and(|front| front as isize == hwnd)
 }
 
 /// What `another_application_in_front` needs about the window in front.
@@ -368,8 +388,8 @@ fn token_level(process: HANDLE) -> Option<IntegrityLevel> {
     Some(IntegrityLevel::from_rid(rid))
 }
 
-/// File name of `process`'s image (`explorer.exe`).
-fn image_name(process: HANDLE) -> Option<String> {
+/// Full path of `process`'s image (`C:\Windows\explorer.exe`).
+fn image_path(process: HANDLE) -> Option<String> {
     let mut buf = vec![0u16; 1024];
     let mut len = u32::try_from(buf.len()).ok()?;
     // SAFETY: `buf` has `len` UTF-16 slots; the API writes at most that many and updates `len`
@@ -378,8 +398,12 @@ fn image_name(process: HANDLE) -> Option<String> {
     if ok == 0 {
         return None;
     }
-    let path = String::from_utf16_lossy(&buf[..(len as usize).min(buf.len())]);
-    path.rsplit(['\\', '/']).next().filter(|n| !n.is_empty()).map(str::to_owned)
+    Some(String::from_utf16_lossy(&buf[..(len as usize).min(buf.len())]))
+}
+
+/// File name of `process`'s image (`explorer.exe`).
+fn image_name(process: HANDLE) -> Option<String> {
+    image_path(process)?.rsplit(['\\', '/']).next().filter(|n| !n.is_empty()).map(str::to_owned)
 }
 
 /// `Some(true)` when the input desktop is not the interactive `Default` desktop (`Winlogon` during
@@ -468,4 +492,24 @@ fn read_dword(root: HKEY, path: &str, name: &str) -> Option<u32> {
     }
     let (head, _) = bytes.split_first_chunk::<4>()?;
     Some(u32::from_le_bytes(*head))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// The lookup of the name people know (`voltip_apps::display_name`) opens the file, which
+    /// `WINWORD.EXE` alone does not lead to: Word, Chrome and Edge kept the names of their files,
+    /// and only programs in the Windows folder had better ones.
+    #[test]
+    fn regression_a_program_is_handed_to_the_name_lookup_with_its_full_path() {
+        let file = std::env::current_exe().unwrap();
+        // SAFETY: a pseudo-handle that needs no closing; no window is a window without a title.
+        let (app, image) = application(unsafe { GetCurrentProcess() }, ptr::null_mut()).unwrap();
+        assert_eq!(std::path::Path::new(&image).canonicalize().unwrap(), file.canonicalize().unwrap(), "{image}");
+        assert!(std::path::Path::new(&image).is_absolute(), "{image}");
+        assert_eq!(app, ForegroundApp { app_id: app.app_id.clone(), name: file.file_stem().unwrap().to_str().unwrap().into(), title: None, window: Some(0) });
+        assert_eq!(image_name(unsafe { GetCurrentProcess() }).as_deref(), file.file_name().unwrap().to_str(), "what the paste guard names");
+    }
 }

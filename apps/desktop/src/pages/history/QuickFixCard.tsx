@@ -87,7 +87,7 @@ export interface QuickFixCardProps {
 
 /** The card's surface; its width is the caller's (400 px, the diff view's question 420 px). */
 const CARD_CLASS =
-  "z-40 max-w-[calc(100vw-16px)] overflow-y-auto rounded-[18px] border border-raised-edge bg-raised p-5 text-[13px] text-fg shadow-pop glass-blur";
+  "z-40 max-w-[calc(100vw-16px)] overflow-y-auto rounded-[18px] border border-raised-edge bg-raised p-5 text-body text-fg shadow-pop glass-blur";
 
 /** The keycap after a button's label: a hint for the eye, not part of its name. */
 function KeyHint({ keys, onPrimary = false }: { keys: string; onPrimary?: boolean }) {
@@ -96,14 +96,14 @@ function KeyHint({ keys, onPrimary = false }: { keys: string; onPrimary?: boolea
     return (
       <kbd
         aria-hidden
-        className="mono inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-primary-fg/20 px-1 text-[10px] leading-none text-primary-fg">
+        className="mono inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] bg-primary-fg/20 px-1 text-caption leading-none text-primary-fg">
         {keys}
       </kbd>
     );
   }
   return (
     <span aria-hidden>
-      <Keycap className="h-[18px] px-1 text-[10px]">{keys}</Keycap>
+      <Keycap size="sm">{keys}</Keycap>
     </span>
   );
 }
@@ -323,9 +323,9 @@ export function QuickFixCard({
   const termTag =
     prefill.termFrom !== undefined && term === prefill.term && term !== "" ? (
       <p
-        className="mt-1 flex items-center gap-1 text-[11px] font-medium text-accent-text"
+        className="mt-1 flex items-center gap-1 text-caption font-medium text-accent-text"
         data-testid="fix-term-from">
-        <Icon name={prefill.termFrom === "polish" ? "wand" : "check"} size={12} />
+        <Icon name={prefill.termFrom === "polish" ? "sparkles" : "check"} size={12} />
         {prefill.termFrom === "polish"
           ? t("history.fix.card.fromPolish")
           : t("history.fix.card.fromRaw")}
@@ -379,7 +379,7 @@ export function QuickFixCard({
       onKeyDown={onKeyDown}>
       <div className="mb-4 flex items-center justify-between gap-3">
         {open.mode === "which" ? (
-          <h2 className="text-[14px] font-medium">{t("history.fix.which.title")}</h2>
+          <h2 className="text-body font-medium">{t("history.fix.which.title")}</h2>
         ) : (
           <Segmented
             label={t("history.fix.card.kindLabel")}
@@ -433,7 +433,7 @@ export function QuickFixCard({
                       },
                     )}
                   </span>
-                  <span className="block text-[12px] text-fg-muted" data-user-text>
+                  <span className="block text-aux text-fg-muted" data-user-text>
                     {t(
                       option === "polished"
                         ? "history.fix.which.polishedHelp"
@@ -524,7 +524,7 @@ export function QuickFixCard({
           />
         )}
 
-        <p className="text-[11px] leading-[1.5] text-fg-subtle" data-testid="fix-note">
+        <p className="text-caption leading-[1.5] text-fg-subtle" data-testid="fix-note">
           {kind === "rule"
             ? t("history.fix.card.ruleNote")
             : optionalHeard
@@ -592,7 +592,7 @@ function RuleFields({
   return (
     <>
       {polishOnly && (
-        <p className="text-[12px] text-fg-muted" data-testid="fix-polish-only">
+        <p className="text-aux text-fg-muted" data-testid="fix-polish-only">
           {t("history.fix.card.polishOnly")}
         </p>
       )}
@@ -662,9 +662,9 @@ function RulePreview({
   const segments = fired ? excerptSegments(before, after) : [];
   return (
     <div>
-      <div className="mb-1 text-[12px] text-fg-muted">{t("history.fix.card.preview")}</div>
+      <div className="mb-1 text-aux text-fg-muted">{t("history.fix.card.preview")}</div>
       <div
-        className="rounded-10 bg-inset px-3 py-2.5 text-[13px] leading-6"
+        className="rounded-inner bg-inset px-3 py-2.5 text-body leading-normal"
         data-testid="fix-preview">
         {segments.length === 0 ? (
           <span className="text-fg-muted">{t("history.fix.card.previewNone", { pattern })}</span>
@@ -742,7 +742,7 @@ function StatusBox({
       data-testid="fix-status"
       data-tone={worst}
       className={cx(
-        "flex flex-col gap-2 rounded-10 px-3 py-2.5 text-[12px] leading-[18px]",
+        "flex flex-col gap-2 rounded-inner px-3 py-2.5 text-aux leading-normal",
         worst === "error" ? "bg-danger-soft" : worst === "warn" ? "bg-warning-soft" : "bg-inset",
       )}>
       {views.map((v, i) => (
@@ -781,7 +781,7 @@ function StatusLine({ view, expanded }: { view: RowView; expanded: boolean }) {
         {view.link !== undefined && (
           <button
             type="button"
-            className="ml-1 font-medium text-accent-text hover:text-accent-text-hover"
+            className="ml-1 font-medium text-accent-text underline decoration-1 underline-offset-2 hover:text-accent-text-hover"
             aria-expanded={view.link.expands === true ? expanded : undefined}
             onClick={view.link.onClick}>
             {view.link.label}
@@ -806,10 +806,10 @@ function Examples({ examples }: { examples: readonly BacktestExample[] }) {
         })} ${shortClockLabel(e.at_ms)}`;
         return (
           <li key={e.history_id} className="border-t border-border py-1.5">
-            <div className="text-[11px] text-fg-subtle">{when}</div>
+            <div className="text-caption text-fg-subtle">{when}</div>
             <div className="text-fg" data-user-text>
               {lead}
-              <span className="font-medium text-accent-text">{hit}</span>
+              <span className="rounded-[0.3em] bg-mark px-[0.15em] font-medium text-fg">{hit}</span>
               {tail}
             </div>
           </li>
@@ -857,7 +857,7 @@ export function KnownCard({ mark, anchor, onClose, onOpenDictionary }: KnownCard
         trapTab(e);
       }}>
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="flex items-center gap-2 text-[14px] font-medium">
+        <h2 className="flex items-center gap-2 text-body font-medium">
           <span aria-hidden className="h-[1.5px] w-4 bg-ok-text" />
           {t("history.fix.marks.known")}
         </h2>
@@ -869,7 +869,7 @@ export function KnownCard({ mark, anchor, onClose, onOpenDictionary }: KnownCard
           }}
         />
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-body">
         <dt className="text-fg-muted">{t("history.fix.known.term")}</dt>
         <dd className="mono" data-user-text>
           {entry.term}
@@ -879,7 +879,9 @@ export function KnownCard({ mark, anchor, onClose, onOpenDictionary }: KnownCard
           {entry.heard_as.join(HEARD_AS_JOINER)}
         </dd>
         <dt className="text-fg-muted">{t("history.fix.known.hits")}</dt>
-        <dd className="mono">{t("history.fix.known.hitsValue", { n: hits.get(entry.id) ?? 0 })}</dd>
+        <dd className="tabular-nums">
+          {t("history.fix.known.hitsValue", { n: hits.get(entry.id) ?? 0 })}
+        </dd>
       </dl>
       <div className="mt-4 flex justify-end">
         <Button size="md" icon="book" data-autofocus="" onClick={onOpenDictionary}>

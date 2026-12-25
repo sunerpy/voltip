@@ -4,7 +4,7 @@
 
 # Voltip
 
-### 按住热键说话，松开后文字落在光标处。
+### 按一下说话，再按一下，文字写入光标处。
 
 [![CI](https://github.com/sunerpy/voltip/actions/workflows/ci.yml/badge.svg)](https://github.com/sunerpy/voltip/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/sunerpy/voltip)](https://github.com/sunerpy/voltip/releases)
@@ -19,9 +19,12 @@
 
 ---
 
-Voltip 是 Windows、Linux、macOS 和 Android 上的语音输入工具。在电脑上，按住热键时录音，松开后交给云端或本机模型识别，可选用 LLM 润色，再粘贴到当前有焦点的应用里。Android 应用可以单独使用，也可以当电脑的麦克风和键盘；iOS 版计划在后续发布。
+Voltip 是 Windows、Linux、macOS 和 Android 上的语音输入工具。在电脑上，按一下开始录音，再按一下结束，由云端或本机模型识别，可选用 LLM 润色，再粘贴到当前有焦点的应用里，也可以翻译说的话。AI 助手可以回答问题，或按你说的修改选中的文字。Android 应用可以单独使用，也可以当电脑的麦克风和键盘；iOS 版计划在后续发布。
 
-![Voltip 首页显示听写快捷键、识别与润色设置、麦克风与系统音频的三种录音选项、节省时间和最近的结果。侧栏显示中继、已配对的手机和内置服务的今日用量。](../site/public/screens/home-zh-light.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../site/public/screens/home-zh-dark.webp">
+  <img src="../site/public/screens/home-zh-light.webp" alt="Voltip 首页：开始说话的按键，麦克风、系统音频或两者同时的录音来源，以及「说话」「翻译」「AI 助手」；下面是最近记录、每月节省的时间和正在使用的服务。侧栏显示手机的连接状态和内置服务的今日用量。">
+</picture>
 
 ## 视频
 
@@ -31,15 +34,15 @@ https://github.com/user-attachments/assets/e5262be3-e140-43eb-bfc1-edf38dc53fff
 
 ## 功能
 
-- 全局热键按住说话（默认 `Ctrl+Alt+Space`），也可以只用一个键，比如右 Ctrl 或鼠标侧键：按住说、松开出字；也可以按一下开始、再按一下结束，或者轻点一下锁定，适合长段口述。录音时屏幕上的悬浮胶囊显示输入强度、实时文字和结果。
+- 任意应用中只用一个键：新安装默认是右 Alt，Mac 上是右 Option（`Ctrl+Alt+Space` 同样可用）。按一下开始，再按一下结束，也可以改为按住说话；按键可以换成其他单键、鼠标侧键或组合键。录音时屏幕上的悬浮胶囊显示输入强度、实时文字和结果。详见[快捷键与录音方式](https://voltip.firlab.app/zh/dictation/shortcuts)。
+- 翻译与 AI 助手：按住听写按键再按右 Shift，说的话译成另一种语言，只写入译文；再按 `/`（听写按键是右 Ctrl 时按空格）则使用 AI 助手，回答显示在悬浮窗中（Linux 上用 `Ctrl+Alt+Y` 和 `Ctrl+Alt+Q`）。先选中一段文字，对 AI 助手说「改得正式一点」或「翻译成英文」，改写结果直接替换选区；也可以就这段文字提问。详见[三种说话方式](https://voltip.firlab.app/zh/dictation/shortcuts#三种说话方式)。
 - 识别可以走云端服务商，也可以在本机跑。云端：OpenAI、Groq、xAI Grok、Mistral AI、硅基流动、阿里云百炼、火山引擎豆包语音、腾讯云、讯飞、百度智能云、阶跃星辰、智谱 GLM、小米 MiMo，或任意 OpenAI 兼容接口，其中阿里云百炼、豆包语音、腾讯云、讯飞、百度和阶跃星辰还能边说边识别。本机：Qwen3-ASR 0.6B / 1.7B 和 Google 用于英文医学口述的 MedASR（transcribe.cpp），SenseVoice、Paraformer（sherpa-onnx）。Qwen3-ASR 有 GPU 时在 GPU 上跑（Windows 和 Linux 用 Vulkan，在 NVIDIA 显卡上实测过；macOS 用 Metal），没有 GPU 时用 CPU。MedASR 要先同意 Google 的 HAI-DEF 使用条款才能下载，只用于你自己的听写。
 - 边说边出字的实时预览（流式 Zipformer 模型）；输出方式可以是整段输出、流式定稿或逐句实时插入。
-- 可选的 LLM 润色（OpenAI、Groq、Google AI Studio、xAI Grok、Mistral AI、硅基流动、阿里云百炼、DeepSeek、Kimi、智谱 GLM、火山方舟、腾讯混元、小米 MiMo、OpenRouter、本机的 Ollama，或任意 OpenAI 兼容接口）；个人词典专门纠正识别器总听错的词；字面和正则两种替换规则；中文统一成简体或繁体。
-- 语音编辑：选中一段文字，按住 `Ctrl+Alt+E` 说「改得正式一点」或「翻译成英文」，改写结果直接替换选区。
+- 可选的 LLM 润色（2027 年 1 月 15 日之前可用内置服务，也可以用你自己的 AI 服务：OpenAI、Groq、Google AI Studio、xAI Grok、Mistral AI、硅基流动、阿里云百炼、DeepSeek、Kimi、智谱 GLM、火山方舟、腾讯混元、小米 MiMo、OpenRouter、本机的 Ollama，或任意 OpenAI 兼容接口）；个人词典专门纠正识别器总听错的词；字面和正则两种替换规则；中文统一成简体或繁体。
 - 场景：开始录音时哪个应用在前台，就按它决定这一次的润色风格、输出方式、语言和给 AI 的补充要求。
-- 长录音：可以录麦克风、电脑播放的声音，或两者混合，单次最长 2 小时。录音时就分段识别，停止后很快出全文。在历史记录里可以用 AI 预设分段处理长文（「中英互译」得到译文，「要点纪要」得到要点），也可以导出 SRT 字幕素材或纯文本。
+- 长录音：可以录麦克风、电脑播放的声音，或两者混合，单次最长 2 小时。录音时就分段识别，停止后很快出全文。在历史记录里可以用 AI 预设分段处理长文（例如用「要点整理」得到要点），也可以导出 SRT 字幕素材或纯文本。
 - 手机当麦克风和键盘：Android 手机扫二维码或输入 6 位码完成配对。之后在手机上按住说话（音频经端到端加密、用 Opus 压缩传输），或输入文字、发送剪贴板，文字出现在电脑的光标处。电脑可以一直开着配对，等下一部手机。
-- 手机单独使用：没有电脑在线时，手机自己识别、润色，并把文字复制到剪贴板。手机有自己的语音和 AI 服务商、预设、词典、规则、场景和历史记录，除本地模型外功能齐全。已配对电脑的历史记录和设置会同步到手机供查看，手机单独识别的记录会把副本上传到电脑。
+- 手机单独使用：没有电脑在线时，手机自己识别，用手机上选择的 AI 服务润色，并把文字复制到剪贴板。手机有自己的语音和 AI 服务商、预设、词典、规则、场景和历史记录，除本地模型外功能齐全。已配对电脑的历史记录和设置会同步到手机供查看，手机单独识别的记录会把副本上传到电脑。
 
 ## 安装
 
@@ -80,7 +83,7 @@ curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install
 
 Mac 的安装包是 `*_aarch64.dmg`（Apple 芯片）和 `*_x64.dmg`（Intel 芯片），用项目自己的自签名证书签名，没有公证。在 Mac 上手动安装：打开 dmg，把 Voltip 拖到「应用程序」。应用没有公证，第一次打开会被拦下：macOS 15 起到「系统设置 → 隐私与安全性」里点「仍要打开」；macOS 11 到 14 在「应用程序」里按住 Control 点 Voltip，选「打开」。也可以在终端执行 `xattr -dr com.apple.quarantine /Applications/Voltip.app`。之后的更新在应用里完成，麦克风和辅助功能的授权会保留。0.0.15 和 0.0.16 在安装后交接钥匙串条目的做法没有生效，所以 0.0.16 安装第一个带安装前交接修复的版本时，会为每个钥匙串条目各询问一次；两个都带修复的版本之间在应用内更新时不再询问。听写无效时，在系统设置的「辅助功能」和「麦克风」里把 Voltip 关掉再打开。
 
-release 里的安装包内置了默认的识别和润色服务，装好就能直接听写，不用先配置。随时可以换成别的服务商或本机模型。
+release 里的安装包内置了默认的识别和润色服务，装好就能直接听写，不用先配置。随时可以换成别的服务商或本机模型。使用人数增多，内置 AI 润色共用的额度已不够用，[将于 2027 年 1 月 15 日关闭](https://voltip.firlab.app/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-15-日关闭)；语音识别不受影响，继续免费提供，无需配置。
 
 想自己核对下载的文件：拿它和 `SHA256SUMS` 里对应的那一行比对（`sha256sum`，Mac 上用 `shasum -a 256`），再确认它出自这个仓库的发布流程：
 
@@ -91,17 +94,17 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 
 ## 快速开始
 
-1. 启动 Voltip。它直接打开首页，用默认服务就能听写。缺少的权限（麦克风，macOS 上还有辅助功能）会显示在首页，点一下就能去授权；想一步步设置热键、引擎并试听写一次，可以在「设置 → 通用 → 设置向导」打开向导。
-2. 把光标放进任意输入框，按住 `Ctrl+Alt+Space` 说话，松开。
-3. 纯 Wayland 会话里没有全局热键：在合成器里给 `voltip-desktop --toggle` 绑一个快捷键（语音编辑用 `--edit-toggle`）。
+1. 启动 Voltip。全新安装第一次启动时会打开设置向导，依次设置权限、按键、语音模型和可选的 AI 润色，最后试说一句；点「稍后设置」可以跳过，默认的识别服务直接就能用。以后可以在「设置 → 通用与外观 → 设置向导」再次打开。之后缺少的权限（麦克风，macOS 上还有辅助功能）会显示在首页，点一下就能去授权。
+2. 把光标放进任意输入框，按一下右 Alt（Mac 上为右 Option）说话，再按一下结束。首页显示当前的按键；从之前的版本更新后，原有的快捷键保持不变，缺少的按键会补上一次，按住说话会改为按一下开始、再按一下结束，可以在「设置 → 说话」改回。
+3. 纯 Wayland 会话里没有全局热键：在合成器里给 `voltip-desktop --toggle` 绑一个快捷键（翻译和 AI 助手分别用 `--translate-toggle` 和 `--ask-toggle`）。
 
 <p align="center">
   <img src="./media/voltip-dictation-zh.webp" width="720" alt="光标位于笔记应用中：按住 Ctrl+Alt+Space 后，Voltip 的悬浮窗依次显示录音、识别和润色，说出的句子出现在光标处" />
 </p>
 
-想稳定使用 AI 润色，可以用 GitHub 账号注册 Groq，申请一个免费的 API 密钥，填到「AI 模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
+从 2027 年 1 月 15 日起，AI 润色、翻译和 AI 助手需要你自己的 AI 服务，文字只发送给你选择的服务。推荐使用 Groq：用 GitHub 账号注册，申请一个免费的 API 密钥，填到侧栏「AI 与模型」的「润色与问答模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
 
-想完全在本机识别，打开侧栏的「语音模型」，选「本机」，下载一个模型：推荐 Qwen3-ASR 0.6B（690 MB），最轻的是 SenseVoice-small（240 MB）。下载完之后，音频不再离开这台电脑。
+想完全在本机识别，打开侧栏的「AI 与模型」，在「语音模型」页选「本机」，下载一个模型：推荐 Qwen3-ASR 0.6B（690 MB），最轻的是 SenseVoice-small（240 MB）。下载完之后，音频不再离开这台电脑。
 
 程序还带一套无界面的命令行，适合脚本和服务器：
 
@@ -113,7 +116,7 @@ voltip-desktop --list-compute                     # CPU 线程数和这个构建
 ```
 
 这台电脑上的其他程序（例如 Paseo 的手机听写）可以通过 OpenAI 兼容的 `/v1/audio/transcriptions`
-使用 Voltip 的识别、词典和预设：在应用的「设置 → 本机服务」中开启，或在没有桌面的 Linux 服务器上运行
+使用 Voltip 的识别、词典和预设：在应用的「设置 → 连接 → 本机服务」中开启，或在没有桌面的 Linux 服务器上运行
 `voltip-server`（`curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install.sh | sh -s -- --server`）。
 服务只监听本机，每个请求都要携带令牌，详见[本机服务](https://voltip.firlab.app/zh/recognition/service)。
 

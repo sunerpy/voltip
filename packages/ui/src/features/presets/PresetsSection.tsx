@@ -1,5 +1,4 @@
 import {
-  BUILTIN_PRESETS,
   type BuiltinPreset,
   type CustomPreset,
   MAX_PRESETS,
@@ -10,6 +9,8 @@ import {
   isBuiltinPreset,
   presetDescription,
   presetLabel,
+  isOfferedPreset,
+  listedPresets,
 } from "@voltip/shared";
 import { useState } from "react";
 import { useBackend, useUiState } from "../../backend/BackendProvider";
@@ -24,9 +25,9 @@ import { PresetEditor } from "./PresetEditor";
 
 type Editing = { preset: CustomPreset } | { initial?: PresetDraft };
 
-/** 预设 on the AI 模型 page, on the desktop and the phone (docs/dictation.md §21): the built-in presets (use, 复制为自定义) and
+/** 预设 on the AI 润色 page (the phone's 润色与问答模型 page) (docs/dictation.md §21): the built-in presets (use, 复制为自定义) and
  *  the custom ones (use, edit, delete after a confirmation), with the editor dialog. Choosing a card
- *  saves `refine_preset` through `settings_set_engines` with the rest of the engine settings. */
+ *  saves `refine_preset` through `settings_patch_engines`. */
 export function PresetsSection() {
   const { backend } = useBackend();
   const { t, locale } = useI18n();
@@ -45,7 +46,7 @@ export function PresetsSection() {
   };
   const use = (id: PresetId) => {
     if (id !== current)
-      run(backend.invoke("settings_set_engines", { engines: { ...engines, refine_preset: id } }));
+      run(backend.invoke("settings_patch_engines", { patch: { refine_preset: id } }));
   };
   const copy = (id: BuiltinPreset) => {
     backend.presetsBuiltin().then(
@@ -78,6 +79,7 @@ export function PresetsSection() {
     <SettingsSection
       title={t("presets.section.title")}
       description={t("presets.section.note")}
+      anchor="presets"
       data-testid="presets-section"
       aside={
         <span
@@ -89,9 +91,9 @@ export function PresetsSection() {
         </span>
       }>
       <div className="flex flex-col gap-2">
-        <h4 className="text-[13px] font-medium text-fg">{t("presets.section.builtin")}</h4>
+        <h5 className="text-aux font-medium text-fg-muted">{t("presets.section.builtin")}</h5>
         <CardGrid role="listbox" aria-label={t("presets.section.builtin")} min={260}>
-          {BUILTIN_PRESETS.map((id) => (
+          {listedPresets(current).map((id) => (
             <OptionCard
               key={id}
               aria-label={t(`presets.${id}.name`)}
@@ -113,7 +115,10 @@ export function PresetsSection() {
                   {t("presets.section.copy")}
                 </Button>
               }>
-              <p className="text-[12px] leading-4 text-fg-muted">{presetDescription(id, locale)}</p>
+              <p className="text-aux leading-normal text-fg-muted">
+                {presetDescription(id, locale)}
+                {!isOfferedPreset(id) && ` ${t("presets.section.kept")}`}
+              </p>
             </OptionCard>
           ))}
         </CardGrid>
@@ -121,7 +126,7 @@ export function PresetsSection() {
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          <h4 className="text-[13px] font-medium text-fg">{t("presets.section.custom")}</h4>
+          <h5 className="text-aux font-medium text-fg-muted">{t("presets.section.custom")}</h5>
           <Button
             size="sm"
             variant="outline"
@@ -134,7 +139,7 @@ export function PresetsSection() {
           </Button>
         </div>
         {custom.length === 0 ? (
-          <p className="text-[12px] text-fg-muted" data-testid="presets-empty">
+          <p className="text-aux text-fg-muted" data-testid="presets-empty">
             {t("presets.section.customEmpty")}
           </p>
         ) : (
@@ -169,7 +174,7 @@ export function PresetsSection() {
                   </>
                 }>
                 <p
-                  className="line-clamp-2 text-[12px] leading-4 whitespace-pre-line text-fg-muted"
+                  className="line-clamp-2 text-aux leading-normal whitespace-pre-line text-fg-muted"
                   data-user-text>
                   {preset.prompt}
                 </p>
@@ -177,11 +182,11 @@ export function PresetsSection() {
             ))}
           </CardGrid>
         )}
-        <p className="text-[11px] text-fg-subtle">
+        <p className="text-caption text-fg-subtle">
           {t("presets.section.footnote", { max: MAX_PRESETS })}
         </p>
         {missing && (
-          <p className="text-[12px] text-warning" data-testid="presets-missing">
+          <p className="text-aux text-warning" data-testid="presets-missing">
             {t("presets.missing")}
           </p>
         )}

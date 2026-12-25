@@ -7,10 +7,14 @@ export const DRAG_THRESHOLD_PX = 4;
 
 /** A press on these never starts a drag: the pill's buttons and links stay buttons (the elements
  *  Tauri's drag.js and the title bar's touch fallback leave alone). */
-const INTERACTIVE = "a, button, input, select, textarea, label, summary, [role='button']";
+const INTERACTIVE =
+  "a, button, input, select, textarea, label, summary, [role='button'], [role='link']";
 
-/** The pill window's root, whose transparent area around the pill is not the pill. */
-const WINDOW_ROOT = '[data-testid="overlay-window"]';
+/** The pill's surfaces: its capsule and its box. The transparent area around and between them is
+ *  not the pill. */
+const SURFACE = "[data-pill-surface]";
+/** A text in the box that scrolls: a press there may be on its scroll bar. */
+const SCROLLING = "[data-pill-scroll]";
 /** The root while it paints nothing: the pill went. */
 const BLANK_WINDOW = '[data-testid="overlay-window"][data-state="blank"]';
 
@@ -67,8 +71,10 @@ export function usePillDrag(backend: Backend): PillDrag {
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     if (!movable || !e.isPrimary || e.button !== 0) return;
     const target = e.target;
-    if (!(target instanceof Element) || target === e.currentTarget) return;
-    if (target.matches(WINDOW_ROOT) || target.closest(INTERACTIVE) !== null) return;
+    if (!(target instanceof Element) || target.closest(SURFACE) === null) return;
+    if (target.closest(INTERACTIVE) !== null) return;
+    const text = target.closest(SCROLLING);
+    if (text !== null && text.scrollHeight > text.clientHeight) return;
     stop.current?.();
     const root = e.currentTarget;
     const pointer = e.pointerId;

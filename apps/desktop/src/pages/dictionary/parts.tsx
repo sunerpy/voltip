@@ -34,7 +34,7 @@ export function Line({
         {link !== undefined && (
           <button
             type="button"
-            className="ml-1 font-medium text-accent-text hover:text-accent-text-hover"
+            className="ml-1 font-medium text-accent-text underline decoration-1 underline-offset-2 hover:text-accent-text-hover"
             onClick={link.onClick}>
             {link.label}
           </button>
@@ -68,4 +68,4 @@ export function Pair({
 }
 
 /** The band under a table row that holds its lines (a message, details). */
-export const ROW_BAND = "flex flex-col gap-2 bg-inset px-3 py-2.5 text-[12px] leading-[18px]";
+export const ROW_BAND = "flex flex-col gap-2 bg-inset px-3 py-2.5 text-aux leading-normal";

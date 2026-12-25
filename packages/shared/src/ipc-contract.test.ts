@@ -4,6 +4,9 @@
 // command payloads the Rust side parses.
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { type EngineSettingsPatch, applyEnginePatch } from "./engine-patch";
+import { MOCK_REFINE_CLOSES_ON } from "./mock-backend";
+import { takePolishPairs } from "./quick-fix";
 
 import {
   ACTIVATIONS,
@@ -23,8 +26,10 @@ import {
   builtinSceneSchema,
   dictationPhaseSchema,
   dictionaryDraftSchema,
+  defaultEngineSettings,
   engineSettingsSchema,
   hexKeySchema,
+  appIconsSchema,
   historyEntrySchema,
   mirrorEntrySchema,
   mirrorProfileSchema,
@@ -40,6 +45,7 @@ import {
   mcpSetupClientSchema,
   mcpWriteSchema,
   overlayPlacementSchema,
+  overlayPositionSchema,
   polishChoiceSchema,
   polishModelSchema,
   presetDraftSchema,
@@ -54,10 +60,12 @@ import {
   soloKeySchema,
   PHONE_TALK_MODES,
   PHONE_TEXT_SOURCES,
+  systemThemePairSchema,
   themeIdSchema,
   uiEventSchema,
   uiStateSchema,
   vocabularyBacktestSchema,
+  refineReminderSchema,
   usageNoticeSchema,
   acceptOutcomeSchema,
   batchAcceptOutcomeSchema,
@@ -66,6 +74,11 @@ import {
   ruleWarningSchema,
   suggestionsAnswerSchema,
   undoOutcomeSchema,
+  overlayStyleSchema,
+  soloComboSchema,
+  SOLO_COMBOS,
+  SWITCH_REFUSALS,
+  defaultOverlayStyle,
 } from "./schema";
 import { LOCALES, translate } from "./i18n";
 import { type EngineResolveInput, PROVIDER_CATALOGUE, resolveEngineStatus } from "./providers";
@@ -89,6 +102,8 @@ const EVENT_TYPE_SET: Record<UiEventType, null> = {
   mirrors: null,
   phone_outbox: null,
   refine_notice: null,
+  refine_retired: null,
+  refine_closing: null,
   usage: null,
   identity: null,
   settings: null,
@@ -101,6 +116,7 @@ const EVENT_TYPE_SET: Record<UiEventType, null> = {
   message: null,
   error: null,
   hotkey: null,
+  recommended_keys: null,
   dictation: null,
   history: null,
   engines: null,
@@ -150,12 +166,19 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   relay_reconnect: null,
   settings_set_relay: null,
   settings_set_theme: null,
+  settings_set_system_theme_pair: null,
   settings_set_hotkey: null,
   settings_set_edit_hotkey: null,
   settings_set_copy_last_hotkey: null,
   settings_set_learn_hotkey: null,
   settings_set_home_hotkey: null,
   settings_set_solo_key: null,
+  settings_set_mode_keys: null,
+  settings_apply_recommended_keys: null,
+  settings_set_translate_targets: null,
+  translate_target_set: null,
+  take_switch_kind: null,
+  settings_set_overlay_style: null,
   settings_set_microphone: null,
   settings_set_recording: null,
   hotkey_capture: null,
@@ -170,6 +193,7 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   learn_notice_dismiss: null,
   learn_notice_keep: null,
   settings_set_engines: null,
+  settings_patch_engines: null,
   provider_key_set: null,
   engines_quota_reset: null,
   provider_probe: null,
@@ -244,6 +268,11 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   home_probe: null,
   home_sync_names: null,
   refine_notice_close: null,
+  refine_retired_close: null,
+  refine_reminder: null,
+  setup_guide_close: null,
+  keys_notice_dismiss: null,
+  core_commit: null,
   usage_refresh: null,
   usage_notice_dismiss: null,
 };
@@ -258,6 +287,22 @@ const commandEntrySchema = z.object({
   args: z.record(z.string(), z.unknown()).nullable(),
 });
 const commandsFileSchema = z.array(commandEntrySchema);
+
+/** The two commands a provider's form saves with, on their own and inside `core_commit`. */
+const patchEnginesArgs = z.object({
+  patch: z.custom<EngineSettingsPatch>((value) => {
+    // What the core takes, the mock takes too: the sample is applied to the defaults.
+    applyEnginePatch(defaultEngineSettings(), value as EngineSettingsPatch);
+    return true;
+  }),
+});
+const providerKeyArgs = z
+  .object({
+    provider: providerIdSchema,
+    kind: serviceKindSchema,
+    value: z.string().nullable(),
+  })
+  .strict();
 
 /** Argument shapes as `CommandArgs` declares them (camelCase, the Tauri wire form). */
 const argSchemas = {
@@ -285,6 +330,7 @@ const argSchemas = {
     theme: themeIdSchema,
     followSystem: z.boolean(),
   }),
+  settings_set_system_theme_pair: z.object({ pair: systemThemePairSchema }).strict(),
   settings_set_hotkey: z.object({ hotkey: z.string() }),
   settings_set_edit_hotkey: z.object({ hotkey: z.string().nullable() }).strict(),
   settings_set_copy_last_hotkey: z.object({ hotkey: z.string().nullable() }).strict(),
@@ -295,11 +341,14 @@ const argSchemas = {
   settings_set_recording: z.object({ recording: recordingSettingsSchema.strict() }).strict(),
   hotkey_capture: z.object({ active: z.boolean() }),
   settings_set_engines: z.object({ engines: engineSettingsSchema }),
-  provider_key_set: z
+  settings_patch_engines: patchEnginesArgs,
+  provider_key_set: providerKeyArgs,
+  core_commit: z
     .object({
-      provider: providerIdSchema,
-      kind: serviceKindSchema,
-      value: z.string().nullable(),
+      command: z.discriminatedUnion("command", [
+        patchEnginesArgs.extend({ command: z.literal("settings_patch_engines") }),
+        providerKeyArgs.extend({ command: z.literal("provider_key_set") }),
+      ]),
     })
     .strict(),
   engines_quota_reset: z.object({ kind: serviceKindSchema }).strict(),
@@ -352,14 +401,31 @@ const argSchemas = {
   import_cancel: z.object({ id: z.string() }).strict(),
   import_retry: z.object({ id: z.string() }).strict(),
   import_remove: z.object({ id: z.string() }).strict(),
-  settings_set_overlay: z.object({ placement: overlayPlacementSchema }).strict(),
+  settings_set_overlay: z
+    .object({ placement: overlayPlacementSchema, position: overlayPositionSchema.optional() })
+    .strict(),
   hotkey_edge: z.object({
     pressed: z.boolean(),
     atMs: z.number().int().nonnegative().optional(),
     source: z.enum(EDGE_SOURCES).optional(),
     purpose: z.enum(TAKE_KINDS).optional(),
     chorded: z.boolean().optional(),
+    joined: z.enum(TAKE_KINDS).nullable().optional(),
   }),
+  settings_set_mode_keys: z
+    .object({
+      translateCombo: soloComboSchema.nullable(),
+      askCombo: soloComboSchema.nullable(),
+      translateHotkey: z.string().nullable(),
+      askHotkey: z.string().nullable(),
+    })
+    .strict(),
+  settings_set_translate_targets: z
+    .object({ targets: z.array(z.string()), current: z.string() })
+    .strict(),
+  translate_target_set: z.object({ target: z.string() }).strict(),
+  take_switch_kind: z.object({ kind: z.enum(TAKE_KINDS) }).strict(),
+  settings_set_overlay_style: z.object({ style: overlayStyleSchema.strict() }).strict(),
   settings_set_activation: z.object({
     activation: activationSchema,
     holdThresholdMs: z.number().int().nonnegative(),
@@ -450,6 +516,7 @@ const argSchemas = {
   mcp_copy_setup: z.object({ client: mcpSetupClientSchema }).strict(),
   mcp_undo: z.object({ id: z.string() }).strict(),
   usage_notice_dismiss: z.object({ notice: usageNoticeSchema }).strict(),
+  refine_reminder: z.object({ reminder: refineReminderSchema }).strict(),
   dictation_dismiss: z.object({ session: z.number().int().nonnegative() }).strict(),
   learn_notice_accept: z.object({ id: z.number().int().nonnegative() }).strict(),
   learn_notice_undo: z.object({ id: z.number().int().nonnegative() }).strict(),
@@ -488,7 +555,11 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
     case "network_refresh":
     case "home_sync_names":
     case "refine_notice_close":
+    case "refine_retired_close":
+    case "setup_guide_close":
+    case "keys_notice_dismiss":
     case "usage_refresh":
+    case "settings_apply_recommended_keys":
       if (args !== null)
         throw new Error(`${name} takes no args, fixture has ${JSON.stringify(args)}`);
       return backend.invoke(name);
@@ -531,6 +602,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.settings_set_relay.parse(args));
     case "settings_set_theme":
       return backend.invoke(name, argSchemas.settings_set_theme.parse(args));
+    case "settings_set_system_theme_pair":
+      return backend.invoke(name, argSchemas.settings_set_system_theme_pair.parse(args));
     case "settings_set_hotkey":
       return backend.invoke(name, argSchemas.settings_set_hotkey.parse(args));
     case "settings_set_edit_hotkey":
@@ -543,6 +616,16 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.settings_set_home_hotkey.parse(args));
     case "settings_set_solo_key":
       return backend.invoke(name, argSchemas.settings_set_solo_key.parse(args));
+    case "settings_set_mode_keys":
+      return backend.invoke(name, argSchemas.settings_set_mode_keys.parse(args));
+    case "settings_set_translate_targets":
+      return backend.invoke(name, argSchemas.settings_set_translate_targets.parse(args));
+    case "translate_target_set":
+      return backend.invoke(name, argSchemas.translate_target_set.parse(args));
+    case "take_switch_kind":
+      return backend.invoke(name, argSchemas.take_switch_kind.parse(args));
+    case "settings_set_overlay_style":
+      return backend.invoke(name, argSchemas.settings_set_overlay_style.parse(args));
     case "settings_set_microphone":
       return backend.invoke(name, argSchemas.settings_set_microphone.parse(args));
     case "settings_set_recording":
@@ -551,6 +634,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.hotkey_capture.parse(args));
     case "settings_set_engines":
       return backend.invoke(name, argSchemas.settings_set_engines.parse(args));
+    case "settings_patch_engines":
+      return backend.invoke(name, argSchemas.settings_patch_engines.parse(args));
     case "provider_key_set":
       return backend.invoke(name, argSchemas.provider_key_set.parse(args));
     case "engines_quota_reset":
@@ -667,8 +752,12 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.mcp_copy_setup.parse(args));
     case "mcp_undo":
       return backend.invoke(name, argSchemas.mcp_undo.parse(args));
+    case "refine_reminder":
+      return backend.invoke(name, argSchemas.refine_reminder.parse(args));
     case "usage_notice_dismiss":
       return backend.invoke(name, argSchemas.usage_notice_dismiss.parse(args));
+    case "core_commit":
+      return backend.invoke(name, argSchemas.core_commit.parse(args));
   }
 }
 
@@ -701,8 +790,9 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     const { engines, ...settings } = parsed.settings;
     expect(settings).toEqual({
       schema: 1,
-      theme: "graphite",
+      theme: "dawn",
       follow_system_theme: true,
+      system_theme_pair: "mint",
       relay_url: "wss://relay.example.test/ws",
       relay_enabled: true,
       hotkey: "Ctrl+Alt+Space",
@@ -759,6 +849,22 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       backup: { weekly: false, folder: "D:\\同步盘\\Voltip 备份" },
       // docs/dictation.md §36: a Home Assistant on the local network and its pipeline; no token.
       home: { url: "http://192.168.1.20:8123", pipeline: "01jdg7xw5q2m9v4k8t3r6n1c0z" },
+      // docs/dictation.md §39.2, §39.4: the target languages with the one in use, a second key for
+      // the translation and for the question, and a chord of the question's own.
+      translate_targets: ["en", "zh", "ja"],
+      translate_target: "ja",
+      translate_combo: "right_shift",
+      ask_combo: "space",
+      ask_hotkey: "Ctrl+Alt+Q",
+      // docs/dictation.md §39.6: the pill the way the user likes it.
+      overlay_style: {
+        layout: "minimal",
+        wave: "prism",
+        color: "#0a84ff",
+        surface: "ink",
+        size: "small",
+        text: "line",
+      },
     });
     expect(parsed.app_version).toBe("0.3.0");
     // docs/dictation.md §4.6.1: the automatic backups in a folder of the user's, the newest a
@@ -1158,7 +1264,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
   it("regression: the hotkey status carries what the session's hotkey can do", () => {
     const hotkeys = events.flatMap((raw) => {
       const r = uiEventSchema.safeParse(raw);
-      return r.success && r.data.type === "hotkey" ? [r.data] : [];
+      return r.success && r.data.type === "hotkey" && r.data.capturing !== true ? [r.data] : [];
     });
     expect(
       hotkeys.map((h) => [
@@ -1312,7 +1418,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
   it("regression: section 13.1 the lone-key trigger survives parsing: the setting, what the hook watches and why not, and the session's keys", () => {
     const hotkeys = events.flatMap((raw) => {
       const r = uiEventSchema.safeParse(raw);
-      return r.success && r.data.type === "hotkey" ? [r.data] : [];
+      return r.success && r.data.type === "hotkey" && r.data.capturing !== true ? [r.data] : [];
     });
     expect(
       hotkeys.map((h) => [
@@ -1354,6 +1460,141 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(argSchemas.hotkey_edge.parse({ pressed: false, chorded: true }).chorded).toBe(true);
   });
 
+  // docs/dictation.md §39: translating and asking with the dictation key.
+  it("docs/dictation.md §39: the translation and the question survive parsing: their keys, the answer, the refusals, the history rows and their commands", () => {
+    const parsed = events.flatMap((raw) => {
+      const r = uiEventSchema.safeParse(raw);
+      return r.success ? [r.data] : [];
+    });
+    const parsedState = uiStateSchema.parse(state);
+    expect(parsedState.recommended_keys).toBe(false);
+    expect(parsed.flatMap((e) => (e.type === "recommended_keys" ? [e.in_force] : []))).toEqual([
+      true,
+    ]);
+    const settings = parsed.flatMap((e) => (e.type === "settings" ? [e] : []));
+    // The Rust side leaves out what nobody set; the pill's look falls back to the default one.
+    expect(settings.at(-1)).not.toHaveProperty("translate_combo");
+    expect(settings.at(-1)?.overlay_style ?? defaultOverlayStyle()).toEqual(defaultOverlayStyle());
+    // The keyboard hook sees every second key; the X11 one sees none and tells of its AltGr.
+    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" ? [e] : []));
+    expect(hotkeys[0]?.capabilities?.solo_combos).toEqual([...SOLO_COMBOS]);
+    expect(hotkeys[1]?.capabilities?.solo_combos).toEqual([]);
+    expect(hotkeys[1]?.capabilities?.altgr).toBe(true);
+    expect(hotkeys[0]?.capabilities?.translate_toggle_command).toBe(
+      "voltip-desktop --translate-toggle",
+    );
+    // §39.9: the recorder's hook tells the three kinds of keys apart; nothing is heard at first.
+    const recording = hotkeys.filter((h) => h.capture_hook === true);
+    expect(recording.every((h) => h.capturing === true && h.registered === undefined)).toBe(true);
+    expect(recording.map((h) => h.captured)).toEqual([
+      undefined,
+      { kind: "solo", key: "right_alt" },
+      { kind: "solo_combo", key: "right_alt", combo: "space" },
+      { kind: "chord", hotkey: "Ctrl+Alt+Comma" },
+    ]);
+    // §39.4: every reason a recording take stays what it is, by name.
+    expect(
+      parsed.flatMap((e) =>
+        e.type === "error" && e.switch_refused !== undefined ? [e.switch_refused] : [],
+      ),
+    ).toEqual([...SWITCH_REFUSALS]);
+    const takes = parsed.flatMap((e) =>
+      e.type === "dictation" && (e.kind === "translate" || e.kind === "ask") ? [e] : [],
+    );
+    expect(
+      takes.flatMap(({ phase }) =>
+        phase.phase === "replied" ? [[phase.question, phase.truncated, phase.replacement]] : [],
+      ),
+    ).toEqual([
+      ["听写和语音编辑有什么区别", false, false],
+      ["听写和语音编辑有什么区别", true, false],
+      ["听写和语音编辑有什么区别", false, true],
+    ]);
+    expect(takes.filter((d) => d.has_selection)).toHaveLength(1);
+    expect(takes.flatMap(({ phase }) => (phase.phase === "failed" ? [phase.code] : []))).toEqual([
+      "translate",
+      "translate_unavailable",
+      "ask_unavailable",
+    ]);
+    const rows = parsed
+      .flatMap((e) => (e.type === "history" ? e.recent : []))
+      .filter((r) => r.kind === "translate" || r.kind === "ask");
+    expect(rows.map((r) => [r.kind, r.outcome.kind])).toEqual([
+      ["translate", "inserted"],
+      ["ask", "answered"],
+      ["ask", "inserted"],
+    ]);
+    expect(rows[0]?.output_language).toBe("en");
+    // The commands, and what a page must not send.
+    const args = (name: string) => commands.find((c) => c.name === name)?.args;
+    expect(argSchemas.settings_set_mode_keys.parse(args("settings_set_mode_keys"))).toEqual({
+      translateCombo: "right_shift",
+      askCombo: "space",
+      translateHotkey: null,
+      askHotkey: "Ctrl+Alt+Q",
+    });
+    expect(argSchemas.take_switch_kind.parse(args("take_switch_kind"))).toEqual({ kind: "ask" });
+    expect(argSchemas.hotkey_edge.parse({ pressed: true, joined: "translate" }).joined).toBe(
+      "translate",
+    );
+    expect(argSchemas.take_switch_kind.safeParse({ kind: "rewrite" }).success).toBe(false);
+  });
+
+  // docs/dictation.md §3.19: what the pages read about the built-in clean-up that stopped.
+  it("the notice of the built-in clean-up, its reason and the commands of a waiting form survive parsing", () => {
+    const parsed = events.flatMap((raw) => {
+      const r = uiEventSchema.safeParse(raw);
+      return r.success ? [r.data] : [];
+    });
+    expect(uiStateSchema.parse(state).refine_retired).toEqual({ scenes: 1 });
+    expect(uiStateSchema.parse(state).usage.builtin_refine).toBe(true);
+    const notices = parsed.flatMap((e) => (e.type === "refine_retired" ? [e.notice] : []));
+    expect(notices).toEqual([{ scenes: 0 }, null]);
+    const engines = parsed.flatMap((e) =>
+      e.type === "engines" && e.refine_issue === "builtin_retired" ? [e] : [],
+    );
+    expect(engines).toHaveLength(1);
+    expect(engines[0]?.llm_provider).toBeUndefined();
+    expect(engines[0]?.llm_fallback?.models[0]?.issue).toBe("builtin_retired");
+    const seen = parsed.flatMap((e) => (e.type === "settings" ? [e.refine_retired_seen] : []));
+    expect(seen.slice(0, 2)).toEqual([undefined, true]);
+    // Its closing, with the day; whether that has come is the core's to say.
+    expect(uiStateSchema.parse(state).refine_closing).toEqual({
+      closes_on: MOCK_REFINE_CLOSES_ON,
+      due: false,
+      reminder: "dialog",
+    });
+    const closings = parsed.flatMap((e) => (e.type === "refine_closing" ? [e.closing] : []));
+    expect(closings).toEqual([
+      { closes_on: MOCK_REFINE_CLOSES_ON, due: true, reminder: "card" },
+      { closes_on: MOCK_REFINE_CLOSES_ON, due: false },
+      null,
+    ]);
+    const reminders = parsed.flatMap((e) => (e.type === "settings" ? [e.refine_reminder] : []));
+    expect(reminders.slice(0, 2)).toEqual([undefined, "reminded"]);
+    const failures = parsed.flatMap((e) =>
+      e.type === "recognition_trial" && e.trial.state === "done" ? [e.trial.refine_failure] : [],
+    );
+    expect(failures).toContain("closed");
+    const reminder = commands.find((c) => c.name === "refine_reminder");
+    expect(argSchemas.refine_reminder.parse(reminder?.args)).toEqual({ reminder: "dismissed" });
+    // docs/dictation.md §15.1: a new install's setup guide, still to open; not written otherwise.
+    const guide = parsed.flatMap((e) => (e.type === "settings" ? [e.setup_guide_pending] : []));
+    expect(guide.slice(0, 2)).toEqual([undefined, true]);
+    const commit = commands.find((c) => c.name === "core_commit");
+    expect(argSchemas.core_commit.parse(commit?.args).command).toEqual({
+      command: "provider_key_set",
+      provider: "groq",
+      kind: "llm",
+      value: "gsk_example_not_a_real_key",
+    });
+    // Its settings go the same way as the fields it changes, never as the whole block.
+    const patch = { command: "settings_patch_engines", patch: { llm_provider: "groq" } };
+    expect(argSchemas.core_commit.parse({ command: patch }).command).toEqual(patch);
+    const whole = { command: "settings_set_engines", engines: defaultEngineSettings() };
+    expect(argSchemas.core_commit.safeParse({ command: whole }).success).toBe(false);
+  });
+
   it("regression: section 19 voice edit fields survive parsing: the edit hotkey and the take kind and the edit record and the four failure codes and the edit registration and the edge purpose", () => {
     const parsed = events.flatMap((raw) => {
       const r = uiEventSchema.safeParse(raw);
@@ -1369,9 +1610,10 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     for (const raw of rawSettings)
       expect(Object.hasOwn(z.record(z.string(), z.unknown()).parse(raw), "edit_hotkey")).toBe(true);
     // `kind` rides on every dictation event (never defaulted) and names every kind (the home take
-    // of docs/dictation.md §36 joined dictation and edit).
+    // of docs/dictation.md §36 joined dictation and edit, the translation and the question of §39
+    // after it).
     const kinds = parsed.flatMap((e) => (e.type === "dictation" ? [e.kind] : []));
-    expect(new Set(kinds)).toEqual(new Set(["dictation", "edit", "home"]));
+    expect(new Set(kinds)).toEqual(new Set(["dictation", "edit", "home", "translate", "ask"]));
     const rawDictation = events.filter(
       (raw) => uiEventSchema.safeParse(raw).data?.type === "dictation",
     );
@@ -1418,7 +1660,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       "edit",
       "dictation",
     ]);
-    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" ? [e] : []));
+    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" && e.capturing !== true ? [e] : []));
     expect(hotkeys.map((h) => h.edit_registered ?? h.edit_error)).toEqual([
       "Ctrl+Alt+E",
       "Ctrl+Alt+E 注册失败：already registered",
@@ -1476,7 +1718,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       ["Ctrl+Alt+H", { url: "http://192.168.1.20:8123", pipeline: "01jdg7xw5q2m9v4k8t3r6n1c0z" }],
       [undefined, {}],
     ]);
-    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" ? [e] : []));
+    const hotkeys = parsed.flatMap((e) => (e.type === "hotkey" && e.capturing !== true ? [e] : []));
     expect(hotkeys.map((h) => h.home_registered ?? h.home_error)).toEqual([
       "Ctrl+Alt+H",
       "Ctrl+Alt+H 与另一个快捷键相同，未生效",
@@ -1624,6 +1866,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       language: "en",
       chinese_script: "as_is",
       prompt: "这是代码评审意见：保留代码标识符原样。",
+      output_language: "en",
     });
     // Unset overrides are absent on the wire (the core skips them), not `null`.
     expect(chat?.overrides).toEqual({ refine_preset: "punctuation" });
@@ -1673,6 +1916,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(overrideKeys).toEqual([
       "chinese_script",
       "language",
+      "output_language",
       "output_mode",
       "prompt",
       "refine_enabled",
@@ -1898,7 +2142,17 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
     const page = historyPageSchema.parse(fixture.page);
     expect([page.entries.length, page.matching, page.total]).toEqual([1, 12, 312]);
     expect(historyEntrySchema.parse(fixture.entry).id).toBe(page.entries[0]?.id);
+    // docs/dictation.md §21.7: a translated take names its language, and teaches nothing.
+    const translated = historyEntrySchema.parse(fixture.translated);
+    expect(translated.output_language).toBe("en");
+    expect(takePolishPairs(translated, [], [])).toEqual([]);
+    expect(takePolishPairs({ ...translated, output_language: undefined }, [], [])).not.toEqual([]);
     expect(historyEntrySchema.nullable().parse(fixture.missing)).toBeNull();
+    // docs/dictation.md §18.12: an icon per application that has one, as an address for an <img>.
+    const icons = appIconsSchema.parse(fixture.app_icons);
+    expect(Object.keys(icons)).toEqual(["code", "org.mozilla.firefox", "slack"]);
+    // The system has not answered for the third one yet.
+    expect(icons["slack"]).toBeNull();
     const stats = historyStatsSchema.parse(fixture.stats);
     expect(stats.buckets.map((b) => b.count)).toEqual([0, 2]);
     expect(stats.total).toEqual({
@@ -1936,6 +2190,7 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
         await backend.historyQuery({
           sinceMs: 5,
           failed: true,
+          kind: "translate",
           query: "会议",
           limit: 100,
         })
@@ -1947,7 +2202,7 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
     expect(calls).toStrictEqual([
       {
         command: "history_query",
-        args: { sinceMs: 5, failed: true, query: "会议", limit: 100 },
+        args: { sinceMs: 5, failed: true, kind: "translate", query: "会议", limit: 100 },
       },
       {
         command: "history_entry",

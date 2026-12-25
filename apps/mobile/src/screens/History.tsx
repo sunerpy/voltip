@@ -1,8 +1,11 @@
 import {
-  HISTORY_FILTERS,
   type HistoryBucket,
   type HistoryFilter,
+  HISTORY_FILTERS,
+  OWN_PHONE_HISTORY_FILTERS,
   durationParts,
+  emptyFilterHint,
+  entryPreview,
   formatCount,
   groupByDay,
   historyFilterLabel,
@@ -17,6 +20,7 @@ import {
   EmptyState,
   Icon,
   Input,
+  KindBadge,
   Segmented,
   Select,
   useDebounced,
@@ -41,14 +45,14 @@ function SavedTime({ ms }: { ms: number }) {
   const [before = "", after = ""] = t("home.tiles.saved", { time: "\u0000" }).split("\u0000");
   return (
     <span className="whitespace-nowrap text-fg">
-      {before.trim() && <span className="mr-1 text-[11px] text-fg-muted">{before.trim()}</span>}
+      {before.trim() && <span className="mr-1 text-caption text-fg-muted">{before.trim()}</span>}
       {durationParts(ms, locale).map((part, i) => (
         <span key={part.unit} className={i > 0 ? "ml-1.5" : undefined}>
-          <span className="mono text-[16px]">{part.value}</span>
-          <span className="ml-1 text-[11px] text-fg-muted">{part.unit}</span>
+          <span className="mono text-section">{part.value}</span>
+          <span className="ml-1 text-caption text-fg-muted">{part.unit}</span>
         </span>
       ))}
-      {after.trim() && <span className="ml-1 text-[11px] text-fg-muted">{after.trim()}</span>}
+      {after.trim() && <span className="ml-1 text-caption text-fg-muted">{after.trim()}</span>}
     </span>
   );
 }
@@ -60,8 +64,8 @@ function Tile({ id, label, bucket }: { id: string; label: string; bucket: Histor
   return (
     <Card padding="sm" className="flex flex-col gap-1" data-testid={`phone-history-stat-${id}`}>
       <span className="flex items-baseline justify-between gap-2">
-        <span className="text-[11px] text-fg-subtle">{label}</span>
-        <span className="truncate text-[11px] text-fg-muted">
+        <span className="text-caption text-fg-subtle">{label}</span>
+        <span className="truncate text-caption text-fg-muted">
           {t("home.session.count", { n: formatCount(bucket.count) })}
         </span>
       </span>
@@ -95,7 +99,11 @@ export function History() {
   const now = useNow() * 1000;
   const stats = useHomeStats(now);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<HistoryFilter>("all");
+  const [chosen, setFilter] = useState<HistoryFilter>("all");
+  // docs/dictation.md §39: translations and questions are the computer's takes; a filter chosen
+  // there does not follow back to this phone's own.
+  const filters = desktop === undefined ? OWN_PHONE_HISTORY_FILTERS : HISTORY_FILTERS;
+  const filter = filters.includes(chosen) ? chosen : "all";
   const search = useDebounced(query, SEARCH_DEBOUNCE_MS);
   const list = useHistoryList(filter, search, now, desktop);
   const groups = useMemo(() => groupByDay(list.entries, now, locale), [list.entries, now, locale]);
@@ -132,7 +140,7 @@ export function History() {
           </div>
           <button
             type="button"
-            className="flex min-h-11 items-center gap-2 rounded-6 px-1 text-left text-[12px] leading-4 text-fg-muted transition-colors active:text-fg"
+            className="flex min-h-11 items-center gap-2 rounded-control px-1 text-left text-aux leading-normal text-fg-muted transition-colors active:text-fg"
             data-testid="phone-history-retention"
             onClick={() => {
               shell.go("historySettings");
@@ -147,7 +155,7 @@ export function History() {
         </div>
       ) : (
         <p
-          className="px-1 text-[12px] leading-5 text-fg-muted"
+          className="px-1 text-aux leading-normal text-fg-muted"
           data-testid="phone-history-mirror-state"
           data-state={copy.state}>
           {mirrorStateText(copy, Math.floor(now / 1000), locale)}
@@ -168,7 +176,7 @@ export function History() {
         <Select
           aria-label={t("history.filter.label")}
           value={filter}
-          options={HISTORY_FILTERS.map((f) => ({ value: f, label: filterLabel(f) }))}
+          options={filters.map((f) => ({ value: f, label: filterLabel(f) }))}
           onChange={setFilter}
         />
       </div>
@@ -194,7 +202,7 @@ export function History() {
               search ? (
                 <Button
                   variant="text"
-                  className="h-11 text-[14px]"
+                  className="h-11 text-body"
                   onClick={() => {
                     setQuery("");
                   }}>
@@ -206,16 +214,16 @@ export function History() {
               ? t("history.empty.noMatchBody", { n: formatCount(total) })
               : filter === "starred" && copy === undefined
                 ? t("mobile.history.starHint")
-                : t("history.empty.rangeHint")}
+                : emptyFilterHint(filter, t)}
           </EmptyState>
         </Card>
       )}
       <ul className="flex flex-col gap-4" aria-label={t("history.log")}>
         {groups.map((group) => (
           <li key={group.day} className="flex flex-col gap-2">
-            <div className="flex items-center justify-between px-1 text-[12px] text-fg-muted">
+            <div className="flex items-center justify-between px-1 text-aux text-fg-muted">
               <span>{group.day}</span>
-              <span className="mono text-[11px]">{group.items.length}</span>
+              <span className="mono text-caption">{group.items.length}</span>
             </div>
             <Card padding="none" className="overflow-hidden">
               <ul className="flex flex-col divide-y divide-border">
@@ -232,14 +240,15 @@ export function History() {
                           else shell.go("mirrorEntry", mirrorEntryParam(desktop, entry.id));
                         }}>
                         <span
-                          className="line-clamp-2 text-[14px] leading-[22px] break-words text-fg"
+                          className="line-clamp-2 text-body leading-[22px] break-words text-fg"
                           data-user-text>
-                          {entry.text.trim().length > 0 ? entry.text : entry.raw_text}
+                          {entry.text.trim().length > 0 ? entryPreview(entry) : entry.raw_text}
                         </span>
-                        <span className="flex min-w-0 items-center gap-2 text-[12px] text-fg-muted">
-                          <span className="mono shrink-0 text-[11px] text-fg-subtle">
+                        <span className="flex min-w-0 items-center gap-2 text-aux text-fg-muted">
+                          <span className="mono shrink-0 text-caption text-fg-subtle">
                             {shortClockLabel(entry.at_ms)}
                           </span>
+                          <KindBadge kind={entry.kind} testId="phone-history-kind" />
                           <span className="shrink-0">{outcome.text}</span>
                           {entry.origin !== undefined && (
                             <span
@@ -279,7 +288,7 @@ export function History() {
           <Button className={TOUCH} onClick={list.loadMore}>
             {t("history.loadMore")}
           </Button>
-          <span className="mono text-[11px] text-fg-subtle">
+          <span className="mono text-caption text-fg-subtle">
             {t("history.loaded", {
               shown: formatCount(list.entries.length),
               n: formatCount(list.matching),

@@ -978,10 +978,12 @@ def load_results(path: Path) -> dict:
     return results
 
 
-def by_unit(records: dict) -> dict[str, list[dict]]:
+def by_unit(records: dict, now: dict) -> dict[str, list[dict]]:
+    """The records by the unit their sample belongs to in `now`: a sample keeps its id when the preset it
+    was written for is merged into another."""
     out: dict[str, list[dict]] = {}
-    for record in records.values():
-        out.setdefault(record["unit"], []).append(record)
+    for sid, record in records.items():
+        out.setdefault(now[sid]["unit"], []).append(record)
     return out
 
 
@@ -991,8 +993,8 @@ def compare(before: dict, after: dict, units: list[str], key: str) -> dict:
     rows, total_before, total_after = [], Tally(), Tally()
     b_records, a_records = before["models"].get(key, {}), after["models"].get(key, {})
     both = set(b_records) & set(a_records)
-    b_units = by_unit({sid: r for sid, r in b_records.items() if sid in both})
-    a_units = by_unit({sid: r for sid, r in a_records.items() if sid in both})
+    b_units = by_unit({sid: r for sid, r in b_records.items() if sid in both}, a_records)
+    a_units = by_unit({sid: r for sid, r in a_records.items() if sid in both}, a_records)
     for unit in units:
         tb, ta = tally(b_units.get(unit, [])), tally(a_units.get(unit, []))
         total_before.add(tb)
@@ -1053,7 +1055,7 @@ def render_report(before: dict, after: dict, data: dict, spot: list[dict] | None
             unit = row["unit"]
             label = "合计" if unit is None else f"{names[unit]}（`{unit}`）"
             if unit is None:
-                prompt = f"{len(changed_units(b_digests, a_digests))} 个改写"
+                prompt = f"{len([u for u in changed_units(b_digests, a_digests) if u in units])} 个改写"
             elif unit in b_digests and unit in a_digests:
                 prompt = "未改" if b_digests[unit] == a_digests[unit] else "改写"
             else:

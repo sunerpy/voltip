@@ -1,6 +1,9 @@
 import type {
   AcceptOutcome,
   OverlayDragPhase,
+  OverlayArea,
+  OverlayExtent,
+  AppIcons,
   AppRef,
   ArgsOf,
   BackupExportOutcome,
@@ -21,6 +24,7 @@ import type {
   BuiltinSceneTerms,
   FeedbackDraft,
   FeedbackInfo,
+  FeedbackLog,
   FeedbackReceipt,
   HistoryEntry,
   HistoryHits,
@@ -121,6 +125,9 @@ export interface Backend {
   /** Start the native input level meter on `deviceId` (default device when `undefined`). Frames
    *  stream at ≈ 30 Hz through a Tauri `Channel`; the returned function stops the meter. */
   meter(deviceId: string | undefined, onFrame: FrameListener): Promise<Unsubscribe>;
+  /** The levels of the takes themselves (docs/dictation.md §22): what the recorder hears while one
+   *  records, from whichever source it records, and nothing between takes. It opens no microphone. */
+  takeLevels(onFrame: FrameListener): Promise<Unsubscribe>;
   /** The updater's current status (`update_status`); the same value `UiState.update` carries. */
   updateStatus(): Promise<UpdateStatus>;
   /** `text` through the personal dictionary and the replacement rules exactly as a take would run
@@ -161,6 +168,11 @@ export interface Backend {
   /** The applications the history saw, newest first, one per id (`recent_apps`,
    *  docs/dictation.md §18.6): what the scene editor offers to pick from. */
   recentApps(): Promise<AppRef[]>;
+  /** The icons of the applications `ids`, by id, for the ones the history names that have one
+   *  (`app_icons`, docs/dictation.md §18.12): at most `MAX_APP_ICON_IDS` of them, at once when one
+   *  of them is kept, else within a second and a half. `null` for one still on its way, which a
+   *  later answer has. The desktop's only. */
+  appIcons(ids: readonly string[]): Promise<AppIcons>;
   /** A page of the history, filtered, searched and paged by the core (`history_query`,
    *  docs/dictation.md §4.4). Rejects when `limit` is outside 1–`HISTORY_QUERY_LIMIT`. */
   historyQuery(args: HistoryQueryArgs): Promise<HistoryPage>;
@@ -194,6 +206,9 @@ export interface Backend {
   /** The result card's 粘贴 (`overlay_paste`, §28): `text` into the window in front of Voltip, or
    *  copied; resolves with what became of it, as `pasteText` does. */
   overlayPaste(text: string): Promise<PasteOutcome>;
+  /** The answer card's 插入 (`ask_insert`, docs/dictation.md §39.3): the answer on screen, the way
+   *  `overlayPaste` goes; `failed { invalid }` when none is on screen any more. */
+  askInsert(): Promise<PasteOutcome>;
   /** One message of a drag of the pill (`overlay_drag`, docs/dictation.md §38): the shell reads the
    *  cursor and moves the pill's window; `end` saves where it was let go. `pressed`, at the start:
    *  where on the pill's page the pointer was pressed, from its top-left, in device pixels. */
@@ -206,12 +221,18 @@ export interface Backend {
   /** Whether the pill can be dragged in this session (`overlay_movable`, §38): on Windows and X11,
    *  not on macOS, a pure Wayland session or the phone. */
   overlayMovable(): Promise<boolean>;
+  /** The pill's page needs a window `height` CSS pixels tall (`overlay_resize`, §39.10). Resolves
+   *  with what the window has from now on, or will have once the pill shows: less than asked for
+   *  where the screen has no more room, and what it had while the pill is being dragged. `areas`:
+   *  the parts of the page that take clicks from now on; left out, they stay what they were, which
+   *  is the whole window until the page has said it once. */
+  overlayResize(height: number, areas?: readonly OverlayArea[]): Promise<OverlayExtent>;
   /** The result card's 打开历史 (`open_history`, §28): the main window comes up on the history page. */
   openHistory(): Promise<void>;
   /** The learn notice's 查看 (`open_suggestions`, docs/dictation.md §35): the main window comes up
    *  on the dictionary's learning suggestions. */
   openSuggestions(): Promise<void>;
-  /** The learn notice's 打开设置 (`open_privacy`, §35): the main window comes up on 设置 › 隐私. */
+  /** The learn notice's 打开设置 (`open_privacy`, §35): the main window comes up on 设置 › 隐私与数据. */
   openPrivacy(): Promise<void>;
   /** Whether 设置 opens in a window of its own (`settings_window_supported`, docs/frontend.md
    *  §4): on Windows and Linux, not on macOS, in the browser preview or on the phone. */
@@ -223,8 +244,14 @@ export interface Backend {
    *  answers the group asked for while the page was loading (`null` when none). */
   settingsWindowReady(): Promise<string | null>;
   /** The main window comes up on `path` (`main_window_navigate`): a page the settings window hands
-   *  over, such as 反馈 from 设置 › 关于. */
+   *  over, such as 反馈 from 设置 › 关于与更新. */
   openInMain(path: string): Promise<void>;
+  /** Open a link the user clicked in an answer (docs/dictation.md §39.3) in the system's browser
+   *  (`link_open`): http and https only, the shell refuses anything else. */
+  openLink(url: string): Promise<void>;
+  /** A part of a page could not be drawn and something simpler stands in its place
+   *  (`page_error`, docs/frontend.md §4): `message` goes into the app's log. */
+  pageError(message: string): Promise<void>;
   /** Open the vendor's API-key page (`site`'s, for a vendor with several, docs/dictation.md
    *  §3.2), with `page: "quota"` its page of free quota and usage, or with `page: "setup"` the page
    *  where its service is activated (§3.16), in the browser (`provider_console_open`); the shell
@@ -255,6 +282,10 @@ export interface Backend {
   /** What a 反馈 report would carry and whether this build can send it (`feedback_diagnostics`,
    *  docs/feedback.md); `locale` is the language the webview resolved. */
   feedbackDiagnostics(locale: string): Promise<FeedbackInfo>;
+  /** The end of the app's log as the next report would carry it (`feedback_log`, docs/feedback.md
+   *  「运行日志」): the shell keeps what it answered, and a report with `log` sends exactly that.
+   *  `null` while nothing was logged. */
+  feedbackLog(): Promise<FeedbackLog | null>;
   /** Post a report (`feedback_submit`); rejects with a `FeedbackError` wire name. */
   feedbackSubmit(draft: FeedbackDraft): Promise<FeedbackReceipt>;
   /** Stage a screenshot or a screen recording for the next report (`feedback_attachment_add`);
@@ -264,6 +295,9 @@ export interface Backend {
   feedbackAttachmentRemove(id: string): Promise<void>;
   /** Drop every staged file (`feedback_attachments_clear`). */
   feedbackAttachmentsClear(): Promise<void>;
+  /** Show the log (`logs_open`): its folder in the file manager, or on a phone the share sheet
+   *  with the log as a file. */
+  logsOpen(): Promise<void>;
   /** The phone's clipboard text (`phone_clipboard_read`, docs/dictation.md §20.6), `null` when it
    *  holds none; rejects on a shell that has no phone clipboard. */
   phoneClipboardRead(): Promise<string | null>;

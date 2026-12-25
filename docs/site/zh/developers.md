@@ -8,7 +8,7 @@ Voltip 基于 [GNU Affero 通用公共许可证 3.0 或更高版本](https://git
 
 ## 构成
 
-- 一个 Rust workspace 承担全部原生能力：全局快捷键、音频、本地与云端识别、AI 润色、文字插入、配对，以及与手机之间的加密连接。
+- 一个 Rust workspace 承担全部原生能力：全局快捷键、音频、本地与云端识别、AI 润色、文字写入、配对，以及与手机之间的加密连接。
 - 桌面端和 Android 端是两个 Tauri 2 应用，共用 React 界面组件。界面只负责显示状态和发送命令。
 - 本地识别使用 transcribe.cpp 运行 Qwen3-ASR，使用 sherpa-onnx 运行 SenseVoice、Paraformer 和实时识别模型。
 
@@ -45,7 +45,7 @@ VOLTIP_ALLOW_NO_BUILTIN_ENGINES=1 make windows-x64   # 在 Linux 上交叉构建
 | 文档 | 内容 |
 | --- | --- |
 | [架构](/zh/dev/architecture) | Rust 核心、两个 Tauri 应用，以及它们之间的通信方式 |
-| [听写流水线](/zh/dev/dictation) | 录音、识别、模型、快捷键和文字插入 |
+| [听写流水线](/zh/dev/dictation) | 录音、识别、模型、快捷键和文字写入 |
 | [界面与 IPC 契约](/zh/dev/frontend) | 前端界面，以及它与 Rust 之间交换的消息 |
 | [配对](/zh/dev/pairing) | 配对、重连和连接自检 |
 | [线协议](/zh/dev/protocol) | 设备之间的消息格式 |

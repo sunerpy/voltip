@@ -42,23 +42,26 @@ export function ModelsLocation() {
   };
   return (
     <div
-      className="flex flex-col gap-2 rounded-6 border border-border px-3 py-2.5"
+      className="flex flex-col gap-2 rounded-control border border-border px-3 py-2.5"
+      data-setting="models_location"
       data-testid="models-location">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-center gap-2">
-            <span className="text-[13px] font-medium text-fg">{t("model.location.title")}</span>
+            <span className="text-body font-medium text-fg">{t("model.location.title")}</span>
             <Badge tone={location.custom ? "accent" : "neutral"}>
               {location.custom ? t("model.location.custom") : t("model.location.default")}
             </Badge>
           </div>
           <span
-            className="mono text-[12px] break-all text-fg-muted select-text"
+            className="mono text-aux break-all text-fg-muted select-text"
             title={location.dir}
             data-testid="models-location-dir">
             {location.dir}
           </span>
-          <span className="text-[11px] leading-4 text-fg-subtle">{t("model.location.help")}</span>
+          <span className="text-caption leading-normal text-fg-subtle">
+            {t("model.location.help")}
+          </span>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <Button
@@ -94,7 +97,7 @@ export function ModelsLocation() {
       </div>
       {moving !== null && <MoveProgress location={location} />}
       {moving === null && downloading && (
-        <span className="text-[12px] text-fg-muted">{t("model.location.busyDownloading")}</span>
+        <span className="text-aux text-fg-muted">{t("model.location.busyDownloading")}</span>
       )}
       {moving === null && location.last !== null && <MoveOutcome outcome={location.last} />}
     </div>
@@ -118,7 +121,7 @@ function MoveProgress({ location }: { location: ModelsLocationView }) {
         <Progress indeterminate size={6} label={label} />
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="mono min-w-0 truncate text-[11px] text-fg-subtle" title={moving.to}>
+        <span className="mono min-w-0 truncate text-caption text-fg-subtle" title={moving.to}>
           {label}
           {counted &&
             ` · ${t("model.location.progress", {
@@ -166,7 +169,7 @@ function MoveOutcome({ outcome }: { outcome: ModelsMoveOutcome }) {
       data-testid="models-location-outcome"
       data-outcome={outcome.kind}
       className={cx(
-        "flex items-start gap-1.5 text-[12px] leading-[18px] break-words",
+        "flex items-start gap-1.5 text-aux leading-normal break-words",
         tone === "ok" && "text-ok",
         tone === "warning" && "text-warning",
         tone === "danger" && "text-danger",

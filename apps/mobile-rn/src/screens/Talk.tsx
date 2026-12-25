@@ -13,6 +13,8 @@ import { useUiState } from "../backend/BackendProvider";
 import { useI18n, useT } from "../backend/i18n";
 import { ConnectivityCheck, DeviceCard, RefineNotice } from "../features/Devices";
 import { PhoneMic } from "../features/PhoneMic";
+import { PolishClosing } from "../features/PolishClosing";
+import { BuiltinPolishCard } from "../features/PolishSetup";
 import { RecentResults } from "../features/RecentResults";
 import { SendText } from "../features/SendText";
 import { useRootNavigation } from "../routes";
@@ -109,6 +111,7 @@ function Welcome() {
       title={<TalkTitle tone="idle" line={t("mobile.welcome.status")} />}>
       <Lede>{t("mobile.welcome.intro")}</Lede>
       <PhoneMic desktops={[]} />
+      <BuiltinPolishCard />
       <RefineNotice />
       <RecentResults />
       <Section title={t("mobile.welcome.pairing")} padded>
@@ -159,6 +162,7 @@ function Paired() {
         />
       }>
       <PhoneMic desktops={devices} />
+      <BuiltinPolishCard />
       <RefineNotice />
       <RecentResults />
       {devices.length === 0 ? (
@@ -192,5 +196,10 @@ function Paired() {
 export function Talk() {
   const { devices } = useUiState();
   useBackToLeave();
-  return devices.length > 0 ? <Paired /> : <Welcome />;
+  return (
+    <>
+      {devices.length > 0 ? <Paired /> : <Welcome />}
+      <PolishClosing />
+    </>
+  );
 }

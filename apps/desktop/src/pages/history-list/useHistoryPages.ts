@@ -1,9 +1,9 @@
 import {
   type Backend,
   type HistoryEntry,
-  type HistoryFilter,
+  type HistoryChoice,
   type HistoryQueryArgs,
-  historyQueryArgs,
+  historyChoiceArgs,
   startOfDay,
 } from "@voltip/shared";
 import { useBackend, useUiState } from "@voltip/ui";
@@ -58,7 +58,7 @@ async function loadPage(
  *  while new entries push the rows down by one; a page that has no entries left gives way to the
  *  last one. The phone keeps `useHistoryList`, which loads more as it scrolls. */
 export function useHistoryPages(
-  filter: HistoryFilter,
+  { range, show }: HistoryChoice,
   search: string,
   now: number,
   size: number,
@@ -67,7 +67,10 @@ export function useHistoryPages(
   // A new array on every history event: the reload signal.
   const { history_recent: revision } = useUiState();
   const day = startOfDay(now);
-  const args = useMemo(() => historyQueryArgs(filter, search, day), [filter, search, day]);
+  const args = useMemo(
+    () => historyChoiceArgs({ range, show }, search, day),
+    [range, show, search, day],
+  );
   // The list by value: the clock passing midnight gives `args` a new identity, not 全部 a new list.
   const list = `${JSON.stringify(args)}|${size}`;
   const [asked, setAsked] = useState({ list, page: 1 });

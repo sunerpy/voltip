@@ -16,6 +16,7 @@ pub(crate) struct Native {
     pub copy_last: Text,
     pub settings: Text,
     pub check_update: Text,
+    pub feedback: Text,
     pub quit: Text,
     pub polish: Text,
     pub polish_toggle: Text,

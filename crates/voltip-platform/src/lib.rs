@@ -16,11 +16,16 @@
 //!   wire) and the microphone `ConsentStore` key priority.
 //! - [`linux`]: WebKitGTK's DMA-BUF renderer, turned off before the first window on a Wayland
 //!   session with an NVIDIA GPU (docs/dictation.md §14.8, issue #228).
+//! - [`main_window`]: closing the main window into the tray and opening it again, whatever minimised,
+//!   hid or moved it in between (docs/dictation.md §15.4).
 //! - [`tray`]: the three-state tray glyph, rendered to RGBA so no icon asset is needed.
 //! - [`foreground`]: the focused application's raw facts (Windows image path, X11 `WM_CLASS`,
 //!   macOS bundle id) → the normalised app id scenes match on (docs/dictation.md §18).
 //! - [`solo_key`]: the lone-key trigger (docs/dictation.md §13.1): the keys each platform offers,
-//!   the codes its input hook reports them with, and raw input → press / release / chorded.
+//!   the codes its input hook reports them with, raw input → press / joined / release / chorded,
+//!   and whether the keyboard layout types with the right Alt key.
+//! - [`key_recorder`]: what the settings page's recorder heard (docs/dictation.md §39.9): a lone
+//!   key, a lone key with a second one, or a chord.
 //! - [`held_key`]: the key a hold-to-talk take is held with and the codes each platform's
 //!   key-state query takes for it (docs/dictation.md §29).
 //! - [`keychain`]: the notice shown when the system keychain is unavailable at startup, per
@@ -35,16 +40,18 @@
 pub mod foreground;
 pub mod held_key;
 pub mod insert_check;
+pub mod key_recorder;
 pub mod keychain;
 pub mod linux;
 pub mod locale;
 pub mod macos;
+pub mod main_window;
 pub mod permissions;
 pub mod solo_key;
 pub mod tray;
 pub mod windows;
 
-pub use permissions::{Permission, PermissionReport, PermissionState, PollPlan, PollStep, Poller, onboarding_gate};
+pub use permissions::{Permission, PermissionReport, PermissionState, PollPlan, PollStep, Poller, av_refused, onboarding_gate};
 pub use windows::{InjectDecision, InjectPreflight, IntegrityLevel};
 
 /// The operating system this binary was compiled for, as the wire names it.

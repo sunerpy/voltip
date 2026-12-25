@@ -1,13 +1,13 @@
-// 预设 on the phone's AI 模型 page (docs/dictation.md §21): the built-in presets to use or copy, the
-// custom ones to use, edit or delete after asking, and the editor's checks and 试运行.
+// 设置 › AI 与模型 › 预设 on the phone (docs/dictation.md §21): the built-in presets to use or copy,
+// the custom ones to use, edit or delete after asking, and the editor's checks and 试运行.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { MockBackend } from "@voltip/shared/mock";
 
-import { hold, openTab, renderApp } from "../test/render";
+import { hold, openSettingsRow, openTab, renderApp } from "../test/render";
 
 async function openPresets() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-ai"));
+  await openSettingsRow("settings-presets");
   return screen.findByTestId("presets-section");
 }
 
@@ -17,21 +17,21 @@ async function seed(backend: MockBackend, name: string, prompt: string) {
   });
 }
 
-describe("预设 on the AI 模型 page", () => {
+describe("设置 › AI 与模型 › 预设", () => {
   it("uses a built-in preset, and copies one into the editor to save as a custom preset", async () => {
     const { backend } = await renderApp();
     const section = await openPresets();
     expect(within(section).getByTestId("presets-current")).toHaveTextContent("当前：校对");
     expect(within(section).getByTestId("presets-empty")).toBeOnTheScreen();
-    await fireEvent.press(within(section).getByTestId("preset-chat"));
+    await fireEvent.press(within(section).getByTestId("preset-formal"));
     await waitFor(() => {
-      expect(backend.peek().settings.engines.refine_preset).toBe("chat");
+      expect(backend.peek().settings.engines.refine_preset).toBe("formal");
     });
-    expect(within(section).getByTestId("presets-current")).toHaveTextContent("当前：口语聊天");
-    expect(within(section).getByTestId("preset-chat")).toHaveTextContent(/口语聊天\s+使用中/);
+    expect(within(section).getByTestId("presets-current")).toHaveTextContent("当前：书面语");
+    expect(within(section).getByTestId("preset-formal")).toHaveTextContent(/书面语\s+使用中/);
     // Choosing the preset in use again asks nothing of the core.
     const invoke = jest.spyOn(backend, "invoke");
-    await fireEvent.press(within(section).getByTestId("preset-chat"));
+    await fireEvent.press(within(section).getByTestId("preset-formal"));
     expect(invoke).not.toHaveBeenCalled();
     invoke.mockRestore();
     await fireEvent.press(within(section).getByLabelText("复制为自定义 · 书面语"));
@@ -42,6 +42,27 @@ describe("预设 on the AI 模型 page", () => {
     expect(await screen.findByText("已保存预设 · 书面语（副本）")).toBeOnTheScreen();
     expect(backend.peek().presets.map((p) => p.name)).toEqual(["书面语（副本）"]);
     expect(within(section).queryByTestId("presets-empty")).toBeNull();
+  });
+
+  it("a built-in preset no longer offered stays while it is in use, says so, and goes once another is chosen", async () => {
+    const { backend } = await renderApp();
+    await act(async () => {
+      await backend.invoke("settings_set_engines", {
+        engines: { ...backend.peek().settings.engines, refine_preset: "chat" },
+      });
+    });
+    const section = await openPresets();
+    expect(within(section).getByTestId("presets-current")).toHaveTextContent("当前：口语聊天");
+    expect(within(section).getByTestId("preset-chat")).toHaveTextContent(
+      /此预设已不在列表中提供，改选其他预设后不再显示/,
+    );
+    expect(within(section).getByLabelText("复制为自定义 · 口语聊天")).toBeOnTheScreen();
+    expect(within(section).queryByTestId("preset-translate")).toBeNull();
+    await fireEvent.press(within(section).getByTestId("preset-notes"));
+    await waitFor(() => {
+      expect(within(section).queryByTestId("preset-chat")).toBeNull();
+    });
+    expect(backend.peek().settings.engines.refine_preset).toBe("notes");
   });
 
   it("creates, edits and deletes a custom preset, with the editor's checks", async () => {
@@ -151,7 +172,11 @@ describe("预设 on the AI 模型 page", () => {
     );
     await fireEvent.press(within(section).getByTestId("presets-add"));
     const editor = await screen.findByTestId("preset-editor");
-    expect(within(editor).getByText("尚未配置 AI 润色服务，无法试运行。")).toBeOnTheScreen();
+    expect(
+      within(editor).getByText(
+        "尚未配置 AI 服务，无法试运行。请在「设置 › AI 与模型」的「润色与问答模型」页添加并设为当前。",
+      ),
+    ).toBeOnTheScreen();
     expect(within(editor).getByTestId("preset-try")).toBeDisabled();
   });
 

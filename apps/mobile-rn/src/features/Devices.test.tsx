@@ -60,13 +60,13 @@ describe("a paired computer's card", () => {
     });
     expect(
       await card.findByText(
-        "这台电脑出示了不同的身份密钥（99:88:77），未自动信任；如果重装了系统，请忘记后重新配对。",
+        "这台电脑出示了不同的身份密钥（99:88:77），未自动信任；如果重装了系统，请解除配对后重新配对。",
       ),
     ).toBeOnTheScreen();
-    await fireEvent.press(card.getByLabelText("忘记 Studio"));
-    expect(await screen.findByText("忘记「Studio」？")).toBeOnTheScreen();
+    await fireEvent.press(card.getByLabelText("与 Studio 解除配对"));
+    expect(await screen.findByText("与「Studio」解除配对？")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("shell-confirm"));
-    expect(await screen.findByText("已忘记 Studio")).toBeOnTheScreen();
+    expect(await screen.findByText("已与 Studio 解除配对")).toBeOnTheScreen();
     await waitFor(() => {
       expect(screen.queryByTestId("device-card")).toBeNull();
     });
@@ -120,7 +120,7 @@ describe("连接自检", () => {
 });
 
 describe("the built-in polish service's notice", () => {
-  it("says the service is busy or out of quota, opens AI 模型, and closes for a day", async () => {
+  it("says the service is busy or out of quota, opens 润色与问答模型, and closes for a day", async () => {
     const { backend } = await renderApp({ mock: { devices: [computer("online")] } });
     await screen.findByTestId("device-card");
     expect(screen.queryByTestId("refine-notice")).toBeNull();
@@ -143,7 +143,7 @@ describe("the built-in polish service's notice", () => {
       await Promise.resolve();
     });
     await fireEvent.press(
-      within(await screen.findByTestId("refine-notice")).getByText("打开 AI 模型"),
+      within(await screen.findByTestId("refine-notice")).getByText("打开 AI 与模型"),
     );
     expect(await screen.findByTestId("phone-ai")).toBeOnTheScreen();
   });

@@ -3,6 +3,7 @@ import {
   HISTORY_LIMIT,
   type HistoryEntry,
   type TakeTiming,
+  defaultEngineSettings,
   formatCount,
 } from "@voltip/shared";
 import {
@@ -51,7 +52,16 @@ describe("History page keys and retention", () => {
     });
   });
 
-  it("regression: the banner follows 隐私与历史 (kept count, recording off) and links to it", async () => {
+  it("regression: the banner's text keeps a line's width and sends its buttons to the next one", async () => {
+    // At 字号 18 in a 960 px window it was squeezed to one or two characters a line, eleven lines.
+    renderApp({ path: "/history", mock: liveClock() });
+    const text = (await screen.findByTestId("history-banner-title")).parentElement;
+    expect(text).toHaveClass("grow", "basis-60");
+    expect(text).not.toHaveClass("flex-1");
+    expect(text?.parentElement).toHaveClass("flex-wrap");
+  });
+
+  it("regression: the banner follows 隐私与数据 (kept count, recording off) and links to it", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/history", mock: liveClock() });
     await screen.findByTestId("page-history");
@@ -70,7 +80,7 @@ describe("History page keys and retention", () => {
     );
     await user.click(screen.getByRole("button", { name: "保留设置" }));
     expect(
-      await screen.findByRole("heading", { name: "隐私与历史", level: 2 }),
+      await screen.findByRole("heading", { name: "隐私与数据", level: 2 }),
     ).toBeInTheDocument();
   });
 
@@ -153,8 +163,26 @@ describe("History page keys and retention", () => {
     expect(await screen.findByText("已粘贴到上一个窗口")).toBeInTheDocument();
     await user.click(within(secondRow).getByRole("button", { name: "复制这条结果" }));
     expect(writeText).toHaveBeenCalledWith(second.text);
-    // The selection stayed on the newest row.
+    // The selection stayed on the newest row, which alone has the chosen row's tint.
+    const chosen = within(log)
+      .getAllByTestId("history-row")
+      .filter((row) => row.classList.contains("row-selected"));
+    expect(chosen.map((row) => row.dataset.entryId)).toEqual([newest.id]);
     expect(within(log).getByRole("button", { pressed: true })).toHaveTextContent(newest.text);
+  });
+
+  // In English in a 1280 px window the Del cap went to a second line, away from Delete.
+  it("regression: an action of the detail and its key cap wrap as one", async () => {
+    renderApp({ path: "/history", mock: liveClock() });
+    const actions = within(await screen.findByTestId("history-detail-actions"));
+    for (const [name, cap] of [
+      ["复制", "Ctrl"],
+      ["删除", "Del"],
+    ] as const) {
+      const pair = actions.getByRole("button", { name }).parentElement;
+      expect(pair).not.toHaveClass("flex-wrap");
+      expect(pair).toContainElement(actions.getByText(cap));
+    }
   });
 
   it("regression: the footer's Ctrl F, Ctrl C and Del are real; they stand down in a field, over a selection and under the settings dialog", async () => {
@@ -226,7 +254,7 @@ describe("History page", () => {
 
   it("regression: the log grows with the window instead of stopping at 360 px, and a row's model, time and result read whole on hover", async () => {
     // User feedback 2026-09-29 (plan 1.6): at 1440 px the 360 px log cut 「Qwen3-ASR-1.7B · 622 ms ·
-    // 已插入 · 粘贴」 to 「Qwen3-ASR-1.7B · 622 ms · 已…」 with the detail pane half empty.
+    // 已写入」 to 「Qwen3-ASR-1.7B · 622 ms · 已…」 with the detail pane half empty.
     renderApp({ path: "/history" });
     const page = await screen.findByTestId("page-history");
     expect(page.querySelector(".grid")?.className).not.toContain("360px");
@@ -262,7 +290,7 @@ describe("History page", () => {
     expect(screen.getByText(/总计 622 ms/)).toBeInTheDocument();
     expect(screen.getByText("Qwen/Qwen3-ASR-1.7B")).toBeInTheDocument();
     expect(screen.getByText("qwen/qwen3.8-27b")).toBeInTheDocument();
-    expect(screen.getAllByText("已插入 · 粘贴").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("已写入").length).toBeGreaterThan(0);
     // No sample chips, no phase talk, no controls that pretend.
     const page = screen.getByTestId("page-history");
     expect(page.textContent).not.toMatch(/第二阶段|示例|sqlite/);
@@ -292,6 +320,30 @@ describe("History page", () => {
     renderApp({ path: "/history", mock: { now: () => now, history: [busy] } });
     await user.click(await screen.findByText(/把重试次数改成三次/, { selector: "li *" }));
     expect(await screen.findByText("未润色 · 服务繁忙")).toBeInTheDocument();
+  });
+
+  it("docs/dictation.md section 21.7: a translated entry names its output language", async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    const base = new MockBackend({ now: () => now }).peek().history_recent[0];
+    if (!base) throw new Error("fixture");
+    const english: HistoryEntry = {
+      ...base,
+      id: "00000000-0000-4000-8000-0000000000c1",
+      at_ms: now - 1_000,
+      raw_text: "我们明天下午三点开会",
+      text: "Let's meet at 3 p.m. tomorrow.",
+      refined: true,
+      output_language: "en",
+      vocabulary: undefined,
+    };
+    renderApp({ path: "/history", mock: { now: () => now, history: [english] } });
+    await user.click(
+      await screen.findByText(/Let's meet at 3 p.m. tomorrow/, { selector: "li *" }),
+    );
+    expect(await screen.findByTestId("history-detail-output-language")).toHaveTextContent(
+      "English · en",
+    );
   });
 
   it("docs/dictation.md section 30.6: the technical details say whether the glossary went to the recogniser", async () => {
@@ -370,7 +422,7 @@ describe("History page", () => {
       "延录 150 ms",
       "识别 640 ms",
       "润色 820 ms",
-      "插入 45 ms",
+      "写入 45 ms",
       "总计 6,100 ms",
     ]) {
       expect(timeline).toHaveTextContent(step);
@@ -404,7 +456,7 @@ describe("History page", () => {
         done_ms: 1_360,
       }),
     ).toEqual({ open: 50, wait: 0, record: 950, tail: 150, asr: 200, insert: 10 });
-    // They came after the release, while 松开后继续录音 kept the microphone open.
+    // They came after the release, while 停止后继续录音 kept the microphone open.
     expect(
       ms({
         pressed_at: 0,
@@ -484,7 +536,7 @@ describe("History page", () => {
     expect(screen.queryByText("润色 — · 未启用")).toBeNull();
     const note = screen.getByTestId("history-refine-note");
     expect(note).toHaveTextContent(
-      "润色服务繁忙，本次使用了识别原文。可以稍后再试，或在「AI 模型」页换一个模型。",
+      "润色服务繁忙，本次使用了识别原文。可以稍后再试，或在「AI 与模型」页换一个模型。",
     );
     // The client's own words in the interface's language, the service's as it sent them (§3.12).
     expect(within(note).getByTestId("history-refine-detail")).toHaveTextContent(
@@ -496,7 +548,95 @@ describe("History page", () => {
 
     await user.click(screen.getByText(/没有配置润色/, { selector: "li *" }));
     expect(await screen.findByText("润色 — · 未配置 AI 服务")).toBeInTheDocument();
-    expect(screen.queryByTestId("history-refine-note")).toBeNull();
+    // No request was made: the note has a reason and no service's words.
+    const skipped = screen.getByTestId("history-refine-note");
+    expect(skipped).toHaveTextContent("未配置 AI 服务，本次使用了识别原文。");
+    expect(within(skipped).queryByTestId("history-refine-detail")).toBeNull();
+  });
+
+  it("docs/dictation.md §3.19: the take that found the built-in polish closed says that, not that a request failed", async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    const base = new MockBackend({ now: () => now }).peek().history_recent[0];
+    if (!base) throw new Error("fixture");
+    const closed: HistoryEntry = {
+      ...base,
+      id: "00000000-0000-4000-8000-0000000000b5",
+      at_ms: now - 1_000,
+      raw_text: "元旦快乐",
+      text: "元旦快乐",
+      refined: false,
+      refine_model: undefined,
+      refine_ms: undefined,
+      refine_failure: "closed",
+      refine_error: "内置 AI 润色已关闭：refine service closed: 内置润色已停止服务",
+      preset: undefined,
+    };
+    renderApp({
+      path: "/history",
+      mock: { now: () => now, history: [closed], builtinRefine: false },
+    });
+    await user.click(await screen.findByText(/元旦快乐/, { selector: "li *" }));
+    expect(await screen.findByText("润色 — · 内置 AI 润色已关闭")).toBeInTheDocument();
+    const note = screen.getByTestId("history-refine-note");
+    expect(note).toHaveTextContent("内置 AI 润色已关闭，本次使用了识别原文。");
+    expect(within(note).getByTestId("history-refine-detail")).toHaveTextContent(
+      "原因：内置 AI 润色已关闭：内置润色已停止服务",
+    );
+    expect(note).not.toHaveTextContent("请求失败");
+    // And where to add a service.
+    expect(within(note).getByRole("button", { name: "配置 AI 服务" })).toBeInTheDocument();
+  });
+
+  it("regression: docs/dictation.md §3.19: a take the closing came during asked nobody, and still says that the built-in polish had closed", async () => {
+    // The real desktop app, the gateway's switch turned on while a take was recorded: the entry has
+    // the kind and no explanation of the service's, and the note was left out.
+    const user = userEvent.setup();
+    const now = Date.now();
+    const base = new MockBackend({ now: () => now }).peek().history_recent[0];
+    if (!base) throw new Error("fixture");
+    const { refine_model: _model, refine_ms: _ms, preset: _preset, ...rest } = base;
+    const closed: HistoryEntry = {
+      ...rest,
+      raw_text: "元旦快乐",
+      text: "元旦快乐",
+      refined: false,
+      refine_failure: "closed",
+    };
+    renderApp({
+      path: "/history",
+      mock: { now: () => now, history: [closed], builtinRefine: false },
+    });
+    await user.click(await screen.findByText(/元旦快乐/, { selector: "li *" }));
+    const note = await screen.findByTestId("history-refine-note");
+    expect(note).toHaveTextContent("内置 AI 润色已关闭，本次使用了识别原文。");
+    expect(within(note).queryByTestId("history-refine-detail")).toBeNull();
+    expect(within(note).getByRole("button", { name: "配置 AI 服务" })).toBeInTheDocument();
+  });
+
+  it("docs/dictation.md §3.19: a take left unpolished for want of an AI service offers to set one up, and 重新润色 once there is one", async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    const base = new MockBackend({ now: () => now }).peek().history_recent[0];
+    if (!base) throw new Error("fixture");
+    const { refine_model: _model, refine_ms: _ms, preset: _preset, ...rest } = base;
+    const take: HistoryEntry = { ...rest, refined: false, refine_failure: "unconfigured" };
+    const backend = new MockBackend({ now: () => now, history: [take], builtinRefine: false });
+    const { container } = renderApp({ path: "/history", backend });
+    const note = await screen.findByTestId("history-refine-note");
+    expect(within(note).queryByRole("button", { name: "重新润色" })).toBeNull();
+    // Once in the detail, however many of its parts need the service.
+    expect(within(container).getAllByRole("button", { name: "配置 AI 服务" })).toHaveLength(1);
+    act(() => {
+      backend.setBuiltinRefine(true);
+    });
+    expect(within(note).queryByRole("button", { name: "配置 AI 服务" })).toBeNull();
+    expect(within(note).getByRole("button", { name: "重新润色" })).toBeInTheDocument();
+    act(() => {
+      backend.setBuiltinRefine(false);
+    });
+    await user.click(within(note).getByRole("button", { name: "配置 AI 服务" }));
+    expect(await screen.findByTestId("polish-service")).toBeInTheDocument();
   });
 
   it("regression: section 20.6 a phone's text and a phone's take are badged with the phone, and a text shows no model or timings", async () => {
@@ -539,6 +679,58 @@ describe("History page", () => {
     expect(within(log).getAllByRole("button")[0]).not.toHaveTextContent(/ms ·/);
   });
 
+  it("regression: the page has one title; the log says how many entries it lists, the detail when the take was, and clearing is not on show", async () => {
+    renderApp({ path: "/history", mock: liveClock() });
+    await screen.findByTestId("entry-text");
+    const page = screen.getByTestId("page-history");
+    const panels = [...page.querySelectorAll("header")];
+    expect(panels).toHaveLength(2);
+    // Each panel has one title and no second one beside it.
+    expect(panels.map((h) => h.firstElementChild?.childElementCount)).toEqual([1, 1]);
+    const titles = panels.map((h) => h.querySelector("[data-panel-title]")?.textContent);
+    expect(titles[0]).toMatch(/^\d+ 条记录$/);
+    expect(titles[1]).toMatch(/^今天 · .+ · \d{2}:\d{2}:\d{2}$/);
+    expect(screen.queryByText("全部清空")).toBeNull();
+  });
+
+  // The page read 「1204 条记录」 over a pager that said 「1,204」.
+  it("regression: thousands of entries are counted with a separator, in the log's title and before they are cleared", async () => {
+    const user = userEvent.setup();
+    const now = Date.now();
+    renderApp({
+      path: "/history",
+      mock: {
+        now: () => now,
+        history: Array.from({ length: 1204 }, (_, i) => ({
+          id: `n${i}`,
+          at_ms: now - i * 60_000,
+          raw_text: `第 ${i} 句`,
+          text: `第 ${i} 句。`,
+          refined: false,
+          asr_model: "whisper-large-v3-turbo",
+          duration_ms: 1000,
+          asr_ms: 100,
+          outcome: { kind: "inserted", via: "paste" },
+          starred: false,
+          mode: "whole_take",
+          kind: "dictation",
+        })),
+      },
+    });
+    const log = await screen.findByTestId("history-log");
+    await waitFor(() => {
+      expect(log.querySelector("[data-panel-title]")).toHaveTextContent(/^1,204 条记录$/);
+    });
+    // The filters are one line: how far back, then what is shown of it, as wide as it needs.
+    const filters = within(log).getByTestId("history-filters");
+    expect(filters).not.toHaveClass("flex-wrap");
+    expect(within(filters).getByRole("combobox", { name: "时间范围" })).toHaveValue("all");
+    expect(within(filters).getByRole("radiogroup", { name: "筛选" })).toHaveClass("w-max");
+    await user.click(screen.getByRole("button", { name: "更多历史操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "全部清空" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("清空 1,204 条历史记录？");
+  });
+
   it("filters by search and range, switches text views with diff, and copies the real text", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(() => Promise.resolve());
@@ -551,18 +743,30 @@ describe("History page", () => {
     // The search goes to the core once the typing pauses (docs/dictation.md §4.4).
     expect(await screen.findByText("没有结果匹配「latencyzzz」")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "清除搜索" }));
-    await user.click(screen.getByRole("radio", { name: "今天" }));
+    const range = screen.getByRole("combobox", { name: "时间范围" });
+    await user.selectOptions(range, "今天");
     await waitFor(() => {
       expect(
         within(screen.getByRole("list", { name: "听写记录" })).getAllByRole("listitem"),
       ).toHaveLength(1 + 2);
     });
-    await user.click(screen.getByRole("radio", { name: "未插入" }));
+    // The span stays while what is shown changes: neither of today's two was left unwritten.
+    await user.click(screen.getByRole("radio", { name: "未写入" }));
+    expect(range).toHaveValue("today");
+    expect(await screen.findByText("今天 · 未写入暂无结果。")).toBeInTheDocument();
+    expect(screen.getByText("可选择其他时间范围。")).toBeInTheDocument();
+    await user.selectOptions(range, "全部时间");
+    await user.click(screen.getByRole("radio", { name: "未写入" }));
     // The clipboard row says so in two words; its reason is only in the entry's note.
     const unsent = screen.getByRole("list", { name: "听写记录" });
-    expect(await within(unsent).findByText(/· 已复制到剪贴板$/)).toBeInTheDocument();
+    expect(await within(unsent).findByText("已复制到剪贴板")).toBeInTheDocument();
+    expect(
+      within(unsent)
+        .getAllByTestId("history-row-meta")
+        .some((meta) => meta.textContent.endsWith("· 已复制到剪贴板")),
+    ).toBe(true);
     expect(within(unsent).queryByText(/目标窗口没有焦点/)).toBeNull();
-    expect(screen.getByText(/失败 · 目标窗口已丢失/)).toBeInTheDocument();
+    expect(screen.getByText(/未写入 · 目标窗口已关闭/)).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "已收藏" }));
     await user.click(await screen.findByText(/返回值类型改成/));
     expect(screen.getByRole("radio", { name: "润色后" })).toBeInTheDocument();
@@ -586,10 +790,10 @@ describe("History page", () => {
     await user.click(screen.getByRole("button", { name: "复制" }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("option string"));
     expect(await screen.findByText(/已复制到剪贴板 · \d+ 字/)).toBeInTheDocument();
-    // An unrefined entry offers 插入文本 instead of 润色后 and its timing bar says so.
+    // An unrefined entry offers 结果 instead of 润色后 and its timing bar says so.
     await user.click(screen.getByRole("radio", { name: "全部" }));
     await user.click(screen.getByText(/attach the latency report/));
-    expect(screen.getByRole("radio", { name: "插入文本" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "结果" })).toBeInTheDocument();
     expect(screen.getByText(/润色 — · 未启用/)).toBeInTheDocument();
     expect(screen.getByText("未润色")).toBeInTheDocument();
     expect(screen.queryByTestId("history-detail-preset")).toBeNull();
@@ -638,7 +842,8 @@ describe("History page", () => {
       await screen.findByText(`${backend.peek().history_total} / ${formatCount(HISTORY_LIMIT)}`),
     ).toBeInTheDocument();
     // Clear everything.
-    await user.click(screen.getByRole("button", { name: "全部清空" }));
+    await user.click(screen.getByRole("button", { name: "更多历史操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "全部清空" }));
     const clear = screen.getByRole("dialog");
     expect(clear).toHaveTextContent("全部历史记录将被清空");
     expect(clear.textContent).not.toMatch(/示例|sqlite/);
@@ -649,8 +854,29 @@ describe("History page", () => {
     expect(screen.getByText("暂无记录。")).toBeInTheDocument();
     expect(screen.getByText(/按住 Ctrl Alt Space 说一句/)).toBeInTheDocument();
     expect(screen.getByText("从左侧选择一条结果")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "全部清空" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "更多历史操作" }));
+    expect(screen.getByRole("menuitem", { name: "全部清空" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /历史记录/ }).textContent).not.toMatch(/\d/);
+  });
+
+  it("regression: the empty list names the key that starts a take now, a lone key included", async () => {
+    renderApp({
+      path: "/history",
+      mock: { history: [], settings: { solo_key: "right_alt" } },
+    });
+    expect(await screen.findByText(/按住 右 Alt 说一句/)).toBeInTheDocument();
+  });
+
+  it("opens on the span the home statistics lead to, with everything in it", async () => {
+    renderApp({ path: "/history?filter=last7", mock: liveClock() });
+    await screen.findByTestId("history-log");
+    expect(screen.getByRole("combobox", { name: "时间范围" })).toHaveValue("last7");
+    expect(screen.getByRole("radio", { name: "全部" })).toHaveAttribute("aria-checked", "true");
+    expect(
+      within(screen.getByRole("combobox", { name: "时间范围" }))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["全部时间", "今天", "本周", "本月", "最近 7 天", "最近 30 天"]);
   });
 
   it("opens with a home tile filter or a selected entry id, and says when a range is empty", async () => {
@@ -691,7 +917,7 @@ describe("History page", () => {
     expect(screen.getAllByText("在任意一条上点 ★ 收藏。").length).toBeGreaterThan(0);
     await user.click(screen.getAllByRole("radio", { name: "全部" }).at(-1) as HTMLElement);
     expect(screen.getAllByText("未记录耗时").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("已插入 · 剪贴板").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("已写入").length).toBeGreaterThan(0);
   });
 
   it("regression: streaming rows carry a mode badge (边说边识别 / 边说边打字) while whole takes stay quiet, and the detail shows the streaming fallback reason (docs/dictation.md §12)", async () => {
@@ -800,7 +1026,10 @@ describe("History page", () => {
     });
     const log = await screen.findByRole("list", { name: "听写记录" });
     const contexts = within(log).getAllByTestId("history-context");
-    expect(contexts.map((c) => c.textContent)).toEqual(["Slack聊天", "Code"]);
+    // The words of the row; the tile before them is decoration.
+    const words = (c: HTMLElement) =>
+      [...c.querySelectorAll("[data-user-text]")].map((word) => word.textContent);
+    expect(contexts.map(words)).toEqual([["Slack", "聊天"], ["Code"]]);
     expect(contexts[0]).toHaveAttribute("title", "应用与场景");
     // The newest row is the detail: app (name and id) and scene.
     expect(screen.getByTestId("history-detail-app")).toHaveTextContent("Slack · slack");
@@ -998,12 +1227,12 @@ describe("History page", () => {
     selection.mockRestore();
     // docs/dictation.md §16.9: the button opens the quick-fix card, whose save is 「加入词典」.
     const dialog = screen.getByRole("dialog", { name: "加入词典" });
-    expect(within(dialog).getByLabelText("曾听成")).toHaveValue("谷歌IDR");
+    expect(within(dialog).getByLabelText("可能被听成")).toHaveValue("谷歌IDR");
     expect(within(dialog).getByRole("button", { name: "加入词典" })).toBeDisabled();
     // The same spelling twice is refused before anything is sent (the core refuses it too).
     const term = within(dialog).getByLabelText("正确写法");
     await user.type(term, "谷歌IDR");
-    expect(within(dialog).getByText("曾听成写法与正确写法相同。")).toBeInTheDocument();
+    expect(within(dialog).getByText("误识别写法与正确写法相同。")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "加入词典" })).toBeDisabled();
     // The core refuses a draft that is wrong on its own: the card stays with its words.
     await user.clear(term);
@@ -1037,7 +1266,7 @@ describe("History page", () => {
     await user.click(screen.getByRole("button", { name: "加入词典" }));
     other.mockRestore();
     const second = screen.getByRole("dialog", { name: "加入词典" });
-    expect(within(second).getByLabelText("曾听成")).toHaveValue("");
+    expect(within(second).getByLabelText("可能被听成")).toHaveValue("");
     await user.click(within(second).getByRole("button", { name: "取消" }));
     expect(screen.queryByRole("dialog", { name: "加入词典" })).toBeNull();
   });
@@ -1573,6 +1802,28 @@ describe("History page · long entries (docs/dictation.md section 22)", () => {
     };
   }
 
+  it("regression: the preset it shows is the one it runs, also when the settings change behind it", async () => {
+    // 口语聊天 is listed only while it is chosen. Another preset picked in the title bar took it
+    // off the list, and the field then read 校对 while the entry was still processed as 口语聊天.
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/history",
+      mock: {
+        history: [longEntry()],
+        settings: { engines: { ...defaultEngineSettings(), refine_preset: "chat" } },
+      },
+    });
+    const tools = await screen.findByTestId("history-long-tools");
+    const field = within(tools).getByRole("combobox", { name: "预设" });
+    expect(field).toHaveDisplayValue("口语聊天");
+    await act(async () => {
+      await backend.invoke("settings_patch_engines", { patch: { refine_preset: "formal" } });
+    });
+    expect(field).toHaveDisplayValue("口语聊天");
+    await user.selectOptions(field, "notes");
+    expect(field).toHaveDisplayValue("要点整理");
+  });
+
   it("processes a long entry with a preset in parts, shows the progress, keeps the result beside the original and exports subtitles and text", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
@@ -1601,9 +1852,9 @@ describe("History page · long entries (docs/dictation.md section 22)", () => {
       expect(within(tools).getByTestId("history-long-start")).toHaveTextContent("重新处理");
       await user.click(screen.getByRole("radio", { name: "处理后" }));
       const processed = backend.peek().history_recent[0]?.processed;
-      expect(processed?.preset).toEqual({ id: "notes", name: "要点纪要" });
+      expect(processed?.preset).toEqual({ id: "notes", name: "要点整理" });
       expect(screen.getByTestId("entry-processed")).toHaveTextContent(processed?.text ?? "none");
-      expect(screen.getByTestId("entry-text")).toHaveTextContent("由「要点纪要」处理 · 原文保留");
+      expect(screen.getByTestId("entry-text")).toHaveTextContent("由「要点整理」处理 · 原文保留");
       expect(backend.peek().history_recent[0]?.text).toBe(longEntry().text);
       // Ten minutes read as such, not as 600.0 s.
       expect(screen.getByText("10 分")).toBeInTheDocument();
@@ -1675,7 +1926,21 @@ describe("History page · long entries (docs/dictation.md section 22)", () => {
     const shown = await screen.findByTestId("history-long-tools");
     await clicks.click(within(shown).getByTestId("history-long-start"));
     expect(await within(shown).findByTestId("history-long-failed")).toHaveTextContent(
-      "处理失败：尚未配置 AI 润色服务，无法用预设处理",
+      "处理失败：尚未配置 AI 服务，无法用预设处理。请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
     );
+  });
+
+  // The settings keep 内置服务 after it stopped, so the note still spoke of its free quota.
+  it("regression: with the built-in polish stopped the tools say what they need and lead to it, without the built-in service's quota", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ history: [longEntry()], builtinRefine: false });
+    renderApp({ path: "/history", backend });
+    const tools = await screen.findByTestId("history-long-tools");
+    expect(tools).not.toHaveTextContent("内置 AI 服务受免费额度限制");
+    expect(within(tools).getByTestId("history-long-setup")).toHaveTextContent(
+      "预设处理需要 AI 服务，目前尚未配置。",
+    );
+    await user.click(within(tools).getByRole("button", { name: "配置 AI 服务" }));
+    expect(await screen.findByTestId("polish-service")).toBeInTheDocument();
   });
 });

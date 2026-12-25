@@ -35,14 +35,16 @@ voltip-cloud.workspace = true
 voltip-net.workspace = true
 voltip-core.workspace = true
 voltip-identity = { workspace = true, features = ["android-keystore"] }
+# The log the app keeps on the phone, and logcat's (docs/feedback.md 「运行日志」).
+voltip-logs.workspace = true
 # Wire types of the platform queries (docs/dictation.md §15); the phone answers `not_applicable`.
 voltip-platform = { path = "../../../crates/voltip-platform" }
 voltip-tauri-bridge.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
-# `android-log`: `KeyringLog.setLog` installs a tracing subscriber that writes to logcat, which the
-# Kotlin module calls before it starts the shell. Its JNI entries (Keyring.kt) are linked in here.
-android-native-keyring-store = { version = "=2.0.0", features = ["android-log"] }
+# Its JNI entry (Keyring.kt), which the Kotlin module calls before it starts the shell, is linked
+# in here.
+android-native-keyring-store = "=2.0.0"
 
 [dev-dependencies]
 tempfile.workspace = true

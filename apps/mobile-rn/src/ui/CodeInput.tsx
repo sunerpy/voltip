@@ -5,7 +5,7 @@ import { Pressable, TextInput, View } from "react-native";
 import { Text } from "react-native-paper";
 
 import { useT } from "../backend/i18n";
-import { styles as kit, useAppTheme } from "./kit";
+import { INNER_RADIUS, styles as kit, useAppTheme } from "./kit";
 
 export const CODE_LENGTH = 6;
 
@@ -45,7 +45,7 @@ export function CodeInput({
                 style={{
                   width: 44,
                   height: 56,
-                  borderRadius: 12,
+                  borderRadius: INNER_RADIUS,
                   borderWidth: active ? 2 : 1,
                   borderColor:
                     error !== undefined

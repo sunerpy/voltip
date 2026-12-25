@@ -235,8 +235,14 @@ async fn pair_by_code_message_presence_reconnect_forget() {
     desk.handle.send(CoreCommand::SetOverlay(voltip_core::OverlayPlacement::Off)).await.unwrap();
     wait(&mut desk, |e| matches!(e, CoreEvent::Settings(s) if s.overlay == voltip_core::OverlayPlacement::Off && s.overlay_position.is_none()).then_some(()))
         .await;
-    desk.handle.send(CoreCommand::SetOverlay(voltip_core::OverlayPlacement::Top)).await.unwrap();
-    wait(&mut desk, |e| matches!(e, CoreEvent::Settings(s) if s.overlay == voltip_core::OverlayPlacement::Top).then_some(())).await;
+    // Both at once, held to the range the same way: the appearance settings put back as they were.
+    let far = voltip_core::OverlayPosition { monitor: None, x: 12_000, y: 5 };
+    desk.handle.send(CoreCommand::SetOverlayAt(voltip_core::OverlayPlacement::Top, far)).await.unwrap();
+    let held = voltip_core::OverlayPosition { monitor: None, x: voltip_core::OVERLAY_POSITION_MAX, y: 5 };
+    wait(&mut desk, |e| {
+        matches!(e, CoreEvent::Settings(s) if s.overlay == voltip_core::OverlayPlacement::Top && s.overlay_position.as_ref() == Some(&held)).then_some(())
+    })
+    .await;
     desk.handle.send(CoreCommand::SetRelay { url: Some("ftp://bad".into()), enabled: true }).await.unwrap();
     wait(&mut desk, |e| matches!(e, CoreEvent::Error(m) if m.contains("endpoint")).then_some(())).await;
     desk.handle.send(CoreCommand::Shutdown).await.unwrap();
@@ -1055,6 +1061,64 @@ async fn a_phone_streams_a_take_the_desktop_delivers() {
     desk.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
 
+/// A phone's take stays the dictation the phone asked for (docs/dictation.md §39.4). In `hold` the
+/// main key of the computer says nothing about it, and a second key pressed with it was ignored
+/// without a word; the computer's interface is told why, and the phone's take goes on.
+#[tokio::test]
+async fn regression_a_second_key_during_a_phones_take_says_why() {
+    use voltip_core::dictation::DictationPhase;
+    use voltip_core::phone::PhoneTakeState;
+    use voltip_core::{Activation, EdgeSource, SwitchRefusal, TakeKind, now_ms};
+    let (url, _stop, _relay) = relay().await;
+    let mut desk = desktop_ready("Studio", &url);
+    let mut phone = node_with(tempfile::tempdir().unwrap(), Arc::new(MemorySecretStore::new()), "Pixel 8", Some(&url));
+    wait(&mut desk, |e| matches!(e, CoreEvent::Relay(r) if r.state == ConnectionState::Connected).then_some(())).await;
+    wait(&mut phone, |e| matches!(e, CoreEvent::Relay(r) if r.state == ConnectionState::Connected).then_some(())).await;
+    let (_, desktop) = pair_by_code(&mut desk, &mut phone).await;
+    wait_online(&mut desk).await;
+    wait_online(&mut phone).await;
+    desk.handle.send(CoreCommand::SetActivation { activation: Activation::Hold, hold_threshold_ms: 300, extra_recording_ms: 0 }).await.unwrap();
+
+    phone.handle.send(CoreCommand::PhoneTakeStart { to: desktop.public_key }).await.unwrap();
+    wait(&mut desk, |e| match e {
+        CoreEvent::Dictation(s) if matches!(s.phase, DictationPhase::Listening { ready: true, .. }) => Some(()),
+        _ => None,
+    })
+    .await;
+    let edge = |pressed, joined| CoreCommand::HotkeyEdge {
+        pressed,
+        at_ms: now_ms(),
+        source: EdgeSource::Hotkey,
+        purpose: TakeKind::Dictation,
+        chorded: false,
+        joined,
+    };
+    desk.handle.send(edge(true, None)).await.unwrap();
+    desk.handle.send(edge(true, Some(TakeKind::Translate))).await.unwrap();
+    let told = wait(&mut desk, |e| match e {
+        CoreEvent::SwitchRefused { reason, .. } => Some(Ok(*reason)),
+        CoreEvent::Dictation(s) if s.phase.is_terminal() => Some(Err(s.clone())),
+        _ => None,
+    })
+    .await;
+    assert_eq!(told, Ok(SwitchRefusal::Phone));
+    // Nor does letting go of the main key end it (docs/dictation.md §39.4): in `hold` only the key
+    // that started a recording does, and a phone started this one.
+    desk.handle.send(edge(false, None)).await.unwrap();
+    let quiet = tokio::time::Instant::now() + Duration::from_millis(300);
+    while let Ok(Some(event)) = tokio::time::timeout_at(quiet, desk.events.recv()).await {
+        if let CoreEvent::Dictation(s) = event {
+            assert!(matches!(s.phase, DictationPhase::Listening { .. }), "the main key ended the phone's take: {:?}", s.phase);
+        }
+    }
+    phone.handle.send(CoreCommand::PhoneTakeStop).await.unwrap();
+    let done = wait(&mut phone, |e| phone_take(e).filter(PhoneTakeState::is_final)).await;
+    assert!(matches!(done, PhoneTakeState::Done { .. }), "{done:?}");
+
+    phone.handle.send(CoreCommand::Shutdown).await.unwrap();
+    desk.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
 /// Regression (user report 2026-10-03, and the user's decision the same day): a take the phone
 /// streamed to a computer was in the computer's history only, so the phone's 记录 counted no
 /// dictations however many it had sent. The phone now keeps its own record of a take a computer
@@ -1544,7 +1608,7 @@ async fn held(refiner: &voltip_core::dictation::fakes::FakeRefiner, n: usize) {
 /// Regression guard (plan review 2026-10-27): the usage record names where each request came
 /// from per call, never from a shared "current take". While a phone's take on the computer is
 /// being cleaned up (a held clean-up keeps it there), the history's AI processing and a preset's
-/// 试一试 start alongside it, the three held at once; the phone's clean-up is recorded as the
+/// 试运行 start alongside it, the three held at once; the phone's clean-up is recorded as the
 /// phone's, the other two as this computer's own.
 #[tokio::test]
 async fn regression_clean_ups_running_together_are_each_recorded_with_their_own_origin() {

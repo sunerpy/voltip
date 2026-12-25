@@ -1,43 +1,57 @@
 import {
-  type CredentialDraft,
   type EngineSettings,
   type EngineStatus,
+  type ProviderDraft,
   type ProviderId,
+  type SaveBackend,
+  type SaveResult,
   type TFunction,
   checkCredentialDraft,
   credentialDraft,
+  draftSecret,
   modelOptions,
   providerStatus,
   realtimeModel,
+  saveProvider,
+  setPolishEnabled,
+  switchProvider,
 } from "@voltip/shared";
 import {
   Badge,
   CredentialFields,
+  FUNCTION_ICONS,
+  Icon,
+  type IconName,
   Input,
   Select,
-  Toggle,
+  cx,
   useI18n,
   useModelRefresh,
   useUiState,
 } from "@voltip/ui";
 import { shortModel } from "../shell/page-meta";
-import { applyProviderDraft, providerDraft, providersFor } from "./settings/engines/helpers";
+import { OnboardingChoice } from "./OnboardingChoice";
+import {
+  OnboardingPolish,
+  type PolishDraft,
+  type RecognitionPick,
+  guideEngines,
+  polishOn,
+  polishProvider,
+  polishService,
+  polisherKept,
+  runningPolish,
+} from "./OnboardingPolish";
+import { providerDraft, providersFor } from "./settings/engines/helpers";
 import { ModelCard } from "./settings/engines/LocalModels";
 
 /** Step 3 choices: the build's own service, an on-device model, or another provider. */
 export type EngineChoice = "builtin" | "local" | "provider";
 
-/** What step 3 edits beyond the choice. The key is written through `provider_key_set` only. */
-export interface EngineDraft {
-  /** The vendor of the `provider` choice. */
+/** What step 3 edits of the recognition beyond the choice: the vendor of the `provider` choice
+ *  with its model, endpoint and key. The key is written through `provider_key_set` only. */
+export interface EngineDraft extends ProviderDraft {
   provider: ProviderId;
-  model: string;
-  baseUrl: string;
-  key: string;
-  /** A vendor whose credential has several fields fills them in here instead of `key`. */
-  credential?: CredentialDraft;
-  /** Polish with an LLM too (when the choice has a polish provider). */
-  refine: boolean;
 }
 
 /** The vendors step 3 offers under 其他服务商: every remote recognition provider but the built-in. */
@@ -61,11 +75,7 @@ export function initialDraft(settings: EngineSettings, engines: EngineStatus): E
     engines.asr_provider !== "builtin" && engines.asr_provider !== "local"
       ? engines.asr_provider
       : (vendorsFor(engines)[0] ?? "custom");
-  return {
-    provider,
-    ...vendorDraft(settings, engines, provider),
-    refine: settings.refine_enabled,
-  };
+  return { provider, ...vendorDraft(settings, engines, provider) };
 }
 
 /** The model, endpoint and empty credential step 3 shows for `provider`: what is saved for it, and
@@ -74,48 +84,89 @@ export function vendorDraft(
   settings: EngineSettings,
   engines: EngineStatus,
   provider: ProviderId,
-): Pick<EngineDraft, "model" | "baseUrl" | "key" | "credential"> {
+): ProviderDraft {
   const status = providerStatus(engines, provider);
   const credential = status === undefined ? undefined : credentialDraft(status, status.asr);
   const draft = providerDraft(settings, provider, "asr");
   return credential === undefined ? draft : { ...draft, credential };
 }
 
-/** Who would polish the text for a choice: the vendor itself when it offers polish, else the
- *  built-in service when the build has it, else nobody. */
-export function refineProviderFor(
-  choice: EngineChoice,
-  draft: EngineDraft,
-  engines: EngineStatus,
-): ProviderId | undefined {
-  if (choice === "provider" && providerStatus(engines, draft.provider)?.llm !== undefined)
-    return draft.provider;
-  return providerStatus(engines, "builtin")?.llm !== undefined ? "builtin" : undefined;
+/** What the AI polish part of the step needs to know of the recognition above it. */
+export function recognitionPick(choice: EngineChoice, draft: EngineDraft): RecognitionPick {
+  return choice === "provider"
+    ? { provider: draft.provider, keyTyped: draftSecret(draft) !== undefined }
+    : { keyTyped: false };
 }
 
-/** The `Settings.engines` block a choice writes; everything else in the block is kept. */
-export function engineSettingsFor(
-  choice: EngineChoice,
-  current: EngineSettings,
-  draft: EngineDraft,
-  engines: EngineStatus,
-): EngineSettings {
-  const refiner = refineProviderFor(choice, draft, engines);
-  const withRefine = (next: EngineSettings): EngineSettings =>
-    refiner === undefined
-      ? { ...next, refine_enabled: false }
-      : { ...next, llm_provider: refiner, refine_enabled: draft.refine };
-  switch (choice) {
-    case "builtin":
-      return withRefine({ ...current, asr_provider: "builtin" });
-    case "local":
-      // No model named yet = the catalogue default, the recommended one.
-      return withRefine({ ...current, asr_provider: "local" });
-    case "provider": {
-      const next = applyProviderDraft(current, draft.provider, "asr", draft);
-      return withRefine({ ...next, asr_provider: draft.provider });
+/** What 保存并继续 wrote: every part, or the parts before the one that failed. */
+export type StepResult =
+  | { ok: true }
+  | {
+      ok: false;
+      /** The part that failed; the recognition is saved already when it is the polish. */
+      part: "asr" | "llm";
+      provider: ProviderId;
+      result: Extract<SaveResult, { ok: false }>;
+    };
+
+/** Writes step 3 (docs/dictation.md §3.19): the recognition's key and settings, then the AI polish
+ *  if it was set up. The recognition's choice never decides who polishes: a service that was set up
+ *  becomes the one in use, and one whose switch was put off is saved without that, while the one in
+ *  use goes on. Skipped, nothing of the polish is touched. */
+export async function saveEngineStep(
+  backend: SaveBackend,
+  {
+    choice,
+    draft,
+    polish,
+    engines,
+    settings,
+  }: {
+    choice: EngineChoice;
+    draft: EngineDraft;
+    polish: PolishDraft;
+    engines: EngineStatus;
+    /** What is saved: the values of a polish service shown without being edited. */
+    settings: EngineSettings;
+  },
+): Promise<StepResult> {
+  const asr = choice === "provider" ? draft.provider : choice;
+  const recognition =
+    choice === "provider"
+      ? await saveProvider(backend, { provider: asr, kind: "asr", draft, mode: "use" })
+      : await switchProvider(backend, "asr", asr);
+  if (!recognition.ok) return { ok: false, part: "asr", provider: asr, result: recognition };
+  const picked = recognitionPick(choice, draft);
+  const llm = polishProvider(polish, picked, engines);
+  if (polish.choice === "skip" || llm === undefined) return { ok: true };
+  const service = polishService(polish, llm, settings);
+  const failed = (result: SaveResult): StepResult =>
+    result.ok ? { ok: true } : { ok: false, part: "llm", provider: llm, result };
+  if (!polishOn(polish, picked, engines, settings)) {
+    if (polisherKept(polish, picked, engines, settings) === undefined) {
+      const off = await setPolishEnabled(backend, false);
+      if (!off.ok) return failed(off);
     }
+    if (llm === "builtin") return { ok: true };
+    return failed(
+      await saveProvider(backend, {
+        provider: llm,
+        kind: "llm",
+        draft: service,
+        mode: "save",
+      }),
+    );
   }
+  return failed(
+    llm === "builtin"
+      ? await switchProvider(backend, "llm", llm, "use_and_polish")
+      : await saveProvider(backend, {
+          provider: llm,
+          kind: "llm",
+          draft: service,
+          mode: "use_and_polish",
+        }),
+  );
 }
 
 /** Why 保存并继续 is not possible yet, if it is not. */
@@ -149,53 +200,188 @@ export function engineDraftProblem(
   return undefined;
 }
 
+/** One place on the way from the voice to the text. */
+interface FlowStop {
+  id: "voice" | "recognize" | "polish" | "write";
+  icon: IconName;
+  tile: string;
+  name: string;
+  note: string;
+  /** Whether it is done on this computer; `undefined` for a stop that is left out. */
+  here: boolean | undefined;
+}
+
+/** The way from the voice to the text as step 3 has it now: who recognises, who polishes if anyone
+ *  does, and which of it leaves this computer. */
+export function EngineStage({
+  choice,
+  draft,
+  polish,
+}: Pick<OnboardingEngineStepProps, "choice" | "draft" | "polish">) {
+  const { t } = useI18n();
+  const state = useUiState();
+  const { settings } = state;
+  const engines = guideEngines(state);
+  const flow = "onboarding.engine.flow" as const;
+  const onDevice = (id: ProviderId) =>
+    id === "local" || providerStatus(engines, id)?.on_device === true;
+  const vendor = choice === "provider" ? draft.provider : choice;
+  const picked = recognitionPick(choice, draft);
+  const polisher =
+    polish.choice === "skip"
+      ? runningPolish(engines)
+      : polishOn(polish, picked, engines, settings.engines)
+        ? polishProvider(polish, picked, engines)
+        : polisherKept(polish, picked, engines, settings.engines);
+  const stops: FlowStop[] = [
+    {
+      id: "voice",
+      icon: "mic",
+      tile: "bg-fn-talk-soft text-fn-talk-icon",
+      name: t(`${flow}.voice`),
+      note: t(`${flow}.voiceNote`),
+      here: true,
+    },
+    {
+      id: "recognize",
+      icon: onDevice(vendor) ? "cpu" : "cloud",
+      tile: "bg-accent-soft text-accent-text",
+      name: t(`${flow}.recognize`),
+      note: vendor === "local" ? t(`${flow}.local`) : t(`engines.provider.${vendor}`),
+      here: onDevice(vendor),
+    },
+    {
+      id: "polish",
+      icon: FUNCTION_ICONS.polish,
+      tile: "bg-fn-polish-soft text-fn-polish-icon",
+      name: t(`${flow}.polish`),
+      note: polisher === undefined ? t(`${flow}.polishOff`) : t(`engines.provider.${polisher}`),
+      here: polisher === undefined ? undefined : onDevice(polisher),
+    },
+    {
+      id: "write",
+      icon: "text",
+      tile: "bg-ok-soft text-ok-text",
+      name: t(`${flow}.write`),
+      note: t(`${flow}.writeNote`),
+      here: true,
+    },
+  ];
+  return (
+    <ol
+      aria-label={t(`${flow}.label`)}
+      data-testid="onboarding-flow"
+      data-place={onDevice(vendor) ? "here" : "online"}
+      className="m-auto flex w-full max-w-[23rem] flex-col py-2 [@container_guide_(max-height:32rem)]:py-0">
+      {stops.map(({ id, icon, tile, name, note, here }, i) => (
+        <li key={id} className="flex gap-3.5">
+          <span className="flex flex-col items-center">
+            <span
+              aria-hidden
+              className={cx(
+                "flex size-11 shrink-0 items-center justify-center rounded-row [@container_guide_(max-height:32rem)]:size-8",
+                here === undefined
+                  ? "border border-dashed border-border-strong text-fg-subtle"
+                  : tile,
+              )}>
+              <Icon name={icon} size={21} />
+            </span>
+            {i < stops.length - 1 && (
+              <span
+                aria-hidden
+                className="my-1 min-h-4 flex-1 border-l-2 border-dotted border-border-strong [@container_guide_(max-height:32rem)]:my-0.5 [@container_guide_(max-height:32rem)]:min-h-1"
+              />
+            )}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5 pb-4 [@container_guide_(max-height:32rem)]:gap-0 [@container_guide_(max-height:32rem)]:pb-1">
+            <span className="flex items-center justify-between gap-3">
+              <span className="text-body font-semibold text-fg">{name}</span>
+              {here !== undefined && (
+                <span
+                  className={cx(
+                    "shrink-0 rounded-tag px-2 py-0.5 text-caption font-medium",
+                    here ? "bg-ok-soft text-ok-text" : "bg-accent-soft text-accent-text",
+                  )}>
+                  {t(here ? `${flow}.here` : `${flow}.online`)}
+                </span>
+              )}
+            </span>
+            <span className="text-aux leading-normal text-fg-muted">{note}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export interface OnboardingEngineStepProps {
   choice: EngineChoice;
   onChoice: (choice: EngineChoice) => void;
   draft: EngineDraft;
   onDraft: (draft: EngineDraft) => void;
+  polish: PolishDraft;
+  onPolish: (polish: PolishDraft) => void;
 }
 
-/** Step 3 of the setup guide: three radio cards, the chosen one's details underneath (the recommended local
- *  model with its download button; the vendor, model, endpoint and key), and the polish switch. */
+/** Step 3 of the setup guide: three cards for the recognition, each with what it is good for, the
+ *  chosen one's details underneath (the recommended local model with its download button; the vendor, model, endpoint
+ *  and key), then the AI polish as a part of its own. */
 export function OnboardingEngineStep({
   choice,
   onChoice,
   draft,
   onDraft,
+  polish,
+  onPolish,
 }: OnboardingEngineStepProps) {
   const { t, locale } = useI18n();
   const state = useUiState();
   const engines = state.engines;
   const builtin = providerStatus(engines, "builtin")?.asr;
   const recommended = state.models.find((m) => m.recommended);
-  const options: { id: EngineChoice; title: string; subtitle: string; recommended: boolean }[] = [
+  const trait = (name: "ready" | "online" | "offline" | "noKey" | "ownKey" | "models") =>
+    t(`onboarding.engine.traits.${name}`);
+  const options: {
+    id: EngineChoice;
+    icon: IconName;
+    title: string;
+    subtitle: string;
+    traits: string[];
+    recommended: boolean;
+  }[] = [
     ...(builtin === undefined
       ? []
       : [
           {
             id: "builtin" as const,
+            icon: "cloud" as const,
             title: t("onboarding.engine.builtin"),
-            subtitle: t("onboarding.engine.builtinSubtitle", { model: shortModel(builtin.model) }),
+            subtitle: t("onboarding.engine.builtinSubtitle", {
+              model: shortModel(builtin.model),
+            }),
+            traits: [trait("ready"), trait("online")],
             recommended: true,
           },
         ]),
     {
       id: "local",
+      icon: "cpu",
       title: t("onboarding.engine.local"),
       subtitle: t("onboarding.engine.localSubtitle"),
+      traits: [trait("offline"), trait("noKey")],
       recommended: builtin === undefined,
     },
     {
       id: "provider",
+      icon: "key",
       title: t("onboarding.engine.provider"),
       subtitle: t("onboarding.engine.providerSubtitle"),
+      traits: [trait("ownKey"), trait("models")],
       recommended: false,
     },
   ];
   const vendor = providerStatus(engines, draft.provider);
   const vendorAsr = vendor?.asr;
-  const refiner = refineProviderFor(choice, draft, engines);
   // docs/dictation.md §3.3: with a key saved before, the vendor's own models as the list opens.
   const refreshModels = useModelRefresh(draft.provider, "asr");
   return (
@@ -204,37 +390,44 @@ export function OnboardingEngineStep({
         role="radiogroup"
         aria-label={t("onboarding.engine.group")}
         className="flex flex-col gap-2">
-        {options.map((opt) => {
-          const selected = choice === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => {
-                onChoice(opt.id);
-              }}
-              className={`flex items-start gap-3 rounded-10 bg-surface p-3 text-left ${selected ? "border-2 border-primary" : "hairline"}`}>
-              <span
-                className={`mt-1 inline-block h-3.5 w-3.5 rounded-full border ${selected ? "border-[4px] border-primary" : "border-border-strong"}`}
-              />
-              <span className="flex-1">
-                <span className="flex items-center gap-2 text-[14px] font-semibold text-fg">
-                  {opt.title}
+        {options.map((opt) => (
+          <OnboardingChoice
+            key={opt.id}
+            selected={choice === opt.id}
+            onSelect={() => {
+              onChoice(opt.id);
+            }}
+            className="flex items-start gap-3.5 p-3 text-left">
+            <span
+              aria-hidden
+              className="flex size-10 shrink-0 items-center justify-center rounded-row bg-accent-soft text-accent-text">
+              <Icon name={opt.icon} size={19} />
+            </span>
+            <span className="min-w-0 flex-1">
+              {/* What is good about it stands at the end of the line, or under the name without room. */}
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold text-fg">
+                {opt.title}
+                <span className="flex flex-1">
                   {opt.recommended && <Badge tone="ok">{t("onboarding.engine.recommended")}</Badge>}
                 </span>
-                <span className="block text-[12px] text-fg-muted">{opt.subtitle}</span>
+                <span className="flex flex-wrap gap-1.5">
+                  {opt.traits.map((text) => (
+                    <Badge key={text}>{text}</Badge>
+                  ))}
+                </span>
               </span>
-            </button>
-          );
-        })}
+              <span className="mt-0.5 block text-aux leading-normal text-fg-muted">
+                {opt.subtitle}
+              </span>
+            </span>
+          </OnboardingChoice>
+        ))}
       </div>
       {choice === "local" && recommended !== undefined && (
         <div className="flex flex-col gap-2" data-testid="onboarding-local">
           <ModelCard model={recommended} />
           {recommended.state.kind !== "installed" && (
-            <p className="text-[11px] text-fg-subtle">{t("onboarding.engine.localDownload")}</p>
+            <p className="text-caption text-fg-subtle">{t("onboarding.engine.localDownload")}</p>
           )}
         </div>
       )}
@@ -334,25 +527,12 @@ export function OnboardingEngineStep({
           )}
         </div>
       )}
-      <div className="flex items-center justify-between gap-3 rounded-10 bg-inset px-3 py-2">
-        <div className="min-w-0">
-          <div className="text-[13px] text-fg">{t("onboarding.engine.refine")}</div>
-          <div className="text-[11px] text-fg-muted">
-            {refiner === undefined
-              ? t("onboarding.engine.refineNone")
-              : t("onboarding.engine.refineHelp", { provider: t(`engines.provider.${refiner}`) })}
-          </div>
-        </div>
-        <Toggle
-          checked={refiner !== undefined && draft.refine}
-          disabled={refiner === undefined}
-          onChange={(refine) => {
-            onDraft({ ...draft, refine });
-          }}
-          label={t("onboarding.engine.refine")}
-        />
-      </div>
-      <p className="text-[11px] text-fg-subtle" data-locale={locale}>
+      <OnboardingPolish
+        polish={polish}
+        picked={recognitionPick(choice, draft)}
+        onPolish={onPolish}
+      />
+      <p className="text-caption text-fg-subtle" data-locale={locale}>
         {t("onboarding.engine.note")}
       </p>
     </div>

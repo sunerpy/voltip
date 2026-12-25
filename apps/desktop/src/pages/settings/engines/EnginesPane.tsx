@@ -1,174 +1,144 @@
-import { type ProviderId, type ServiceKind } from "@voltip/shared";
+import { type ProviderId, type ServiceKind, changedSettings, standInText } from "@voltip/shared";
 import {
-  CurrentService,
   FallbackSection,
-  Segmented,
-  Select,
+  ServicePrivacy,
+  SettingsLinkRow,
   SettingsPane,
   SettingsRows,
-  ServicePrivacy,
   SettingsSection,
-  StatusRow,
-  Toggle,
-  useBackend,
+  SettingsSummary,
+  TryPolish,
   useI18n,
   useUiState,
 } from "@voltip/ui";
-import { useState } from "react";
+import { useRouter } from "../../../app/router";
 import { GlossaryNote } from "../../../features/vocabulary/GlossaryNote";
-import { ChineseScript } from "./ChineseScript";
-import { type SpeechTab, SPEECH_TABS, languageOptions, providersFor } from "./helpers";
-import { LivePreview } from "./LivePreview";
-import { OutputMode, VadTrim } from "./OutputMode";
-import { PresetsSection } from "./PresetsSection";
+import { providersFor } from "./helpers";
+import { PolishService } from "./PolishService";
 import { ProviderCards } from "./ProviderCard";
 import { RecognitionTrial } from "./RecognitionTrial";
 
-/** The 语音模型 group of the settings dialog (docs/dictation.md §3), in two views: 服务商与模型
- *  lists the recognition providers as a grid of cards (the one in use tinted and marked 使用中;
- *  设为当前 switches, a click opens the drawer that configures model, endpoint and key, and 本机's
- *  holds the model library; user decision 2026-10-10),
- *  识别设置 holds what applies whatever the provider (language, script, live preview, output mode,
- *  silence trimming; how the text is inserted moved to 设置 › 听写 on 2026-09-29). Everything writes
- *  `settings_set_engines` / `provider_key_set`;
- *  everything shown comes from `state.engines`. */
-export function SpeechModelsPane({ openLocal = false }: { openLocal?: boolean }) {
-  const { t } = useI18n();
-  const [tab, setTab] = useState<SpeechTab>("asr");
-  return (
-    <SettingsPane title={t("engines.title")} lede={t("engines.lede")} data-testid="speech-pane">
-      <Segmented<SpeechTab>
-        label={t("engines.tabsLabel")}
-        value={tab}
-        onChange={setTab}
-        options={SPEECH_TABS.map((id) => ({
-          value: id,
-          label: t(`engines.tab.${id}`),
-        }))}
-        className="self-start"
-      />
-      {tab === "asr" && (
-        <ProviderList kind="asr" {...(openLocal ? { initialOpen: "local" } : {})} />
-      )}
-      {tab === "options" && <RecognitionOptions />}
-    </SettingsPane>
-  );
-}
-
-/** The AI 模型 group: whether the clean-up runs, and the LLM providers behind it and voice edit, as
- *  the same cards. */
-export function AiModelsPane() {
-  const { t } = useI18n();
-  return (
-    <SettingsPane title={t("engines.aiTitle")} lede={t("engines.aiLede")} data-testid="ai-pane">
-      <ProviderList kind="llm" />
-    </SettingsPane>
-  );
-}
-
-function ProviderList({ kind, initialOpen }: { kind: ServiceKind; initialOpen?: ProviderId }) {
-  const { backend } = useBackend();
-  const { t } = useI18n();
+/** AI 与模型 › 语音模型 (docs/frontend.md §4, docs/dictation.md §3): one line on the language and the
+ *  output mode, which are under 设置 › 说话 and are changed there; then the recognition providers
+ *  as a grid of cards (the one in use tinted and marked 使用中; 设为当前 switches, a click opens the
+ *  drawer that configures model, endpoint and key, and 本机's holds the model library),
+ *  the trial and the fallback models.
+ *  `provider`'s drawer is open at first. */
+export function SpeechModelsPane({ provider }: { provider?: ProviderId | undefined }) {
+  const { navigate } = useRouter();
+  const i18n = useI18n();
+  const { t } = i18n;
   const state = useUiState();
-  const engines = state.engines;
-  const providers = providersFor(engines, kind);
-  const settings = state.settings.engines;
+  return (
+    <SettingsPane lede={t("engines.lede")} data-testid="speech-pane">
+      <SettingsRows>
+        <SettingsLinkRow
+          label={t("settings.models.options")}
+          help={t("settings.models.optionsHelp")}
+          value={
+            <SettingsSummary items={changedSettings(["language", "output_mode"], state, i18n)} />
+          }
+          data-testid="speech-options-link"
+          onOpen={() => {
+            navigate({ name: "settings", section: "speak", anchor: "text" });
+          }}
+        />
+      </SettingsRows>
+      <Providers kind="asr" initialOpen={provider} />
+    </SettingsPane>
+  );
+}
+
+/** AI 与模型 › 润色与问答模型: one line on whether takes are polished, in which language, with which
+ *  preset and scenes, which leads to 设置 › AI 与模型 where that is changed; what is wrong with the
+ *  service in use, if anything (§3.19); and the LLM providers behind the clean-up, the questions and
+ *  voice edit, as the same cards, with a trial and their fallback models. `provider`'s settings are
+ *  open, and `onProviderClosed` hears them close. */
+export function AiModelsPane({
+  provider,
+  onProviderClosed,
+}: {
+  provider?: ProviderId | undefined;
+  onProviderClosed?: (() => void) | undefined;
+}) {
+  const { navigate } = useRouter();
+  const i18n = useI18n();
+  const { t } = i18n;
+  const state = useUiState();
+  return (
+    <SettingsPane lede={t("engines.aiLede")} data-testid="ai-pane">
+      <SettingsRows>
+        <SettingsLinkRow
+          label={t("settings.models.polishScenes")}
+          help={t("settings.models.polishHelp")}
+          value={
+            <SettingsSummary
+              items={changedSettings(
+                ["refine", "output_language", "presets", "scenes"],
+                state,
+                i18n,
+                ["refine"],
+              )}
+            />
+          }
+          data-testid="ai-polish-link"
+          onOpen={() => {
+            navigate({ name: "settings", section: "ai", anchor: "polish" });
+          }}
+        />
+        <PolishService />
+      </SettingsRows>
+      <Providers kind="llm" initialOpen={provider} onClosed={onProviderClosed} />
+    </SettingsPane>
+  );
+}
+
+function Providers({
+  kind,
+  initialOpen,
+  onClosed,
+}: {
+  kind: ServiceKind;
+  initialOpen?: ProviderId | undefined;
+  onClosed?: (() => void) | undefined;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const state = useUiState();
+  const providers = providersFor(state.engines, kind);
+  // docs/dictation.md §3.5: a fallback model standing in for the selected one. The service in use is
+  // the card marked 使用中, and the title bar names it: nothing else repeats it here.
+  const standIn = standInText(state, kind, i18n);
   const title = t(kind === "asr" ? "engines.asrSection.title" : "engines.llmSection.title");
   return (
     <>
-      {kind === "llm" && (
-        <SettingsRows>
-          <StatusRow
-            label={t("engines.refineToggle")}
-            help={t("engines.refineToggleHelp")}
-            note={
-              engines.refine_enabled && !engines.refine_ready
-                ? t("engines.refineNotReady", {
-                    issue: t(`engines.issue.${engines.refine_issue ?? "no_provider"}`),
-                  })
-                : undefined
-            }>
-            <Toggle
-              checked={settings.refine_enabled}
-              onChange={(refine_enabled) => {
-                void backend.invoke("settings_set_engines", {
-                  engines: { ...settings, refine_enabled },
-                });
-              }}
-              label={settings.refine_enabled ? t("engines.refineOn") : t("engines.refineOff")}
-            />
-          </StatusRow>
-        </SettingsRows>
-      )}
-      {kind === "llm" &&
-        settings.refine_enabled &&
-        engines.effective_output_mode === "live_inject" && (
-          // docs/dictation.md §12: live_inject pastes each sentence as it closes; nothing is refined.
-          // The mode in effect: a 边说边输入 that runs as a whole take (nothing recognises the take as
-          // it is spoken, a fallback model taking whole recordings stands in) is polished.
-          <p className="text-[12px] leading-4 text-warning" data-testid="refine-live-inject">
-            {t("engines.refineLiveInject")}
+      <SettingsSection title={title} anchor="providers" data-testid={`providers-${kind}`}>
+        {standIn !== undefined && (
+          <p className="text-aux leading-normal text-warning" data-testid={`stand-in-${kind}`}>
+            {standIn}
           </p>
         )}
-      {kind === "llm" && <PresetsSection />}
-      <SettingsSection
-        title={title}
-        description={t(kind === "asr" ? "engines.asrSection.note" : "engines.llmSection.note")}
-        data-testid={`providers-${kind}`}
-        // docs/dictation.md §3.5: a fallback model standing in for the selected one says so.
-        aside={<CurrentService kind={kind} />}>
         {providers.length === 0 ? (
-          <p className="text-[12px] text-fg-muted">{t("engines.waiting")}</p>
+          <p className="text-aux text-fg-muted">{t("engines.waiting")}</p>
         ) : (
           <ProviderCards
             kind={kind}
             providers={providers}
             label={title}
             {...(initialOpen === undefined ? {} : { initialOpen })}
+            {...(onClosed === undefined ? {} : { onClosed })}
           />
         )}
         <ServicePrivacy kind={kind} />
         {/* docs/dictation.md §30.6: whether the dictionary's terms reach the recogniser. */}
-        {kind === "asr" && <GlossaryNote className="mono text-[11px] text-fg-subtle" />}
+        {kind === "asr" && <GlossaryNote className="tabular-nums text-caption text-fg-subtle" />}
         {/* docs/dictation.md §30.5: the newest kept recording, recognised with these settings. */}
         {kind === "asr" && <RecognitionTrial />}
+        {/* docs/dictation.md §3.19: one fixed sentence through the service in use. */}
+        {kind === "llm" && <TryPolish className="rounded-inner bg-inset px-3" />}
       </SettingsSection>
       {/* docs/dictation.md §3.14: the desktop moves on for failures too, if asked. */}
       <FallbackSection kind={kind} outage />
-    </>
-  );
-}
-
-/** Settings that apply whatever the provider. */
-function RecognitionOptions() {
-  const { backend } = useBackend();
-  const { t } = useI18n();
-  const state = useUiState();
-  const settings = state.settings.engines;
-  return (
-    <>
-      <SettingsRows>
-        <StatusRow label={t("engines.languageLabel")} help={t("engines.languageHelp")}>
-          <Select
-            aria-label={t("engines.languageLabel")}
-            size="sm"
-            value={settings.language ?? ""}
-            onChange={(language) => {
-              const { language: _old, ...rest } = settings;
-              void backend.invoke("settings_set_engines", {
-                engines: language.length > 0 ? { ...rest, language } : rest,
-              });
-            }}
-            options={languageOptions(t)}
-            // Language names are endonyms (中文 · zh, 日本語 · ja) in every locale.
-            data-endonyms=""
-          />
-        </StatusRow>
-      </SettingsRows>
-      <ChineseScript />
-      <LivePreview />
-      <OutputMode />
-      <VadTrim />
     </>
   );
 }

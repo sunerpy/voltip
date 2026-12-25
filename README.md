@@ -4,7 +4,7 @@
 
 # Voltip
 
-### Hold a hotkey, speak, let go: the text lands at your cursor.
+### Press a key, speak, press it again: the text lands at your cursor.
 
 [![CI](https://github.com/sunerpy/voltip/actions/workflows/ci.yml/badge.svg)](https://github.com/sunerpy/voltip/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/sunerpy/voltip)](https://github.com/sunerpy/voltip/releases)
@@ -19,26 +19,38 @@
 
 ---
 
-Voltip is a dictation app for Windows, Linux, macOS and Android. On the computer it records while
-you hold the hotkey, recognises the speech in the cloud or on your own machine, optionally cleans
-the text up with an LLM, and pastes it into whatever app has the focus. The Android app works on
-its own, or as the computer's microphone and keyboard; an iOS app is planned for a later release.
+Voltip is a dictation app for Windows, Linux, macOS and Android. On the computer, press a key to
+start and again to stop: Voltip recognises the speech in the cloud or on your own machine,
+optionally cleans the text up with an LLM, and pastes it into whatever app has the focus. It also
+translates what you say, and its assistant answers questions or edits selected text for you.
+The Android app works on its own, or as the computer's microphone and keyboard; an iOS app is
+planned for a later release.
 
-![Voltip's home page shows the dictation shortcut, recognition and polish settings, a choice of microphone, system audio or both, time saved and recent results. The sidebar shows the relay, paired phones and today's use of the built-in service.](./docs/site/public/screens/home-en-light.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/site/public/screens/home-en-dark.webp">
+  <img src="./docs/site/public/screens/home-en-light.webp" alt="Voltip's home page: the key that starts a dictation, the choice of microphone, system audio or both, and Talk, Translate and Assistant; below them the recent results, the time saved per month and the services in use. The sidebar shows the paired phone's connection and today's use of the built-in service.">
+</picture>
 
 ## Video
 
 Voltip in 2 minutes 50 seconds: installing it, the first dictation, AI polish, voice edit,
-recognition on this computer, the dictionary and the history. Recorded with 0.1.3; the
+recognition on this computer, the dictionary and the history. Recorded with 0.1.3. The
 [Chinese version](./docs/readme/README.zh-CN.md#视频) is in the Chinese README.
 
 https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
 
 ## Features
 
-- Push-to-talk on a global hotkey (`Ctrl+Alt+Space` by default) or on a single key such as Right
-  Ctrl or a mouse side button: hold to talk, press to start and press again to stop, or tap to lock
-  a long take. A floating pill shows the input strength, the live transcript and the result.
+- One key in any app: Right Alt on a new install, Right Option on a Mac (`Ctrl+Alt+Space` works
+  too). Press to start and again to stop, or hold to talk; another key, a mouse side button or a
+  shortcut of your own does as well. A floating pill shows the input strength, the live transcript
+  and the result. See [Shortcuts and recording modes](https://voltip.firlab.app/dictation/shortcuts).
+- Translation and assistant: with the dictation key held, Right Shift has what you say translated
+  and inserts only the translation, and `/` (the space bar if that key is Right Ctrl) starts the
+  assistant, whose answer shows in the pill (on Linux, `Ctrl+Alt+Y` and `Ctrl+Alt+Q`). Select text
+  first and tell the assistant "make it more formal" or "translate it into English", and the rewrite
+  replaces the selection; you can also ask about the text. See
+  [Three ways to speak](https://voltip.firlab.app/dictation/shortcuts#three-ways-to-speak).
 - Recognition from a cloud provider or on-device. Cloud: OpenAI, Groq, xAI Grok, Mistral AI,
   SiliconFlow, Alibaba Cloud Model Studio, Volcengine Doubao Speech, Tencent Cloud, iFlytek, Baidu
   AI Cloud, StepFun, Zhipu GLM, Xiaomi MiMo, or any OpenAI-compatible endpoint; Model Studio, Doubao
@@ -50,29 +62,27 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
   only.
 - Live preview while you speak (a streaming Zipformer model), and output as one block, sentence by
   sentence, or from the stream directly.
-- Clean-up by an LLM (OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba
-  Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo,
-  OpenRouter, a local Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes
-  words the recogniser keeps getting wrong, literal and regex replacement rules, and Simplified /
-  Traditional Chinese normalisation.
-- Voice edit: select text, hold `Ctrl+Alt+E`, say "make it more formal" or "translate to English",
-  and the rewrite replaces the selection.
+- Optional clean-up by an LLM (the built-in service until January 15, 2027, or one of your own:
+  OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio,
+  DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local
+  Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes words the recogniser
+  keeps getting wrong, literal and regex replacement rules, and Simplified / Traditional Chinese
+  normalisation.
 - Scenes: the app in focus when you start picks the polish style, output mode, language and extra
   instructions for that take.
 - Long recordings: record the microphone, the sound your computer plays, or both mixed, for up to
   two hours in one take. A take is transcribed in segments while you speak, so the text is ready
-  soon after you stop. In the history, an AI preset processes a long text in parts (Chinese ⇄
-  English gives a translation, Key points a summary), and a take exports as SRT subtitles or as
-  plain text.
+  soon after you stop. In the history, an AI preset processes a long text in parts (Key
+  points gives a summary, for example), and a take exports as SRT subtitles or as plain text.
 - Phone as microphone and keyboard: pair an Android phone by QR code or a 6-digit code. Hold to
   talk on the phone (the audio goes end-to-end encrypted, compressed with Opus), or type or send
   the clipboard, and the text appears at the computer's cursor. The computer can keep pairing open
   for the next phone.
-- The phone on its own: with no computer online, the phone recognises and cleans up the speech
-  itself and copies the text. It has its own speech and AI providers, presets, dictionary, rules,
-  scenes and history: every feature but the local models. A paired computer's history and
-  settings sync to the phone to read, and what the phone recognised on its own goes to the
-  computer as a copy.
+- The phone on its own: with no computer online, the phone recognises the speech itself, cleans
+  the text up with the AI service chosen on the phone, and copies it. It has its own speech and AI
+  providers, presets, dictionary, rules, scenes and history: every feature but the local models. A
+  paired computer's history and settings sync to the phone to read, and what the phone recognised
+  on its own goes to the computer as a copy.
 
 ## Install
 
@@ -133,7 +143,10 @@ first release with the pre-install fix. In-app updates between two fixed release
 Voltip off and on again under Accessibility and Microphone if dictation does not work.
 
 Release packages come with a default recognition and clean-up service, so dictation works before
-you configure anything. You can switch to another provider or to an on-device model at any time.
+you configure anything. You can switch to another provider or to an on-device model at any time. The
+built-in AI polish [closes on January 15, 2027](https://voltip.firlab.app/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027):
+more people use Voltip than its shared quota can serve. Speech recognition is not affected and
+stays free, with nothing to set up.
 
 To check a download yourself, compare it with its line in `SHA256SUMS` (`sha256sum`, or
 `shasum -a 256` on a Mac) and verify where it was built:
@@ -145,24 +158,32 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 
 ## Quick start
 
-1. Start Voltip. It opens on the home page, ready to dictate with the default service. A missing
-   permission (the microphone, and Accessibility on macOS) shows there with a button to grant it;
-   Settings → General → Setup guide walks through the hotkey, the engine and a test take.
-2. Put the cursor in any text field, hold `Ctrl+Alt+Space`, speak, let go.
-3. On a pure Wayland session there is no global hotkey. Bind a compositor shortcut to
-   `voltip-desktop --toggle` (and `--edit-toggle` for voice edit).
+1. Start Voltip. The first start of a new install opens the setup guide: the permissions, the key,
+   the speech model with an optional AI polish, and a test take. “Set up later” skips it, and the
+   default recognition works as it is.
+   Settings → General and appearance → Setup guide opens it again. A permission that is missing later
+   (the microphone, and Accessibility on macOS) shows on the home page with a button to grant it.
+2. Put the cursor in any text field, press Right Alt (Right Option on a Mac), speak, press it again.
+   The home page shows the key. After an update, your shortcuts stay as they were, keys that were
+   missing are added once, and holding the key to talk becomes a press to start and a press to
+   stop; Settings → Speaking changes it back.
+3. On a pure Wayland session there is no global hotkey. Bind compositor shortcuts to
+   `voltip-desktop --toggle`, and to `--translate-toggle` and `--ask-toggle` for translations and
+   the assistant.
 
 <p align="center">
   <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="A note editor with the cursor in it: holding Ctrl+Alt+Space brings up Voltip's overlay, which listens, transcribes and polishes, and the spoken sentence appears at the cursor" />
 </p>
 
-For AI polish you can rely on, sign up for Groq with your GitHub account and enter a free API key
-under Groq on the AI models page. It takes about 3 minutes; see
-[Free AI polish with Groq](https://voltip.firlab.app/recognition/groq) for the steps with screenshots.
+From January 15, 2027 on, AI polish, translation and the assistant need an AI service of your own;
+your text goes only to the service you choose. Groq is recommended: sign up with your GitHub
+account and enter a free API key under Groq on the Polish and answer models page, in AI and models.
+It takes about 3 minutes; see [Free AI polish with Groq](https://voltip.firlab.app/recognition/groq)
+for the steps with screenshots.
 
-For on-device recognition, open Speech models in the sidebar, choose This device and download a
-model: Qwen3-ASR 0.6B (690 MB) is the recommended one, SenseVoice-small (240 MB) the lightest.
-After that no audio leaves the machine.
+For on-device recognition, open AI and models in the sidebar, choose This computer on the
+Speech models page and download a model: Qwen3-ASR 0.6B (690 MB) is the recommended one,
+SenseVoice-small (240 MB) the lightest. After that no audio leaves the machine.
 
 The binary also has a headless command line, handy for scripts and servers:
 
@@ -175,8 +196,8 @@ voltip-desktop --list-compute                     # CPU threads and the GPUs thi
 
 Other programs on the computer, such as Paseo's dictation from a phone, can use Voltip's
 recognition, dictionary and presets through an OpenAI-compatible `/v1/audio/transcriptions`:
-switch on Settings → Local service in the app, or run `voltip-server` on a Linux server without a
-desktop (`curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install.sh | sh -s -- --server`).
+switch on Settings → Connections → Local service in the app, or run `voltip-server` on a Linux
+server without a desktop (`curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install.sh | sh -s -- --server`).
 It listens on this computer only and every request carries a token; see
 [Local service](https://voltip.firlab.app/recognition/service).
 

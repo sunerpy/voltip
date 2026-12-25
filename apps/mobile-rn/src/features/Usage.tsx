@@ -1,17 +1,20 @@
 // The built-in service's usage on the phone (docs/dictation.md §27; Penpot 「用量与额度」 boards
 // 15–16): the talk card's last line while the phone recognises with the built-in service, the
 // notices under the card from 80 % and at the limit, what the card says while recognition is used
-// up, and the parts of 设置 › 用量. The numbers and their texts are `@voltip/shared`'s (usage.ts),
+// up, and the parts of the page 用量. The numbers and their texts are `@voltip/shared`'s (usage.ts),
 // as on the desktop; the phone counts its own takes (a take sent to a computer is the computer's).
 import {
   type ServiceKind,
+  type Locale,
   type ServiceUsage,
   type UsageNotice,
   type UsageTone,
+  type UsageView,
   providerUseAmount,
   resetCountdown,
   resetLabel,
   serviceUsage,
+  translate,
   usableFallback,
   usageAmount,
   usageDayLabel,
@@ -19,6 +22,7 @@ import {
   usageLeft,
   usageNotice,
   usageOf,
+  usageSummary,
   usageValue,
   usageWeek,
   usesBuiltin,
@@ -33,7 +37,9 @@ import { useI18n } from "../backend/i18n";
 import { useNow } from "../backend/useNow";
 import { useRootNavigation } from "../routes";
 import { Button } from "../ui/Button";
-import { Notice, rgba, useAppTheme } from "../ui/kit";
+import { IconTile } from "../ui/IconTile";
+import { Notice, cardShadow, rgba, useAppTheme } from "../ui/kit";
+import { ClosingTag } from "./ClosingTag";
 
 /** The current time in milliseconds, refreshed every 30 s (`useNow`). */
 export function useUsageNow(): number {
@@ -51,6 +57,21 @@ export function useServiceUsage(kind: ServiceKind): ServiceUsage {
 export function useBuiltinInUse(kind: ServiceKind): boolean {
   const { usage, engines } = useUiState();
   return usage.builtin && usesBuiltin(engines, kind);
+}
+
+/** 设置 › 用量's line: both services' day, or the recognition's alone in a build without the built-in
+ *  AI polish, which has nothing left to count down (docs/dictation.md §3.19). */
+export function phoneUsageSummary(view: UsageView, nowMs: number, locale: Locale): string {
+  const asr = serviceUsage(view, "asr", nowMs);
+  if (view.builtin_refine || asr.tone === "unknown" || asr.tone === "pending")
+    return usageSummary(view, nowMs, locale);
+  return translate(
+    locale,
+    asr.tone === "ok" || asr.tone === "unlimited"
+      ? "usage.card.compactNumbers"
+      : "usage.card.compactValue",
+    { service: translate(locale, "usage.short.asr"), value: usageValue(asr, locale) },
+  );
 }
 
 /** The icon of each service, as 设置 shows them. */
@@ -247,9 +268,10 @@ function ServiceNotice({ kind, online }: { kind: ServiceKind; online: boolean })
   const state = useUiState();
   const now = useUsageNow();
   const usage = serviceUsage(state.usage, kind, now);
-  // The clean-up counts only while it runs on the phone's takes.
+  // The clean-up counts only while it runs on the phone's takes, in a build that still has it.
   const inUse =
-    usesBuiltin(state.engines, kind) && (kind === "asr" || state.engines.refine_enabled);
+    usesBuiltin(state.engines, kind) &&
+    (kind === "asr" || (state.engines.refine_enabled && state.usage.builtin_refine));
   const notice: UsageNotice | undefined = usageNotice(usage, state.usage, inUse);
   if (notice === undefined) return null;
   const resetAt = usage.resetAtMs ?? now;
@@ -316,7 +338,7 @@ function ServiceNotice({ kind, online }: { kind: ServiceKind; online: boolean })
   );
 }
 
-/** One service's day on 设置 › 用量 (board 16b): its name and what is left, today's number against
+/** One service's day on the page 用量: its name and what is left, today's number against
  *  the limit, the bar, when the day starts again, and the last seven days. */
 export function ServiceUsageCard({ kind }: { kind: ServiceKind }) {
   const theme = useAppTheme();
@@ -354,16 +376,21 @@ export function ServiceUsageCard({ kind }: { kind: ServiceKind }) {
           borderColor: theme.voltip.cardEdge,
           borderRadius: theme.voltip.radius.card,
         },
+        cardShadow(theme),
       ]}>
       <View style={styles.cardHead}>
-        <Icon
-          source={USAGE_ICON[kind]}
-          size={18}
-          color={usage.tone === "out" ? theme.voltip.danger : theme.colors.primary}
+        <IconTile
+          icon={USAGE_ICON[kind]}
+          hue={usage.tone === "out" ? "danger" : kind === "asr" ? "talk" : "polish"}
+          size={32}
         />
-        <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]} numberOfLines={1}>
-          {title}
-        </Text>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.cardName, { color: theme.colors.onSurface }]} numberOfLines={1}>
+            {title}
+          </Text>
+          {/* The day's use is the built-in service's, whichever polishes now. */}
+          {kind === "llm" && <ClosingTag provider="builtin" />}
+        </View>
         {status !== undefined && (
           <Text
             testID={`usage-status-${kind}`}
@@ -437,6 +464,38 @@ export function ServiceUsageCard({ kind }: { kind: ServiceKind }) {
           })}
         </Text>
       )}
+    </View>
+  );
+}
+
+/** The built-in AI polish on 设置 › 用量 once the build no longer has it (docs/dictation.md §3.19):
+ *  what this phone used of it in the last seven days, without a limit or anything left; nothing
+ *  when it was not used in them. */
+export function RefineHistoryCard() {
+  const theme = useAppTheme();
+  const { t } = useI18n();
+  const { usage } = useUiState();
+  if (!usage.days.some((d) => d.refine > 0)) return null;
+  return (
+    <View
+      testID="usage-card-llm-history"
+      style={[
+        styles.card,
+        {
+          backgroundColor: theme.voltip.card,
+          borderColor: theme.voltip.cardEdge,
+          borderRadius: theme.voltip.radius.card,
+        },
+        cardShadow(theme),
+      ]}>
+      <View style={styles.cardHead}>
+        <IconTile icon={USAGE_ICON.llm} hue="polish" size={32} />
+        <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]}>
+          {t("usage.service.llm")}
+        </Text>
+      </View>
+      <WeekChart kind="llm" />
+      <Text style={[styles.small, { color: theme.voltip.subtle }]}>{t("usage.view.stopped")}</Text>
     </View>
   );
 }
@@ -567,6 +626,7 @@ export function OthersCard() {
           borderColor: theme.voltip.cardEdge,
           borderRadius: theme.voltip.radius.card,
         },
+        cardShadow(theme),
       ]}>
       <Text style={[styles.cardTitle, { color: theme.colors.onSurface }]}>
         {t("usage.view.others")}
@@ -624,8 +684,9 @@ const styles = StyleSheet.create({
   },
   noticeActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   card: { borderWidth: 1, padding: 16, gap: 10 },
-  cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  cardHead: { flexDirection: "row", alignItems: "center", gap: 10 },
   cardTitle: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: "500" },
+  cardName: { fontSize: 15, lineHeight: 21, fontWeight: "500" },
   cardStatus: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
   numbers: { flexDirection: "row", alignItems: "baseline" },
   big: { fontSize: 28, lineHeight: 34, fontWeight: "600" },

@@ -4,8 +4,9 @@
     "identity": null,
     "settings": {
       "schema": 1,
-      "theme": "glass",
+      "theme": "light",
       "follow_system_theme": false,
+      "system_theme_pair": "light",
       "relay_enabled": true,
       "hotkey": "Ctrl+Alt+Space",
       "engines": {
@@ -32,6 +33,8 @@
       },
       "edit_hotkey": "Ctrl+Alt+E",
       "solo_key": null,
+      "translate_targets": ["en", "zh"],
+      "translate_target": "en",
       "pairing_always_on": false,
       "phone_talk": "hold",
       "history": {
@@ -94,6 +97,7 @@
     "hotkey": {
       "pressed": false,
       "capturing": false,
+      "capture_hook": false,
       "backend": "",
       "capabilities": {
         "global": false,
@@ -102,9 +106,14 @@
         "toggle_command": "",
         "edit_toggle_command": "",
         "home_toggle_command": "",
-        "solo_keys": []
+        "solo_keys": [],
+        "solo_combos": [],
+        "altgr": false,
+        "translate_toggle_command": "",
+        "ask_toggle_command": ""
       },
-      "solo_pressed": false
+      "solo_pressed": false,
+      "cancel_key_active": false
     },
     "dictation": {
       "phase": {
@@ -199,8 +208,10 @@
       "clients": [],
       "activity": []
     },
+    "recommended_keys": true,
     "usage": {
       "builtin": false,
+      "builtin_refine": false,
       "unavailable": false,
       "days": [],
       "asr_origins": [],
@@ -229,6 +240,7 @@
           "refine_enabled": true,
           "llm_provider": "builtin",
           "refine_model": "qwen/qwen3.8-27b",
+          "refine_issue": "key_missing",
           "preset": "7e57ab1e-0b0e-4c0d-9e5e-7e57ab1e0b0e",
           "presets": [],
           "dictionary": [],
@@ -252,6 +264,7 @@
           "refine_enabled": true,
           "llm_provider": "builtin",
           "refine_model": "qwen/qwen3.8-27b",
+          "refine_issue": "key_missing",
           "preset": "7e57ab1e-0b0e-4c0d-9e5e-7e57ab1e0b0e",
           "presets": [],
           "dictionary": [],
@@ -275,6 +288,7 @@
           "refine_enabled": true,
           "llm_provider": "builtin",
           "refine_model": "qwen/qwen3.8-27b",
+          "refine_issue": "key_missing",
           "preset": "7e57ab1e-0b0e-4c0d-9e5e-7e57ab1e0b0e",
           "presets": [],
           "dictionary": [],
@@ -318,8 +332,42 @@
     "notice": null
   },
   {
+    "type": "refine_retired",
+    "notice": {
+      "scenes": 0
+    }
+  },
+  {
+    "type": "refine_retired",
+    "notice": null
+  },
+  {
+    "type": "refine_closing",
+    "closing": {
+      "closes_on": "2027-01-15",
+      "due": true,
+      "reminder": "card"
+    }
+  },
+  {
+    "type": "refine_closing",
+    "closing": {
+      "closes_on": "2027-01-15",
+      "due": false
+    }
+  },
+  {
+    "type": "refine_closing",
+    "closing": null
+  },
+  {
+    "type": "recommended_keys",
+    "in_force": true
+  },
+  {
     "type": "usage",
     "builtin": true,
+    "builtin_refine": true,
     "quota": {
       "mode": "limit",
       "basis": "device",
@@ -411,6 +459,7 @@
   {
     "type": "usage",
     "builtin": false,
+    "builtin_refine": false,
     "unavailable": false,
     "days": [],
     "asr_origins": [],
@@ -430,8 +479,9 @@
   {
     "type": "settings",
     "schema": 1,
-    "theme": "graphite",
+    "theme": "dawn",
     "follow_system_theme": true,
+    "system_theme_pair": "mint",
     "relay_url": "wss://relay.example.test/ws",
     "relay_enabled": true,
     "hotkey": "Ctrl+Alt+Space",
@@ -468,6 +518,7 @@
       "output_mode": "whole_take",
       "vad_trim": false,
       "chinese_script": "simplified",
+      "output_language": "en",
       "inject": "paste",
       "clipboard_after": "keep",
       "switched_window": "paste_here",
@@ -519,7 +570,12 @@
     "edit_hotkey": "Ctrl+Alt+E",
     "copy_last_hotkey": "Ctrl+Shift+V",
     "home_hotkey": "Ctrl+Alt+H",
+    "ask_hotkey": "Ctrl+Alt+Q",
     "solo_key": "right_ctrl",
+    "translate_combo": "right_shift",
+    "ask_combo": "space",
+    "translate_targets": ["en", "zh", "ja"],
+    "translate_target": "ja",
     "pairing_always_on": true,
     "phone_talk": "tap",
     "history": {
@@ -540,6 +596,14 @@
       "monitor": "\\\\.\\DISPLAY2",
       "x": 2500,
       "y": 9000
+    },
+    "overlay_style": {
+      "layout": "minimal",
+      "wave": "prism",
+      "color": "#0a84ff",
+      "surface": "ink",
+      "size": "small",
+      "text": "line"
     },
     "microphone": "wasapi:{0.0.1.00000000}.{c2}",
     "recording": {
@@ -775,9 +839,12 @@
     "registered": "Ctrl+Alt+Space",
     "pressed": true,
     "capturing": false,
+    "capture_hook": false,
     "backend": "global-shortcut · Windows · RegisterHotKey",
     "edit_registered": "Ctrl+Alt+E",
     "copy_last_registered": "Ctrl+Shift+V",
+    "translate_registered": "Ctrl+Alt+Y",
+    "ask_registered": "Ctrl+Alt+Q",
     "home_registered": "Ctrl+Alt+H",
     "capabilities": {
       "global": true,
@@ -794,21 +861,38 @@
         "mouse_middle",
         "mouse_back",
         "mouse_forward"
-      ]
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_registered": "mouse_back",
     "solo_pressed": true,
-    "solo_recovered_at": 1758700600000
+    "solo_recovered_at": 1758700600000,
+    "cancel_key_active": true
   },
   {
     "type": "hotkey",
     "error": "Ctrl+Alt+Space 注册失败：already registered",
     "pressed": false,
     "capturing": false,
+    "capture_hook": false,
     "backend": "global-shortcut · Linux · XWayland",
     "edit_error": "Ctrl+Alt+E 注册失败：already registered",
     "copy_last_error": "Ctrl+Shift+V 注册失败：already registered",
     "learn_error": "Ctrl+Alt+L 与另一个快捷键相同，未生效",
+    "translate_error": "Ctrl+Alt+Y 注册失败：already registered",
+    "ask_error": "Ctrl+Alt+Q 与另一个快捷键相同，未生效",
+    "combos_error": "此设备不支持主键加第二键",
     "home_error": "Ctrl+Alt+H 与另一个快捷键相同，未生效",
     "capabilities": {
       "global": true,
@@ -825,18 +909,25 @@
         "mouse_middle",
         "mouse_back",
         "mouse_forward"
-      ]
+      ],
+      "solo_combos": [],
+      "altgr": true,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_registered": "right_alt",
     "solo_loss": "display",
-    "solo_pressed": false
+    "solo_pressed": false,
+    "cancel_key_active": true
   },
   {
     "type": "hotkey",
     "error": "Ctrl+Alt+Space 未能生效：纯 Wayland 会话不允许应用设置全局快捷键",
     "pressed": false,
     "capturing": false,
+    "capture_hook": false,
     "backend": "global-shortcut · Linux · Wayland",
+    "translate_error": "Ctrl+Alt+Y 未能生效：纯 Wayland 会话不允许应用设置全局快捷键",
     "home_error": "Ctrl+Alt+H 未能生效：纯 Wayland 会话不允许应用设置全局快捷键。请在系统设置的自定义快捷键里把 Ctrl+Alt+H 绑定到命令 `voltip-desktop --home-toggle`",
     "capabilities": {
       "global": false,
@@ -845,10 +936,180 @@
       "toggle_command": "voltip-desktop --toggle",
       "edit_toggle_command": "voltip-desktop --edit-toggle",
       "home_toggle_command": "voltip-desktop --home-toggle",
-      "solo_keys": []
+      "solo_keys": [],
+      "solo_combos": [],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
     },
     "solo_error": "右 Ctrl 无法单独触发：纯 Wayland 会话不允许应用监听全局按键",
-    "solo_pressed": false
+    "solo_pressed": false,
+    "cancel_key_active": true
+  },
+  {
+    "type": "hotkey",
+    "pressed": false,
+    "capturing": true,
+    "capture_hook": true,
+    "backend": "global-shortcut · Windows · RegisterHotKey",
+    "capabilities": {
+      "global": true,
+      "everywhere": true,
+      "hold": true,
+      "toggle_command": "voltip-desktop --toggle",
+      "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
+      "solo_keys": [
+        "right_ctrl",
+        "right_alt",
+        "right_shift",
+        "right_meta",
+        "mouse_middle",
+        "mouse_back",
+        "mouse_forward"
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
+    },
+    "solo_pressed": false,
+    "cancel_key_active": false
+  },
+  {
+    "type": "hotkey",
+    "pressed": false,
+    "capturing": true,
+    "capture_hook": true,
+    "captured": {
+      "kind": "solo",
+      "key": "right_alt"
+    },
+    "backend": "global-shortcut · Windows · RegisterHotKey",
+    "capabilities": {
+      "global": true,
+      "everywhere": true,
+      "hold": true,
+      "toggle_command": "voltip-desktop --toggle",
+      "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
+      "solo_keys": [
+        "right_ctrl",
+        "right_alt",
+        "right_shift",
+        "right_meta",
+        "mouse_middle",
+        "mouse_back",
+        "mouse_forward"
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
+    },
+    "solo_pressed": false,
+    "cancel_key_active": false
+  },
+  {
+    "type": "hotkey",
+    "pressed": false,
+    "capturing": true,
+    "capture_hook": true,
+    "captured": {
+      "kind": "solo_combo",
+      "key": "right_alt",
+      "combo": "space"
+    },
+    "backend": "global-shortcut · Windows · RegisterHotKey",
+    "capabilities": {
+      "global": true,
+      "everywhere": true,
+      "hold": true,
+      "toggle_command": "voltip-desktop --toggle",
+      "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
+      "solo_keys": [
+        "right_ctrl",
+        "right_alt",
+        "right_shift",
+        "right_meta",
+        "mouse_middle",
+        "mouse_back",
+        "mouse_forward"
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
+    },
+    "solo_pressed": false,
+    "cancel_key_active": false
+  },
+  {
+    "type": "hotkey",
+    "pressed": false,
+    "capturing": true,
+    "capture_hook": true,
+    "captured": {
+      "kind": "chord",
+      "hotkey": "Ctrl+Alt+Comma"
+    },
+    "backend": "global-shortcut · Windows · RegisterHotKey",
+    "capabilities": {
+      "global": true,
+      "everywhere": true,
+      "hold": true,
+      "toggle_command": "voltip-desktop --toggle",
+      "edit_toggle_command": "voltip-desktop --edit-toggle",
+      "home_toggle_command": "voltip-desktop --home-toggle",
+      "solo_keys": [
+        "right_ctrl",
+        "right_alt",
+        "right_shift",
+        "right_meta",
+        "mouse_middle",
+        "mouse_back",
+        "mouse_forward"
+      ],
+      "solo_combos": [
+        "space",
+        "left_shift",
+        "right_shift",
+        "right_ctrl",
+        "comma",
+        "period",
+        "slash"
+      ],
+      "altgr": false,
+      "translate_toggle_command": "voltip-desktop --translate-toggle",
+      "ask_toggle_command": "voltip-desktop --ask-toggle"
+    },
+    "solo_pressed": false,
+    "cancel_key_active": false
   },
   {
     "type": "dictation",
@@ -1612,7 +1873,7 @@
           "text": "- 预算已批准\n- 下周三前提交方案",
           "preset": {
             "id": "notes",
-            "name": "要点纪要"
+            "name": "要点整理"
           },
           "at_ms": 1758700660000
         },
@@ -4872,6 +5133,777 @@
   },
   {
     "type": "engines",
+    "asr_provider": "builtin",
+    "asr_ready": true,
+    "asr_model": "Qwen/Qwen3-ASR-1.7B",
+    "asr_host": "",
+    "local_ready": false,
+    "live_ready": true,
+    "live_source": "cloud",
+    "preview_source": "cloud",
+    "preview_provider": "builtin",
+    "effective_output_mode": "whole_take",
+    "language": "zh",
+    "refine_enabled": true,
+    "refine_ready": false,
+    "refine_issue": "builtin_retired",
+    "refine_model": "",
+    "refine_host": "",
+    "inject": "paste",
+    "providers": [
+      {
+        "id": "builtin",
+        "key": "builtin",
+        "on_device": false,
+        "console": false,
+        "asr": {
+          "model": "Qwen/Qwen3-ASR-1.7B",
+          "presets": ["Qwen/Qwen3-ASR-1.7B"],
+          "key": {
+            "set": true,
+            "source": "builtin"
+          },
+          "active": true
+        }
+      },
+      {
+        "id": "local",
+        "key": "none",
+        "on_device": true,
+        "console": false,
+        "asr": {
+          "model": "qwen3-asr-0.6b",
+          "presets": [],
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "active": false
+        }
+      },
+      {
+        "id": "openai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "gpt-transcribe",
+          "presets": ["gpt-transcribe", "gpt-4o-mini-transcribe", "whisper-1"],
+          "base_url": "https://api.openai.com/v1",
+          "default_base_url": "https://api.openai.com/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "gpt-6-luna",
+          "presets": ["gpt-6-luna", "gpt-6-sol"],
+          "base_url": "https://api.openai.com/v1",
+          "default_base_url": "https://api.openai.com/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "groq",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "whisper-large-v3-turbo",
+          "presets": ["whisper-large-v3-turbo", "whisper-large-v3"],
+          "base_url": "https://api.groq.com/openai/v1",
+          "default_base_url": "https://api.groq.com/openai/v1",
+          "key": {
+            "set": true,
+            "source": "user"
+          },
+          "active": false
+        },
+        "llm": {
+          "model": "openai/gpt-oss-20b",
+          "presets": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+          "base_url": "https://api.groq.com/openai/v1",
+          "default_base_url": "https://api.groq.com/openai/v1",
+          "key": {
+            "set": true,
+            "source": "user"
+          },
+          "active": false
+        }
+      },
+      {
+        "id": "google",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "llm": {
+          "model": "gemini-3.5-flash-lite",
+          "presets": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"],
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "default_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "xai",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "grok-voice-transcribe-2.0",
+          "presets": ["grok-voice-transcribe-2.0"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "grok-4.3",
+          "presets": ["grok-4.3", "grok-4.20-0309-non-reasoning", "grok-4.7"],
+          "base_url": "https://api.x.ai/v1",
+          "default_base_url": "https://api.x.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mistral",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "voxtral-mini-transcribe-latest",
+          "presets": ["voxtral-mini-transcribe-latest", "voxtral-small-transcribe-3-0"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mistral-small-latest",
+          "presets": ["mistral-small-latest", "ministral-8b-latest", "mistral-large-latest"],
+          "base_url": "https://api.mistral.ai/v1",
+          "default_base_url": "https://api.mistral.ai/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "siliconflow",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "FunAudioLLM/SenseVoiceSmall",
+          "presets": ["FunAudioLLM/SenseVoiceSmall", "TeleAI/TeleSpeechASR"],
+          "base_url": "https://api.siliconflow.cn/v1",
+          "default_base_url": "https://api.siliconflow.cn/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "Qwen/Qwen3-8B",
+          "presets": ["Qwen/Qwen3-8B", "deepseek-ai/DeepSeek-V3"],
+          "base_url": "https://api.siliconflow.cn/v1",
+          "default_base_url": "https://api.siliconflow.cn/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "aliyun",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "quota": true,
+        "setup": true,
+        "asr": {
+          "model": "qwen-audio-3.1-asr-flash-streaming",
+          "presets": [
+            "qwen-audio-3.1-asr-flash-streaming",
+            "qwen-audio-3.1-asr-flash",
+            "fun-asr-realtime"
+          ],
+          "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "default_base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "qwen3.8-flash",
+          "presets": ["qwen3.8-flash", "qwen3.8-max", "qwen3.7-flash"],
+          "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "default_base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "volcengine_speech",
+        "key": "required",
+        "credential": [
+          {
+            "id": "api_key",
+            "fields": [
+              {
+                "id": "api_key",
+                "secret": true,
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "app_token",
+            "fields": [
+              {
+                "id": "app_id",
+                "secret": false,
+                "required": true
+              },
+              {
+                "id": "access_token",
+                "secret": true,
+                "required": true
+              }
+            ]
+          }
+        ],
+        "lists_models": false,
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "volc.seedasr.sauc.duration",
+          "presets": [
+            "volc.seedasr.sauc.duration",
+            "volc.bigasr.sauc.duration",
+            "volc.seedasr.sauc.concurrent"
+          ],
+          "base_url": "https://openspeech.bytedance.com",
+          "default_base_url": "https://openspeech.bytedance.com",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "tencent",
+        "key": "required",
+        "credential": [
+          {
+            "id": "default",
+            "fields": [
+              {
+                "id": "app_id",
+                "secret": false,
+                "required": true
+              },
+              {
+                "id": "secret_id",
+                "secret": false,
+                "required": true
+              },
+              {
+                "id": "secret_key",
+                "secret": true,
+                "required": true
+              }
+            ]
+          }
+        ],
+        "lists_models": false,
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "16k_zh_en",
+          "presets": ["16k_zh_en", "Hy-ASR-3.0-preview", "16k_zh"],
+          "base_url": "https://asr.cloud.tencent.com",
+          "default_base_url": "https://asr.cloud.tencent.com",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "iflytek",
+        "key": "required",
+        "credential": [
+          {
+            "id": "default",
+            "fields": [
+              {
+                "id": "app_id",
+                "secret": false,
+                "required": true
+              },
+              {
+                "id": "api_key",
+                "secret": true,
+                "required": true
+              },
+              {
+                "id": "api_secret",
+                "secret": true,
+                "required": true
+              }
+            ]
+          }
+        ],
+        "lists_models": false,
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "iat",
+          "presets": ["iat"],
+          "base_url": "https://iat-api.xfyun.cn",
+          "default_base_url": "https://iat-api.xfyun.cn",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "iflytek_rtasr",
+        "key": "required",
+        "credential": [
+          {
+            "id": "default",
+            "fields": [
+              {
+                "id": "app_id",
+                "secret": false,
+                "required": true
+              },
+              {
+                "id": "api_key",
+                "secret": true,
+                "required": true
+              }
+            ]
+          }
+        ],
+        "lists_models": false,
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "rtasr",
+          "presets": ["rtasr"],
+          "base_url": "https://rtasr.xfyun.cn",
+          "default_base_url": "https://rtasr.xfyun.cn",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "baidu",
+        "key": "required",
+        "credential": [
+          {
+            "id": "default",
+            "fields": [
+              {
+                "id": "app_id",
+                "secret": false,
+                "required": true
+              },
+              {
+                "id": "api_key",
+                "secret": true,
+                "required": true
+              }
+            ]
+          }
+        ],
+        "lists_models": false,
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "15372",
+          "presets": ["15372", "1537", "15376"],
+          "base_url": "https://vop.baidu.com",
+          "default_base_url": "https://vop.baidu.com",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "stepfun",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "stepaudio-2.5-asr",
+          "presets": ["stepaudio-2.5-asr", "stepaudio-2.5-asr-stream"],
+          "base_url": "https://api.stepfun.com/v1",
+          "default_base_url": "https://api.stepfun.com/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false,
+          "sites": [
+            {
+              "id": "cn",
+              "base_url": "https://api.stepfun.com/v1"
+            },
+            {
+              "id": "intl",
+              "base_url": "https://api.stepfun.ai/v1"
+            }
+          ]
+        }
+      },
+      {
+        "id": "deepseek",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "deepseek-flash",
+          "presets": ["deepseek-flash", "deepseek-v4-pro"],
+          "base_url": "https://api.deepseek.com",
+          "default_base_url": "https://api.deepseek.com",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "kimi",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "llm": {
+          "model": "kimi-k3.1-pro-highspeed",
+          "presets": ["kimi-k3.1-pro-highspeed", "kimi-k3.1-pro", "kimi-k3"],
+          "base_url": "https://api.moonshot.cn/v1",
+          "default_base_url": "https://api.moonshot.cn/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false,
+          "sites": [
+            {
+              "id": "cn",
+              "base_url": "https://api.moonshot.cn/v1"
+            },
+            {
+              "id": "intl",
+              "base_url": "https://api.moonshot.ai/v1"
+            }
+          ]
+        }
+      },
+      {
+        "id": "glm",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "asr": {
+          "model": "glm-asr-2512",
+          "presets": ["glm-asr-2512"],
+          "base_url": "https://open.bigmodel.cn/api/paas/v4",
+          "default_base_url": "https://open.bigmodel.cn/api/paas/v4",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false,
+          "sites": [
+            {
+              "id": "cn",
+              "base_url": "https://open.bigmodel.cn/api/paas/v4"
+            },
+            {
+              "id": "intl",
+              "base_url": "https://api.z.ai/api/paas/v4"
+            }
+          ]
+        },
+        "llm": {
+          "model": "glm-5.3-flash",
+          "presets": ["glm-5.3-flash", "glm-4.7-flash", "glm-5.3"],
+          "base_url": "https://open.bigmodel.cn/api/paas/v4",
+          "default_base_url": "https://open.bigmodel.cn/api/paas/v4",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false,
+          "sites": [
+            {
+              "id": "cn",
+              "base_url": "https://open.bigmodel.cn/api/paas/v4"
+            },
+            {
+              "id": "intl",
+              "base_url": "https://api.z.ai/api/paas/v4"
+            }
+          ]
+        }
+      },
+      {
+        "id": "volcengine",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "doubao-seed-2-1-lite-260915",
+          "presets": [
+            "doubao-seed-2-1-lite-260915",
+            "doubao-seed-2-1-turbo-260628",
+            "doubao-seed-2-0-mini-260428"
+          ],
+          "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+          "default_base_url": "https://ark.cn-beijing.volces.com/api/v3",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "hunyuan",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "hy3",
+          "presets": ["hy3", "hy4-preview"],
+          "base_url": "https://tokenhub.tencentmaas.com/v1",
+          "default_base_url": "https://tokenhub.tencentmaas.com/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "mimo",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "asr": {
+          "model": "mimo-v2.5-asr",
+          "presets": ["mimo-v2.5-asr"],
+          "base_url": "https://api.xiaomimimo.com/v1",
+          "default_base_url": "https://api.xiaomimimo.com/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        },
+        "llm": {
+          "model": "mimo-v2.6-flash",
+          "presets": ["mimo-v2.6-flash", "mimo-v2.6-pro"],
+          "base_url": "https://api.xiaomimimo.com/v1",
+          "default_base_url": "https://api.xiaomimimo.com/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "openrouter",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "google/gemini-3.5-flash-lite",
+          "presets": [
+            "google/gemini-3.5-flash-lite",
+            "deepseek/deepseek-v4-flash",
+            "openai/gpt-6-luna"
+          ],
+          "base_url": "https://openrouter.ai/api/v1",
+          "default_base_url": "https://openrouter.ai/api/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "ollama",
+        "key": "none",
+        "on_device": true,
+        "console": false,
+        "setup": true,
+        "llm": {
+          "model": "",
+          "presets": [],
+          "base_url": "http://127.0.0.1:11434/v1",
+          "default_base_url": "http://127.0.0.1:11434/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "model_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "custom",
+        "key": "optional",
+        "on_device": false,
+        "console": false,
+        "asr": {
+          "model": "Qwen/Qwen3-ASR-1.7B",
+          "presets": [],
+          "base_url": "https://asr.example.test",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "active": false
+        },
+        "llm": {
+          "model": "claude-opus-5-5",
+          "presets": [],
+          "base_url": "http://127.0.0.1:8787/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "active": false
+        }
+      }
+    ],
+    "asr_fallback": {
+      "enabled": true,
+      "in_use": true,
+      "models": [
+        {
+          "provider": "custom",
+          "model": "qwen3-asr-flash"
+        },
+        {
+          "provider": "builtin",
+          "model": "Qwen/Qwen3-ASR-1.7B",
+          "skip": "same_as_selected"
+        },
+        {
+          "provider": "local",
+          "model": "qwen3-asr-0.6b"
+        },
+        {
+          "provider": "local",
+          "model": "paraformer-zh",
+          "issue": "model_not_installed"
+        }
+      ]
+    },
+    "llm_fallback": {
+      "enabled": true,
+      "in_use": false,
+      "models": [
+        {
+          "provider": "builtin",
+          "model": "",
+          "issue": "builtin_retired"
+        },
+        {
+          "provider": "groq",
+          "model": "qwen/qwen3.8-27b"
+        }
+      ]
+    },
+    "glossary": "prompt"
+  },
+  {
+    "type": "engines",
     "asr_provider": "local",
     "asr_ready": true,
     "asr_model": "轻量 · 中文",
@@ -7880,8 +8912,9 @@
   {
     "type": "settings",
     "schema": 1,
-    "theme": "graphite",
+    "theme": "dawn",
     "follow_system_theme": true,
+    "system_theme_pair": "mint",
     "relay_url": "wss://relay.example.test/ws",
     "relay_enabled": true,
     "hotkey": "Ctrl+Alt+Space",
@@ -7918,6 +8951,7 @@
       "output_mode": "whole_take",
       "vad_trim": false,
       "chinese_script": "simplified",
+      "output_language": "en",
       "inject": "paste",
       "clipboard_after": "keep",
       "switched_window": "paste_here",
@@ -7969,7 +9003,14 @@
     "edit_hotkey": null,
     "copy_last_hotkey": "Ctrl+Shift+V",
     "home_hotkey": "Ctrl+Alt+H",
+    "ask_hotkey": "Ctrl+Alt+Q",
     "solo_key": "right_ctrl",
+    "translate_combo": "right_shift",
+    "ask_combo": "space",
+    "mode_keys_given": true,
+    "keys_notice": true,
+    "translate_targets": ["en", "zh", "ja"],
+    "translate_target": "ja",
     "pairing_always_on": true,
     "phone_talk": "tap",
     "history": {
@@ -7990,6 +9031,14 @@
       "monitor": "\\\\.\\DISPLAY2",
       "x": 2500,
       "y": 9000
+    },
+    "overlay_style": {
+      "layout": "minimal",
+      "wave": "prism",
+      "color": "#0a84ff",
+      "surface": "ink",
+      "size": "small",
+      "text": "line"
     },
     "microphone": "wasapi:{0.0.1.00000000}.{c2}",
     "recording": {
@@ -8021,7 +9070,10 @@
     "home": {
       "url": "http://192.168.1.20:8123",
       "pipeline": "01jdg7xw5q2m9v4k8t3r6n1c0z"
-    }
+    },
+    "refine_retired_seen": true,
+    "refine_reminder": "reminded",
+    "setup_guide_pending": true
   },
   {
     "type": "dictation",
@@ -8110,7 +9162,7 @@
     "phase": {
       "phase": "failed",
       "code": "edit_unavailable",
-      "message": "edit: 语音编辑需要 AI 润色服务：请先配置润色的 API 密钥"
+      "message": "edit: 语音编辑需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前"
     },
     "session": 24,
     "kind": "edit"
@@ -8177,7 +9229,8 @@
           "output_mode": "streaming_final",
           "language": "en",
           "chinese_script": "as_is",
-          "prompt": "这是代码评审意见：保留代码标识符原样。"
+          "prompt": "这是代码评审意见：保留代码标识符原样。",
+          "output_language": "en"
         },
         "created_at_ms": 1758614200000,
         "updated_at_ms": 1758697000000
@@ -8249,7 +9302,7 @@
     "id": 4,
     "outcome": {
       "status": "failed",
-      "reason": "尚未配置 AI 润色服务，无法试运行预设"
+      "reason": "尚未配置 AI 服务，无法试运行预设。请在「AI 与模型」的「润色与问答模型」页添加并设为当前"
     }
   },
   {
@@ -8272,7 +9325,7 @@
         "text": "- 预算已批准\n- 下周三前提交方案",
         "preset": {
           "id": "notes",
-          "name": "要点纪要"
+          "name": "要点整理"
         },
         "at_ms": 1758700660000
       }
@@ -8284,7 +9337,7 @@
     "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
     "state": {
       "state": "failed",
-      "reason": "尚未配置 AI 润色服务，无法用预设处理"
+      "reason": "尚未配置 AI 服务，无法用预设处理。请在「AI 与模型」的「润色与问答模型」页添加并设为当前"
     }
   },
   {
@@ -8357,6 +9410,7 @@
       {
         "id": "1c2d3e4f-5a6b-4c8e-9f7a-0f3f1a1e8d4b",
         "format": "opus",
+        "kind": "translate",
         "at_ms": 1758700360000,
         "duration_ms": 3725000,
         "bytes": 10057500,
@@ -8722,6 +9776,24 @@
       "asr_ms": 640,
       "glossary_sent": true,
       "refined": false,
+      "refine_failure": "closed",
+      "elapsed_ms": 1530
+    }
+  },
+  {
+    "type": "recognition_trial",
+    "trial": {
+      "state": "done",
+      "recording": "4a7c2e10-6b1d-4f3a-9c8e-5d2b7a1f0e93",
+      "recorded_at_ms": 1758700480000,
+      "duration_ms": 4200,
+      "text": "Voltip 的试识别。",
+      "raw_text": "沃提普的试识别",
+      "asr_provider": "custom",
+      "asr_model": "whisper-1",
+      "asr_ms": 640,
+      "glossary_sent": true,
+      "refined": false,
       "live_inject": true,
       "elapsed_ms": 1530
     }
@@ -8799,8 +9871,9 @@
   {
     "type": "settings",
     "schema": 1,
-    "theme": "graphite",
+    "theme": "dawn",
     "follow_system_theme": true,
+    "system_theme_pair": "mint",
     "relay_url": "wss://relay.example.test/ws",
     "relay_enabled": true,
     "hotkey": "Ctrl+Alt+Space",
@@ -8837,6 +9910,7 @@
       "output_mode": "whole_take",
       "vad_trim": false,
       "chinese_script": "simplified",
+      "output_language": "en",
       "inject": "paste",
       "clipboard_after": "keep",
       "switched_window": "paste_here",
@@ -8888,6 +9962,8 @@
     "edit_hotkey": "Ctrl+Alt+E",
     "copy_last_hotkey": "Ctrl+Shift+V",
     "solo_key": "right_ctrl",
+    "translate_targets": ["en", "zh", "ja"],
+    "translate_target": "ja",
     "pairing_always_on": true,
     "phone_talk": "tap",
     "history": {
@@ -9281,6 +10357,285 @@
     },
     "session": 37,
     "kind": "home"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "listening",
+      "started_at": 1758700600200,
+      "ready": true,
+      "locked": false
+    },
+    "session": 39,
+    "kind": "dictation",
+    "source": "microphone",
+    "undecided": true
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "listening",
+      "started_at": 1758700600200,
+      "ready": true,
+      "locked": false
+    },
+    "session": 40,
+    "kind": "translate",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "listening",
+      "started_at": 1758700600200,
+      "ready": true,
+      "locked": false
+    },
+    "session": 41,
+    "kind": "ask",
+    "source": "microphone",
+    "has_selection": true
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "replied",
+      "question": "听写和语音编辑有什么区别",
+      "text": "- **听写**：把说的话写进应用。\n- **语音编辑**：按口头要求改写选中的文字。"
+    },
+    "session": 41,
+    "kind": "ask",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "replied",
+      "question": "听写和语音编辑有什么区别",
+      "text": "听写是",
+      "truncated": true
+    },
+    "session": 42,
+    "kind": "ask",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "replied",
+      "question": "听写和语音编辑有什么区别",
+      "text": "- **听写**：把说的话写进应用。\n- **语音编辑**：按口头要求改写选中的文字。",
+      "replacement": true
+    },
+    "session": 43,
+    "kind": "ask",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "translate",
+      "message": "translate: 没有得到译文",
+      "text": "明天下午三点开会"
+    },
+    "session": 43,
+    "kind": "translate",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "translate_unavailable",
+      "message": "translate: 翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前"
+    },
+    "session": 44,
+    "kind": "translate",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "ask_unavailable",
+      "message": "ask: AI 助手需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前"
+    },
+    "session": 45,
+    "kind": "ask",
+    "source": "microphone"
+  },
+  {
+    "type": "history",
+    "recent": [
+      {
+        "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+        "at_ms": 1758700600000,
+        "raw_text": "明天下午三点开会",
+        "text": "The meeting is at 3 p.m. tomorrow.",
+        "refined": true,
+        "asr_model": "Qwen/Qwen3-ASR-1.7B",
+        "asr_note": "gpu_failed_ran_on_cpu",
+        "asr_provider": "builtin",
+        "refine_model": "qwen/qwen3.8-27b",
+        "refine_provider": "groq",
+        "duration_ms": 3200,
+        "asr_ms": 640,
+        "refine_ms": 2400,
+        "outcome": {
+          "kind": "inserted",
+          "via": "paste",
+          "check": "unconfirmed"
+        },
+        "starred": true,
+        "mode": "whole_take",
+        "kind": "translate",
+        "app": {
+          "id": "code",
+          "name": "Code"
+        },
+        "scene": {
+          "id": "5c0ffee0-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+          "name": "代码评审"
+        },
+        "preset": {
+          "id": "formal",
+          "name": "书面语"
+        },
+        "output_language": "en",
+        "timing": {
+          "pressed_at": 1758700593000,
+          "device_open_ms": 38,
+          "first_audio_ms": 212,
+          "first_text_ms": 640,
+          "released_ms": 3412,
+          "tail_ms": 150,
+          "asr_ms": 655,
+          "refine_ms": 2410,
+          "insert_ms": 96,
+          "done_ms": 6731
+        },
+        "glossary_sent": true
+      },
+      {
+        "id": "1c2d3e4f-5a6b-4c8e-9f7a-0f3f1a1e8d4b",
+        "at_ms": 1758700600000,
+        "raw_text": "听写和语音编辑有什么区别",
+        "text": "- **听写**：把说的话写进应用。\n- **语音编辑**：按口头要求改写选中的文字。",
+        "refined": true,
+        "asr_model": "Qwen/Qwen3-ASR-1.7B",
+        "asr_note": "gpu_failed_ran_on_cpu",
+        "asr_provider": "builtin",
+        "refine_model": "qwen/qwen3.8-27b",
+        "refine_provider": "groq",
+        "duration_ms": 3200,
+        "asr_ms": 640,
+        "refine_ms": 2400,
+        "outcome": {
+          "kind": "answered"
+        },
+        "starred": true,
+        "mode": "whole_take",
+        "kind": "ask",
+        "app": {
+          "id": "code",
+          "name": "Code"
+        },
+        "output_language": "en",
+        "timing": {
+          "pressed_at": 1758700593000,
+          "device_open_ms": 38,
+          "first_audio_ms": 212,
+          "first_text_ms": 640,
+          "released_ms": 3412,
+          "tail_ms": 150,
+          "asr_ms": 655,
+          "refine_ms": 2410,
+          "insert_ms": 96,
+          "done_ms": 6731
+        },
+        "glossary_sent": true
+      },
+      {
+        "id": "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a",
+        "at_ms": 1758700600000,
+        "raw_text": "改得更正式",
+        "text": "各位同事：会议改至周四上午十点。",
+        "refined": true,
+        "asr_model": "Qwen/Qwen3-ASR-1.7B",
+        "asr_note": "gpu_failed_ran_on_cpu",
+        "asr_provider": "builtin",
+        "refine_model": "qwen/qwen3.8-27b",
+        "refine_provider": "groq",
+        "duration_ms": 3200,
+        "asr_ms": 640,
+        "refine_ms": 2400,
+        "outcome": {
+          "kind": "inserted",
+          "via": "paste"
+        },
+        "starred": true,
+        "mode": "whole_take",
+        "kind": "ask",
+        "edit": {
+          "instruction": "改得更正式",
+          "selection": "大家好，会议改到周四十点哈"
+        },
+        "app": {
+          "id": "code",
+          "name": "Code"
+        },
+        "timing": {
+          "pressed_at": 1758700593000,
+          "device_open_ms": 38,
+          "first_audio_ms": 212,
+          "first_text_ms": 640,
+          "released_ms": 3412,
+          "tail_ms": 150,
+          "asr_ms": 655,
+          "refine_ms": 2410,
+          "insert_ms": 96,
+          "done_ms": 6731
+        },
+        "glossary_sent": true
+      }
+    ],
+    "total": 3
+  },
+  {
+    "type": "error",
+    "message": "没有正在进行的录音，无法切换用途",
+    "switch_refused": "not_listening"
+  },
+  {
+    "type": "error",
+    "message": "语音编辑和家居指令不能切换用途",
+    "switch_refused": "other_kind"
+  },
+  {
+    "type": "error",
+    "message": "来自手机的听写不能切换用途",
+    "switch_refused": "phone"
+  },
+  {
+    "type": "error",
+    "message": "录音已超过 2 分钟，不能切换用途",
+    "switch_refused": "long"
+  },
+  {
+    "type": "error",
+    "message": "已经输入了一部分文字，不能再切换用途",
+    "switch_refused": "typed"
+  },
+  {
+    "type": "error",
+    "message": "翻译需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
+    "switch_refused": "translate_unavailable"
+  },
+  {
+    "type": "error",
+    "message": "AI 助手需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前",
+    "switch_refused": "ask_unavailable"
   },
   {
     "type": "paste_result",

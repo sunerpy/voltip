@@ -9,13 +9,14 @@ import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
-import { useRootNavigation } from "../routes";
+import { backToTalk, useRootNavigation } from "../routes";
 import { Button } from "../ui/Button";
-import { Page, Section, StateLine, useAppTheme } from "../ui/kit";
+import { Aurora, Page, Section, StateLine, useAppTheme, useBelowHeader } from "../ui/kit";
 import { SafetyCodeView } from "../ui/SafetyCode";
 
 export function Verify() {
   const theme = useAppTheme();
+  const belowHeader = useBelowHeader();
   const { backend } = useBackend();
   const { pairing } = useUiState();
   const navigation = useRootNavigation();
@@ -30,7 +31,7 @@ export function Verify() {
   // page has seen the new phase (and lets itself be removed) before it goes.
   useEffect(() => {
     if (phase !== "trusted") return;
-    navigation.navigate("Tabs", { screen: "Talk" });
+    backToTalk(navigation);
     void backend.invoke("pairing_reset");
   }, [phase, navigation, backend]);
 
@@ -45,6 +46,7 @@ export function Verify() {
           padding: 24,
           backgroundColor: theme.colors.background,
         }}>
+        <Aurora top={belowHeader} />
         <StateLine tone={phase === "idle" ? "idle" : "danger"}>
           {phase === "rejected"
             ? t("mobile.verify.rejected")

@@ -8,6 +8,7 @@ import {
   type FixView,
   type HistoryEntry,
   type PolishPair,
+  type TFunction,
   type TextMark,
   diffItems,
   diffSegments,
@@ -15,11 +16,14 @@ import {
   fixScope,
   fixTarget,
   formatTakeLength,
+  historyTextLabels,
   isBuiltinPreset,
   outcomeDetailText,
   prefillFor,
+  outputLanguageName,
   presetRefLabel,
   recordingOfEntry,
+  llmWork,
   refineModelText,
   sceneLabel,
   servedByText,
@@ -32,16 +36,20 @@ import {
   Button,
   IconButton,
   Keycaps,
+  MoreMenu,
   Readout,
   Segmented,
+  useBackend,
   useI18n,
   useUiState,
 } from "@voltip/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { inTextField, usePageShortcuts, withCommand } from "../../app/page-shortcuts";
 import { useRouter } from "../../app/router";
-import { useShell } from "../../app/shell-context";
+import { copyWithToast, useShell } from "../../app/shell-context";
+import { AppTile } from "../../features/apps/AppTile";
 import { ClipboardNote } from "../../features/history/ClipboardNote";
+import { pasteWithToast } from "../../features/history/paste";
 import { useRetake } from "../../features/history/Recordings";
 import { RetakeModelPickers, useRetakeModels } from "../../features/history/RetakeModels";
 import { RefineNote } from "../../features/history/RefineNote";
@@ -59,6 +67,35 @@ import { type FloatBox, boxOf, useFloatingStyle } from "./floating";
 import { boundaryOffset, selectOffsets, selectionIn } from "./text-offsets";
 
 export type View = "raw" | "polished" | "diff" | "processed";
+
+/** The view the detail shows for the one chosen, which stays from entry to entry: a voice edit and a
+ *  question show both their texts at once; a translation is in another language than what was
+ *  recognised, so there is nothing to compare, and one that failed has one text. */
+export function shownView(entry: HistoryEntry, view: View, processed = entry.processed): View {
+  if (entry.kind === "edit" || entry.kind === "ask") return "polished";
+  if (view === "processed" && processed === undefined) return "polished";
+  if (entry.kind === "translate" && (view === "diff" || (view === "raw" && !entry.refined)))
+    return "polished";
+  return view;
+}
+
+/** The text of the view on the screen, which 复制 and 再次粘贴 take. */
+export function shownText(entry: HistoryEntry, view: View): string {
+  const shown = shownView(entry, view);
+  if (shown === "raw") return entry.raw_text;
+  return shown === "processed" ? (entry.processed?.text ?? entry.text) : entry.text;
+}
+
+/** Why the text of `entry` is in no window, when its outcome alone says so: the paste failed, or
+ *  the text field was read and did not have it. A copy instead has its own note (`ClipboardNote`),
+ *  and an imported file's text was meant for no window. */
+function notWrittenReason(entry: HistoryEntry, t: TFunction): string | undefined {
+  if (entry.file !== undefined) return undefined;
+  if (entry.outcome.kind === "failed") return entry.outcome.reason.replace(/[。.]$/, "");
+  if (entry.outcome.kind === "inserted" && entry.outcome.check === "not_written")
+    return t("insertCheck.notWrittenHint");
+  return undefined;
+}
 
 /** How long the saved toast offers 撤销 (§16.9 3.6). */
 export const UNDO_MS = 5000;
@@ -144,17 +181,42 @@ export function HistoryDetail({
   const { navigate } = useRouter();
   const { t, locale } = useI18n();
   const state = useUiState();
-  // docs/dictation.md §22: 用 AI 预设处理 on the entry in the detail, and its result.
+  const { backend } = useBackend();
+  // docs/dictation.md §22: 用润色预设处理 on the entry in the detail, and its result.
   const process = useHistoryProcess(entry.id);
   const processed = process.view.state === "done" ? process.view.processed : entry.processed;
-  const shown: View = view === "processed" && processed === undefined ? "polished" : view;
+  const shown = shownView(entry, view, processed);
+  const translation = entry.kind === "translate";
+  const notWritten = notWrittenReason(entry, t);
+  const [pasting, setPasting] = useState(false);
+  const labels = historyTextLabels(entry, locale);
+  const textViews: { value: View; label: string }[] = [
+    ...(translation && !entry.refined ? [] : [{ value: "raw" as const, label: labels.raw }]),
+    {
+      value: "polished",
+      label: translation || entry.refined ? labels.text : t("history.view.inserted"),
+    },
+    ...(translation ? [] : [{ value: "diff" as const, label: t("history.view.diff") }]),
+    ...(processed === undefined
+      ? []
+      : [{ value: "processed" as const, label: t("history.view.processed") }]),
+  ];
   const scope = fixScope(entry, "desktop");
   const fixing = scope.kind === "fix";
+  // §3.6, §3.19, §39.2: the note under a take that was not polished or translated; without an AI
+  // service it offers to set one up, once in the detail.
+  const unpolished =
+    !entry.refined &&
+    (translation ||
+      entry.refine_failure === "unconfigured" ||
+      entry.refine_failure === "closed" ||
+      entry.refine_error !== undefined);
+  const noteOffersSetup = unpolished && !state.engines.refine_ready && !isLongEntry(entry);
   // docs/dictation.md §26: the recording this entry was made from, while the cache keeps it.
   const kept = recordingOfEntry(state.audio_cache, entry.id);
   const retakes = useRetake();
   const retakeModels = useRetakeModels();
-  // 重新润色 (§26): 用 AI 预设处理 with the preset the take would have used — its scene's, else the
+  // 重新润色 (§26): 用润色预设处理 with the preset the take would have used — its scene's, else the
   // engines' — kept as the processed text, which the detail then shows.
   const scenePreset = state.scenes.find((s) => s.id === entry.scene?.id)?.overrides.refine_preset;
   const retryPreset = scenePreset ?? state.settings.engines.refine_preset;
@@ -493,28 +555,24 @@ export function HistoryDetail({
 
   return (
     <div className="flex h-full flex-col gap-4">
-      {entry.kind === "edit" && entry.edit !== undefined ? (
-        <EditDetail entry={entry} edit={entry.edit} t={t} />
+      {entry.kind === "ask" || (entry.kind === "edit" && entry.edit !== undefined) ? (
+        <EditDetail entry={entry} />
       ) : (
         <>
           <div className="flex items-center justify-between">
-            <Segmented
-              label={t("history.view.label")}
-              size="sm"
-              value={shown}
-              onChange={onView}
-              options={[
-                { value: "raw", label: t("history.view.raw") },
-                {
-                  value: "polished",
-                  label: entry.refined ? t("history.view.polished") : t("history.view.inserted"),
-                },
-                { value: "diff", label: t("history.view.diff") },
-                ...(processed === undefined
-                  ? []
-                  : [{ value: "processed" as const, label: t("history.view.processed") }]),
-              ]}
-            />
+            {textViews.length === 1 ? (
+              <span className="eyebrow" data-testid="history-text-label">
+                {labels.text}
+              </span>
+            ) : (
+              <Segmented
+                label={t("history.view.label")}
+                size="sm"
+                value={shown}
+                onChange={onView}
+                options={textViews}
+              />
+            )}
             {shown === "diff" && (
               <span className="flex gap-2">
                 <Badge tone="danger">{t("history.view.deleted")}</Badge>
@@ -525,7 +583,7 @@ export function HistoryDetail({
           <div
             ref={box}
             tabIndex={-1}
-            className="min-h-[120px] rounded-10 bg-inset p-4 text-[15px] leading-7 text-fg outline-none"
+            className="min-h-[120px] rounded-inner bg-inset p-4 text-body leading-7 text-fg outline-none"
             data-testid="entry-text"
             data-user-text>
             {shown === "raw" && (fixing ? fixText("raw", entry.raw_text) : entry.raw_text)}
@@ -564,27 +622,21 @@ export function HistoryDetail({
               <MarkLegend polish={polishCount} known={knownCount} />
             )}
             {shown === "diff" && items.some((i) => i.kind === "pair") && (
-              <div className="mt-3 text-[12px] text-fg-subtle" data-testid="fix-diff-hint">
+              <div className="mt-3 text-aux text-fg-subtle" data-testid="fix-diff-hint">
                 {t("history.fix.diff.hint")}
               </div>
             )}
-            {shown === "processed" && processed !== undefined ? (
-              <div className="mt-3 text-[12px] text-fg-subtle">
+            {shown === "processed" && processed !== undefined && (
+              <div className="mt-3 text-aux text-fg-subtle">
                 {t("history.view.processedBy", {
                   preset: presetRefLabel(processed.preset, locale),
                 })}
               </div>
-            ) : (
-              shown !== "raw" && (
-                <div className="mt-3 text-[12px] text-fg-subtle">
-                  {t("history.view.rawOutput", { text: entry.raw_text })}
-                </div>
-              )
             )}
           </div>
           {scope.kind === "note" && (
             <p
-              className="flex items-start gap-2.5 rounded-10 bg-inset px-3 py-2 text-[12px] leading-[18px] text-fg"
+              className="flex items-start gap-2.5 rounded-inner bg-inset px-3 py-2 text-aux leading-normal text-fg"
               data-testid="fix-not-here">
               {t(`history.fix.notHere.${scope.note}`)}
             </p>
@@ -597,14 +649,39 @@ export function HistoryDetail({
         // technical details (never in the header).
         <ClipboardNote outcome={entry.outcome} />
       )}
-      {!entry.refined && entry.refine_error !== undefined && (
-        // §3.6: the clean-up's request failed; why, in words, and the service's own explanation
-        // under the technical details. §26: 重新润色 when an AI service is set up.
+      {notWritten !== undefined && (
+        <div
+          className={`flex items-center justify-between gap-3 rounded-control px-3 py-2 text-aux leading-normal ${
+            entry.outcome.kind === "failed"
+              ? "bg-danger-soft text-danger"
+              : "bg-warning-soft text-warning"
+          }`}>
+          <p className="min-w-0" data-testid="history-not-written">
+            {t("history.detail.notWritten", { reason: notWritten })}
+          </p>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="shrink-0"
+            data-testid="history-report"
+            onClick={() => {
+              navigate({ name: "feedback" });
+            }}>
+            {t("shell.nav.feedback")}
+          </Button>
+        </div>
+      )}
+      {unpolished && (
+        // §3.6: the clean-up's request failed, or no AI service was set up (§3.19); why, in words,
+        // and the service's own explanation. §26: 重新润色 when an AI service is set up, else the
+        // way to one (a long entry's tools have their own).
         <RefineNote
           entry={entry}
+          setup={noteOffersSetup}
           retrying={processView.state === "running"}
           onRetry={
-            state.engines.refine_ready && !isLongEntry(entry)
+            // A translation is made again from its recording (重新识别), not by the polish.
+            state.engines.refine_ready && !isLongEntry(entry) && !translation
               ? () => {
                   refineRetry.current = true;
                   process.start(retryPreset);
@@ -616,16 +693,20 @@ export function HistoryDetail({
       {kept !== undefined && (
         // docs/dictation.md §26: the recording is still kept: 重新识别 makes a new entry from it.
         <div
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-10 hairline px-3 py-2"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-inner hairline px-3 py-2"
           data-testid="history-kept-recording">
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] text-fg">{t("history.recordings.detail")}</p>
-            <p className="text-[11px] leading-4 text-fg-subtle">
+            <p className="text-aux text-fg">{t("history.recordings.detail")}</p>
+            <p className="text-caption leading-normal text-fg-subtle">
               {t("history.recordings.detailHelp")}
             </p>
           </div>
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <RetakeModelPickers choice={retakeModels} disabled={retakes.busy} />
+            <RetakeModelPickers
+              choice={retakeModels}
+              disabled={retakes.busy}
+              setup={!noteOffersSetup}
+            />
             <Button
               size="sm"
               icon="refresh"
@@ -647,7 +728,7 @@ export function HistoryDetail({
         // §12: a streaming mode was asked for but the take (or part of it) fell back to the
         // whole-take path; the core's reason, verbatim.
         <p
-          className="rounded-6 bg-warning-soft px-3 py-2 text-[12px] leading-4 text-warning"
+          className="rounded-control bg-warning-soft px-3 py-2 text-aux leading-normal text-warning"
           data-testid="history-live-error">
           {t("history.liveError", { reason: entry.live_error })}
         </p>
@@ -655,8 +736,10 @@ export function HistoryDetail({
       <CorrectedDetail entry={entry} />
       {entry.vocabulary !== undefined && <VocabularyHits hits={entry.vocabulary} t={t} />}
       {!sentAsText(entry) && <TimingBar entry={entry} t={t} />}
-      <div className="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3">
-        <Readout label={t("history.detail.asrModel")} value={entry.asr_model} size="sm" />
+      <div
+        className="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3"
+        data-testid="history-facts">
+        <Readout label={t("history.detail.asrModel")} value={entry.asr_model} mono size="sm" />
         {entry.asr_provider !== undefined && (
           // docs/dictation.md §3.14: whose model wrote the text, and why a fallback model did.
           <Readout
@@ -698,14 +781,15 @@ export function HistoryDetail({
           />
         )}
         <Readout
-          label={t("history.detail.refineModel")}
+          label={t(`history.llm.${llmWork(entry.kind)}.model`)}
           value={refineModelText(entry, locale)}
+          mono={entry.refined}
           size="sm"
           muted={!entry.refined}
         />
         {entry.refined && entry.refine_provider !== undefined && (
           <Readout
-            label={t("fallbackOutage.history.refineProvider")}
+            label={t(`history.llm.${llmWork(entry.kind)}.provider`)}
             value={
               <span data-testid="history-refine-provider">
                 {servedByText(entry.refine_provider, entry.refine_fallback, locale)}
@@ -723,6 +807,18 @@ export function HistoryDetail({
                 data-testid="history-detail-preset"
                 {...(isBuiltinPreset(entry.preset.id) ? {} : { "data-user-text": "" })}>
                 {presetRefLabel(entry.preset, locale)}
+              </span>
+            }
+            size="sm"
+          />
+        )}
+        {entry.output_language !== undefined && (
+          // docs/dictation.md §21.7: the polish wrote the take in this language.
+          <Readout
+            label={t("history.detail.outputLanguage")}
+            value={
+              <span data-testid="history-detail-output-language" data-endonyms="">
+                {outputLanguageName(entry.output_language, t)}
               </span>
             }
             size="sm"
@@ -759,14 +855,16 @@ export function HistoryDetail({
           value={t("count.chars", { n: textChars(entry.text) })}
           size="sm"
         />
-        <Readout label={t("history.detail.id")} value={entry.id} size="sm" />
         {entry.app !== undefined && (
           <>
             <Readout
               label={t("history.context.app")}
               value={
-                <span data-user-text data-testid="history-detail-app">
-                  {entry.app.name} · {entry.app.id}
+                <span className="flex items-center gap-1.5">
+                  <AppTile app={entry.app} size="line" />
+                  <span className="min-w-0" data-user-text data-testid="history-detail-app">
+                    {entry.app.name} · {entry.app.id}
+                  </span>
                 </span>
               }
               size="sm"
@@ -790,18 +888,41 @@ export function HistoryDetail({
           </>
         )}
       </div>
-      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <Button size="sm" onClick={onCopy}>
-          {t("common.copy")}
+      <div
+        // Beside the log the detail scrolls inside its card (`History.tsx`): the actions stay at the
+        // card's foot, over the padding around the text.
+        className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3 lg:sticky lg:bottom-[calc(-1*var(--card-pad))] lg:z-10 lg:-mx-[var(--card-pad)] lg:-mb-[var(--card-pad)] lg:bg-surface lg:px-[var(--card-pad)] lg:py-3"
+        data-testid="history-detail-actions">
+        <Button
+          size="sm"
+          icon="paste"
+          variant={
+            notWritten !== undefined || entry.outcome.kind === "clipboard" ? "primary" : "soft"
+          }
+          title={t("paste.paste")}
+          disabled={pasting || shownText(entry, view).trim().length === 0}
+          onClick={() => {
+            setPasting(true);
+            void pasteWithToast(shell, backend, shownText(entry, view)).finally(() => {
+              setPasting(false);
+            });
+          }}>
+          {/* An answer was shown only: it goes into a window for the first time. */}
+          {t(entry.outcome.kind === "answered" ? "home.recent.paste" : "home.recent.pasteAgain")}
         </Button>
-        <Keycaps keys="Ctrl C" />
+        <span className="inline-flex items-center gap-2">
+          <Button size="sm" onClick={onCopy}>
+            {t("common.copy")}
+          </Button>
+          <Keycaps keys="Ctrl C" size="sm" />
+        </span>
         <IconButton
           icon="star"
           label={starLabel}
           onClick={onStar}
-          className={entry.starred ? "text-fg" : ""}
+          className={entry.starred ? "star-on!" : undefined}
         />
-        {(fixing || entry.kind === "edit") && (
+        {(fixing || entry.kind === "edit" || entry.kind === "ask") && (
           <Button
             size="sm"
             icon="book"
@@ -815,10 +936,26 @@ export function HistoryDetail({
             {t("history.addToDictionary.button")}
           </Button>
         )}
-        <Button size="sm" variant="text-danger" className="ml-auto" onClick={onRemove}>
-          {t("common.delete")}
-        </Button>
-        <Keycaps keys="Del" />
+        <MoreMenu
+          label={t("home.recent.more")}
+          data-testid="history-detail-more"
+          sections={[
+            {
+              items: [
+                { kind: "action", id: "id", label: t("history.detail.copyId"), icon: "copy" },
+              ],
+            },
+          ]}
+          onSelect={() => {
+            void copyWithToast(shell, entry.id, t("history.detail.idCopied"));
+          }}
+        />
+        <span className="ml-auto inline-flex items-center gap-2">
+          <Button size="sm" variant="text-danger" onClick={onRemove}>
+            {t("common.delete")}
+          </Button>
+          <Keycaps keys="Del" size="sm" />
+        </span>
       </div>
 
       {live !== undefined && card === undefined && (
@@ -878,7 +1015,7 @@ function MarkLegend({ polish, known }: { polish: number; known: number }) {
   const { t } = useI18n();
   return (
     <div
-      className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-fg-muted"
+      className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-aux text-fg-muted"
       data-testid="fix-legend">
       {polish > 0 && (
         <span className="flex items-center gap-1.5">
@@ -908,7 +1045,7 @@ function MarkTip({ el, text }: { el: HTMLElement; text: string }) {
       aria-hidden
       data-testid="fix-tip"
       style={style}
-      className="pointer-events-none z-40 rounded-[9px] border border-raised-edge bg-raised px-2.5 py-1 text-[12px] whitespace-nowrap text-fg shadow-pop"
+      className="pointer-events-none z-40 rounded-[9px] border border-raised-edge bg-raised px-2.5 py-1 text-aux whitespace-nowrap text-fg shadow-pop"
       data-user-text>
       {text}
     </div>

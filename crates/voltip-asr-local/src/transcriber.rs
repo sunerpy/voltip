@@ -41,6 +41,7 @@ use voltip_core::dictation::{AsrNote, DictationError, Transcriber, Transcript};
 use crate::catalogue::{CATALOGUE, Engine, ModelEntry};
 use crate::compute::{Compute, LocalDevice};
 use crate::gguf::GgufLoader;
+use crate::logged::without_dir;
 use crate::pool::{GpuHealth, Grant, Key, LOCK_WAIT, Lease, Pool, cap};
 use crate::root::ModelsRoot;
 use crate::sherpa::SherpaLoader;
@@ -375,7 +376,7 @@ impl LocalTranscriber {
                     Ok(recognizer) => me.shared.pool.stock(key, recognizer),
                     Err(e) => {
                         me.shared.pool.load_failed(&key);
-                        tracing::warn!(model = entry.id, error = %e, "local model warm-up failed; the next take loads it again");
+                        tracing::warn!(model = entry.id, error = %without_dir(&e, &dir), "local model warm-up failed; the next take loads it again");
                     }
                 }
             })
@@ -525,7 +526,10 @@ impl Job {
                 Ok(recognizer) => Ok(Lease::new(pool.clone(), pool.loaded(key.clone(), recognizer))),
                 Err(e) => {
                     pool.load_failed(key);
-                    Err(Failed { error: RecognizeError::new(LocalFailure::Model, e), on_gpu: false })
+                    let error = RecognizeError::new(LocalFailure::Model, e);
+                    let words = without_dir(&error.message, &self.dir);
+                    tracing::warn!(model = self.entry.id, compute = ?key.compute, kind = error.kind.as_str(), error = %words, "the local model did not load");
+                    Err(Failed { error, on_gpu: false })
                 }
             },
             None => {

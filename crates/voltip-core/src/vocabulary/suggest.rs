@@ -65,7 +65,8 @@ fn is_zero(n: &u32) -> bool {
 pub struct Suggestions {
     /// Takes looked at.
     pub scanned: u32,
-    /// Of those, the takes the AI clean-up polished (only those can give a suggestion).
+    /// Of those, the takes the AI clean-up polished without translating them (only those can give
+    /// a polish suggestion, docs/dictation.md §21.7).
     pub refined: u32,
     /// Takes left out as too long to compare.
     pub skipped: u32,
@@ -127,7 +128,8 @@ pub fn suggestions(dictionary: &[DictionaryEntry], rules: &[ReplacementRule], hi
     pairs.truncate(limit);
     Suggestions {
         scanned: read.scanned,
-        refined: u32::try_from(history[..scanned].iter().filter(|t| t.refined).count()).unwrap_or(u32::MAX),
+        // §21.7: a translated take gives no polish suggestion, so it is not counted among them.
+        refined: u32::try_from(history[..scanned].iter().filter(|t| t.refined && !t.translated).count()).unwrap_or(u32::MAX),
         skipped: read.skipped,
         total,
         repeated,
@@ -718,6 +720,7 @@ mod tests {
             raw_text: raw.into(),
             text: text.into(),
             refined: true,
+            translated: false,
             vocabulary: VocabularyHits::default(),
             corrected: None,
             corrected_via: None,
@@ -787,6 +790,28 @@ mod tests {
         assert_eq!((one.total, pairs(&one)), (3, vec![("非书", "飞书", 2)]), "the limit cuts the list, the total stays");
         let none = suggestions(&[], &[], &[], &[], MAX_SUGGESTIONS);
         assert_eq!((none.scanned, none.refined, none.total, none.pairs.len()), (0, 0, 0, 0));
+    }
+
+    /// regression (docs/dictation.md §21.7): a translated take's polish replaced the recognised
+    /// words with another language's, and the comparison took each run for a misrecognition: 中英互译
+    /// of 「我们明天开会」 suggested 「我们明天开会」 → 「We meet tomorrow」 as a dictionary entry (found
+    /// in the research of 2026-12-22, `mcp::candidates::scan`). With an output language every take
+    /// would. A take recorded as translated gives no suggestion and is not counted as a polished
+    /// take; a correction of it corrects the translation, not what was heard, so it teaches nothing
+    /// either.
+    #[test]
+    fn regression_a_translated_take_suggests_no_dictionary_entry() {
+        let translated = |raw: &str, text: &str, at_ms| HistoryText { translated: true, ..take(raw, text, at_ms) };
+        let history = vec![translated("我们明天开会", "We meet tomorrow.", 30), translated("我们明天开会", "We meet tomorrow.", 20)];
+        let before = suggestions(&[], &[], &history.iter().map(|t| HistoryText { translated: false, ..t.clone() }).collect::<Vec<_>>(), &[], MAX_SUGGESTIONS);
+        assert_eq!(pairs(&before), [("我们明天开会", "We meet tomorrow", 2)], "what a translation gave before");
+        let out = suggestions(&[], &[], &history, &[], MAX_SUGGESTIONS);
+        assert_eq!((out.scanned, out.refined, out.total), (2, 0, 0), "{out:?}");
+        let fixed = HistoryText { corrected: Some("We meet on Monday.".into()), ..translated("我们周一开会", "We meet tomorrow.", 10) };
+        let out = suggestions(&[], &[], std::slice::from_ref(&fixed), &[], MAX_SUGGESTIONS);
+        assert_eq!((out.edited, out.total), (0, 0), "a correction of the translation: {out:?}");
+        let heard = HistoryText { translated: false, refined: false, ..fixed };
+        assert_eq!(suggestions(&[], &[], &[heard], &[], MAX_SUGGESTIONS).edited, 1, "the same correction of a recognised take is read");
     }
 
     /// A take whose text was inserted as recognised, then corrected by the user to `corrected`.

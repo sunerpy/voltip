@@ -27,8 +27,8 @@ function stop(e: MouseEvent | KeyboardEvent) {
   e.stopPropagation();
 }
 
-/** Selectable card (hairline, radius 10, no shadow): header with icon tile · title · badge, free
- *  body, optional footer. Hover lifts the border, selection is the accent ring; green never fills. */
+/** Selectable card: header with icon tile · title · badge, free body, optional footer. Hover lifts
+ *  the border, selection is the accent ring; green never fills. */
 export function OptionCard({
   selected = false,
   onSelect,
@@ -44,11 +44,11 @@ export function OptionCard({
 }: OptionCardProps) {
   const selectable = onSelect !== undefined;
   // `ring-inset` is unusable here: the palette has an `inset` colour token, so Tailwind also emits
-  // `ring-inset` as a ring *colour* (var(--inset)) that beats `ring-accent`. The inset ring
+  // `ring-inset` as a ring *colour* (var(--inset)) that beats the ring's own. The inset ring
   // utilities carry their own colour variable.
   const classes = cx(
     "flex flex-col gap-3 rounded-panel border border-panel-edge p-4 text-left shadow-panel transition-colors",
-    selected ? "bg-accent-soft/40 inset-ring-2 inset-ring-accent" : "bg-panel",
+    selected ? "bg-accent-soft/40 inset-ring-2 inset-ring-accent-text" : "bg-panel",
     selectable && !disabled && "cursor-pointer",
     selectable && !disabled && !selected && "hover:border-border-strong",
     disabled && "cursor-not-allowed opacity-60",
@@ -60,22 +60,22 @@ export function OptionCard({
         {icon && (
           <span
             className={cx(
-              "flex h-8 w-8 shrink-0 items-center justify-center rounded-6",
+              "flex size-9 shrink-0 items-center justify-center rounded-control",
               selected ? "bg-accent-soft text-accent-text" : "bg-inset text-fg-muted",
             )}>
-            <Icon name={icon} size={16} />
+            <Icon name={icon} size={17} />
           </span>
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {/* One line; cut only when the card is too narrow, the whole title on hover. */}
           <div
-            className="truncate text-[14px] leading-5 font-semibold text-fg"
+            className="truncate text-body leading-normal font-semibold text-fg"
             title={typeof title === "string" ? title : undefined}>
             {title}
           </div>
           {subtitle !== undefined && (
             <div
-              className="mono truncate text-[11px] leading-4 text-fg-muted"
+              className="mono truncate text-caption leading-normal text-fg-muted"
               title={typeof subtitle === "string" ? subtitle : undefined}>
               {subtitle}
             </div>
@@ -86,7 +86,7 @@ export function OptionCard({
         )}
       </header>
       {children !== undefined && (
-        <div className="flex flex-col gap-2 text-[13px] leading-5 text-fg">{children}</div>
+        <div className="flex flex-col gap-2 text-body leading-normal text-fg">{children}</div>
       )}
       {footer !== undefined && (
         <div

@@ -6,10 +6,10 @@ description: What each provider Voltip supports needs to be activated, where its
 
 This page shows, for each provider Voltip supports, what to activate, where to get the credentials and where to enter them. For the steps every provider shares, see [Setting up a provider](/recognition/cloud#setting-up-a-provider); for the built-in service, see [The built-in service](/recognition/cloud#the-built-in-service); for local models, see [Local recognition](/recognition/local).
 
-When you open a provider's settings on the Speech models or AI models page, **How to set up** gives short steps and direct links: the page where the service is activated, the app is created or credit is added, **Get a key**, and **Full guide**, which opens the provider's section on this page. The page addresses below were checked against each provider's official documentation in November 2026; the provider's own website is the reference for console names, free quotas and prices.
+When you open a provider's settings on the Speech models or Polish and answer models page, **How to set up** gives short steps and direct links: the page where the service is activated, the app is created or credit is added, **Get a key**, and **Full guide**, which opens the provider's section on this page. The page addresses below were checked against each provider's official documentation in November 2026; the provider's own website is the reference for console names, free quotas and prices.
 
 <ScreenFigure src="/screens/providers-en-light.webp" width="1440" height="900"
-  alt="xAI Grok settings on the Speech models page: under the model, How to set up lists two steps, followed by the links Buy credits, Get a key and Full guide."
+  alt="xAI Grok settings on the Speech models page: the API key, the endpoint and Test connection at the top, then How to set up with two steps and the links Buy credits, Get a key and Full guide, and the recognition model below."
   caption="How to set up, in a provider's settings." />
 
 ## OpenAI {#openai}
@@ -40,7 +40,7 @@ AI polish only, with Gemini models.
 
 1. Sign in to [Google AI Studio](https://aistudio.google.com/) with a Google account and accept the terms of service.
 2. Copy or create a key on the [API Keys](https://aistudio.google.com/apikey) page.
-3. Enter the key in the Google AI Studio settings on the **AI models** page.
+3. Enter the key in the Google AI Studio settings on the **Polish and answer models** page.
 
 The model list suggests Gemini models with a free tier, `gemini-3.5-flash-lite` first: polish handles short texts, and Flash-Lite answers faster. Once the key is saved, the list also shows every text model the key can use, so you choose from the list instead of typing a name.
 
@@ -56,9 +56,9 @@ Speech recognition and AI polish, with xAI's Grok models; the two share one key.
 
 1. Create an account in the [xAI console](https://console.x.ai/) and buy credits on the [Billing](https://console.x.ai/team/default/billing) page: a key is refused until there are credits.
 2. Create a key on the [API Keys](https://console.x.ai/team/default/api-keys) page.
-3. Enter the key in the xAI Grok settings on the **Speech models** or the **AI models** page.
+3. Enter the key in the xAI Grok settings on the **Speech models** or the **Polish and answer models** page.
 
-For recognition, `grok-voice-transcribe-2.0` recognises the whole recording after you release the shortcut; it does not show the words while you speak. It recognises more than 38 languages, Chinese among them. Your dictionary's entries go to it as key terms: at most 100 per recording, each up to 50 characters. When the dictation language is set, it writes spoken numbers and amounts as figures.
+For recognition, `grok-voice-transcribe-2.0` recognises the whole recording when it ends; it does not show the words while you speak. It recognises more than 38 languages, Chinese among them. Your dictionary's entries go to it as key terms: at most 100 per recording, each up to 50 characters. When the dictation language is set, it writes spoken numbers and amounts as figures.
 
 For AI polish, the model list suggests `grok-4.3` first: Voltip asks it not to reason, so it answers quickly. `grok-4.20-0309-non-reasoning` does not reason either; `grok-4.7` is the newest model and always reasons a little, which makes polish slower. Once the key is saved, the list shows the text models the key can use.
 
@@ -70,9 +70,9 @@ Speech recognition and AI polish, with Mistral AI's models; the two share one ke
 
 1. Create a Mistral AI account and sign in to [Studio](https://console.mistral.ai/).
 2. Create a key under [API Keys](https://console.mistral.ai/home?profile_dialog=api-keys) in your profile.
-3. Enter the key in the Mistral AI settings on the **Speech models** or the **AI models** page.
+3. Enter the key in the Mistral AI settings on the **Speech models** or the **Polish and answer models** page.
 
-For recognition, the Voxtral models recognise the whole recording after you release the shortcut; they do not show the words while you speak. `voxtral-mini-transcribe-latest` is suggested first; `voxtral-small-transcribe-3-0` is larger and more accurate. They recognise 53 languages, Chinese among them, but not Cantonese: with Cantonese as the dictation language, the model detects the language itself. Your dictionary's entries go to it as context. A recording over 20 minutes is sent in parts, split at pauses. When the included usage is used up and the balance is at zero, Mistral refuses further requests, and a [fallback model](/recognition/cloud#when-a-model-s-quota-runs-out) takes over if you set one.
+For recognition, the Voxtral models recognise the whole recording when it ends; they do not show the words while you speak. `voxtral-mini-transcribe-latest` is suggested first; `voxtral-small-transcribe-3-0` is larger and more accurate. They recognise 53 languages, Chinese among them, but not Cantonese: with Cantonese as the dictation language, the model detects the language itself. Your dictionary's entries go to it as context. A recording over 20 minutes is sent in parts, split at pauses. When the included usage is used up and the balance is at zero, Mistral refuses further requests, and a [fallback model](/recognition/cloud#when-a-model-s-quota-runs-out) takes over if you set one.
 
 For AI polish, the model list suggests `mistral-small-latest` (Mistral Small 4) first: Voltip asks it not to reason, so it answers quickly. `ministral-8b-latest` (Ministral 3 8B) does not reason either and costs less; `mistral-large-latest` (Mistral Large 4) always reasons a little, which makes polish slower. Once the key is saved, the list shows the text models the key can use.
 
@@ -100,8 +100,8 @@ Speech recognition and AI polish, with one API key for both.
 
 Model Studio's speech models use Model Studio's own interfaces, and Voltip picks the right one from the model's name:
 
-- **Realtime models** (the default qwen-audio-3.1-asr-flash-streaming, and qwen-audio-3.1-asr-flash-message, fun-asr-realtime, paraformer-realtime-v2 and others): the recording goes to Model Studio while you speak and is recognised as it arrives. The overlay shows the words, release only waits for the last sentence, and the whole recording is not recognised a second time. The overlay's tag reads **Preview · Model Studio**. With **Provider's live text** off under **Live preview**, the recording is still sent and recognised while you speak, with the same result and wait, and the overlay only shows no words. With the output mode **All at once**, takes run as **While you speak**, and the text is still inserted once on release.
-- **Whole-recording models** (qwen-audio-3.1-asr-flash, qwen3-asr-flash, fun-asr-flash): the whole recording is recognised after you release the shortcut, up to about 4 minutes per recording.
+- **Realtime models** (the default qwen-audio-3.1-asr-flash-streaming, and qwen-audio-3.1-asr-flash-message, fun-asr-realtime, paraformer-realtime-v2 and others): the recording goes to Model Studio while you speak and is recognised as it arrives. The overlay shows the words, only the last sentence is left when the recording ends, and the whole recording is not recognised a second time. The overlay reads **Mic · Model Studio**. With **Provider's live text** off under **Live preview**, the recording is still sent and recognised while you speak, with the same result and wait, and the overlay only shows no words. With the output mode **All at once**, takes run as **While you speak**, and the text is still inserted in one go when the recording ends.
+- **Whole-recording models** (qwen-audio-3.1-asr-flash, qwen3-asr-flash, fun-asr-flash): the whole recording is recognised when it ends, up to about 4 minutes per recording.
 - Models with filetrans in their names, fun-asr, paraformer-v2 and sensevoice-v1 only transcribe recorded files in the background and cannot be used for dictation; qwen3-asr-flash-realtime is not supported yet. The model list leaves them out; with one of them typed in and selected, dictation says to pick another model.
 
 With the endpoint left empty, Voltip uses the public address `https://dashscope.aliyuncs.com/compatible-mode/v1`. For your workspace's own address, enter it under **Endpoint**, for example `https://<workspace ID>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`; the Singapore region uses `dashscope-intl.aliyuncs.com`. A Model Studio address entered for a **Custom endpoint** follows the same rules.
@@ -186,7 +186,7 @@ AI polish only.
 
 1. Sign in to the [DeepSeek platform](https://platform.deepseek.com/) and top up on the [Top up](https://platform.deepseek.com/top_up) page. Requests are refused when the balance runs out.
 2. Create an API key on the [API keys](https://platform.deepseek.com/api_keys) page.
-3. Enter it in the DeepSeek settings on the **AI models** page.
+3. Enter it in the DeepSeek settings on the **Polish and answer models** page.
 
 - Suggested models: `deepseek-flash` and `deepseek-v4-pro`. See [Advanced model settings](/recognition/polish#advanced-model-settings) for thinking and output limits on a direct connection.
 - Official documentation: [Your first API call](https://api-docs.deepseek.com/zh-cn/), [Error codes](https://api-docs.deepseek.com/zh-cn/quick_start/error_codes).
@@ -221,7 +221,7 @@ AI polish only, with Doubao and other models. Doubao Speech credentials do not w
 
 1. In the Volcengine Ark console, choose **Activate** for each model you want under [Activation management](https://ark.volcengine.com/region:cn-beijing/openManagement) (开通管理). A model that is not activated refuses requests.
 2. Choose **Create API Key** under [API Key management](https://ark.volcengine.com/region:cn-beijing/apikey).
-3. Enter it in the Volcengine Ark settings on the **AI models** page.
+3. Enter it in the Volcengine Ark settings on the **Polish and answer models** page.
 
 - Voltip suggests the Doubao Seed models.
 - Official documentation: [Quick start](https://docs.volcengine.com/docs/ark/quick-start?lang=zh), [Get an API key](https://docs.volcengine.com/docs/ark/api-key?lang=zh), [Activation management](https://docs.volcengine.com/docs/ark/activation-management?lang=zh).
@@ -233,7 +233,7 @@ AI polish only, through Tencent Cloud's model platform TokenHub, which also offe
 1. With a verified Tencent Cloud account, sign in to the [TokenHub console](https://console.cloud.tencent.com/tokenhub) and activate the service as prompted.
 2. Enable the models you want under [Enable management](https://console.cloud.tencent.com/tokenhub/open-management) (启用管理). Language models come with a free trial quota for new users; once it is used up, or for a model without one, turn on pay-as-you-go.
 3. On the [API Key management](https://console.cloud.tencent.com/tokenhub/apikey) page, choose the Guangzhou region at the top, then choose **Create API Key**.
-4. Enter it in the Tencent Hunyuan settings on the **AI models** page.
+4. Enter it in the Tencent Hunyuan settings on the **Polish and answer models** page.
 
 - Voltip suggests `hy3` and `hy4-preview`. For the Singapore site, enter its address `https://tokenhub-intl.tencentmaas.com/v1` as the endpoint address and use a key made there; neither site serves the other's requests.
 - Official documentation: [Quick start](https://cloud.tencent.com/document/product/1823/130058), [Enable management](https://cloud.tencent.com/document/product/1823/137795), [Free trial for new users](https://cloud.tencent.com/document/product/1823/130053), [API key management](https://cloud.tencent.com/document/product/1823/130090).
@@ -257,7 +257,7 @@ AI polish only: many vendors' models with one key.
 
 1. Create an [OpenRouter](https://openrouter.ai/) account and buy credits on the [Credits](https://openrouter.ai/settings/credits) page. Free models take 50 requests a day, or 1000 a day once you have bought at least 10 credits.
 2. Create a key on the [Keys](https://openrouter.ai/settings/keys) page; you can give it a credit limit.
-3. Enter it in the OpenRouter settings on the **AI models** page.
+3. Enter it in the OpenRouter settings on the **Polish and answer models** page.
 
 - Voltip suggests fast, inexpensive models such as `google/gemini-3.5-flash-lite`.
 - Official documentation: [Quickstart](https://openrouter.ai/docs/quickstart), [FAQ](https://openrouter.ai/docs/faq).
@@ -268,7 +268,7 @@ AI polish that runs on this computer: no key, and the text never leaves the comp
 
 1. Download and install Ollama from [ollama.com](https://ollama.com/download), and keep it running. On Linux, run `ollama serve` in a terminal if Ollama is not already running in the background.
 2. Run `ollama pull <model name>` in a terminal to download a model; the [Ollama library](https://ollama.com/library) lists the models.
-3. In the Ollama settings on the **AI models** page, leave the endpoint empty to use `http://127.0.0.1:11434/v1`, then choose a downloaded model in the model list.
+3. In the Ollama settings on the **Polish and answer models** page, leave the endpoint empty to use `http://127.0.0.1:11434/v1`, then choose a downloaded model in the model list.
 
 - Official documentation: [Quickstart](https://docs.ollama.com/quickstart), [OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility).
 

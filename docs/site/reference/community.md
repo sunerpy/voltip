@@ -22,4 +22,4 @@ The group's code is valid for seven days and is replaced every week. If WeChat r
 
 ## Problems and suggestions
 
-Use **Feedback** at the bottom of the sidebar, or [open an issue on GitHub](https://github.com/sunerpy/voltip/issues). The feedback dialog lists everything it sends before you send it.
+Use **Feedback** at the bottom of the sidebar or **Send Feedback…** in the tray menu (Windows and macOS), or [open an issue on GitHub](https://github.com/sunerpy/voltip/issues). The feedback dialog lists everything it sends before you send it. The [app log](/privacy#app-log) goes along to help find the cause; you can view it or leave it out.

@@ -23,13 +23,13 @@ export function ImportQueue({ onView }: { onView: (entry: string) => void }) {
   return (
     <Card padding="none" className="flex flex-col gap-1 px-4 py-3" data-testid="import-queue">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-[14px] font-medium text-fg">{t("history.imports.queue.title")}</span>
+        <span className="text-body font-medium text-fg">{t("history.imports.queue.title")}</span>
         {waiting > 0 && (
-          <span className="text-[12px] text-fg-muted" data-testid="import-waiting">
+          <span className="text-aux text-fg-muted" data-testid="import-waiting">
             {t("history.imports.queue.waiting", { n: waiting })}
           </span>
         )}
-        <span className="ml-auto text-[11px] text-fg-subtle">
+        <span className="ml-auto text-caption text-fg-subtle">
           {t("history.imports.queue.note")}
         </span>
       </div>
@@ -70,13 +70,13 @@ function ImportRow({ job, onView }: { job: ImportJob; onView: (entry: string) =>
       />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate text-[13px] text-fg" title={job.name} data-user-text>
+          <span className="truncate text-body text-fg" title={job.name} data-user-text>
             {job.name}
           </span>
-          <span className="mono shrink-0 text-[11px] text-fg-subtle">{facts}</span>
+          <span className="tabular-nums shrink-0 text-caption text-fg-subtle">{facts}</span>
         </div>
         <div
-          className={`text-[12px] ${state.kind === "failed" ? "text-danger" : "text-fg-muted"}`}
+          className={`text-aux ${state.kind === "failed" ? "text-danger" : "text-fg-muted"}`}
           data-testid="import-job-state">
           {importStateText(state, t, locale)}
           {job.paused && (

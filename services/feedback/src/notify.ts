@@ -13,6 +13,8 @@ export interface Notice {
   contact: boolean;
   diagnostics: Diagnostics;
   attachments: number;
+  /** Whether the app's log comes with the report. */
+  log: boolean;
   country: string | null;
 }
 
@@ -38,6 +40,7 @@ export function noticeText(notice: Notice, adminUrl?: string): string {
   const about = [d.app_version, platform, d.locale, notice.country].filter(Boolean).join(" · ");
   const extras = [
     notice.attachments > 0 ? `附件 ${notice.attachments} 个` : "",
+    notice.log ? "带运行日志" : "",
     notice.contact ? "留了联系方式" : "",
   ].filter(Boolean);
   return [

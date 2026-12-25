@@ -47,6 +47,40 @@ describe("release notes", () => {
     ]);
   });
 
+  it("regression: notes written in Chinese and in English show only the interface's language", () => {
+    const notes = [
+      "## [0.3.3](https://example.test/compare) (2026-12-02)",
+      "",
+      "### 中文",
+      "",
+      "#### 新功能",
+      "",
+      "* 悬浮窗可以拖动",
+      "",
+      "### English",
+      "",
+      "#### Features",
+      "",
+      "* The pill can be dragged",
+    ].join("\n");
+    const zh = parseNotes(notes, "0.3.3", "zh-CN");
+    expect(zh).toEqual([
+      { kind: "heading", level: 4, text: "新功能" },
+      { kind: "list", items: ["悬浮窗可以拖动"] },
+    ]);
+    expect(parseNotes(notes, "0.3.3", "zh-TW")).toEqual(zh);
+    expect(parseNotes(notes, "0.3.3", "en")).toEqual([
+      { kind: "heading", level: 4, text: "Features" },
+      { kind: "list", items: ["The pill can be dragged"] },
+    ]);
+    // Notes in one language, or in none of its own, show whole.
+    expect(parseNotes("### 中文\n\n* 一", "0.3.3", "en")).toEqual([
+      { kind: "heading", level: 3, text: "中文" },
+      { kind: "list", items: ["一"] },
+    ]);
+    expect(parseNotes("### Features\n\n* one", "0.3.3", "zh-CN")).toHaveLength(2);
+  });
+
   it("regression: inline markup is text, a link is only its text, and nothing is HTML", () => {
     expect(inlineParts("**a:** b `c` ([d1](https://x.test)) [e](https://y.test)")).toEqual([
       { kind: "bold", text: "a:" },
@@ -102,20 +136,20 @@ describe("UpdateDialog", () => {
     vi.useRealTimers();
   });
 
-  it("regression: a new version shows on the title bar and opens a dialog with its notes, the download's speed and the restart", async () => {
+  it("regression: a new version shows in the sidebar and opens a dialog with its notes, the download's speed and the restart", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const core = backend();
     renderApp({ backend: core });
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     await screen.findByRole("heading", { name: "首页", level: 1 });
     expect(screen.queryByTestId("update-badge")).toBeNull();
-    // A check finds the new version: the title bar says so.
+    // A check finds the new version: the sidebar says so.
     await act(async () => {
       await core.invoke("update_check");
       vi.advanceTimersByTime(MOCK_UPDATE_CHECK_MS);
     });
     const badge = await screen.findByTestId("update-badge");
-    expect(badge).toHaveTextContent(`新版本 ${MOCK_AVAILABLE_VERSION}`);
+    expect(badge).toHaveTextContent(`更新到 ${MOCK_AVAILABLE_VERSION}`);
     await user.click(badge);
     const dialog = screen.getByRole("dialog", { name: `发现新版本 ${MOCK_AVAILABLE_VERSION}` });
     expect(within(dialog).getByTestId("update-current")).toHaveTextContent("当前 0.0.1");
@@ -125,15 +159,22 @@ describe("UpdateDialog", () => {
     expect(notes).toHaveTextContent("engines: a faster recognition path (a1b2c3d)");
     expect(notes).not.toHaveTextContent("0.0.2 (2026-09-25)");
     expect(notes.querySelector("a")).toBeNull();
+    // 稍后 is the one way out on show; Esc does the same without a second label for it.
+    expect(dialog).not.toHaveTextContent("Esc");
+    expect(within(dialog).getByRole("button", { name: "稍后" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(badge);
     // The release page opens through the shell, which builds the URL.
-    await user.click(within(dialog).getByRole("button", { name: "查看发布页" }));
+    const again = screen.getByRole("dialog", { name: `发现新版本 ${MOCK_AVAILABLE_VERSION}` });
+    await user.click(within(again).getByRole("button", { name: "查看发布页" }));
     expect(core.linksOpened).toEqual(["releases"]);
     // 立即更新: the download, with its progress and, after a second reading, its speed.
-    await user.click(within(dialog).getByRole("button", { name: "立即更新" }));
+    await user.click(within(again).getByRole("button", { name: "立即更新" }));
     await waitFor(() => {
       expect(screen.getByTestId("update-dialog")).toHaveAttribute("data-state", "downloading");
     });
-    expect(screen.getByTestId("update-badge")).toHaveTextContent("下载中 33%");
+    expect(screen.getByTestId("update-badge")).toHaveTextContent("正在下载 33%");
     act(() => {
       vi.advanceTimersByTime(MOCK_UPDATE_TICK_MS * 3);
     });
@@ -181,12 +222,12 @@ describe("UpdateDialog", () => {
     expect(screen.getByTestId("update-eta")).toHaveTextContent(/^剩余约/);
     await user.click(screen.getByRole("button", { name: "后台下载" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByTestId("update-badge")).toHaveTextContent("下载中 21%");
+    expect(screen.getByTestId("update-badge")).toHaveTextContent("正在下载 21%");
   });
 
-  it("regression: a downloaded update restarts from the title bar in one click", async () => {
+  it("regression: a downloaded update restarts from the sidebar in one click", async () => {
     // User request 2026-10-25: with auto-update on, the package arrives in the background; the
-    // title bar's 重启以更新 is the go-ahead, and the dialog shows the install, not a second question.
+    // sidebar's 重启以更新 is the go-ahead, and the dialog shows the install, not a second question.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const core = backend();
     const invoke = vi.spyOn(core, "invoke");
@@ -209,7 +250,7 @@ describe("UpdateDialog", () => {
     expect(screen.queryByTestId("update-badge")).toBeNull();
   });
 
-  it("the title bar's other notes only open the dialog", async () => {
+  it("the sidebar's other notes only open the dialog", async () => {
     const core = backend();
     const invoke = vi.spyOn(core, "invoke");
     renderApp({ backend: core });
@@ -229,7 +270,7 @@ describe("UpdateDialog", () => {
   it("a failed update says why and retries; the settings row opens the same dialog", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const core = backend();
-    renderApp({ backend: core, path: "/settings/general" });
+    renderApp({ backend: core, path: "/settings/about" });
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     await screen.findByRole("dialog", { name: "设置" });
     act(() => {

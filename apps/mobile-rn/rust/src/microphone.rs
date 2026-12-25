@@ -65,8 +65,10 @@ impl AudioSource for PhoneMicrophone {
             },
             on_ready,
         )
+        .inspect_err(|e| tracing::warn!(kind = e.kind(), live = options.live, "the phone's microphone did not open"))
         .map_err(|e| DictationError::Audio(e.to_string()))?;
-        tracing::info!(device = %recorder.device().name, live = options.live, "phone microphone open");
+        // Without the device's name: a headset's is often its owner's.
+        tracing::info!(live = options.live, "phone microphone open");
         Ok(Box::new(PhoneCapture { recorder }))
     }
 }
@@ -77,7 +79,12 @@ struct PhoneCapture {
 
 impl Capture for PhoneCapture {
     fn stop(self: Box<Self>) -> Result<Recording, DictationError> {
-        let recording = self.recorder.stop().map_err(|e| DictationError::Audio(e.to_string()))?;
+        let recording = self
+            .recorder
+            .stop()
+            .inspect_err(|e| tracing::warn!(kind = e.kind(), "the recording did not end as it should"))
+            .map_err(|e| DictationError::Audio(e.to_string()))?;
+        tracing::info!(ms = recording.duration_ms, sample_rate_hz = recording.sample_rate_hz, "phone microphone closed");
         Ok(Recording { wav: recording.to_wav(), duration_ms: recording.duration_ms, sample_rate_hz: recording.sample_rate_hz })
     }
 

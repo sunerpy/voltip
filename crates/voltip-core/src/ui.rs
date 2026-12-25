@@ -9,7 +9,7 @@ use crate::phone::{PhoneTakeView, SentText};
 use crate::presets::{CustomPreset, PresetTryOutcome};
 use crate::{
     CoreEvent, DeviceView, DictationStatus, DictionaryEntry, EngineStatus, HistoryEntry, ModelState, ProbeReport, ProviderId, RefineFailure, RelayStatus,
-    ReplacementRule, Scene, Settings,
+    ReplacementRule, Scene, Settings, SwitchRefusal,
 };
 
 /// Event name used on the Tauri event bus.
@@ -56,10 +56,15 @@ pub enum UiEvent {
     Error {
         /// Message.
         message: String,
+        /// The recording take could not turn into another kind, and why
+        /// ([`CoreEvent::SwitchRefused`]): the pages say it in their language instead of `message`,
+        /// and the pill shows it for a few seconds.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        switch_refused: Option<SwitchRefusal>,
     },
     /// Global hotkey registration / press state. Produced by the desktop shell (which owns the OS
     /// registration), folded into the same state as core events so the UI has one source of truth.
-    Hotkey(HotkeyStatus),
+    Hotkey(Box<HotkeyStatus>),
     /// Dictation state machine moved.
     Dictation(DictationStatus),
     /// The newest history entries and how many there are (docs/dictation.md §4.4).
@@ -187,6 +192,24 @@ pub enum UiEvent {
         /// The notice; `None` once it is gone.
         notice: Option<RefineNotice>,
     },
+    /// The notice that the built-in clean-up stopped came, changed or went (docs/dictation.md
+    /// §3.19).
+    RefineRetired {
+        /// The notice; `None` once it is gone.
+        notice: Option<RefineRetired>,
+    },
+    /// What there is to say about the built-in clean-up's closing came, changed or went
+    /// (docs/dictation.md §3.19).
+    RefineClosing {
+        /// The closing; `None` once it has closed, and in a build without the clean-up.
+        closing: Option<RefineClosing>,
+    },
+    /// The settings came to hold, or stopped holding, the keys recommended for this computer
+    /// (docs/dictation.md §39.5).
+    RecommendedKeys {
+        /// They hold them.
+        in_force: bool,
+    },
     /// The built-in service's usage and this device's record (docs/dictation.md §27), full
     /// replacement.
     Usage(crate::usage::UsageView),
@@ -299,6 +322,8 @@ pub const GUIDE_SITE: &str = "https://voltip.firlab.app";
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GuidePage {
+    /// 快速开始 (docs/site/guide/quick-start.md): the command menu's 使用教程.
+    Start,
     /// 本机服务 (docs/site/recognition/service.md; docs/dictation.md §23.6).
     Service,
     /// 隐私 (docs/site/privacy.md): the phone's 关于 links it, as Google Play asks of an app that
@@ -315,6 +340,12 @@ pub enum GuidePage {
     /// 服务商设置 (docs/site/recognition/providers.md): what each provider needs, at the section of
     /// the provider `guide_open` names (docs/dictation.md §3.16).
     Providers,
+    /// 用 Groq 识别与润色 (docs/site/recognition/groq.md): signing up, making a key and filling it
+    /// in, step by step (docs/dictation.md §3.19).
+    Groq,
+    /// Installing the phone app (docs/site/guide/install.md, its 「Android」 section): the 手机 page
+    /// opens it and shows its address as a QR code (`@voltip/shared`'s `phoneInstallUrl`).
+    Phone,
 }
 
 impl GuidePage {
@@ -324,12 +355,15 @@ impl GuidePage {
     /// characters is not one every opener takes (macOS before 14 refuses it).
     pub fn url(self, locale: &str) -> String {
         let (en, zh) = match self {
+            Self::Start => ("guide/quick-start", "guide/quick-start"),
             Self::Service => ("recognition/service", "recognition/service"),
             Self::Privacy => ("privacy", "privacy"),
             Self::Mcp => ("recognition/mcp", "recognition/mcp"),
             Self::Usage => ("recognition/cloud#built-in-usage", "recognition/cloud#内置服务的用量"),
             Self::Bubble => ("phone/#floating-bubble", "phone/#悬浮球"),
             Self::Providers => ("recognition/providers", "recognition/providers"),
+            Self::Groq => ("recognition/groq", "recognition/groq"),
+            Self::Phone => ("guide/install#android", "guide/install#android"),
         };
         let (prefix, path) = if crate::Language::for_language(locale).guide() == "zh" { ("zh/", zh) } else { ("", en) };
         let page = match path.split_once('#') {
@@ -461,9 +495,17 @@ pub struct HotkeyStatus {
     pub error: Option<String>,
     /// The chord is currently held down.
     pub pressed: bool,
-    /// The settings page is recording a new chord; the OS registration is suspended meanwhile.
+    /// The settings page is recording new keys; the OS registration is suspended meanwhile.
     #[serde(default)]
     pub capturing: bool,
+    /// The shell's input hook records as well (docs/dictation.md §39.9): it hears lone keys, mouse
+    /// buttons and second keys, and says what it heard in `captured`. `false` while recording
+    /// leaves the page to record chords by itself.
+    #[serde(default)]
+    pub capture_hook: bool,
+    /// What the hook heard since the recording began; the newest set of keys stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub captured: Option<crate::CapturedKeys>,
     /// Registration backend name for the settings page (`global-shortcut · Windows`).
     pub backend: String,
     /// The voice-edit chord actually registered (docs/dictation.md §19), if any.
@@ -484,6 +526,22 @@ pub struct HotkeyStatus {
     /// Why the 从选中文字学习 chord is not registered (conflict, pure Wayland, another chord's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub learn_error: Option<String>,
+    /// The translation's chord actually registered (docs/dictation.md §39.4), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate_registered: Option<String>,
+    /// Why the translation's chord is not registered (conflict, pure Wayland, another chord's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate_error: Option<String>,
+    /// The question's chord actually registered (docs/dictation.md §39.4), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_registered: Option<String>,
+    /// Why the question's chord is not registered (conflict, pure Wayland, another chord's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_error: Option<String>,
+    /// Why the second keys of the translation and the question do not work (docs/dictation.md
+    /// §13.1): this platform cannot watch them, or no lone key is watched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub combos_error: Option<String>,
     /// The home chord actually registered (docs/dictation.md §36), if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_registered: Option<String>,
@@ -513,6 +571,12 @@ pub struct HotkeyStatus {
     /// back), milliseconds since the epoch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub solo_recovered_at: Option<u64>,
+    /// Esc cancels a running take here (docs/dictation.md §5): the shell takes the key from the
+    /// system for every take, so the pages can name it. `false` on a pure Wayland session, where no
+    /// key can be taken, while new keys are recorded, once the system refused it to a take, and
+    /// until the shell reports.
+    #[serde(default)]
+    pub cancel_key_active: bool,
 }
 
 /// What the global hotkey can do in the session the desktop runs in (docs/dictation.md §13, §14),
@@ -538,6 +602,20 @@ pub struct HotkeyCapabilities {
     /// exists (a pure Wayland session, the phone).
     #[serde(default)]
     pub solo_keys: Vec<crate::SoloKey>,
+    /// The second keys that can join the lone key here (docs/dictation.md §13.1); empty where the
+    /// shell cannot keep them from the application in front.
+    #[serde(default)]
+    pub solo_combos: Vec<crate::SoloCombo>,
+    /// The keyboard layout types characters with the right Alt key (AltGr): it is no lone key.
+    #[serde(default)]
+    pub altgr: bool,
+    /// What a desktop or compositor shortcut runs for a translation (`… --translate-toggle`); empty
+    /// from a shell that did not say.
+    #[serde(default)]
+    pub translate_toggle_command: String,
+    /// The same for a question (`… --ask-toggle`).
+    #[serde(default)]
+    pub ask_toggle_command: String,
 }
 
 /// Snapshot of everything the UI renders.
@@ -657,9 +735,25 @@ pub struct UiState {
     /// §3.6); `None` when there is nothing to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refine_notice: Option<RefineNotice>,
+    /// The clean-up is set to the built-in service, which has closed or is not in this build
+    /// (docs/dictation.md §3.19); `None` when there is nothing to say, or once the user closed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refine_retired: Option<RefineRetired>,
+    /// The built-in clean-up closes on a day that is known (docs/dictation.md §3.19); `None` in a
+    /// build without it, and once it has closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refine_closing: Option<RefineClosing>,
+    /// The settings hold the keys recommended for this computer (docs/dictation.md §39.5); also
+    /// where none are recommended (the phone).
+    #[serde(default = "yes")]
+    pub recommended_keys: bool,
     /// The built-in service's usage today and this device's record (docs/dictation.md §27).
     #[serde(default)]
     pub usage: crate::usage::UsageView,
+}
+
+const fn yes() -> bool {
+    true
 }
 
 /// The built-in clean-up service turned a take's clean-up down for want of capacity
@@ -671,6 +765,38 @@ pub struct RefineNotice {
     pub failure: RefineFailure,
     /// When the take ended, Unix milliseconds.
     pub at_ms: u64,
+}
+
+/// The built-in clean-up stopped while this user's takes are set to it (docs/dictation.md §3.19):
+/// recognition goes on, and the interface asks for a provider of the user's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefineRetired {
+    /// The enabled scenes that switch the clean-up on by themselves: they ask for it even with the
+    /// global switch off.
+    pub scenes: u32,
+}
+
+/// The built-in clean-up closes on a day known in advance (docs/dictation.md §3.19) and still
+/// answers: the interface says when beside it, and reminds whoever uses it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefineClosing {
+    /// The day it closes, `YYYY-MM-DD`, from 0:00 Beijing time ([`crate::closing::REFINE_CLOSES_ON`]).
+    pub closes_on: String,
+    /// The day has come and the service still answers: it stops any time now.
+    pub due: bool,
+    /// How to remind this user; `None`: not at all (a service of their own, a closed card).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reminder: Option<ClosingReminder>,
+}
+
+/// How the interface reminds the user of the built-in clean-up's closing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClosingReminder {
+    /// The dialog, once, and the card behind it.
+    Dialog,
+    /// The home page's card.
+    Card,
 }
 
 impl Default for UiState {
@@ -718,6 +844,9 @@ impl Default for UiState {
             home: HomeStatus::default(),
             mcp: crate::mcp::McpStatus::default(),
             refine_notice: None,
+            refine_retired: None,
+            refine_closing: None,
+            recommended_keys: true,
             usage: crate::usage::UsageView::default(),
         }
     }
@@ -854,6 +983,18 @@ impl UiState {
                 self.refine_notice = notice;
                 UiEvent::RefineNotice { notice }
             }
+            CoreEvent::RefineRetired(notice) => {
+                self.refine_retired = notice;
+                UiEvent::RefineRetired { notice }
+            }
+            CoreEvent::RefineClosing(closing) => {
+                self.refine_closing.clone_from(&closing);
+                UiEvent::RefineClosing { closing }
+            }
+            CoreEvent::RecommendedKeys(in_force) => {
+                self.recommended_keys = in_force;
+                UiEvent::RecommendedKeys { in_force }
+            }
             CoreEvent::Usage(usage) => {
                 self.usage = usage.clone();
                 UiEvent::Usage(usage)
@@ -884,7 +1025,8 @@ impl UiState {
                 UiEvent::SentTexts { texts }
             }
             CoreEvent::PasteResult { request_id, outcome } => UiEvent::PasteResult { request_id, outcome },
-            CoreEvent::Error(message) => UiEvent::Error { message },
+            CoreEvent::Error(message) => UiEvent::Error { message, switch_refused: None },
+            CoreEvent::SwitchRefused { reason, message } => UiEvent::Error { message, switch_refused: Some(reason) },
         }
     }
 
@@ -892,7 +1034,7 @@ impl UiState {
     /// the cache. Returns the event unchanged so it can be broadcast on the same channel.
     pub fn apply_shell(&mut self, event: UiEvent) -> UiEvent {
         match &event {
-            UiEvent::Hotkey(status) => self.hotkey = status.clone(),
+            UiEvent::Hotkey(status) => self.hotkey = (**status).clone(),
             UiEvent::Update(status) => self.update = status.clone(),
             UiEvent::Hardware(status) => self.hardware = status.clone(),
             _ => {}
@@ -913,6 +1055,9 @@ mod tests {
         assert_eq!(ProjectLink::Source.url(repo), repo);
         assert_eq!(ProjectLink::Feedback.url(&format!("{repo}/")), format!("{repo}/issues/new/choose"));
         assert_eq!(ProjectLink::Releases.url(repo), format!("{repo}/releases"));
+        assert_eq!(GuidePage::Start.url("zh-CN"), "https://voltip.firlab.app/zh/guide/quick-start");
+        assert_eq!(GuidePage::Start.url("en"), "https://voltip.firlab.app/guide/quick-start");
+        assert_eq!(serde_json::to_string(&GuidePage::Start).unwrap(), r#""start""#);
         assert_eq!(GuidePage::Service.url("zh-CN"), "https://voltip.firlab.app/zh/recognition/service");
         assert_eq!(GuidePage::Service.url("en"), "https://voltip.firlab.app/recognition/service");
         assert_eq!(GuidePage::Service.url("ZH-tw"), "https://voltip.firlab.app/zh/recognition/service");
@@ -944,6 +1089,12 @@ mod tests {
         assert_eq!(GuidePage::Providers.url_for("en", None), "https://voltip.firlab.app/recognition/providers");
         assert_eq!(GuidePage::Privacy.url_for("en", Some(ProviderId::Groq)), GuidePage::Privacy.url("en"));
         assert_eq!(serde_json::to_string(&GuidePage::Providers).unwrap(), r#""providers""#);
+        assert_eq!(GuidePage::Groq.url("zh-CN"), "https://voltip.firlab.app/zh/recognition/groq");
+        assert_eq!(GuidePage::Groq.url("en"), "https://voltip.firlab.app/recognition/groq");
+        assert_eq!(serde_json::to_string(&GuidePage::Groq).unwrap(), r#""groq""#);
+        assert_eq!(GuidePage::Phone.url("zh-CN"), "https://voltip.firlab.app/zh/guide/install#android");
+        assert_eq!(GuidePage::Phone.url("en"), "https://voltip.firlab.app/guide/install#android");
+        assert_eq!(serde_json::to_string(&GuidePage::Phone).unwrap(), r#""phone""#);
         assert_eq!(serde_json::to_string(&ProjectLink::Feedback).unwrap(), r#""feedback""#);
         assert_eq!(serde_json::from_str::<ProjectLink>(r#""source""#).unwrap(), ProjectLink::Source);
     }
@@ -969,6 +1120,9 @@ mod tests {
         assert_eq!(serde_json::to_string(&ev).unwrap(), format!(r#"{{"type":"message","from":"{}","body":"hi"}}"#, "ab".repeat(32)));
         let ev = st.apply(CoreEvent::Error("boom".into()));
         assert_eq!(serde_json::to_string(&ev).unwrap(), r#"{"type":"error","message":"boom"}"#);
+        // docs/dictation.md §39.4: a refused switch says which refusal it is.
+        let ev = st.apply(CoreEvent::SwitchRefused { reason: SwitchRefusal::Long, message: SwitchRefusal::Long.text().into() });
+        assert_eq!(serde_json::to_string(&ev).unwrap(), r#"{"type":"error","message":"录音已超过 2 分钟，不能切换用途","switch_refused":"long"}"#);
         st.apply(CoreEvent::Relay(RelayStatus {
             endpoint: Some("wss://x".into()),
             source: crate::RelaySource::User,
@@ -1043,6 +1197,7 @@ mod tests {
             app: None,
             scene: None,
             preset: None,
+            output_language: None,
             origin: None,
             processed: None,
             corrected: None,
@@ -1093,7 +1248,8 @@ mod tests {
         let back: UiState = serde_json::from_str(legacy).unwrap();
         // The stored theme stays (new installs start on 澄空, 0.1.1); everything else defaults, but
         // the extra recording a file did not have reads as 0 (new installs start at 150, §30.4).
-        let settings = Settings { theme: crate::ThemeId::Light, extra_recording_ms: 0, ..Settings::default() };
+        let settings =
+            Settings { theme: crate::ThemeId::Light, system_theme_pair: crate::SystemThemePair::unnamed(), extra_recording_ms: 0, ..Settings::default() };
         assert_eq!(back, UiState { settings, ..UiState::default() });
     }
 
@@ -1171,7 +1327,8 @@ mod tests {
         let mut st = UiState::default();
         assert_eq!(st.update, UpdateStatus::Idle);
         let hk = HotkeyStatus { registered: Some("Ctrl+Alt+Space".into()), backend: "x".into(), ..HotkeyStatus::default() };
-        assert_eq!(st.apply_shell(UiEvent::Hotkey(hk.clone())), UiEvent::Hotkey(hk.clone()));
+        let event = UiEvent::Hotkey(Box::new(hk.clone()));
+        assert_eq!(st.apply_shell(event.clone()), event);
         assert_eq!(st.hotkey, hk);
         let available = UpdateStatus::Available { version: "2.1.0".into(), current: "2.0.0".into(), notes: None, date: Some("2026-09-25T00:00:00Z".into()) };
         let ev = st.apply_shell(UiEvent::Update(available.clone()));
@@ -1181,7 +1338,8 @@ mod tests {
         assert_eq!(serde_json::from_str::<UiEvent>(&json).unwrap(), ev);
         // An unrelated event passes through and changes nothing.
         let before = st.clone();
-        assert_eq!(st.apply_shell(UiEvent::Error { message: "x".into() }), UiEvent::Error { message: "x".into() });
+        let error = UiEvent::Error { message: "x".into(), switch_refused: None };
+        assert_eq!(st.apply_shell(error.clone()), error);
         assert_eq!(st, before);
         // Every variant carries its `state` tag; the shell publishes these in this order in auto mode.
         for (status, wire) in [

@@ -14,8 +14,8 @@ export interface BadgeProps {
 }
 
 const TONE_CLASS: Record<BadgeTone, string> = {
-  neutral: "bg-inset text-fg-muted hairline",
-  ok: "bg-surface text-fg hairline",
+  neutral: "border border-line bg-inner text-fg-muted",
+  ok: "border border-line bg-inner text-fg",
   accent: "bg-accent-soft text-accent-text",
   danger: "bg-danger-soft text-danger",
   warn: "bg-warning-soft text-warning",
@@ -30,7 +30,7 @@ export function Badge({ tone = "neutral", children, mono = false, className, tit
       data-tone={tone}
       title={title}
       className={cx(
-        "inline-flex h-5 items-center gap-1.5 rounded-6 px-1.5 text-[11px] leading-none whitespace-nowrap",
+        "inline-flex h-[1.9em] items-center gap-1.5 rounded-tag px-2 text-caption leading-none font-medium whitespace-nowrap",
         mono && "mono",
         TONE_CLASS[tone],
         className,

@@ -15,7 +15,7 @@ export interface ProgressProps {
 }
 
 const TONE_CLASS = {
-  accent: "bg-accent",
+  accent: "bg-accent-fill",
   ink: "bg-primary",
   ok: "bg-ok",
   danger: "bg-danger",

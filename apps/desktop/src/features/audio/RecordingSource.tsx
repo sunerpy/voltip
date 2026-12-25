@@ -7,8 +7,8 @@ import {
   recordingSourceLabel,
   systemAudioNote,
 } from "@voltip/shared";
-import { Segmented, useBackend, useI18n, useUiState } from "@voltip/ui";
-import { useEffect, useState } from "react";
+import { type IconName, Segmented, useBackend, useI18n, useUiState } from "@voltip/ui";
+import { useCallback, useEffect, useState } from "react";
 
 /** What a take records (docs/dictation.md §22): the settings, whether the computer's sound can be
  *  recorded here (and why not), the output device a take would record from, and setters that
@@ -24,6 +24,8 @@ export interface RecordingSourceState {
   output: AudioDevice | undefined;
   /** The system's default output. */
   defaultOutput: AudioDevice | undefined;
+  /** Asks for `outputs` again. */
+  reload: () => void;
   /** The chosen output device is not connected (a take records the default instead). */
   outputMissing: boolean;
   setSource: (source: RecordingSource) => void;
@@ -39,22 +41,18 @@ export function useRecordingSource(loadOutputs = true): RecordingSourceState {
   const { locale } = useI18n();
   const { recording } = useUiState().settings;
   const [outputs, setOutputs] = useState<AudioOutputs | undefined>(undefined);
-  useEffect(() => {
-    if (!loadOutputs) return;
-    let alive = true;
+  const reload = useCallback(() => {
     backend
       .audioOutputs()
-      .then((answer) => {
-        if (alive) setOutputs(answer);
-      })
+      .then(setOutputs)
       .catch(() => {
         // No answer: the computer's sound is offered as not supported.
-        if (alive) setOutputs({ system_audio: { state: "unsupported" }, devices: [] });
+        setOutputs({ system_audio: { state: "unsupported" }, devices: [] });
       });
-    return () => {
-      alive = false;
-    };
-  }, [backend, loadOutputs]);
+  }, [backend]);
+  useEffect(() => {
+    if (loadOutputs) reload();
+  }, [loadOutputs, reload]);
   const set = (next: Partial<RecordingSettings>) => {
     void backend.invoke("settings_set_recording", { recording: { ...recording, ...next } });
   };
@@ -68,6 +66,7 @@ export function useRecordingSource(loadOutputs = true): RecordingSourceState {
     unavailable: outputs === undefined ? undefined : systemAudioNote(outputs.system_audio, locale),
     output: found ?? defaultOutput,
     defaultOutput,
+    reload,
     outputMissing: chosen !== undefined && outputs !== undefined && found === undefined,
     setSource: (source) => {
       set({ source });
@@ -84,8 +83,26 @@ export function useRecordingSource(loadOutputs = true): RecordingSourceState {
   };
 }
 
-/** 麦克风 / 电脑声音 / 混合. The two that record the computer's sound are off, with the reason as
- *  their title, until `audio_outputs` says it works here; the setting stays as saved. */
+/** What is recorded: the saved source, and while a take is recorded or processed the one it records,
+ *  which cannot be switched then. */
+export function useTakeSource(): { source: RecordingSource; busy: boolean } {
+  const { dictation, settings } = useUiState();
+  const { phase } = dictation.phase;
+  const busy = phase === "listening" || phase === "processing";
+  const saved = settings.recording.source;
+  return { source: busy ? (dictation.source ?? saved) : saved, busy };
+}
+
+/** What each source is drawn with: a take of both shows both. */
+export const SOURCE_ICONS: Readonly<Record<RecordingSource, IconName | readonly IconName[]>> = {
+  microphone: "mic",
+  system: "speaker",
+  mixed: ["mic", "speaker"],
+};
+
+/** The microphone, the computer's sound, or both, switched with one press. The two that record the
+ *  computer's sound are off, with the reason as their title, until `audio_outputs` says it works
+ *  here; the setting stays as saved. */
 export function SourceSwitch({
   state,
   testId,
@@ -94,6 +111,7 @@ export function SourceSwitch({
 }: {
   state: RecordingSourceState;
   testId: string;
+  /** On the home page: the full names, each with its icon. */
   home?: boolean;
   disabled?: boolean;
 }) {
@@ -102,8 +120,8 @@ export function SourceSwitch({
   return (
     <span className={home ? "flex min-w-0" : "inline-flex"} data-testid={testId}>
       <Segmented
-        size="sm"
-        className={home ? "w-full [&_button]:grow [&_button]:px-1.5" : undefined}
+        size={home ? "md" : "sm"}
+        className={home ? "min-w-0 [&_button]:min-w-0" : undefined}
         label={t("settings.microphone.source")}
         value={state.recording.source}
         onChange={(source) => {
@@ -114,6 +132,7 @@ export function SourceSwitch({
           label: home ? t(`recordingSource.home.${source}`) : recordingSourceLabel(source, locale),
           disabled: disabled || (source !== "microphone" && !ready),
           reason: source !== "microphone" ? state.unavailable : undefined,
+          icon: home ? SOURCE_ICONS[source] : undefined,
         }))}
       />
     </span>

@@ -18,9 +18,10 @@ use parking_lot::Mutex;
 use tokio::sync::watch;
 
 use super::ports::{
-    DictationError, Outage, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber,
+    Asked, DictationError, Outage, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber,
     Transcript,
 };
+use crate::logged;
 use crate::providers::{ProviderId, ServiceKind};
 
 /// How long a model whose quota ran out is skipped. Then it is tried once more: a refused request
@@ -158,7 +159,7 @@ impl QuotaLedger {
         }
     }
 
-    /// Forget every model of `kind` that was skipped (重新检查 on the 语音模型 or AI 模型 page).
+    /// Forget every model of `kind` that was skipped (重新检查 on the 语音模型 or 润色与问答模型 page).
     pub fn clear(&self, kind: ServiceKind) {
         self.forget(|key, _| key.kind == kind);
     }
@@ -239,17 +240,20 @@ pub struct ChainPolicy {
     /// Count timeouts as outages. A long generation may still finish and be billed on the
     /// first service, so a timeout there ends the request without marking the model.
     pub retry_timeouts: bool,
+    /// Count a refusal for asking too often as an outage. One of a preview says nothing about the
+    /// take: it is a preview less, and the take is still asked of the selected model.
+    pub rate_limits: bool,
 }
 
 impl ChainPolicy {
     /// A recognition chain ([`ASR_DEADLINE`]).
     pub const fn asr(on_outage: bool) -> Self {
-        Self { on_outage, deadline: ASR_DEADLINE, retry_timeouts: true }
+        Self { on_outage, deadline: ASR_DEADLINE, retry_timeouts: true, rate_limits: true }
     }
 
     /// A clean-up and edit chain ([`REFINE_DEADLINE`]).
     pub const fn refine(on_outage: bool) -> Self {
-        Self { on_outage, deadline: REFINE_DEADLINE, retry_timeouts: true }
+        Self { on_outage, deadline: REFINE_DEADLINE, retry_timeouts: true, rate_limits: true }
     }
 }
 
@@ -321,7 +325,7 @@ where
                 return Ok((value, Served { index: i, provider: link.key.provider, model: link.key.model.clone(), reason }));
             }
             Err(e) if e.is_quota_exhausted() => {
-                tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, "the model's quota is used up; trying the next model");
+                tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, failure = %logged::failure(&e), "the model's quota is used up; trying the next model");
                 // The built-in service's quota is a day's (docs/dictation.md §27): back when it
                 // says, else at Beijing midnight; any other is tried again a day later.
                 let builtin_day = (link.key.provider == ProviderId::Builtin).then(|| crate::usage::next_beijing_midnight_ms(ledger.now_ms()));
@@ -335,8 +339,9 @@ where
                 refused = Some(e);
             }
             Err(e @ DictationError::Unreachable { cause: Outage::Timeout | Outage::Server(504), .. }) if !policy.retry_timeouts => return Err(e),
+            Err(e @ DictationError::RateLimited { .. }) if !policy.rate_limits => return Err(e),
             Err(e) if policy.on_outage && e.is_outage() => {
-                tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, "the model failed; trying the next model");
+                tracing::info!(kind = ?link.key.kind, provider = link.key.provider.as_str(), model = %link.key.model, failure = %logged::failure(&e), "the model failed; trying the next model");
                 // A service that said how long to wait is left alone that long (at most a day).
                 match e.retry_after_ms() {
                     Some(wait) => ledger.mark_until(&link.key, ledger.now_ms().saturating_add(wait.min(ms(QUOTA_RETRY_AFTER))), SwitchReason::Outage),
@@ -350,6 +355,11 @@ where
                 if failed >= MAX_OUTAGE_TRIES {
                     break;
                 }
+            }
+            // docs/dictation.md §3.19: a built-in clean-up further down the list that has closed is
+            // passed over, as it is from the next request on. Selected, it ends the request.
+            Err(e) if i > 0 && e.is_closed() => {
+                refused.get_or_insert(e);
             }
             Err(e) => return Err(e),
         }
@@ -404,8 +414,8 @@ impl Transcriber for FallbackTranscriber {
     }
 
     async fn transcribe_as(&self, wav: &[u8], language: Option<&str>, glossary: &[String], call: &crate::usage::AsrCall) -> Result<Transcript, DictationError> {
-        let (mut transcript, served) =
-            first_available(&self.links, &self.ledger, self.policy, |port| port.transcribe_as(wav, language, glossary, call)).await?;
+        let policy = ChainPolicy { rate_limits: call.purpose != crate::usage::UsagePurpose::Preview, ..self.policy };
+        let (mut transcript, served) = first_available(&self.links, &self.ledger, policy, |port| port.transcribe_as(wav, language, glossary, call)).await?;
         if transcript.model.is_none() {
             transcript.model = Some(served.model);
         }
@@ -417,6 +427,12 @@ impl Transcriber for FallbackTranscriber {
     fn warm(&self, language: Option<&str>) {
         if let Some((link, _)) = self.first() {
             link.port.warm(language);
+        }
+    }
+
+    async fn connect(&self) {
+        if let Some((link, _)) = self.first() {
+            link.port.connect().await;
         }
     }
 
@@ -447,6 +463,10 @@ impl StreamingTranscriber for LinkStream {
 
     fn warm(&self) {
         self.inner.warm();
+    }
+
+    fn chunk_samples(&self) -> usize {
+        self.inner.chunk_samples()
     }
 }
 
@@ -529,6 +549,12 @@ impl Refiner for FallbackRefiner {
     async fn edit(&self, selection: &str, instruction: &str, hints: &RefineHints) -> Result<Refined, DictationError> {
         let (links, policy) = self.for_input(selection);
         first_available(&links, &self.ledger, policy, |port| port.edit(selection, instruction, hints)).await.map(served_refined)
+    }
+
+    async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError> {
+        let (links, policy) = self.for_input(selection.unwrap_or(question));
+        let (asked, served) = first_available(&links, &self.ledger, policy, |port| port.ask(question, selection, hints)).await?;
+        Ok(Asked { answer: served_refined((asked.answer, served)), ..asked })
     }
 }
 
@@ -702,6 +728,8 @@ mod tests {
         assert_eq!(first.stream_glossaries(), vec![vec!["Voltip".to_owned()]]);
         t.warm(Some("zh"));
         assert_eq!(first.warms(), vec![Some("zh".to_owned())]);
+        t.connect().await;
+        assert_eq!((first.connects(), second.connects()), (1, 0));
         ledger.mark(&asr("a"), SwitchReason::Quota);
         let stream = t.streaming(&[]).unwrap();
         stream.warm();
@@ -733,8 +761,43 @@ mod tests {
         assert_eq!(edited.model, "qwen3.8-flash");
         assert_eq!((first.calls(), second.calls()), (1, 1), "the edit skipped the used-up model");
         assert_eq!(second.edits().len(), 1);
+        let asked = r.ask("这段话有错吗", Some("选中的文字"), &RefineHints::default()).await.unwrap();
+        assert_eq!(
+            (asked.answer.model.as_str(), asked.answer.provider, asked.answer.fallback),
+            ("qwen3.8-flash", Some(ProviderId::Aliyun), Some(SwitchReason::Quota))
+        );
+        assert_eq!((first.asks().len(), second.asks().len()), (0, 1), "a question too");
         assert!(ledger.retry_at(&refine_key("a")).is_some());
         assert_ne!(FAKE_REFINE_MODEL, "qwen3.8-flash");
+    }
+
+    /// docs/dictation.md §3.19: a built-in clean-up that has closed is no longer a model of the
+    /// list, so the next one is asked; as the selected one it ends the request, as a build without
+    /// it would not have started one.
+    #[tokio::test]
+    async fn a_closed_clean_up_is_passed_over_as_a_fallback_and_ends_the_request_as_the_selection() {
+        let closed = || Arc::new(FakeRefiner::failing(DictationError::RefineClosed { detail: "gone".into() }));
+        let link = |provider, port: &Arc<FakeRefiner>| Link { key: key(ServiceKind::Llm, provider, "m"), port: port.clone() as Arc<dyn Refiner> };
+        let hints = RefineHints::default();
+        for on_outage in [false, true] {
+            let (ledger, _) = fresh();
+            let (first, shared, last) = (Arc::new(FakeRefiner::quota()), closed(), Arc::new(FakeRefiner::ok("personal")));
+            let links = vec![link(ProviderId::Groq, &first), link(ProviderId::Builtin, &shared), link(ProviderId::Custom, &last)];
+            let chain = FallbackRefiner::new(links, ledger.clone(), ChainPolicy::refine(on_outage));
+            let out = chain.refine("原文", &hints).await.unwrap();
+            assert_eq!((out.text.as_str(), out.provider, out.fallback), ("personal", Some(ProviderId::Custom), Some(SwitchReason::Quota)));
+            assert_eq!(ledger.retry_at(&key(ServiceKind::Llm, ProviderId::Builtin, "m")), None, "nothing to try again later");
+
+            let (ledger, _) = fresh();
+            let chain = FallbackRefiner::new(vec![link(ProviderId::Groq, &first), link(ProviderId::Builtin, &shared)], ledger, ChainPolicy::refine(on_outage));
+            assert!(chain.refine("原文", &hints).await.unwrap_err().is_quota_exhausted(), "the selected service's refusal is the answer");
+
+            let (ledger, _) = fresh();
+            let (selected, own) = (closed(), Arc::new(FakeRefiner::ok("personal")));
+            let chain = FallbackRefiner::new(vec![link(ProviderId::Builtin, &selected), link(ProviderId::Groq, &own)], ledger, ChainPolicy::refine(on_outage));
+            assert!(chain.refine("原文", &hints).await.unwrap_err().is_closed());
+            assert_eq!(own.calls(), 0);
+        }
     }
 
     // Issue #299: the shared service must never receive a personal API's long text on fallback.
@@ -965,6 +1028,25 @@ mod tests {
             assert_eq!(second.calls(), 0, "{refusal:?}");
             assert_eq!(ledger.retry_at(&asr("m0")), None, "{refusal:?}");
         }
+    }
+
+    /// A preview is asked for several times a second. Refused for that, it is a preview less: it
+    /// used to mark the service, and the take went to a fallback model the user may pay for.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_preview_refused_for_asking_too_often_does_not_move_the_take() {
+        use crate::usage::AsrCall;
+        let busy = DictationError::RateLimited { service: ServiceKind::Asr, detail: "ASR rate limited".into(), retry_after_ms: None };
+        let (ledger, _) = fresh();
+        let (first, second) = (Arc::new(FakeTranscriber::failing(busy.clone())), Arc::new(FakeTranscriber::ok("候补")));
+        let t = chain(&[&first, &second], &ledger, true);
+        assert_eq!(t.transcribe_as(&wav(), None, &[], &AsrCall::preview(None)).await.unwrap_err(), busy);
+        assert_eq!((second.calls(), ledger.retry_at(&asr("m0"))), (0, None));
+        // The take's own request still moves on.
+        assert_eq!(t.transcribe_as(&wav(), None, &[], &AsrCall::take(None)).await.unwrap().text, "候补");
+        // An outage a preview runs into is one for the take too.
+        let (ledger, _) = fresh();
+        let down = Arc::new(FakeTranscriber::failing(unreachable(Outage::Network, "ASR network error: connection reset")));
+        assert_eq!(chain(&[&down, &second], &ledger, true).transcribe_as(&wav(), None, &[], &AsrCall::preview(None)).await.unwrap().text, "候补");
     }
 
     /// A model that failed is skipped for a minute, or as long as a 429 asked; the next requests

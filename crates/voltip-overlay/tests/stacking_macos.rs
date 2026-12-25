@@ -34,7 +34,7 @@ mod mac {
         NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
     };
     use objc2_foundation::{NSOperationQueue, NSPoint, NSRect, NSSize};
-    use voltip_overlay::macos::raise;
+    use voltip_overlay::macos::{place, raise};
 
     /// How long a window or an application may take to come up, to the front or on top.
     const WAIT: Duration = Duration::from_secs(30);
@@ -255,6 +255,36 @@ mod mac {
         close_pill();
     }
 
+    /// docs/dictation.md §39.10: the pill's window grows over the pill and shrinks back, past the
+    /// largest size it was given, and ends exactly where it was asked to; the other application
+    /// stays active and the pill on top of its window.
+    fn the_pills_window_changes_size_over_the_pill_without_activating_anything() {
+        let pill = make_pill(false);
+        on_main(|_| WINDOWS.with_borrow(|windows| windows[0].setMaxSize(NSSize::new(480.0, 64.0))));
+        show_pill_like_tao();
+        raise_pill();
+        let cover = Cover::open("floating");
+        assert_pill_on_top(pill, &cover, "before the window changes its size");
+        for height in [300.0, 460.0, 64.0] {
+            let (wanted, got) = on_main(move |mtm| {
+                let mut base = pill_frame(mtm);
+                // AppKit keeps windows on whole points.
+                base.origin.x = base.origin.x.floor();
+                base.origin.y = base.origin.y.floor();
+                let primary = NSScreen::screens(mtm).firstObject().expect("a screen").frame().size.height;
+                WINDOWS.with_borrow(|windows| {
+                    let window = Retained::as_ptr(&windows[0]).cast_mut().cast::<c_void>();
+                    place(window, (base.origin.x, primary - base.origin.y - height), (480.0, height));
+                    let now = windows[0].frame();
+                    ((base.origin.x, base.origin.y, 480.0, height), (now.origin.x, now.origin.y, now.size.width, now.size.height))
+                })
+            });
+            assert_eq!(got, wanted, "the window at a height of {height}");
+            assert_pill_on_top(pill, &cover, &format!("at a height of {height}"));
+        }
+        close_pill();
+    }
+
     /// docs/dictation.md §32.3: an application in full screen has a Space of its own. A pill raised
     /// as the shell raises it stays off that Space as tao's window, with the test application
     /// regular (Voltip with a Dock icon) or accessory (started in the menu bar); as a non-activating
@@ -293,10 +323,14 @@ mod mac {
 
     /// The checks, on their own thread while the main thread runs the application.
     fn checks() -> bool {
-        let tests: [(&str, fn()); 2] = [
+        let tests: [(&str, fn()); 3] = [
             (
                 "regression_the_pill_stays_above_floating_windows_of_another_application_brought_to_the_front",
                 regression_the_pill_stays_above_floating_windows_of_another_application_brought_to_the_front,
+            ),
+            (
+                "the_pills_window_changes_size_over_the_pill_without_activating_anything",
+                the_pills_window_changes_size_over_the_pill_without_activating_anything,
             ),
             ("full_screen_spaces_take_a_non_activating_panel_and_not_tao_s_window", full_screen_spaces_take_a_non_activating_panel_and_not_tao_s_window),
         ];

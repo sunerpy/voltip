@@ -1,12 +1,78 @@
-import { type TFunction, liveTextGap, zhT } from "@voltip/shared";
+import {
+  type HomeOutcome,
+  type OverlayStyle,
+  type TFunction,
+  type ThemeId,
+  defaultOverlayStyle,
+  zhT,
+} from "@voltip/shared";
+import { type CSSProperties, type ReactNode, type RefObject, useRef, useState } from "react";
 import { cx } from "../cx";
 import { useT } from "../i18n/I18nProvider";
+import { LevelHistory } from "../wave/history";
+import { LevelWave } from "../wave/LevelWave";
+import { BLED } from "../wave/surface";
+import { type SettledPhase, type WaveTrail, useSettledWave } from "../wave/useSettledWave";
 import { Button } from "./Button";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { FUNCTION_ICONS } from "./FunctionIcon";
 import { Icon } from "./Icon";
-import { Keycap, Keycaps } from "./Keycap";
+import { Keycaps } from "./Keycap";
 import { Lamp } from "./Lamp";
-import { Progress } from "./Progress";
+import { RichText } from "./RichText";
+import {
+  AnswerRows,
+  CardFoot,
+  CloseButton,
+  type PillAction,
+  type PillAnswer,
+  ScrollText,
+} from "./pill/Cards";
+import {
+  LIVE_CAPTION_MAX_CHARS,
+  LIVE_TEXT_MAX_CHARS,
+  type PillLiveCaption,
+  clipTail,
+} from "./pill/caption";
+import {
+  PILL_GAP,
+  PILL_ICON,
+  PILL_METRICS,
+  type PillKind,
+  type PillMetrics,
+  type PillTone,
+  doneHues,
+  surfaceClass,
+  takeHues,
+  toneHues,
+  waveColorOf,
+  waveModeOf,
+} from "./pill/look";
+import {
+  Dotted,
+  DottedText,
+  KeyHint,
+  KindTag,
+  ResultTag,
+  ModeTag,
+  NoteTag,
+  RoundButton,
+  SceneTag,
+  SegmentCount,
+  SourceTag,
+} from "./pill/marks";
+import { LiveWords, Words } from "./pill/Words";
 import { Waveform } from "./Waveform";
+
+export { type PillAction, type PillAnswer } from "./pill/Cards";
+export {
+  LIVE_CAPTION_MAX_CHARS,
+  LIVE_TEXT_MAX_CHARS,
+  type PillLiveCaption,
+  clipLiveCaption,
+  clipTail,
+} from "./pill/caption";
+export { PILL_GAP, PILL_METRICS, type PillKind, type PillMetrics, waveColorOf } from "./pill/look";
 
 export const PILL_STATES = [
   "armed",
@@ -20,117 +86,51 @@ export const PILL_STATES = [
 ] as const;
 export type PillState = (typeof PILL_STATES)[number];
 
-/** The tones of the listening pill's live caption (docs/dictation.md §11–§12): sentences the
- *  streaming recogniser committed, the one still being spoken, and — under `live_inject` — the
- *  committed sentences already pasted into the front app (drawn fainter). */
-export interface PillLiveCaption {
-  committed: string;
-  current: string;
-  injected?: string;
-  /** The preview tag naming whose words these are (`预览 · 豆包语音`, docs/dictation.md §11.10);
-   *  plain `预览` when absent. */
-  tag?: string;
-}
-
-/** How many characters (code points) of the live caption stay visible: the tail, so the words
- *  being spoken are always on screen. */
-export const LIVE_CAPTION_MAX_CHARS = 40;
-
-/** Keep the caption's tail: drop leading characters — the pasted text first, then the committed
- *  text — until at most `max` remain, marking the cut with a leading ellipsis on the first part
- *  that survives. Counted in code points (one CJK char = 1). The preview tag stays as it is. */
-export function clipLiveCaption(
-  live: PillLiveCaption,
-  max = LIVE_CAPTION_MAX_CHARS,
-): PillLiveCaption & { clipped: boolean } {
-  const injected = Array.from(live.injected ?? "");
-  const committed = Array.from(live.committed);
-  const current = Array.from(live.current);
-  let drop = injected.length + committed.length + current.length - max;
-  if (drop <= 0) return { ...live, clipped: false };
-  let marked = false;
-  const keep = (part: string[]): string => {
-    if (!marked && drop >= part.length) {
-      drop -= part.length;
-      return "";
-    }
-    const kept = part.slice(drop).join("");
-    drop = 0;
-    if (marked) return kept;
-    marked = true;
-    return `…${kept}`;
-  };
-  const shownInjected = keep(injected);
-  const shownCommitted = keep(committed);
-  const shownCurrent = keep(current);
-  return {
-    ...(live.injected === undefined ? {} : { injected: shownInjected }),
-    committed: shownCommitted,
-    current: shownCurrent,
-    // The tag names whose words these are (§11.10); clipping the words does not change that.
-    ...(live.tag === undefined ? {} : { tag: live.tag }),
-    clipped: true,
-  };
-}
-
-/** The last `max` characters of a preview line, with a leading ellipsis when cut. */
-export function clipTail(text: string, max = LIVE_CAPTION_MAX_CHARS): string {
-  return clipLiveCaption({ committed: text, current: "" }, max).committed;
-}
-
-/** A home take's answer card (docs/dictation.md §36): two rows in the listening pill's two-row
- *  layout — the command as it went to Home Assistant (small, muted), then Home Assistant's
- *  sentence with what the command acted on after it (muted) — each cut to one line, all of it in
- *  full in the card's tooltip. The window stays 480 × 64. */
-export interface PillAnswer {
-  /** Row 1: the command, the dictionary's corrections applied. */
-  command: string;
-  /** Row 2: Home Assistant's sentence, or the card's own words in its place. */
-  speech: string;
-  /** Row 2, after the sentence: what the command acted on and what it could not. */
-  targets?: string;
-  /** Home Assistant asked something back: how to answer it, a tag after the command. */
-  reply?: string;
-  /** The tooltip: the command (and the transcript, when the dictionary changed it), the sentence
-   *  and every target. */
-  title: string;
-}
-
-/** A result card's button (docs/dictation.md §28). */
-export interface PillAction {
-  /** What the button does, as its label (`粘贴`). */
-  label: string;
-  onClick: () => void;
-  /** The card's main action, drawn as the primary button. */
-  primary?: boolean;
-}
-
 export interface PillProps {
   state: PillState;
+  /** `Settings.overlay_style` (docs/dictation.md §39.6). */
+  look?: OverlayStyle;
+  /** The theme it is drawn in. */
+  theme?: ThemeId;
+  /** Where the box is: over the capsule (`up`, a pill at the bottom of the screen) or under it. */
+  grows?: "up" | "down";
+  /** What the take is for, or that a phone sends it: the capsule's icon and the pill's colour. */
+  kind?: PillKind;
   /** Overrides the default label for the state. */
   label?: string;
-  /** Mono readout on the right (elapsed time, delivery method, bridge address). */
+  /** The elapsed time, the step's time or the delivery method. */
   readout?: string;
-  /** `listening` only: the streaming preview drawn above the waveform — committed sentences in
-   *  the normal colour, the current one dimmed, clipped to the tail (`LIVE_CAPTION_MAX_CHARS`). */
+  /** `listening` only: the streaming preview — committed sentences in the normal colour, the
+   *  current one dimmed; up to four lines of it, or the tail of one (`look.text`). */
   live?: PillLiveCaption;
-  /** `listening` only: the device has not delivered samples yet — the timer parks at 00:00 next to
-   *  a "waiting for mic" hint instead of counting. */
+  /** `listening` only: the device has not delivered samples yet — the timer parks at 00:00 and
+   *  the capsule says that the microphone is being opened. */
   waiting?: boolean;
+  /** What it says instead when the take records something else. */
+  waitingText?: string;
   /** `listening` only (docs/dictation.md §13): a short press locked the take — a lock mark replaces
-   *  the lamp and says the next press stops. */
+   *  the icon and says the next press stops. */
   locked?: boolean;
-  /** `processing` only: the live preview's text, shown dimmed in place of the stage caption
-   *  until the final text arrives. */
+  /** `processing` only: the live preview's text, shown dimmed until the speech is recognised. */
   preview?: string;
+  /** `processing` / `inserted`: the take's own text, in place of the preview: what was recognised,
+   *  then what is written. With what became of the take it stays in the box. */
+  result?: string;
+  /** `processing`: `result` is what is written, not only what was recognised. */
+  final?: boolean;
+  /** `processing` only: the text is being polished or translated, no longer recognised. */
+  polishing?: boolean;
   /** `listening` only (docs/dictation.md §12, §14.3): what happens to the rest of the text — a
    *  sentence of 边说边输入 found another window in front, or the live session writing a streaming
-   *  take's text stopped — a warning tag on the row above the waveform, after the caption in place
-   *  of its preview tag, or on its own. */
+   *  take's text stopped — or why the take could not become another kind (§39.4). It takes the
+   *  preview tag's place. */
   notice?: string;
-  /** 0..1 levels for the waveform states. */
-  levels?: readonly number[];
-  /** Mode tag: `本地` / `云端 openai` / `LLM`. */
+  /** `listening` only: the caps of the key that ends the take, said until there are words
+   *  (`["右 Alt"]`). */
+  stopKey?: readonly string[];
+  /** The voice for the waveform; it renders nothing by itself. */
+  history?: LevelHistory;
+  /** Mode tag: who recognises (`内置服务`, `本机`) / the preset; `""` for a step that has none. */
   mode?: string;
   /** `listening` / `locked` / `processing`: the scene this take runs under (docs/dictation.md
    *  §18), a tag next to the mode tag; absent when no scene matched. */
@@ -139,15 +139,21 @@ export interface PillProps {
    *  (docs/dictation.md §19), `家居` for a home take (§36): a leading tag in every state of a
    *  running or finished take. */
   tag?: string;
-  /** `listening` / `locked`: what the take records — `麦克风` / `电脑声音` / `混合`
-   *  (docs/dictation.md §22) — a tag right before the mode tag (source, then where it goes). */
+  /** `listening` / `locked`: what the take records (docs/dictation.md §22) — a tag right before
+   *  the mode tag (source, then where it goes). */
   source?: string;
   /** `listening` / `locked`: how far a long take's recognition got (`已识别 12 段`,
    *  docs/dictation.md §22), after the timer. */
   progress?: string;
-  /** The hotkey shown by the resting and blocked pills (`Ctrl Alt Space`); a running take always
-   *  shows the Esc cancel hint instead. */
+  /** Where the text goes (`写入 Word`), or what a question is about. */
+  target?: string;
+  /** `listening` only: the language a translation goes into; a press takes the next one. */
+  language?: { label: string; hint?: string; onNext?: () => void };
+  /** The hotkey shown by the resting and blocked pills (`Ctrl Alt Space`). */
   keys?: string;
+  /** Whether Esc gives up a running take here (`HotkeyStatus.cancel_key_active`): the × and the key
+   *  hint name it only then. */
+  cancelKey?: boolean;
   /** Target app shown after `→` in the inserted state. */
   via?: string;
   /** A tag with a warning lamp after the label. `inserted`: why the text went in without AI polish
@@ -155,17 +161,30 @@ export interface PillProps {
    *  take's recording is kept and can be recognised again (§26). */
   note?: string;
   /** `inserted` / `error` (docs/dictation.md §28): the result card's buttons, in order, after its
-   *  sentence; a card leaves out the inserted pill's waveform, target and readout. */
+   *  sentence. */
   actions?: readonly PillAction[];
+  /** The card in a word or two, for the capsule. */
+  title?: string;
+  /** The text the card is about, over its sentence. */
+  body?: string;
+  /** The question an answer belongs to (docs/dictation.md §39.3): the label is the answer. */
+  question?: string;
   /** §28: what the card's last button did (`已复制`), said in place of `note`. */
   feedback?: string;
-  /** §28: the card's 关闭 (×), after its buttons. */
+  /** §28: the card's 关闭 (×). */
   onDismiss?: () => void;
   /** `inserted` / `error` (docs/dictation.md §36): a home take's answer card in place of the
-   *  label, two rows high; `error` is an answer Home Assistant did not carry out. */
+   *  label; `error` is an answer Home Assistant did not carry out. */
   answer?: PillAnswer;
+  /** The card stands without the capsule: it belongs to no take. */
+  alone?: boolean;
   onCopy?: () => void;
   onStop?: () => void;
+  onCancel?: () => void;
+  /** A link of an answer was pressed: a web address, for the system's browser. */
+  onLink?: (url: string) => void;
+  /** The box could not be drawn, so the capsule stands without it: what was thrown, for the log. */
+  onError?: (message: string) => void;
   className?: string;
 }
 
@@ -193,469 +212,777 @@ export function pillCaption(state: PillState, t: TFunction): string {
   return t(`ui.pill.caption.${state}`);
 }
 
-function ModeTag({ children }: { children: string }) {
-  return (
-    <span className="mono rounded-6 bg-inset px-1.5 py-0.5 text-[10px] text-fg-muted">
-      {children}
-    </span>
-  );
-}
+const QUIET = new LevelHistory();
 
-/** What the take records, in the mode tag's style. */
-function SourceTag({ name }: { name: string | undefined }) {
-  if (name === undefined || name.length === 0) return null;
-  return (
-    <span
-      className="mono shrink-0 rounded-6 bg-inset px-1.5 py-0.5 text-[10px] text-fg-muted"
-      data-testid="pill-source">
-      {name}
-    </span>
-  );
-}
-
-/** A long take's recognition count next to the timer. */
-function SegmentCount({ text }: { text: string | undefined }) {
-  if (text === undefined || text.length === 0) return null;
-  return (
-    <span className="shrink-0 text-[11px] text-pill-muted" data-testid="pill-progress">
-      {text}
-    </span>
-  );
-}
-
-/** The matched scene's name (the user's text, clipped), titled `场景：<name>`. */
-function SceneTag({ name }: { name: string | undefined }) {
-  const t = useT();
-  if (name === undefined || name.length === 0) return null;
-  return (
-    <span
-      className="max-w-[120px] truncate rounded-6 border border-pill-border px-1.5 py-0.5 text-[10px] text-pill-muted"
-      data-testid="pill-scene"
-      title={t("ui.pill.scene", { name })}>
-      {name}
-    </span>
-  );
-}
-
-/** The cancel hint of a running take: Esc outlined in the danger colour and the word for what it
- *  does (user feedback 2026-09-29: the bare Esc keycap did not say it cancels). */
-function EscCancel() {
-  const t = useT();
-  return (
-    <span
-      role="img"
-      aria-label={t("ui.pill.escCancelLabel")}
-      title={t("ui.pill.escCancelLabel")}
-      className="inline-flex shrink-0 items-center gap-1 text-[11px] text-danger"
-      data-testid="pill-esc-cancel">
-      <Keycap tone="danger">Esc</Keycap>
-      <span aria-hidden>{t("ui.pill.escCancel")}</span>
-    </span>
-  );
-}
-
-/** The states a take's kind tag shows in (not the resting, blocked or bridge capsules). */
-const TAGGED_STATES: ReadonlySet<PillState> = new Set<PillState>([
-  "listening",
-  "locked",
-  "processing",
-  "inserted",
-  "error",
-  "cancel-armed",
-]);
-
-/** Why the inserted text is not polished, or what happens to the rest of a take's text: a warning
- *  lamp and the reason, in the pill's own colours (the warning colour alone is too faint for 10 px
- *  text on the light pill). */
-function NoteTag({ text, testId = "pill-note" }: { text: string | undefined; testId?: string }) {
-  if (text === undefined || text.length === 0) return null;
-  return (
-    <span
-      className="inline-flex shrink-0 items-center gap-1 rounded-6 border border-warning px-1.5 py-0.5 text-[10px] text-pill-fg"
-      data-testid={testId}>
-      <Lamp tone="warn" size={6} />
-      {text}
-    </span>
-  );
-}
-
-/** What a result card's last button did (docs/dictation.md §28), in the pill's muted colour. */
-function FeedbackTag({ text }: { text: string }) {
-  return (
-    <span className="shrink-0 text-[11px] text-pill-muted" data-testid="pill-feedback">
-      {text}
-    </span>
-  );
-}
-
-/** A result card's sentence, its buttons and 关闭 (docs/dictation.md §28): the sentence gives way
- *  to the buttons and reads in full in its tooltip (the history has the whole reason). */
-function CardRow({
-  text,
-  note,
-  feedback,
-  actions,
-  onDismiss,
-}: {
-  text: string;
-  note: string | undefined;
-  feedback: string | undefined;
-  actions: readonly PillAction[];
-  onDismiss: (() => void) | undefined;
-}) {
-  return (
-    <>
-      <span className="min-w-0 truncate" title={text} data-testid="pill-card-text">
-        {text}
-      </span>
-      {feedback !== undefined && feedback.length > 0 ? (
-        <FeedbackTag text={feedback} />
-      ) : (
-        <NoteTag text={note} />
-      )}
-      {actions.map((action) => (
-        <Button
-          key={action.label}
-          size="sm"
-          variant={action.primary === true ? "primary" : "outline"}
-          onClick={action.onClick}
-          className="h-6 shrink-0">
-          {action.label}
-        </Button>
-      ))}
-      {onDismiss && <CloseButton onDismiss={onDismiss} />}
-    </>
-  );
-}
-
-/** A card's 关闭 (×). */
-function CloseButton({ onDismiss }: { onDismiss: () => void }) {
-  const t = useT();
-  return (
-    <button
-      type="button"
-      aria-label={t("insertCheck.card.close")}
-      title={t("insertCheck.card.close")}
-      onClick={onDismiss}
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-pill-muted hover:bg-inset hover:text-pill-fg">
-      <Icon name="x" size={12} />
-    </button>
-  );
-}
-
-/** A home take's answer card (docs/dictation.md §36): the command above, Home Assistant's
- *  sentence and the targets below; each row gives way and is cut to one line, the tooltip has it
- *  all. */
-function AnswerRows({ answer }: { answer: PillAnswer }) {
-  return (
-    <span className="flex min-w-0 flex-col gap-1" title={answer.title} data-testid="pill-answer">
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span
-          className="min-w-0 truncate text-[12px] leading-4 text-pill-muted"
-          data-testid="pill-answer-command">
-          {answer.command}
-        </span>
-        {answer.reply !== undefined && answer.reply.length > 0 && (
-          <span
-            className="shrink-0 rounded-6 border border-pill-border px-1.5 py-0.5 text-[10px] text-pill-muted"
-            data-testid="pill-answer-reply">
-            {answer.reply}
-          </span>
-        )}
-      </span>
-      <span className="min-w-0 truncate leading-4" data-testid="pill-answer-line">
-        <span data-testid="pill-answer-speech">{answer.speech}</span>
-        {answer.targets !== undefined && answer.targets.length > 0 && (
-          <span className="text-pill-muted" data-testid="pill-answer-targets">
-            {` · ${answer.targets}`}
-          </span>
-        )}
-      </span>
-    </span>
-  );
-}
-
-/** The take's kind (`编辑`), leading the capsule in the accent colour. */
-function KindTag({ label }: { label: string }) {
-  return (
-    <span
-      className="shrink-0 rounded-6 bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-fg"
-      data-testid="pill-tag">
-      {label}
-    </span>
-  );
-}
-
-/** The pill never grows past the overlay window (480 px, `overlay.rs` `OVERLAY_WIDTH`) less its
- *  margins; when a scene tag, the waiting hint and the Esc hint all show, the waveform gives way
- *  and loses its oldest bars (the newest stay, at the right end). */
-const YIELDING_WAVE = "min-w-0 shrink justify-end overflow-hidden";
-
-/** The overlay capsule (height 40, radius 999). Never focusable: it must not steal the target window. */
-export function Pill({
-  state,
-  label,
-  readout,
-  live,
-  waiting = false,
-  locked = false,
-  preview,
-  notice,
-  levels = [],
-  mode,
-  scene,
-  tag,
-  source,
-  progress,
-  keys,
-  via,
-  note,
-  actions,
-  feedback,
-  onDismiss,
-  answer,
-  onCopy,
-  onStop,
-  className,
-}: PillProps) {
-  const t = useT();
-  // docs/dictation.md §36: a home take's answer, in two rows.
-  const answered = (state === "inserted" || state === "error") && answer !== undefined;
-  // docs/dictation.md §28: a finished take that is a result card.
+/** The pill: what the voice is doing in a capsule that stays where it is, and what is said, asked
+ *  or offered in a box next to it (`split`), in one panel (`panel`), or only where there is
+ *  something to decide (`minimal`). Never focusable: it must not steal the target window. */
+export function Pill(props: PillProps) {
+  const {
+    state,
+    look = defaultOverlayStyle(),
+    theme = "light",
+    grows = "up",
+    kind = "dictation",
+    polishing = false,
+    alone = false,
+    className,
+  } = props;
+  const size = PILL_METRICS[look.size];
+  const listening = listens(state);
+  // Whether a take was seen running: its waveform goes on into what became of it.
+  const running = listening || state === "processing";
+  const [taken, setTaken] = useState(running);
+  if (taken !== running && (running || state === "armed" || state === "blocked")) setTaken(running);
+  const trail = useRef<WaveTrail>({});
   const card =
-    !answered &&
     (state === "inserted" || state === "error") &&
-    (actions !== undefined || onDismiss !== undefined);
-  const text = label ?? t(`ui.pill.label.${state}`);
-  const local = mode ?? t("ui.pill.local");
-  const danger = state === "error" || state === "cancel-armed" || state === "blocked";
-  const accentRing = state === "inserted";
-  // The live caption sits above the waveform row: the capsule grows to two rows (56 px, the
-  // overlay window's 64 px minus its 8 px top inset) and shrinks back once the preview is gone.
-  // A notice about the rest of the text takes the same row, after the caption or on its own.
-  const caption = state === "listening" && live !== undefined ? clipLiveCaption(live) : undefined;
-  const liveNotice =
-    state === "listening" && notice !== undefined && notice.length > 0 ? notice : undefined;
-  const twoRows = caption !== undefined || liveNotice !== undefined || answered;
-  const listeningRow = (
-    <>
-      {locked ? (
-        <span
-          role="img"
-          aria-label={t("ui.pill.lockedHint")}
-          title={t("ui.pill.lockedHint")}
-          data-testid="pill-lock"
-          className="flex shrink-0 items-center text-pill-fg">
-          <Icon name="lock" size={13} />
-        </span>
-      ) : (
-        <Lamp tone="accent" />
-      )}
-      <Waveform levels={levels} height={16} bars={36} className={YIELDING_WAVE} />
-      <span className="mono text-[11px] text-pill-muted">
-        {waiting ? "00:00" : (readout ?? "00:00")}
-      </span>
-      {waiting && (
-        <span className="text-[11px] text-pill-muted" data-testid="pill-waiting">
-          {t("ui.pill.waitingMic")}
-        </span>
-      )}
-      <SegmentCount text={progress} />
-      <SourceTag name={source} />
-      <ModeTag>{local}</ModeTag>
-      <SceneTag name={scene} />
-      <EscCancel />
-    </>
+    (props.answer !== undefined || props.actions !== undefined || props.onDismiss !== undefined);
+  const outcome = card ? props.answer?.outcome : undefined;
+  const joined = look.layout === "panel" || alone;
+  const box = card ? (
+    <CardBox {...props} size={size} headed={joined} />
+  ) : (
+    <TakeBox {...props} look={look} size={size} />
+  );
+  const boxed = card || takeHasBox(state, look, props);
+  const tone: PillTone | undefined =
+    state === "error" || outcome === "partial"
+      ? "warn"
+      : outcome === "asking"
+        ? "ask"
+        : state === "cancel-armed" || state === "blocked"
+          ? "danger"
+          : state === "inserted" && !card
+            ? "ok"
+            : state === "processing" && polishing
+              ? "polish"
+              : undefined;
+  const hues =
+    tone === undefined
+      ? takeHues(look, kind, theme)
+      : tone === "ok"
+        ? doneHues(theme)
+        : toneHues(tone);
+  const plain = (
+    <Capsule
+      {...props}
+      look={look}
+      theme={theme}
+      kind={kind}
+      size={size}
+      wide={joined && boxed}
+      trail={trail}
+      taken={taken}
+    />
+  );
+  // A card in a panel says in its first row what the capsule says next to a box.
+  const headed = joined && card;
+  const capsule = headed ? null : plain;
+  const strip = !card && boxed && !takeHasText(state, look, props);
+  const boxStyle: CSSProperties = {
+    fontSize: size.small,
+    lineHeight: 1.5,
+    ...(joined || !strip
+      ? { width: size.box, borderRadius: size.radius }
+      : { maxWidth: size.box, borderRadius: size.radius - 7 }),
+  };
+  // Whatever happens to the box, the capsule ends the take or closes the card.
+  const boxPart = boxed && (
+    <ErrorBoundary
+      fallback={headed ? plain : null}
+      onError={props.onError}
+      resetKey={`${state} ${card}`}>
+      <div
+        className={cx(
+          "relative flex min-w-0 flex-col",
+          strip && !joined ? "gap-1.5 px-[15px] py-2" : "gap-1.5 px-5 py-3",
+          !joined && `shadow-pill ${surfaceClass(look, true)}`,
+          !joined && !strip && "max-w-full",
+        )}
+        style={joined ? undefined : boxStyle}
+        data-pill-surface={joined ? undefined : ""}
+        data-testid="pill-box">
+        {box}
+      </div>
+    </ErrorBoundary>
   );
   return (
     <div
       role="status"
       aria-live="polite"
       data-state={state}
+      data-layout={look.layout}
+      data-size={look.size}
+      data-tone={tone ?? "take"}
       tabIndex={-1}
+      style={{ ...hues, "--type-scale": size.scale, gap: joined ? 0 : PILL_GAP } as CSSProperties}
+      // A window made narrower by a larger text size of the system is narrower than the pill's own
+      // widths: everything stays inside it, and the text gives way before the buttons do.
       className={cx(
-        "inline-flex min-w-[52px] max-w-[464px] items-center gap-2.5 rounded-pill border bg-pill-bg pr-3.5 pl-3.5 text-[13px] font-medium whitespace-nowrap text-pill-fg shadow-pill select-none",
-        twoRows ? "h-14" : "h-10",
-        danger ? "border-danger" : accentRing ? "border-accent" : "border-pill-border",
+        "flex max-w-[min(464px,100%)] flex-col items-center text-pill-fg select-none",
+        look.surface === "ink" ? "pill-ink-tokens" : "pill-tokens",
         className,
       )}>
-      {tag !== undefined && tag.length > 0 && TAGGED_STATES.has(state) && <KindTag label={tag} />}
+      {joined && boxed ? (
+        <div
+          className={cx("flex max-w-full flex-col shadow-pill", surfaceClass(look))}
+          style={boxStyle}
+          data-pill-surface=""
+          data-testid="pill-panel">
+          {grows === "up" && boxPart}
+          {capsule}
+          {grows === "down" && boxPart}
+        </div>
+      ) : (
+        <>
+          {grows === "up" && boxPart}
+          {capsule}
+          {grows === "down" && boxPart}
+        </>
+      )}
+    </div>
+  );
+}
+
+type Sized = PillProps & { size: PillMetrics };
+
+const listens = (state: PillState): boolean => state === "listening" || state === "locked";
+
+/** Whether the box shows recognised text now. */
+function takeHasText(state: PillState, look: OverlayStyle, props: PillProps): boolean {
+  if (look.layout === "minimal" || look.text === "off") return false;
+  if (listens(state)) return state === "listening" && props.live !== undefined;
+  return (textAfter(state, props) ?? "").length > 0;
+}
+
+/** The text there is once the recording is over. */
+function textAfter(
+  state: PillState,
+  { preview, result }: Pick<PillProps, "preview" | "result">,
+): string | undefined {
+  if (state === "processing") return result ?? preview;
+  return state === "inserted" ? result : undefined;
+}
+
+/** Whether a take has a box: always while it runs, but for the capsule alone, which has one only for
+ *  what must be read now; then as long as the text that went in is shown. */
+function takeHasBox(state: PillState, look: OverlayStyle, props: PillProps): boolean {
+  if (!listens(state) && state !== "processing") return takeHasText(state, look, props);
+  if (look.layout !== "minimal") return true;
+  return state === "listening" && (hasText(props.notice) || (props.stopKey ?? []).length > 0);
+}
+
+const hasText = (text: string | undefined): text is string => text !== undefined && text.length > 0;
+
+/** What a take has to say: what it is and where it goes, its clock, and the words so far; of one that
+ *  is over, its text alone. */
+function TakeBox({
+  state,
+  look,
+  size,
+  tag,
+  target,
+  language,
+  source,
+  mode,
+  scene,
+  label,
+  readout,
+  waiting = false,
+  progress,
+  live,
+  preview,
+  result,
+  final = false,
+  notice,
+  stopKey = [],
+  cancelKey = true,
+}: Sized & { look: OverlayStyle }) {
+  const t = useT();
+  const listening = listens(state);
+  const bare = look.layout === "minimal";
+  const text = look.text === "off" ? "full" : look.text;
+  const max = text === "line" ? LIVE_CAPTION_MAX_CHARS : LIVE_TEXT_MAX_CHARS;
+  const worded = takeHasText(state, look, { state, live, preview, result });
+  const after = textAfter(state, { preview, result }) ?? "";
+  const over = state === "inserted";
+  const warned = state === "listening" && hasText(notice) ? notice : undefined;
+  const hint = state === "listening" && live === undefined && stopKey.length > 0;
+  const previewed =
+    worded && listening && warned === undefined ? (live?.tag ?? t("ui.pill.livePreview")) : "";
+  const about = (
+    <Dotted>
+      {listening && <SourceTag name={source} />}
+      {mode !== "" && <ModeTag>{mode ?? t("ui.pill.local")}</ModeTag>}
+      <SceneTag name={scene} />
+      {previewed !== "" && (
+        <span className="shrink-0" data-testid="pill-live-tag">
+          <DottedText text={previewed} />
+        </span>
+      )}
+    </Dotted>
+  );
+  const settled = worded && !listening && result !== undefined && (
+    <ResultTag>{t(over || final ? "ui.pill.finalText" : "ui.pill.recognised")}</ResultTag>
+  );
+  return (
+    <>
+      {over && settled !== false && (
+        // The line the clock and the step had, as high as the take's tag made it: the text keeps
+        // its place.
+        <span
+          className={cx("flex min-w-0", hasText(tag) && "py-0.5")}
+          aria-hidden
+          data-testid="pill-head">
+          {settled}
+        </span>
+      )}
+      {!bare && !over && (
+        <span className="flex min-w-0 items-baseline gap-2" data-testid="pill-head">
+          {hasText(tag) && <KindTag label={tag} />}
+          {/* What does not fit beside the rest goes to a second row; the clock keeps its place. */}
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
+            {!listening && (
+              <span className="shrink-0 font-medium text-(--pill-ink)">
+                {label ?? t("ui.pill.label.processing")}
+              </span>
+            )}
+            {listening && language !== undefined && <LanguageChip {...language} />}
+            {listening && hasText(target) && (
+              <span className="max-w-[15em] min-w-0 truncate text-pill-muted" title={target}>
+                {target}
+              </span>
+            )}
+            {about}
+            {settled}
+          </span>
+          <span className="flex shrink-0 items-center gap-2 pl-2 text-pill-muted" aria-live="off">
+            {listening ? (
+              <>
+                <span className="tabular-nums">{waiting ? "00:00" : (readout ?? "00:00")}</span>
+                <SegmentCount text={progress} />
+              </>
+            ) : (
+              // The current step's time; nothing when the caller has none to give.
+              readout !== undefined && (
+                <span className="tabular-nums" data-testid="pill-stage-time">
+                  {readout}
+                </span>
+              )
+            )}
+          </span>
+        </span>
+      )}
+      {worded && listening && live !== undefined && (
+        <LiveWords live={live} size={size} text={text} max={max} />
+      )}
+      {worded && !listening && (
+        <span
+          className={cx("block min-w-0", result === undefined && "text-pill-muted")}
+          // The pill is a live region, read as a whole: this text was read with the step before.
+          aria-hidden={over || undefined}
+          data-testid={result === undefined ? "pill-preview" : "pill-result"}>
+          <Words size={size} text={text} clipped={clipTail(after, max) !== after}>
+            {/* The take's own text lights up as it comes, also where it reads as the preview did. */}
+            <span
+              key={result === undefined ? "preview" : result}
+              className={cx(
+                result !== undefined &&
+                  "rounded-[0.3em] box-decoration-clone motion-safe:[animation:vt-settled_900ms_ease-out]",
+              )}>
+              {clipTail(after, max)}
+            </span>
+          </Words>
+        </span>
+      )}
+      {warned !== undefined && (
+        <span className="flex min-w-0">
+          <NoteTag text={warned} testId="pill-live-notice" />
+        </span>
+      )}
+      {hint && <KeyHint stop={stopKey} cancelKey={cancelKey} />}
+    </>
+  );
+}
+
+/** The language a translation goes into. */
+function LanguageChip({ label, hint, onNext }: NonNullable<PillProps["language"]>) {
+  const look =
+    "inline-flex shrink-0 items-center gap-1 rounded-tag bg-(--pill-soft) px-2 py-0.5 font-medium text-(--pill-ink)";
+  if (onNext === undefined) {
+    return (
+      <span className={look} data-testid="pill-language">
+        {label}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={cx(look, "hover:brightness-[0.97]")}
+      title={hint}
+      onClick={onNext}
+      data-testid="pill-language">
+      {label}
+      <Icon name="refresh" size={11} strokeWidth={2.2} />
+    </button>
+  );
+}
+
+/** A result card (docs/dictation.md §28), an answer (§36, §39.3) or a notice that belongs to no take
+ *  (§35): the text it is about, what happened, and what to do about it. */
+function CardBox({
+  state,
+  kind = "dictation",
+  size,
+  headed,
+  tag,
+  title,
+  label,
+  body,
+  question,
+  target,
+  answer,
+  note,
+  feedback,
+  actions = [],
+  onDismiss,
+  onLink = () => undefined,
+}: Sized & { headed: boolean }) {
+  const t = useT();
+  const text = label ?? t(`ui.pill.label.${state}`);
+  const failed = state === "error";
+  const sentence = (
+    <span
+      className={cx("min-w-0", failed && "text-(--pill-ink)", body === undefined && "text-pill-fg")}
+      style={body === undefined ? { fontSize: size.text - 1 } : undefined}
+      title={text}
+      data-testid="pill-card-text">
+      {text}
+    </span>
+  );
+  const foot = (first?: ReactNode) => (
+    <CardFoot note={note} feedback={feedback} actions={actions}>
+      {first}
+    </CardFoot>
+  );
+  // Last in the card, as next to a box, and drawn at its corner.
+  const close = headed && onDismiss && (
+    <span className="absolute top-2.5 right-3 flex">
+      <CloseButton size={size.button - 6} onDismiss={onDismiss} />
+    </span>
+  );
+  const head = headed && (
+    <span
+      className={cx("flex min-w-0 items-center gap-2", onDismiss && "pr-6")}
+      data-testid="pill-head">
+      <CardMark mark={markOf(state, answer?.outcome)} kind={kind} size={size} />
+      {hasText(tag) && <KindTag label={tag} />}
+      <span className="min-w-0 flex-1 font-medium" style={{ fontSize: size.text - 1.5 }}>
+        {title ?? (failed ? t("ui.pill.unfinished") : t("ui.pill.finished"))}
+      </span>
+    </span>
+  );
+  const kindTag = !headed && hasText(tag) && <KindTag label={tag} />;
+  if (answer !== undefined) {
+    return (
+      <>
+        {head}
+        {kindTag && <span className="flex">{kindTag}</span>}
+        <AnswerRows answer={answer} size={size} />
+        {close}
+      </>
+    );
+  }
+  if (question !== undefined) {
+    return (
+      <>
+        {head}
+        <span className="flex min-w-0 items-center gap-2">
+          {kindTag}
+          <span
+            className="min-w-0 truncate text-pill-muted"
+            title={question}
+            data-testid="pill-question">
+            {question}
+          </span>
+        </span>
+        <ScrollText size={size} testId="pill-card-text">
+          <RichText text={text} onLink={onLink} />
+        </ScrollText>
+        <span className="mt-1 border-t border-line pt-2">
+          {foot(
+            hasText(target) && (
+              <span className="min-w-0 truncate text-pill-muted" title={target}>
+                {target}
+              </span>
+            ),
+          )}
+        </span>
+        {close}
+      </>
+    );
+  }
+  return (
+    <>
+      {head}
+      {(kindTag || body === undefined) && (
+        <span className="flex min-w-0 items-start gap-2">
+          {kindTag}
+          {body === undefined && sentence}
+        </span>
+      )}
+      {body !== undefined && (
+        <ScrollText size={size} testId="pill-card-body">
+          {body}
+        </ScrollText>
+      )}
+      {(body !== undefined || actions.length > 0 || hasText(note) || hasText(feedback)) &&
+        foot(body !== undefined && sentence)}
+      {close}
+    </>
+  );
+}
+
+/** Done, in part or not at all, or waiting for the user's answer. */
+type Mark = "check" | "alert" | "ask";
+
+function markOf(state: PillState, outcome: HomeOutcome | undefined): Mark {
+  if (state === "error" || outcome === "partial") return "alert";
+  return outcome === "asking" ? "ask" : "check";
+}
+
+/** What became of the take, as a mark. */
+function CardMark({ mark, kind, size }: { mark: Mark; kind: PillKind; size: PillMetrics }) {
+  return mark === "check" ? (
+    <CheckMark size={size.button - 10} answers={kind === "ask"} />
+  ) : (
+    <Icon
+      name={mark === "ask" ? FUNCTION_ICONS.ask : "alert"}
+      size={size.icon}
+      className="shrink-0 text-(--pill-icon)"
+      strokeWidth={2}
+    />
+  );
+}
+
+/** In the green of what went well; an answer's in a question's own colour. */
+function CheckMark({ size, answers }: { size: number; answers: boolean }) {
+  return (
+    <span
+      className={cx(
+        "flex shrink-0 items-center justify-center rounded-full",
+        answers ? "bg-fn-ask-soft text-fn-ask-icon" : "bg-fn-ok-soft text-fn-ok-icon",
+      )}
+      style={{ width: size, height: size }}>
+      <Icon name="check" size={Math.round(size * 0.62)} strokeWidth={2.6} />
+    </span>
+  );
+}
+
+/** A line that runs out towards the capsule's edge, on either side of what became of the take. */
+function Fade({ to }: { to: "left" | "right" }) {
+  return (
+    <span
+      className={cx(
+        "h-[1.5px] min-w-5 flex-1 rounded-full",
+        to === "left"
+          ? "bg-linear-to-l from-(--pill-hue) to-transparent"
+          : "bg-linear-to-r from-(--pill-hue) to-transparent",
+      )}
+      aria-hidden
+    />
+  );
+}
+
+/** What a take's waveform does in a state after the recording; `undefined` while it still draws the
+ *  voice, and where there is none. Only what is done ends in the check mark. */
+function settledPhase(state: PillState, mark: Mark): SettledPhase | undefined {
+  if (state === "processing") return "working";
+  if (state === "inserted" && mark === "check") return "done";
+  return state === "inserted" || state === "error" || state === "cancel-armed" ? "gone" : undefined;
+}
+
+/** The capsule: the take's icon, the voice, and the two buttons that end it; then what became of
+ *  it. A running take's keeps one width, so nothing in it moves; a result takes the room its words
+ *  need. The waveform goes through all of it, behind the rest: bars, a line, a check mark. */
+function Capsule({
+  state,
+  look,
+  theme,
+  kind,
+  size,
+  wide,
+  label,
+  title,
+  tag,
+  readout,
+  waiting = false,
+  waitingText,
+  locked = false,
+  polishing = false,
+  history,
+  mode,
+  scene,
+  source,
+  progress,
+  keys,
+  cancelKey = true,
+  via,
+  note,
+  onDismiss,
+  onCopy,
+  onStop,
+  onCancel,
+  answer,
+  actions,
+  trail,
+  taken,
+}: Sized & {
+  look: OverlayStyle;
+  theme: ThemeId;
+  kind: PillKind;
+  wide: boolean;
+  trail: RefObject<WaveTrail>;
+  /** A take ran here, so there is a waveform that ends in the check mark. */
+  taken: boolean;
+}) {
+  const t = useT();
+  const slot = useRef<HTMLSpanElement>(null);
+  const text = label ?? t(`ui.pill.label.${state}`);
+  const running = listens(state) || state === "processing";
+  const card =
+    (state === "inserted" || state === "error") &&
+    (answer !== undefined || actions !== undefined || onDismiss !== undefined);
+  const mark = markOf(state, card ? answer?.outcome : undefined);
+  const answers = card && kind === "ask";
+  const settled = taken ? settledPhase(state, mark) : undefined;
+  // What there is to add about a text that went in is read in full, on a second line if it must be.
+  const noted = state === "inserted" && !card && hasText(note);
+  const cancel = t(cancelKey ? "ui.pill.escCancelLabel" : "ui.pill.escCancel");
+  const lead = (
+    <Icon
+      name={state === "processing" && polishing ? "sparkles" : FUNCTION_ICONS[PILL_ICON[kind]]}
+      size={size.icon}
+      className="shrink-0 text-(--pill-icon)"
+      strokeWidth={2}
+    />
+  );
+  const [waveWidth, waveHeight] = size.wave;
+  // One canvas under all of it: the bars, the line and the mark are one picture that goes on.
+  const surface = useRef<HTMLCanvasElement>(null);
+  useSettledWave({
+    surfaceRef: surface,
+    trailRef: trail,
+    phase: settled,
+    slotRef: slot,
+    wave: look.wave,
+    mode: waveModeOf(kind),
+    color: waveColorOf(look.color),
+    theme,
+    check: answers ? "ask" : "ok",
+    polishing,
+    width: wide ? undefined : waveWidth,
+    height: waveHeight,
+  });
+  const check = (side: number) =>
+    taken ? (
+      // The waveform's line folds into the mark here.
+      <span
+        ref={slot}
+        className="shrink-0"
+        style={{ width: side, height: side }}
+        data-testid="pill-check"
+      />
+    ) : (
+      <CheckMark size={side} answers={answers} />
+    );
+  // What the box says is in the capsule's tooltip when there is no box.
+  const about =
+    look.layout === "minimal" && running
+      ? [tag, waiting ? undefined : readout, progress, source, mode, scene]
+          .filter(hasText)
+          .join(" · ")
+      : undefined;
+  return (
+    <div
+      className={cx(
+        "relative isolate flex max-w-full items-center whitespace-nowrap",
+        !wide && `${noted ? "" : "rounded-pill"} shadow-pill ${surfaceClass(look)}`,
+        running ? "shrink-0" : "gap-2.5",
+        // What there is to read comes as the waveform goes from its place.
+        settled === "done" && "pill-after-line",
+        settled === "gone" && "pill-after-bars",
+      )}
+      style={{
+        ...(noted
+          ? { minHeight: size.height, borderRadius: size.height / 2 }
+          : { height: size.height }),
+        fontSize: size.text - 1.5,
+        ...(wide
+          ? { width: "100%" }
+          : running
+            ? { width: size.width }
+            : state === "armed"
+              ? {}
+              : { minWidth: size.width }),
+        paddingLeft: running ? size.start : 14,
+        paddingRight: running || card ? size.end : 14,
+      }}
+      title={about}
+      data-pill-surface={wide ? undefined : ""}
+      data-testid="pill-capsule">
+      {/* First: what draws on it finds it there. */}
+      {(listens(state) || settled !== undefined) && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10"
+          data-phase={settled}
+          data-wave={look.wave}
+          data-testid="pill-wave">
+          <canvas ref={surface} className="absolute max-w-none" style={BLED} />
+        </span>
+      )}
+      {listens(state) && (
+        <>
+          {locked || state === "locked" ? (
+            <span
+              role="img"
+              aria-label={t("ui.pill.lockedHint")}
+              title={t("ui.pill.lockedHint")}
+              data-testid="pill-lock"
+              className="flex shrink-0 items-center text-(--pill-icon)">
+              <Icon name="lock" size={size.icon} strokeWidth={2} />
+            </span>
+          ) : (
+            <span className="flex shrink-0" role="img" aria-label={tag ?? text}>
+              {lead}
+            </span>
+          )}
+          <span className="flex min-w-0 flex-1 items-center justify-center px-2">
+            {waiting ? (
+              <span
+                className="min-w-0 truncate text-pill-muted"
+                style={{ fontSize: size.small }}
+                title={waitingText ?? t("ui.pill.waitingMic")}
+                data-testid="pill-waiting">
+                {waitingText ?? t("ui.pill.waitingMic")}
+              </span>
+            ) : (
+              <LevelWave
+                history={history ?? QUIET}
+                wave={look.wave}
+                mode={waveModeOf(kind)}
+                color={waveColorOf(look.color)}
+                theme={theme}
+                active={history !== undefined}
+                width={wide ? undefined : waveWidth}
+                height={waveHeight}
+                surfaceRef={surface}
+                trailRef={trail}
+              />
+            )}
+          </span>
+          <span className="flex shrink-0 items-center gap-0.5">
+            {onCancel && (
+              <RoundButton
+                icon="x"
+                label={cancel}
+                size={size.button - 8}
+                quiet
+                onClick={onCancel}
+              />
+            )}
+            {onStop && (
+              <RoundButton
+                icon="check"
+                label={t("ui.pill.stop")}
+                size={size.button}
+                onClick={onStop}
+              />
+            )}
+          </span>
+        </>
+      )}
+      {state === "processing" && (
+        <>
+          <span className="flex shrink-0">{lead}</span>
+          <span ref={slot} className="min-w-0 flex-1 self-stretch" data-testid="pill-flow" />
+          {onCancel && (
+            <RoundButton icon="x" label={cancel} size={size.button - 6} quiet onClick={onCancel} />
+          )}
+        </>
+      )}
       {state === "armed" && (
-        // the resting pill is the 52 px three-dot capsule; the hotkey lives in its tooltip
-        // and accessible name, not in the pill.
+        // The resting pill is a short capsule of three dots; the hotkey lives in its tooltip and
+        // accessible name.
         <span
           className="inline-flex items-center gap-1"
           role="img"
-          aria-label={`${text} · ${keys ?? "Ctrl Alt Space"} · ${local}`}
-          title={`${text} · ${keys ?? "Ctrl Alt Space"} · ${local}`}>
+          aria-label={`${text} · ${keys ?? "Ctrl Alt Space"} · ${mode ?? t("ui.pill.local")}`}
+          title={`${text} · ${keys ?? "Ctrl Alt Space"} · ${mode ?? t("ui.pill.local")}`}>
           <span className="h-1 w-1 rounded-full bg-pill-muted" />
           <span className="h-1 w-1 rounded-full bg-pill-muted" />
           <span className="h-1 w-1 rounded-full bg-pill-muted" />
         </span>
       )}
-      {state === "listening" &&
-        (twoRows ? (
-          <span className="flex min-w-0 flex-col gap-1">
-            <span className="flex min-w-0 items-center gap-1.5">
-              {caption && (
-                <span
-                  className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4"
-                  data-testid="pill-live"
-                  data-clipped={caption.clipped ? "true" : undefined}>
-                  {/* End-aligned inside a clipped box: when 40 CJK characters are wider than the
-                      window, the *start* of the line is what gets cut, so the words being spoken
-                      stay on screen (a plain `truncate` would hide the tail instead). */}
-                  <span className="flex min-w-0 max-w-[400px] justify-end overflow-hidden">
-                    <span className="shrink-0 whitespace-nowrap">
-                      {caption.injected !== undefined && caption.injected.length > 0 && (
-                        <span
-                          className="text-pill-muted opacity-60"
-                          data-testid="pill-live-injected"
-                          title={t("ui.pill.injectedTitle")}>
-                          {caption.injected}
-                        </span>
-                      )}
-                      <span data-testid="pill-live-committed">
-                        {liveTextGap(caption.injected ?? "", caption.committed)}
-                        {caption.committed}
-                      </span>
-                      {caption.current.length > 0 && (
-                        <span className="text-pill-muted" data-testid="pill-live-current">
-                          {liveTextGap(
-                            `${caption.injected ?? ""}${caption.committed}`,
-                            caption.current,
-                          )}
-                          {caption.current}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                  {/* A notice takes the tag's place: in English the two together leave no room
-                      for the words. */}
-                  {liveNotice === undefined && (
-                    <span
-                      className="mono shrink-0 rounded-6 bg-inset px-1.5 py-0.5 text-[10px] text-fg-subtle"
-                      data-testid="pill-live-tag">
-                      {caption.tag ?? t("ui.pill.livePreview")}
-                    </span>
-                  )}
-                </span>
-              )}
-              <NoteTag text={liveNotice} testId="pill-live-notice" />
-            </span>
-            <span className="flex items-center gap-2.5">{listeningRow}</span>
-          </span>
-        ) : (
-          listeningRow
-        ))}
-      {state === "locked" && (
+      {card && (
         <>
-          <Icon name="lock" size={13} className="text-pill-muted" />
-          <Waveform levels={levels} height={16} bars={36} className={YIELDING_WAVE} />
-          <span className="mono text-[11px] text-pill-muted">{readout ?? "00:00"}</span>
-          <SegmentCount text={progress} />
-          <SourceTag name={source} />
-          <ModeTag>{local}</ModeTag>
-          <SceneTag name={scene} />
-          <EscCancel />
-          <button
-            type="button"
-            aria-label={t("ui.pill.stop")}
-            onClick={onStop}
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-inset text-fg hover:bg-inset2">
-            <Icon name="stop" size={10} />
-          </button>
+          {mark === "check" ? (
+            check(size.button - 10)
+          ) : (
+            <CardMark mark={mark} kind={kind} size={size} />
+          )}
+          <span className="min-w-0 flex-1 truncate text-center font-medium">
+            {title ?? t(state === "error" ? "ui.pill.unfinished" : "ui.pill.finished")}
+          </span>
+          {onDismiss ? (
+            <CloseButton size={size.button} onDismiss={onDismiss} />
+          ) : (
+            <span style={{ width: size.icon - size.end }} aria-hidden />
+          )}
         </>
       )}
-      {state === "processing" && (
+      {state === "inserted" && !card && (
         <>
-          <Lamp tone="accent" pulse />
-          <Waveform
-            levels={levels}
-            state="frozen"
-            height={14}
-            bars={20}
-            className={YIELDING_WAVE}
-          />
-          <span className="flex min-w-0 flex-col gap-1">
-            {preview !== undefined && preview.length > 0 ? (
-              <span className="max-w-[300px] truncate text-pill-muted" data-testid="pill-preview">
-                {clipTail(preview)}
-              </span>
-            ) : (
-              <span>{text}</span>
-            )}
-            <Progress indeterminate size={2} tone="ink" className="w-[64px]" />
-          </span>
-          <ModeTag>{local}</ModeTag>
-          <SceneTag name={scene} />
-          {/* The current step's time; nothing when the caller has none to give (no fixed 0.0 s). */}
-          {readout !== undefined && (
-            <span className="mono text-[11px] text-pill-muted" data-testid="pill-stage-time">
+          {!noted && <Fade to="left" />}
+          {check(size.button - 6)}
+          {hasText(tag) && <KindTag label={tag} />}
+          {noted ? (
+            <span
+              className="flex min-w-0 flex-1 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 py-1.5 whitespace-normal"
+              data-testid="pill-noted">
+              <span className="min-w-0 font-medium">{text}</span>
+              <NoteTag text={note} />
+            </span>
+          ) : (
+            <span className="min-w-0 truncate font-medium" title={text}>
+              {text}
+            </span>
+          )}
+          {hasText(via) && <span className="shrink-0 text-pill-muted">→ {via}</span>}
+          {hasText(readout) && (
+            <span className="shrink-0 text-pill-muted" style={{ fontSize: size.small }}>
               {readout}
             </span>
           )}
-          <EscCancel />
+          {!noted && <Fade to="right" />}
         </>
       )}
-      {answered && (
+      {state === "error" && !card && (
         <>
-          {state === "error" ? (
-            <Icon name="alert" size={14} className="shrink-0 text-danger" />
-          ) : (
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg">
-              <Icon name="check" size={10} strokeWidth={3} />
-            </span>
-          )}
-          <AnswerRows answer={answer} />
-          {onDismiss && <CloseButton onDismiss={onDismiss} />}
-        </>
-      )}
-      {state === "inserted" && card && (
-        <>
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg">
-            <Icon name="check" size={10} strokeWidth={3} />
-          </span>
-          <CardRow
-            text={text}
-            note={note}
-            feedback={feedback}
-            actions={actions ?? []}
-            onDismiss={onDismiss}
+          <Icon
+            name="alert"
+            size={size.icon}
+            className="shrink-0 text-(--pill-icon)"
+            strokeWidth={2}
           />
-        </>
-      )}
-      {state === "inserted" && !card && !answered && (
-        <>
-          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-accent-fg">
-            <Icon name="check" size={10} strokeWidth={3} />
-          </span>
-          <span>{text}</span>
-          <NoteTag text={note} />
-          <Waveform levels={levels} state="collapsed" height={8} bars={12} />
-          {via && <span className="mono text-[11px] text-pill-muted">→ {via}</span>}
-          {readout && <span className="mono text-[11px] text-pill-muted">{readout}</span>}
-        </>
-      )}
-      {state === "error" && card && (
-        <>
-          <Icon name="alert" size={14} className="shrink-0 text-danger" />
-          <CardRow
-            text={text}
-            note={note}
-            feedback={feedback}
-            actions={actions ?? []}
-            onDismiss={onDismiss}
-          />
-        </>
-      )}
-      {state === "error" && !card && !answered && (
-        <>
-          <Icon name="alert" size={14} className="shrink-0 text-danger" />
+          {hasText(tag) && <KindTag label={tag} />}
           {/* A failure carries what the service said (docs/dictation.md §3.12): long ones are cut
               here and read in full in the tooltip and the history. */}
           <span
-            className="min-w-0 max-w-[380px] truncate"
+            className="min-w-0 flex-1 truncate text-center font-medium"
             title={text}
             data-testid="pill-error-text">
             {text}
@@ -664,7 +991,7 @@ export function Pill({
           <NoteTag text={note} />
           {/* Only when there is something to copy: a silent take has no text to offer. */}
           {onCopy && (
-            <Button size="sm" variant="primary" onClick={onCopy} className="h-6">
+            <Button size="sm" variant="soft" onClick={onCopy}>
               {t("ui.pill.copyText")}
             </Button>
           )}
@@ -672,20 +999,22 @@ export function Pill({
       )}
       {state === "cancel-armed" && (
         <>
-          <Lamp tone="danger" />
-          <Waveform levels={levels} tone="danger" height={16} bars={28} />
-          <span>{text}</span>
-          {readout && <span className="mono text-[11px] text-pill-muted">{readout}</span>}
+          <Icon name="x" size={size.icon - 2} className="shrink-0 text-(--pill-icon)" />
+          {hasText(tag) && <KindTag label={tag} />}
+          <span className="min-w-0 flex-1 truncate text-center font-medium" title={text}>
+            {text}
+          </span>
+          {hasText(readout) && <span className="shrink-0 text-pill-muted">{readout}</span>}
         </>
       )}
       {state === "blocked" && (
         <>
           <span
-            className="inline-block h-2 w-2 rounded-full border-[1.5px] border-danger"
+            className="inline-block h-2 w-2 shrink-0 rounded-full border-[1.5px] border-(--pill-hue)"
             aria-hidden
           />
-          <span>{text}</span>
-          <Keycaps keys={keys ?? "Ctrl Alt Space"} />
+          <span className="min-w-0 truncate font-medium">{text}</span>
+          <Keycaps keys={keys ?? "Ctrl Alt Space"} size="sm" />
         </>
       )}
     </div>

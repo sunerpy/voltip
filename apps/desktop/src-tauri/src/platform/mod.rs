@@ -26,12 +26,14 @@ use voltip_platform::keychain::posix_message_language;
 use voltip_platform::tray::{CloseAction, TrayGlyph, TrayLocale, TrayPolish, TrayPolishAction, TrayPreset, builtin_preset_label, main_window_close};
 use voltip_tauri_bridge::Bridge;
 
+use crate::app_names::AppNames;
+
 pub use voltip_platform::{HostOs, InjectDecision, InjectPreflight, Permission, PermissionReport, PermissionState};
 
 /// The tray glyph for a dictation phase (docs/dictation.md §15.4): the disc while the microphone is
 /// open, the dotted ring while the pipeline runs, the plain ring otherwise (including the `done` /
-/// `answered` / `failed` / `cancelled` dwell). Compiled on every host so the match is checked
-/// against the core's enum even where no tray exists.
+/// `answered` / `failed` / `cancelled` dwell and a question's answer on screen). Compiled on every
+/// host so the match is checked against the core's enum even where no tray exists.
 pub const fn glyph_for(phase: &DictationPhase) -> TrayGlyph {
     match phase {
         DictationPhase::Listening { .. } => TrayGlyph::Listening,
@@ -39,6 +41,7 @@ pub const fn glyph_for(phase: &DictationPhase) -> TrayGlyph {
         DictationPhase::Idle
         | DictationPhase::Done { .. }
         | DictationPhase::Answered { .. }
+        | DictationPhase::Replied { .. }
         | DictationPhase::Failed { .. }
         | DictationPhase::Cancelled { .. } => TrayGlyph::Idle,
     }
@@ -60,8 +63,13 @@ pub fn tray_locale(locale: Locale) -> TrayLocale {
 /// environment's message locale as gettext reads it ([`posix_message_language`]); English when the
 /// OS names none, as in the C locale.
 pub fn system_locale() -> TrayLocale {
-    system_tray_locale()
-        .unwrap_or_else(|| posix_message_language(|name| std::env::var(name).ok()).map_or(TrayLocale::En, |language| TrayLocale::for_language(&language)))
+    system_language().unwrap_or(TrayLocale::En)
+}
+
+/// The same, also for what a new install starts with (docs/dictation.md §39.5); `None` when the OS
+/// names no language.
+pub fn system_language() -> Option<TrayLocale> {
+    system_tray_locale().or_else(|| posix_message_language(|name| std::env::var(name).ok()).map(|language| TrayLocale::for_language(&language)))
 }
 
 fn system_tray_locale() -> Option<TrayLocale> {
@@ -79,12 +87,13 @@ fn system_tray_locale() -> Option<TrayLocale> {
     }
 }
 
-/// The tray's AI 润色 submenu for `state` (docs/dictation.md §21): the settings' switch and every
-/// preset, the built-in ones in the menu's language, then the custom ones by their names.
+/// The tray's AI 润色 submenu for `state` (docs/dictation.md §21): the settings' switch and the
+/// presets, the built-in ones ([`BuiltinPreset::listed`]) in the menu's language, then the custom
+/// ones by their names.
 pub fn tray_polish(state: &UiState, locale: TrayLocale) -> TrayPolish {
     let engines = &state.settings.engines;
     let current = engines.refine_preset;
-    let builtin = BuiltinPreset::ALL.into_iter().map(|preset| TrayPreset {
+    let builtin = BuiltinPreset::listed(current).into_iter().map(|preset| TrayPreset {
         id: preset.as_str().to_owned(),
         label: builtin_preset_label(preset.as_str(), locale).unwrap_or(preset.display_name()).to_owned(),
         checked: current == PresetId::Builtin(preset),
@@ -133,9 +142,7 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::Win
     match main_window_close(voltip_platform::HostOs::current(), tray_installed(app)) {
         CloseAction::Hide => {
             api.prevent_close();
-            if let Err(e) = window.hide() {
-                tracing::warn!(error = %e, "main window hide failed");
-            }
+            crate::main_window::close(app);
         }
         CloseAction::Quit => app.exit(0),
     }
@@ -171,8 +178,8 @@ pub async fn permissions_status() -> PermissionReport {
     }
 }
 
-/// Ask the OS for `permission`: on macOS the system prompt (microphone) or the Accessibility prompt
-/// that opens System Settings; on Windows the microphone privacy page
+/// Ask the OS for `permission`: on macOS the system prompt (microphone; its settings page after a
+/// refusal) or the Accessibility prompt that opens System Settings; on Windows the microphone privacy page
 /// of Settings (Windows never prompts a desktop app). Everything else is an accepted no-op, so the
 /// webview needs no platform branch.
 pub async fn permissions_request(permission: Permission) -> Result<(), String> {
@@ -207,38 +214,38 @@ pub fn inject_preflight() -> InjectPreflight {
 
 /// The desktop's foreground probe (docs/dictation.md §18.2): Win32 on Windows, AppKit on macOS,
 /// X11 / XWayland on Linux (pure Wayland answers `None`); other hosts never answer. The core calls
-/// it on a blocking thread when a take starts and waits at most `PROBE_DEADLINE`.
-#[derive(Default)]
+/// it on a blocking thread when a take starts and waits at most `PROBE_DEADLINE`: a name the system
+/// takes longer to tell ([`AppNames`]) leaves the answer with the probe's own.
 pub struct PlatformProbe {
+    names: AppNames,
     #[cfg(target_os = "linux")]
     x11: linux::X11Probe,
 }
 
 impl PlatformProbe {
-    /// A probe for this host (nothing is opened until the first take).
-    pub fn new() -> Self {
-        Self::default()
+    /// A probe for this host (nothing is opened until the first take) that calls the applications
+    /// as `names` does.
+    pub fn new(names: AppNames) -> Self {
+        Self {
+            names,
+            #[cfg(target_os = "linux")]
+            x11: linux::X11Probe::default(),
+        }
     }
 }
 
 impl ForegroundProbe for PlatformProbe {
     fn foreground(&self) -> Result<Option<ForegroundApp>, String> {
+        let asked = std::time::Instant::now();
         #[cfg(target_os = "windows")]
-        {
-            windows::foreground_app()
-        }
+        let (app, image) = windows::foreground_app()?.unzip();
         #[cfg(target_os = "macos")]
-        {
-            macos::foreground_app()
-        }
+        let (app, image) = (macos::foreground_app()?, None::<String>);
         #[cfg(target_os = "linux")]
-        {
-            self.x11.foreground()
-        }
+        let (app, image) = (self.x11.foreground()?, None::<String>);
         #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-        {
-            Ok(None)
-        }
+        let (app, image) = (None, None::<String>);
+        Ok(app.map(|app| self.names.name(app, image.as_deref(), asked.elapsed())))
     }
 }
 
@@ -303,14 +310,33 @@ pub fn before_run<R: Runtime>(app: &mut tauri::App<R>, start_hidden: bool) {
     }
 }
 
-/// The event-loop callback. macOS `Reopen` (Dock click / `open -a Voltip` while running): show the
-/// main window (it may be hidden or on another Space) and put the tray back if it went missing;
-/// other hosts never emit it.
-pub fn on_run_event<R: Runtime>(_app: &AppHandle<R>, _event: &tauri::RunEvent) {
-    #[cfg(target_os = "macos")]
-    if let tauri::RunEvent::Reopen { .. } = _event {
-        crate::show_main_window(_app);
-        tray::ensure_installed(_app);
+/// The event-loop callback. On the way out the main window's size is kept (`main_window`), and the
+/// size and place of an open settings window (`settings_place`). macOS `Reopen` (Dock click /
+/// `open -a Voltip` while running): show the main window (it may be hidden or on another Space) and
+/// put the tray back if it went missing; other hosts never emit it.
+pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
+    match event {
+        tauri::RunEvent::ExitRequested { .. } => {
+            crate::main_window::keep(app);
+            crate::settings_place::keep(app);
+        }
+        // The process ends right after this event, on Windows and macOS inside Tauri.
+        tauri::RunEvent::Exit => {
+            // Windows signs the user out or shuts down without the request before it.
+            #[cfg(windows)]
+            {
+                crate::main_window::keep(app);
+                crate::settings_place::keep(app);
+            }
+            tracing::info!("voltip ends");
+            voltip_logs::flush();
+        }
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { .. } => {
+            crate::show_main_window(app);
+            tray::ensure_installed(app);
+        }
+        _ => {}
     }
 }
 
@@ -366,7 +392,7 @@ mod tests {
         let menu = tray_polish(&state, TrayLocale::ZhCn);
         assert!(menu.enabled);
         let labels: Vec<&str> = menu.presets.iter().map(|p| p.label.as_str()).collect();
-        assert_eq!(labels, ["校对", "提示词优化", "意图整理", "口语聊天", "中英互译", "要点纪要", "只加标点", "书面语", "周报"]);
+        assert_eq!(labels, ["校对", "提示词优化", "要点整理", "书面语", "周报"]);
         let checked: Vec<&str> = menu.presets.iter().filter(|p| p.checked).map(|p| p.id.as_str()).collect();
         assert_eq!(checked, ["notes"]);
         // The built-in names in the menu's language are the core's names in Chinese.
@@ -375,7 +401,7 @@ mod tests {
         }
         let traditional = tray_polish(&state, TrayLocale::ZhTw);
         let names: Vec<_> = traditional.presets.iter().map(|p| p.label.as_str()).collect();
-        assert_eq!(names, ["校對", "提示詞最佳化", "意圖整理", "口語聊天", "中英互譯", "重點紀要", "只加標點", "書面語", "周报"]);
+        assert_eq!(names, ["校對", "提示詞最佳化", "重點整理", "書面語", "周报"]);
         assert_eq!(tray_polish(&state, TrayLocale::En).presets[0].label, "Proofread");
         state.settings.engines.refine_preset = PresetId::Custom(weekly.id);
         state.settings.engines.refine_enabled = false;
@@ -388,6 +414,10 @@ mod tests {
         assert_eq!(toggled, EngineSettings { refine_enabled: true, ..engines.clone() });
         let chosen = tray_polish_engines(&engines, TrayPolishAction::Preset("translate")).unwrap();
         assert_eq!(chosen, EngineSettings { refine_preset: PresetId::Builtin(BuiltinPreset::Translate), ..engines.clone() });
+        // One that is no longer offered stays in the menu while it is the settings' preset.
+        state.settings.engines = chosen;
+        let kept = tray_polish(&state, TrayLocale::ZhCn);
+        assert_eq!(kept.presets.iter().map(|p| (p.label.as_str(), p.checked)).collect::<Vec<_>>()[4..], [("中英互译", true), ("周报", false)]);
         assert_eq!(tray_polish_engines(&engines, TrayPolishAction::Preset("casual")), None);
     }
 

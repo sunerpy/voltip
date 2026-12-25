@@ -20,7 +20,7 @@ export function ClipboardNote({ outcome }: ClipboardNoteProps) {
   const keys = platform === "macos" ? "⌘V" : "Ctrl+V";
   return (
     <div
-      className="flex flex-col gap-2 rounded-6 bg-warning-soft px-3 py-2 text-[12px] leading-5 text-warning"
+      className="flex flex-col gap-2 rounded-control bg-warning-soft px-3 py-2 text-aux leading-normal text-warning"
       data-testid="history-clipboard-note"
       data-code={code}>
       <p>{t(`history.clipboardNote.${code}`, { keys })}</p>

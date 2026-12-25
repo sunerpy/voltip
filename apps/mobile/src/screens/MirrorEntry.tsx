@@ -5,12 +5,17 @@ import {
   errorText,
   formatCount,
   formatDuration,
+  historyTextLabels,
   isBuiltinPreset,
   outcomeLabel,
+  outputLanguageName,
   presetRefLabel,
+  replacedSelection,
   sceneLabel,
   shortClockLabel,
+  takeKindLabel,
   textChars,
+  llmWork,
   refineModelText,
 } from "@voltip/shared";
 import {
@@ -114,9 +119,14 @@ export function MirrorEntry() {
       },
     );
   };
+  // docs/dictation.md §39: a question and its answer, a translation and its original.
+  const labels = historyTextLabels(entry, locale);
   const views: { value: View; label: string }[] = [
-    { value: "polished", label: t("history.view.polished") },
-    { value: "raw", label: t("history.view.raw") },
+    {
+      value: "polished",
+      label: entry.kind === "dictation" ? t("history.view.polished") : labels.text,
+    },
+    { value: "raw", label: labels.raw },
     ...(processed === undefined
       ? []
       : [{ value: "processed" as const, label: t("history.view.processed") }]),
@@ -138,19 +148,28 @@ export function MirrorEntry() {
         />
       )}
       {shown === "processed" && processed !== undefined && (
-        <p className="px-1 text-[12px] leading-5 text-fg-muted" data-user-text>
+        <p className="px-1 text-aux leading-normal text-fg-muted" data-user-text>
           {t("history.view.processedBy", { preset: processed.preset.name })}
         </p>
       )}
       {shortened && (
         <p
           role="note"
-          className="rounded-6 bg-inset px-3 py-2 text-[12px] leading-5 text-fg-muted"
+          className="rounded-control bg-inset px-3 py-2 text-aux leading-normal text-fg-muted"
           data-testid="phone-mirror-entry-shortened">
           {t("mirror.shortened")}
         </p>
       )}
       <EntryText text={text} testId="phone-mirror-entry-text" />
+      {entry.kind === "translate" && !entry.refined && (
+        // docs/dictation.md §39.2: the text is what was recognised.
+        <p className="px-1 text-aux leading-normal text-fg-muted">
+          {t("history.refineNote.translation")}
+        </p>
+      )}
+      {replacedSelection(entry) && (
+        <p className="px-1 text-aux leading-normal text-fg-muted">{t("history.ask.replaced")}</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button icon="copy" className={TOUCH} disabled={tooLong} onClick={copy}>
           {t("mobile.recent.copy")}
@@ -167,13 +186,20 @@ export function MirrorEntry() {
       </div>
       {tooLong && (
         <p
-          className="px-1 text-[12px] leading-5 text-fg-muted"
+          className="px-1 text-aux leading-normal text-fg-muted"
           data-testid="phone-mirror-entry-too-long">
           {t("mirror.tooLong")}
         </p>
       )}
-      <p className="px-1 text-[12px] leading-5 text-fg-subtle">{t("mirror.readOnly")}</p>
+      <p className="px-1 text-aux leading-normal text-fg-subtle">{t("mirror.readOnly")}</p>
       <Facts>
+        {entry.kind !== "dictation" && (
+          <Fact label={t("history.detail.kind")}>
+            <span data-testid="phone-mirror-entry-kind" data-kind={entry.kind}>
+              {takeKindLabel(entry.kind, locale)}
+            </span>
+          </Fact>
+        )}
         {entry.origin !== undefined && (
           <Fact label={t("history.detail.origin")}>
             <span data-user-text data-origin={entry.origin.kind}>
@@ -190,7 +216,7 @@ export function MirrorEntry() {
         <Fact label={t("history.detail.asrModel")}>
           <span className="mono">{entry.asr_model}</span>
         </Fact>
-        <Fact label={t("history.detail.refineModel")}>
+        <Fact label={t(`history.llm.${llmWork(entry.kind)}.model`)}>
           {entry.refine_model === undefined ? (
             refineModelText(entry, locale)
           ) : (
@@ -202,6 +228,12 @@ export function MirrorEntry() {
             <span {...(isBuiltinPreset(entry.preset.id) ? {} : { "data-user-text": "" })}>
               {presetRefLabel(entry.preset, locale)}
             </span>
+          </Fact>
+        )}
+        {/* docs/dictation.md §21.7: the polish wrote the take in this language. */}
+        {entry.output_language !== undefined && (
+          <Fact label={t("history.detail.outputLanguage")}>
+            <span data-endonyms="">{outputLanguageName(entry.output_language, t)}</span>
           </Fact>
         )}
         {entry.app !== undefined && (

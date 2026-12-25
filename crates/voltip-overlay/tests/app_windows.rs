@@ -10,6 +10,9 @@
 //! A runner has no microphone: the take fails at once and its pill shows for the 2.5 s dwell,
 //! which every check fits into.
 //!
+//! The pill's window is larger than the pill: a click beside the capsule goes to the window behind
+//! (docs/dictation.md §39.10).
+//!
 //! The pill can also be dragged (docs/dictation.md §38): a drag with the mouse moves it, the
 //! window in front keeps the focus, the pill stays in the hand past its dwell, and the place is kept
 //! for the next take and saved.
@@ -27,7 +30,7 @@ mod support;
 use std::time::{Duration, Instant};
 
 use support::app::{App, CHECK, PILL, SettingsBackup, visible};
-use support::{Spec, TestWindow, foreground, mouse_down, move_mouse_to, rect_of, wait_until, work_area};
+use support::{Spec, TestWindow, describe, foreground, mouse_down, move_mouse_to, rect_of, root_at, wait_until, work_area};
 use voltip_overlay::contest::AGAIN_AFTER;
 use windows_sys::Win32::Foundation::{POINT, RECT};
 
@@ -114,14 +117,75 @@ fn the_real_pill_shows_above_ordinary_and_full_screen_windows_in_front() {
     take_in_front_of(&app, &full_screen, "an ordinary full-screen window in front");
 }
 
-/// Drag the pill from where it is by (`dx`, `dy`), holding it at the end for `hold`: the mouse goes
-/// down on the pill's middle (its text, no button), moves in steps at a hand's pace, and lets go.
-fn drag_pill(app: &App, dx: i32, dy: i32, hold: Duration) {
+/// Left, top, width and height of the pill's window, on screen or not.
+fn placed(app: &App) -> (i32, i32, i32, i32) {
     let rect = rect_of(app.pill);
-    // The pill is centred in its window, 8 of the window's 64 px from the top and 40 px high.
-    let grip = POINT { x: (rect.left + rect.right) / 2, y: rect.top + (rect.bottom - rect.top) * 28 / 64 };
+    (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+}
+
+/// Wait until the hidden window has the height of a take with a text box, 480 × 280 in the scale of
+/// its monitor, for a moment on end: hiding gives it the capsule's height, and the page asks again at
+/// once.
+fn waits_for_the_next_take(app: &App) -> bool {
+    let tall = |(.., width, height): (i32, i32, i32, i32)| (height * 480 - width * 280).abs() <= 480;
+    let mut since: Option<Instant> = None;
+    wait_until(PILL, || {
+        since = tall(placed(app)).then(|| since.unwrap_or_else(Instant::now));
+        since.is_some_and(|since| since.elapsed() > Duration::from_millis(300))
+    })
+}
+
+/// The hidden window was 64 px high, and a show made it 280 in the same moment: WebView2 still had
+/// the capsule drawn for 64 px, at the top of the taller window, and the pill dropped to its place
+/// once the page was laid out again. The window has the take's height before the take
+/// (docs/dictation.md §39.10), so that a show changes nothing.
+#[test]
+#[ignore = "starts the app and clicks windows: CI's windows-2025 desktop only"]
+fn regression_the_real_pill_has_its_height_before_it_shows() {
+    let app = App::start("regression_the_real_pill_has_its_height_before_it_shows");
+    for take in 1..=2 {
+        assert!(!visible(app.pill), "take {take}: the pill is hidden before it");
+        assert!(waits_for_the_next_take(&app), "take {take}: the hidden window is {:?}, not a take's 480 × 280", placed(&app));
+        let before = placed(&app);
+        app.take();
+        let shown = Instant::now();
+        while shown.elapsed() < Duration::from_millis(500) {
+            assert_eq!(placed(&app), before, "take {take}: the window changed {} ms after it came up", shown.elapsed().as_millis());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        app.end();
+    }
+}
+
+#[test]
+#[ignore = "starts the app and clicks windows: CI's windows-2025 desktop only"]
+fn a_click_beside_the_real_pill_goes_to_the_window_behind() {
+    let app = App::start("a_click_beside_the_real_pill_goes_to_the_window_behind");
+    let front = TestWindow::open(Spec::full_screen());
+    front.activate("a full-screen window in front");
+    app.take();
+    app.assert_on_top("before the pointer came to the pill's window");
+    let rect = rect_of(app.pill);
+    let capsule = app.capsule();
+    // Inside the pill's window, level with the capsule, where there is nothing to see.
+    let beside = POINT { x: rect.left + 4, y: capsule.y };
+    move_mouse_to(beside);
+    assert!(wait_until(CHECK, || root_at(beside) == front.hwnd), "a click beside the capsule goes to {}", describe(root_at(beside)));
+    move_mouse_to(capsule);
+    assert!(wait_until(CHECK, || root_at(capsule) == app.pill), "a click on the capsule goes to {}", describe(root_at(capsule)));
+    app.assert_on_top("after the pointer went over it");
+    assert_eq!(foreground(), front.hwnd, "the pill took the window in front's place");
+    app.end();
+}
+
+/// Drag the pill from where it is by (`dx`, `dy`), holding it at the end for `hold`: the mouse goes
+/// down on the capsule's middle (no button), moves in steps at a hand's pace, and lets go.
+fn drag_pill(app: &App, dx: i32, dy: i32, hold: Duration) {
+    let grip = app.capsule();
     assert!(visible(app.pill), "the pill went before the drag began");
     move_mouse_to(grip);
+    // The window takes the mouse once the pointer is on the pill (docs/dictation.md §39.10).
+    assert!(wait_until(CHECK, || root_at(grip) == app.pill), "a click on the capsule goes to {}", describe(root_at(grip)));
     // Let go when this goes: at the end, or when an assertion below fails.
     let button = mouse_down();
     const STEPS: i32 = 20;
@@ -171,6 +235,8 @@ fn the_real_pill_can_be_dragged_and_stays_where_it_was_let_go() {
     assert_eq!(foreground(), front.hwnd, "the drag took the window in front's place");
     assert!(wait_until(PILL, || !visible(app.pill)), "the pill stayed after it was let go, its take over");
     assert!(wait_until(Duration::from_secs(10), || settings.current().contains("overlay_position")), "the place was not saved: {}", settings.current());
+    // Its top depends on its height, which changes twice as it goes.
+    assert!(waits_for_the_next_take(&app), "the hidden window is {:?}, not a take's 480 × 280", placed(&app));
     let dropped = rect_of(app.pill);
     app.take();
     let shown = rect_of(app.pill);

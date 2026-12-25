@@ -101,7 +101,8 @@ impl HeldKeys {
     }
 
     /// One round of readings at `now_ms`: the releases to send. A press belongs to the first take
-    /// of its purpose that runs (listens or processes) within [`START_GRACE_MS`] of it, since the
+    /// of its purpose, or of a kind that purpose can turn into (§39.4), that runs (listens or
+    /// processes) within [`START_GRACE_MS`] of it, since the
     /// core may start that take after a round: until then it waits, and after that it is
     /// forgotten. A press whose take is over, or was followed by another, is forgotten too. A
     /// press is read only while its take is one a release ends (a `hold` or `hold_or_toggle` run
@@ -114,8 +115,9 @@ impl HeldKeys {
             take.activation != Activation::Toggle && matches!(take.phase, DictationPhase::Listening { locked: false, .. } | DictationPhase::Processing { .. });
         let mut missed = Vec::new();
         self.held.retain_mut(|held| {
-            // The other kind's take: the core drops this key's edges anyway.
-            let its_kind = running && held.purpose == take.kind;
+            // Another kind's take: the core drops this key's edges anyway. A take that is recording
+            // may become another kind while its key is down (docs/dictation.md §39.4).
+            let its_kind = running && (held.purpose == take.kind || (held.purpose.is_switchable() && take.kind.is_switchable()));
             let waited = now_ms.saturating_sub(held.at_ms) > START_GRACE_MS;
             match held.take {
                 Some(session) if !its_kind || session != take.session => return false,
@@ -219,8 +221,14 @@ pub fn follow(bridge: Bridge, registry: Arc<HotkeyRegistry>) {
             }
             for release in registry.poll_held(&bridge, now_ms()) {
                 tracing::warn!(source = ?release.source, purpose = release.purpose.as_str(), at_ms = release.at_ms, "the key is up but its release never came; sending it");
-                let command =
-                    UiCommand::HotkeyEdge { pressed: false, at_ms: release.at_ms, source: EdgeSource::Hotkey, purpose: release.purpose, chorded: false };
+                let command = UiCommand::HotkeyEdge {
+                    pressed: false,
+                    at_ms: release.at_ms,
+                    source: EdgeSource::Hotkey,
+                    purpose: release.purpose,
+                    chorded: false,
+                    joined: None,
+                };
                 if let Err(e) = bridge.dispatch(command) {
                     tracing::warn!(error = %e, "missed release not accepted");
                 }
@@ -295,6 +303,36 @@ mod tests {
             for at in (1..=8).map(|n| n * 250) {
                 assert_eq!(chord.poll(take(activation, &phase), at, |_| Some(false)), [], "{activation:?} chord at {at}");
             }
+        }
+    }
+
+    /// docs/dictation.md §39.4: a second key turns the recording into another kind while its key is
+    /// down; the press goes on belonging to it, and its lost release is still sent.
+    #[test]
+    fn a_take_that_changes_its_kind_keeps_the_press_that_started_it() {
+        let phase = listening(false);
+        let of = |kind, session| Take { activation: Activation::Hold, phase: &phase, kind, session };
+        for kind in [TakeKind::Translate, TakeKind::Ask] {
+            // Switched before the first reading, and after it.
+            for first in [TakeKind::Dictation, kind] {
+                let mut held = HeldKeys::default();
+                held.pressed(Source::Solo, solo(), TakeKind::Dictation, 0);
+                assert_eq!(held.poll(of(first, 1), 250, |_| Some(true)), []);
+                assert_eq!(held.poll(of(kind, 1), 500, |_| Some(false)), []);
+                assert_eq!(
+                    held.poll(of(kind, 1), 750, |_| Some(false)),
+                    [MissedRelease { source: Source::Solo, purpose: TakeKind::Dictation, at_ms: 500 }],
+                    "{kind:?} from {first:?}: the release is the dictation key's"
+                );
+            }
+        }
+        // A voice edit or a home take is never the dictation key's.
+        for kind in [TakeKind::Edit, TakeKind::Home] {
+            let mut held = HeldKeys::default();
+            held.pressed(Source::Solo, solo(), TakeKind::Dictation, 0);
+            assert_eq!(held.poll(of(kind, 1), 250, |_| panic!("another kind's take")), []);
+            assert_eq!(held.poll(of(kind, 1), START_GRACE_MS + 1, |_| panic!("another kind's take")), []);
+            assert!(held.is_empty());
         }
     }
 

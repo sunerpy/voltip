@@ -23,13 +23,16 @@ export interface ToastProps {
   onDismiss: (id: string) => void;
 }
 
-/** 320×44 card with a 2 px drain bar shrinking over the undo window. */
+/**
+ * One-line card with a 2 px drain bar shrinking over the undo window. 20 × 2.75 rem, and as wide
+ * as a longer message needs, up to 40 rem or the window; only what is longer than that is cut.
+ */
 export function Toast({ toast, onDismiss }: ToastProps) {
   return (
     <div
       role={toast.tone === "danger" ? "alert" : "status"}
       data-tone={toast.tone ?? "neutral"}
-      className="relative flex h-11 w-80 items-center justify-between gap-3 overflow-hidden rounded-panel border border-raised-edge bg-raised px-3.5 text-[13px] shadow-pop glass-blur">
+      className="relative flex h-11 w-max min-w-80 max-w-[min(40rem,calc(100vw-4rem))] items-center justify-between gap-3 overflow-hidden rounded-float border border-raised-edge bg-raised px-4 text-body shadow-pop glass-blur">
       <span className={cx("truncate", toast.tone === "danger" ? "text-danger" : "text-fg")}>
         {toast.message}
       </span>
@@ -42,7 +45,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
             onDismiss(toast.id);
           }}>
           {toast.action.label}
-          {toast.action.keys && <Keycap>{toast.action.keys}</Keycap>}
+          {toast.action.keys && <Keycap size="sm">{toast.action.keys}</Keycap>}
         </button>
       )}
       <span

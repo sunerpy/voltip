@@ -1,0 +1,129 @@
+// A link to one setting (`?focus=<anchor>`, docs/frontend.md §4): the row is waited for, shown once
+// and forgotten, so that the same link works again.
+import { MockBackend } from "@voltip/shared/mock";
+import { BackendProvider } from "@voltip/ui";
+import { act, render, screen } from "@testing-library/react";
+import { SHOWN_MS, useSettingAnchor } from "./setting-anchor";
+
+function Page({ anchor, onShown, rows }: { anchor?: string; onShown: () => void; rows: string[] }) {
+  useSettingAnchor(anchor, onShown);
+  return (
+    <>
+      <div inert>
+        <div data-setting="theme" data-testid="beneath">
+          <button type="button">主题（下层）</button>
+        </div>
+      </div>
+      {rows.map((row) => (
+        <details key={row}>
+          <summary>更多选项</summary>
+          <div data-setting={row} data-testid={row}>
+            {row === "version" ? (
+              <span>0.3.3</span>
+            ) : (
+              <>
+                <button type="button" disabled>
+                  还原
+                </button>
+                <button type="button">{row}</button>
+              </>
+            )}
+          </div>
+        </details>
+      ))}
+    </>
+  );
+}
+
+/** A core whose state arrives when the test says so. */
+function slowCore() {
+  const backend = new MockBackend();
+  const state = backend.getState();
+  let release: () => void = () => undefined;
+  vi.spyOn(backend, "getState").mockReturnValue(
+    new Promise((resolve) => {
+      release = () => {
+        void state.then(resolve);
+      };
+    }),
+  );
+  return {
+    backend,
+    release: () =>
+      act(async () => {
+        release();
+        await Promise.resolve();
+      }),
+  };
+}
+
+describe("useSettingAnchor", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("waits for the core's state and for the row, unfolds it, focuses what can be changed and tints it for a moment", async () => {
+    const onShown = vi.fn();
+    const { backend, release } = slowCore();
+    const page = (rows: string[]) => (
+      <BackendProvider backend={backend}>
+        <Page anchor="theme" onShown={onShown} rows={rows} />
+      </BackendProvider>
+    );
+    const { rerender } = render(page(["theme"]));
+    // Which rows there are, and which can be changed, is the core's to say.
+    expect(onShown).not.toHaveBeenCalled();
+    rerender(page([]));
+    await release();
+    expect(onShown).not.toHaveBeenCalled();
+    rerender(page(["theme"]));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(onShown).toHaveBeenCalledTimes(1);
+    const row = screen.getByTestId("theme");
+    expect(row.closest("details")).toHaveAttribute("open");
+    expect(screen.getByRole("button", { name: "theme" })).toHaveFocus();
+    expect(row).toHaveAttribute("data-setting-shown");
+    // Never the row of the same name on the page under a dialog.
+    expect(screen.getByTestId("beneath")).not.toHaveAttribute("data-setting-shown");
+    act(() => {
+      vi.advanceTimersByTime(SHOWN_MS);
+    });
+    expect(row).not.toHaveAttribute("data-setting-shown");
+  });
+
+  it("puts the focus on a row that has nothing to change", async () => {
+    const { backend, release } = slowCore();
+    render(
+      <BackendProvider backend={backend}>
+        <Page anchor="version" onShown={vi.fn()} rows={["version"]} />
+      </BackendProvider>,
+    );
+    await release();
+    expect(screen.getByTestId("version")).toHaveFocus();
+  });
+
+  it("gives up on a row that does not come, and on a name no row can have", async () => {
+    const onShown = vi.fn();
+    const { backend, release } = slowCore();
+    const page = (anchor: string) => (
+      <BackendProvider backend={backend}>
+        <Page anchor={anchor} onShown={onShown} rows={["theme"]} />
+      </BackendProvider>
+    );
+    const { rerender } = render(page("gone"));
+    await release();
+    expect(onShown).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(onShown).toHaveBeenCalledTimes(1);
+    rerender(page('"],body'));
+    expect(onShown).toHaveBeenCalledTimes(2);
+    expect(document.querySelector("[data-setting-shown]")).toBeNull();
+  });
+});

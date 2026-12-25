@@ -1,0 +1,40 @@
+[package]
+name = "voltip-logs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The log the apps keep on the user's device and send along with feedback (docs/feedback.md 「运行日志」): scrubbed lines in one file a day, with a size and an age limit."
+
+# `forbid` in the workspace; `deny` here for the one call into Android's own log (src/logcat.rs).
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+
+[dependencies]
+# The local time in front of every line and in the files' names.
+chrono.workspace = true
+parking_lot.workspace = true
+# What the scrubber looks for in a line.
+regex.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+# logcat; already in the graph through the Keystore store.
+android_log-sys = "=0.3.2"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+# This computer's name, which must not be in a line; already in the graph through the X11 client.
+gethostname = "=1.1.0"
+
+[target.'cfg(windows)'.dependencies]
+# The system's build number; already in the graph through the HTTP client.
+windows-registry = "=0.101.0"
+
+[dev-dependencies]
+tempfile.workspace = true

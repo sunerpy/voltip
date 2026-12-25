@@ -7,41 +7,61 @@ import {
   type Locale,
   type MessageKey,
   type PasteOutcome,
+  type ProcessingStage,
+  type Settings,
+  type ProviderId,
   type TFunction,
+  cancelKeyWorks,
+  defaultOverlayStyle,
   formatElapsed,
   formatSeconds,
   homeAnswerCard,
   homeAnswerFailed,
+  homeAnswerOutcome,
+  homeKey,
   joinLiveText,
   liveCaptionParts,
   livePreviewTag,
+  outputLanguageShortName,
+  polishStatus,
   presetRefLabel,
-  recordingSourceLabel,
+  recognitionName,
   sceneLabel,
   segmentsDoneLabel,
+  stopKeys,
+  switchRefusedText,
   takeFailureText,
+  takeKindLabel,
   takePhaseLabel,
-  viaLabel,
   notRefinedText,
+  withoutOrigin,
 } from "@voltip/shared";
 import {
+  ErrorBoundary,
+  Icon,
   PILL_STATES,
   Pill,
-  floatingTheme,
   type PillAction,
+  type PillKind,
   type PillLiveCaption,
+  type PillProps,
   type PillState,
+  overlayTheme,
   useBackend,
   useI18n,
+  useLevels,
   useUiState,
 } from "@voltip/ui";
-import { useState } from "react";
-import { useAudioMeter } from "../features/audio/useAudioMeter";
-import { useChosenMicrophone } from "../features/audio/useMicrophoneTest";
-import { useLevelHistory, useStageNow, useTickingNow } from "../features/dictation/useDictation";
+import { type ReactNode, useState } from "react";
+import { takeTarget } from "../features/dictation/take-target";
+import { useStageNow, useTickingNow } from "../features/dictation/useDictation";
 import { useOverlayWindowState } from "../features/overlay/useOverlayWindowState";
 import { usePillDrag } from "../features/overlay/usePillDrag";
+import { type PillExtentView, usePillExtent } from "../features/overlay/usePillExtent";
+import { usePressHint } from "../features/overlay/usePressHint";
+import { useSwitchRefusal } from "../features/overlay/useSwitchRefusal";
 import { useAppearance } from "../app/appearance";
+import { polishSetupRoute, routePath } from "../app/router";
 import { pasteToast } from "../features/history/paste";
 
 export interface OverlayProps {
@@ -83,7 +103,9 @@ export function isOverlayWindowState(value: string, dev: boolean = import.meta.e
  *  whose recording is kept — the terminal states the core keeps on screen until 关闭 or the next
  *  take. A home take's answer (§36) is a card with its 关闭 whatever Home Assistant answered (the
  *  core keeps one it did not carry out on screen, the others dwell), and so is a request to Home
- *  Assistant that failed. */
+ *  Assistant that failed. A question's answer (§39.3) is one too: it is read here and goes nowhere
+ *  until the user says so. A take refused because it needs an AI service and none is set up is one
+ *  for its button, and goes by itself. */
 export type ResultCard =
   | "not_written"
   | "window_changed"
@@ -92,7 +114,9 @@ export type ResultCard =
   | "failed_text"
   | "failed_kept"
   | "answer"
-  | "home_failed";
+  | "replied"
+  | "home_failed"
+  | "needs_ai";
 
 export function resultCardFor(dictation: DictationStatus): ResultCard | undefined {
   const phase = dictation.phase;
@@ -103,12 +127,28 @@ export function resultCardFor(dictation: DictationStatus): ResultCard | undefine
     return phase.clipboard_code === "remote_unavailable" ? "remote_unavailable" : undefined;
   }
   if (phase.phase === "answered") return "answer";
+  if (phase.phase === "replied") return "replied";
   if (phase.phase !== "failed") return undefined;
   if (phase.code === "home") return "home_failed";
+  if (neededAi(phase) !== undefined) return "needs_ai";
   if (phase.text !== undefined) return "failed_text";
   return dictation.recording !== undefined && phase.code !== "no_speech"
     ? "failed_kept"
     : undefined;
+}
+
+/** What a take refused for want of an AI service was for (`FailureCode::needs_ai`). */
+function neededAi(phase: DictationPhase): "edit" | "translate" | "ask" | undefined {
+  switch (phase.phase === "failed" ? phase.code : undefined) {
+    case "edit_unavailable":
+      return "edit";
+    case "translate_unavailable":
+      return "translate";
+    case "ask_unavailable":
+      return "ask";
+    default:
+      return undefined;
+  }
 }
 
 /** The pill's line for a finished take: pasted, or copied — because another window came to the
@@ -141,12 +181,42 @@ function doneChars(phase: Extract<DictationPhase, { phase: "done" }>): number {
   return phase.rest === undefined ? phase.chars : Array.from(phase.rest).length;
 }
 
-/** What a result card's 粘贴 and 复制 take (docs/dictation.md §28): a failure's kept text, or a
- *  finished take's text — only the copied rest when 边说边输入 typed its start already (§12,
- *  §14.3); nothing for any other state. */
+/** What a result card's 粘贴 and 复制 take (docs/dictation.md §28): a failure's kept text, a
+ *  question's answer (§39.3), or a finished take's text — only the copied rest when 边说边输入
+ *  typed its start already (§12, §14.3); nothing for any other state. */
 export function resultCardText(phase: DictationPhase): string | undefined {
   if (phase.phase === "done") return phase.rest ?? phase.text;
+  if (phase.phase === "replied") return phase.text;
   return phase.phase === "failed" ? phase.text : undefined;
+}
+
+/** A card in a word or two, for the capsule; `undefined` for the plain 已完成 or 未完成. */
+function cardTitle(card: ResultCard, phase: DictationPhase, t: TFunction): string | undefined {
+  switch (card) {
+    case "answer": {
+      const outcome = phase.phase === "answered" ? homeAnswerOutcome(phase.answer) : undefined;
+      if (outcome === "partial") return t("dictation.homeTake.partial");
+      return outcome === "asking" ? t("dictation.homeTake.waiting") : undefined;
+    }
+    case "needs_ai": {
+      const needed = neededAi(phase);
+      return needed === undefined ? undefined : t(`overlay.live.needsAi.${needed}`);
+    }
+    case "not_written":
+      return t("insertCheck.notWritten");
+    case "window_changed":
+    case "remote_denied":
+    case "remote_unavailable":
+      return t("insertCheck.card.copied");
+    case "replied":
+      return t(
+        phase.phase === "replied" && phase.replacement
+          ? "dictation.ask.rewritten"
+          : "ui.pill.replied",
+      );
+    default:
+      return undefined;
+  }
 }
 
 /** What the listening pill says about the rest of the text (docs/dictation.md §12, §14.3): a
@@ -184,6 +254,8 @@ export function pillStateFor(phase: DictationPhase): PillState | undefined {
       // docs/dictation.md §36: an answer Home Assistant did not carry out, or whose targets all
       // failed, reads as an error.
       return homeAnswerFailed(phase.answer) ? "error" : "inserted";
+    case "replied":
+      return "inserted";
     case "failed":
       return "error";
     case "cancelled":
@@ -199,24 +271,51 @@ export function stageStart(phase: Extract<DictationPhase, { phase: "processing" 
     : phase.started_at;
 }
 
-/** Waveform bars of the listening pill (`Pill` draws 36). */
-const LIVE_BARS = 36;
+/** What the capsule's icon and the pill's colour say a take is for. */
+export function pillKindFor(dictation: DictationStatus): PillKind {
+  return dictation.remote !== undefined && dictation.kind === "dictation"
+    ? "phone"
+    : dictation.kind;
+}
+
+/** The language a translation goes into, and the one a press on it takes next. */
+export function takeLanguage(
+  settings: Pick<Settings, "translate_target" | "translate_targets">,
+  t: TFunction,
+): { label: string; next: string | undefined; hint: string | undefined } {
+  const { translate_target: target, translate_targets: targets } = settings;
+  const next = targets[(targets.indexOf(target) + 1) % targets.length];
+  const other = next === target ? undefined : next;
+  return {
+    label: t("ui.pill.translateTo", { language: outputLanguageShortName(target, t) }),
+    next: other,
+    hint:
+      other === undefined
+        ? undefined
+        : t("ui.pill.translateToNext", { language: outputLanguageShortName(other, t) }),
+  };
+}
 
 /** The pill's caption from the core's live preview; `undefined` until any text arrived (a degraded
  *  preview keeps showing what it had; `pillLiveNotice` says what that means for the take). Under
  *  `live_inject` (docs/dictation.md §12) the first `injected` committed sentences are already in
  *  the front app and come back as the fainter `injected` part. The tag names whose words they are
- *  (§11.10). */
+ *  (§11.10); without `streaming` they are all a preview. */
 export function pillLiveCaption(
   live:
-    | Pick<LiveText, "committed" | "current" | "degraded" | "injected" | "source" | "provider">
+    | (Pick<LiveText, "committed" | "current" | "degraded" | "injected" | "source" | "provider"> &
+        Partial<Pick<LiveText, "streaming">>)
     | undefined,
-  locale: Locale = DEFAULT_LOCALE,
+  { recognition, locale = DEFAULT_LOCALE }: { recognition?: ProviderId; locale?: Locale } = {},
 ): PillLiveCaption | undefined {
   if (live === undefined) return undefined;
   const parts = liveCaptionParts(live);
   if (parts.committed.length === 0 && parts.current.length === 0) return undefined;
-  const tag = live.source === undefined ? {} : { tag: livePreviewTag(live, locale) };
+  const tag = {
+    // What was pasted already is no preview.
+    ...(live.streaming === false && live.injected <= 0 ? { provisional: true } : {}),
+    ...(live.source === undefined ? {} : { tag: livePreviewTag(live, { recognition, locale }) }),
+  };
   if (live.injected <= 0) return { ...parts, ...tag };
   return {
     injected: joinLiveText(live.committed.slice(0, live.injected).map((s) => s.text)),
@@ -311,8 +410,11 @@ export function learnCard(
   }
 }
 
+/** What every pill in the window is drawn with (`Settings.overlay_style`). */
+type PillLook = Pick<PillProps, "look" | "theme" | "grows">;
+
 /** The pill window's learn notice: the card, its buttons and ×, all through the core. */
-function LearnedCard({ notice, theme }: { notice: LearnNotice; theme: string }) {
+function LearnedCard({ notice, look }: { notice: LearnNotice; look: PillLook }) {
   const { backend } = useBackend();
   const { t } = useI18n();
   const card = learnCard(notice, t);
@@ -355,68 +457,204 @@ function LearnedCard({ notice, theme }: { notice: LearnNotice; theme: string }) 
     }
   });
   return (
+    <Pill
+      {...look}
+      alone
+      state={card.state}
+      title={t("learn.settings.label")}
+      label={card.label}
+      actions={actions}
+      onDismiss={() => {
+        void backend.invoke("learn_notice_dismiss", { id });
+      }}
+    />
+  );
+}
+
+/** The window's content: the pill at the edge of the window it stays at, everything else in it
+ *  transparent. */
+function PillFrame({
+  extent,
+  theme,
+  state,
+  session,
+  children,
+}: {
+  extent: PillExtentView;
+  theme: string;
+  state?: string;
+  session?: number;
+  children?: ReactNode;
+}) {
+  const { frame, grows, edge, short } = extent;
+  return (
     <div
-      className="flex h-full items-start justify-center bg-transparent pt-2"
+      ref={frame}
+      className={[
+        "flex h-full flex-col items-center overflow-hidden bg-transparent",
+        grows === "up" ? "justify-end" : "justify-start",
+        // Until the window has the room, a box would show with its end cut off.
+        short ? "[&_[data-testid=pill-box]]:opacity-0" : "",
+      ].join(" ")}
+      style={{ paddingBlock: edge, paddingInline: 8 }}
       data-testid="overlay-window"
-      data-theme={theme}
-      data-state={LEARNED_STATE}>
-      <Pill
-        state={card.state}
-        label={card.label}
-        actions={actions}
-        onDismiss={() => {
-          void backend.invoke("learn_notice_dismiss", { id });
-        }}
-      />
+      data-theme={children === undefined ? undefined : theme}
+      data-grows={grows}
+      data-state={state}
+      data-session={session}>
+      {children}
     </div>
   );
 }
 
-/** The transparent pill window. The shell loads it on `state=live` and only shows / hides it; the
- *  pill itself follows `state.dictation`, the meter channel and the live preview. */
-/** What decides what the pill window paints: the shell's window state, the take and the learn
- *  notice. */
+/** What decides what the pill window paints: the shell's window state, the take, the learn notice
+ *  and whether the pill is off (`Settings.overlay`). */
 interface OverlayView {
   current: string | undefined;
   dictation: DictationStatus;
   notice: LearnNotice | null | undefined;
+  off: boolean;
 }
 
-/** Whether `view` paints nothing: the window's blank or unknown states, a live take that is idle,
- *  the learn notice once it went. */
+/** A translation or a question that came to nothing: with the pill off it is said in one line
+ *  (docs/dictation.md §39.3), since nothing else on screen would. */
+function failedUnseen({ phase, kind }: DictationStatus): boolean {
+  return phase.phase === "failed" && (kind === "translate" || kind === "ask");
+}
+
+/** The take's pill in the live window; `undefined` paints nothing. With the pill off that is every
+ *  phase but a question's answer and a translation or question that failed (docs/dictation.md
+ *  §39.3), as in the shell's `shown_for`: the window comes up for the answer and goes a frame after
+ *  the next take began, and neither the step before nor that take is to be seen in it. The same goes
+ *  for a press that has not said what it is for (§13.1). */
+function takePill({ off, dictation }: OverlayView): PillState | undefined {
+  if (dictation.undecided === true) return undefined;
+  return off && dictation.phase.phase !== "replied" && !failedUnseen(dictation)
+    ? undefined
+    : pillStateFor(dictation.phase);
+}
+
+/** Whether `view` paints nothing: the window's blank or unknown states, a live take that is idle or
+ *  not shown, the learn notice once it went. */
 function paintsNothing(view: OverlayView): boolean {
   if (view.current === COPIED_STATE) return false;
   if (view.current === LEARNED_STATE) return view.notice == null;
-  if (view.current === LIVE_STATE) return pillStateFor(view.dictation.phase) === undefined;
+  if (view.current === LIVE_STATE) return takePill(view) === undefined;
   return true;
 }
 
-/** The pill window. Where the pill can be placed (Windows, X11), the user drags it by its body
- *  (docs/dictation.md §38): the cursor says so, and while it is held it keeps what it shows. */
+/** Whether the pill has words of the take in this phase: the live preview's, or what was recognised. */
+function hasWords(phase: DictationPhase): boolean {
+  if (phase.phase === "listening") return pillLiveCaption(phase.live) !== undefined;
+  return phase.phase === "processing" && (phase.preview ?? "").length > 0;
+}
+
+/** Whether the step still recognises the speech: the words there are the preview's until it is over. */
+function recognises(stage: ProcessingStage): boolean {
+  return stage === "transcribing" || stage === "finalizing";
+}
+
+/** A take that went in as recognised because no AI service is set up. */
+function notSetUp(phase: DictationPhase): boolean {
+  return phase.phase === "done" && !phase.refined && phase.refine_failure === "unconfigured";
+}
+
+/** The transparent pill window. The shell loads it on `state=live` and only shows / hides it; the
+ *  pill itself follows `state.dictation`, the meter channel and the live preview. Where it can be
+ *  placed (Windows, X11), the user drags the pill by its body (docs/dictation.md §38): the cursor
+ *  says so, and while it is held it keeps what it shows. */
 export function Overlay({ state }: OverlayProps) {
   const { backend } = useBackend();
+  const { dictation } = useUiState();
   const drag = usePillDrag(backend);
+  const report = (message: string) => {
+    void backend.pageError(withoutOrigin(message, window.location.origin)).catch(() => undefined);
+  };
   return (
     <div
       className={[
         "h-full",
-        drag.movable ? "touch-none [&_[data-testid='overlay-window']>*]:cursor-grab" : "",
+        drag.movable ? "touch-none [&_[data-pill-surface]]:cursor-grab" : "",
         drag.dragging ? "[&_*]:cursor-grabbing!" : "",
       ].join(" ")}
       data-testid="overlay-drag"
       data-movable={drag.movable ? "" : undefined}
       data-dragging={drag.dragging ? "" : undefined}
       onPointerDown={drag.onPointerDown}>
-      <OverlayBody state={state} hold={drag.dragging} />
+      {/* The window has nothing else in it: whatever cannot be drawn, the take can still be ended.
+          The next one is drawn as ever. */}
+      <ErrorBoundary
+        resetKey={dictation.session}
+        onError={report}
+        fallback={
+          <ErrorBoundary resetKey={dictation.session} onError={report} fallback={null}>
+            <BrokenPill state={state} />
+          </ErrorBoundary>
+        }>
+        <OverlayBody state={state} hold={drag.dragging} />
+      </ErrorBoundary>
     </div>
   );
 }
 
+/** In the place of a pill that could not be drawn: that it could not, and × for the take. */
+function BrokenPill({ state }: OverlayProps) {
+  const { backend } = useBackend();
+  const { t } = useI18n();
+  const { resolvedTheme } = useAppearance();
+  const { dictation, settings } = useUiState();
+  const extent = usePillExtent(backend, {
+    placement: settings.overlay,
+    position: settings.overlay_position,
+    size: "medium",
+    boxed: false,
+  });
+  const { phase } = dictation.phase;
+  if (useOverlayWindowState(state) !== LIVE_STATE || phase === "idle" || settings.overlay === "off")
+    return <PillFrame extent={extent} theme={resolvedTheme} state="blank" />;
+  const running = phase === "listening" || phase === "processing";
+  const close = t(running ? "ui.pill.escCancel" : "insertCheck.card.close");
+  return (
+    <PillFrame extent={extent} theme={resolvedTheme} session={dictation.session}>
+      <div
+        role="status"
+        className="pill-tokens pill-glass flex max-w-full items-center gap-2 rounded-pill py-1.5 pr-2 pl-4 text-[14px] text-pill-fg shadow-pill [--pill-hue:var(--fn-warn)]"
+        data-pill-surface=""
+        data-testid="pill-broken">
+        <Icon name="alert" size={17} className="shrink-0 text-fn-warn-icon" strokeWidth={2} />
+        <span className="min-w-0 truncate font-medium">{t("overlay.live.broken")}</span>
+        <button
+          type="button"
+          aria-label={close}
+          title={close}
+          onClick={() => {
+            if (running) void backend.invoke("dictation_cancel");
+            else void backend.invoke("dictation_dismiss", { session: dictation.session });
+          }}
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-pill-muted transition-colors hover:bg-fn-warn-soft hover:text-pill-fg">
+          <Icon name="x" size={16} strokeWidth={2} />
+        </button>
+      </div>
+    </PillFrame>
+  );
+}
+
 function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
-  const pillTheme = floatingTheme(useAppearance().resolvedTheme);
+  const { resolvedTheme } = useAppearance();
   const { backend } = useBackend();
   const { t, locale } = useI18n();
   const uiState = useUiState();
+  // docs/dictation.md §39.6: what the pill looks like, in the page's own theme or the light or dark
+  // one of its pair.
+  const style = uiState.settings.overlay_style ?? defaultOverlayStyle();
+  const theme = overlayTheme(resolvedTheme, style.surface);
+  const extent = usePillExtent(backend, {
+    placement: uiState.settings.overlay,
+    position: uiState.settings.overlay_position,
+    size: style.size,
+    boxed: style.layout !== "minimal",
+  });
+  const look: PillLook = { look: style, theme, grows: extent.grows };
   // docs/dictation.md §28: what the card's last button did, for the take it was pressed on.
   const [feedback, setFeedback] = useState<{ session: number; text: string } | undefined>();
   // The shell drives the pill window through `voltip://overlay` events; the route's `state` is only
@@ -425,6 +663,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
     current: useOverlayWindowState(state),
     dictation: uiState.dictation,
     notice: uiState.learn_notice,
+    off: uiState.settings.overlay === "off",
   };
   // docs/dictation.md §38: while the user holds the pill, a view that paints nothing (the take went
   // idle, the notice went) keeps the last one that painted, until it is let go; the shell hides the
@@ -440,49 +679,72 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   ) {
     setLastPainted(live);
   }
+  // docs/dictation.md §3.19: with no AI service set up every take goes in as recognised. The first
+  // one of a run says so; after that the history does. The window stays for the whole run, so its
+  // state is enough to remember which take that was (adjusted during render, as above).
+  const [setupTake, setSetupTake] = useState<number | undefined>(undefined);
+  const unpolished = notSetUp(live.dictation.phase) ? live.dictation.session : undefined;
+  if (setupTake === undefined && unpolished !== undefined && live.current === LIVE_STATE) {
+    setSetupTake(unpolished);
+  }
+  // docs/dictation.md §39.6: the text that went in stays in the box of a take whose words the pill
+  // showed, so the window has the room for it already (adjusted during render, as above).
+  const [wordedTake, setWordedTake] = useState<number | undefined>(undefined);
+  if (
+    live.current === LIVE_STATE &&
+    hasWords(live.dictation.phase) &&
+    wordedTake !== live.dictation.session
+  ) {
+    setWordedTake(live.dictation.session);
+  }
   const view = hold && blankNow && !paintsNothing(lastPainted) ? lastPainted : live;
   const current = view.current;
   const dictation = view.dictation;
-  // The pill's mode tag names where the audio goes: a remote provider or the local model.
-  const asrMode =
-    uiState.engines.asr_provider === "local" ? t("overlay.live.local") : t("overlay.live.cloud");
-  const pill = current === LIVE_STATE ? pillStateFor(dictation.phase) : undefined;
+  // The pill's mode tag names where the audio goes: the service that recognises, or this computer.
+  const recognition = uiState.engines.asr_provider;
+  const pill = current === LIVE_STATE ? takePill(view) : undefined;
   const listening = pill !== undefined && dictation.phase.phase === "listening";
-  // While the recorder is open the core broadcasts its levels through the same meter channel.
-  const meter = useAudioMeter(listening, useChosenMicrophone());
-  const levels = useLevelHistory(listening ? meter.frame : undefined, LIVE_BARS);
+  const refused = useSwitchRefusal(backend, dictation);
+  const history = useLevels(listening);
   const now = useTickingNow(listening);
   const stageNow = useStageNow(pill !== undefined && dictation.phase.phase === "processing");
-  const blank = (
-    <div className="h-full bg-transparent" data-testid="overlay-window" data-state="blank" />
-  );
+  // The hint has its place until there are words, and needs a key that works.
+  const stop = stopKeys(uiState, t);
+  const preview =
+    dictation.phase.phase === "listening"
+      ? pillLiveCaption(dictation.phase.live, { recognition, locale })
+      : undefined;
+  const hinted = usePressHint(uiState, listening && stop !== undefined && preview === undefined);
 
-  if (current === LEARNED_STATE) {
-    const notice = view.notice;
-    if (notice == null) return blank;
-    return <LearnedCard notice={notice} theme={pillTheme} />;
+  if (current === LEARNED_STATE && view.notice != null) {
+    return (
+      <PillFrame extent={extent} theme={theme} state={LEARNED_STATE}>
+        <LearnedCard notice={view.notice} look={look} />
+      </PillFrame>
+    );
   }
   if (current === COPIED_STATE) {
     return (
-      <div
-        className="flex h-full items-start justify-center bg-transparent pt-2"
-        data-testid="overlay-window"
-        data-theme={pillTheme}
-        data-state={COPIED_STATE}>
-        <Pill state="inserted" label={t("insertCheck.copiedLast")} />
-      </div>
+      <PillFrame extent={extent} theme={theme} state={COPIED_STATE}>
+        <Pill {...look} state="inserted" label={t("insertCheck.copiedLast")} />
+      </PillFrame>
     );
   }
-  if (pill === undefined) return blank;
+  if (pill === undefined) return <PillFrame extent={extent} theme={theme} state="blank" />;
 
   const phase = dictation.phase;
   const label = takePhaseLabel(dictation, now, locale);
   const liveNotice = phase.phase === "listening" ? pillLiveNotice(phase.live) : undefined;
-  // docs/dictation.md §19: a voice edit says so, and says what it replaced.
+  // docs/dictation.md §19: a voice edit says so, and says what it replaced; a question whose
+  // answer took the selection's place (§39.3) replaced it the same way.
   const edit = dictation.kind === "edit";
+  const replaces = edit || dictation.kind === "ask";
+  // docs/dictation.md §39: what these takes failed at is in the reason itself.
+  const mode = dictation.kind === "translate" || dictation.kind === "ask";
   // docs/dictation.md §36: a home take says so too; Home Assistant's answer is a two-row card.
   const home = dictation.kind === "home";
-  const answer = phase.phase === "answered" ? homeAnswerCard(phase, locale) : undefined;
+  const answer =
+    phase.phase === "answered" ? homeAnswerCard(phase, locale, homeKey(uiState)) : undefined;
   // docs/dictation.md §26: a take that gave no text whose recording the cache holds can be
   // recognised again from the history.
   const kept =
@@ -500,8 +762,10 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
     phase.refine_failure === "quota" &&
     uiState.engines.llm_provider === "builtin" &&
     uiState.usage.builtin;
-  // docs/dictation.md §28: a result card's sentence, buttons and 关闭.
-  const card = resultCardFor(dictation);
+  // docs/dictation.md §28: a result card's sentence, buttons and 关闭. With the pill off a failure is
+  // one line that goes by itself (§39.3), but for one the user can do something about here.
+  const brief = view.off && phase.phase === "failed" && neededAi(phase) === undefined;
+  const card = brief ? undefined : resultCardFor(dictation);
   const session = dictation.session;
   const say = (text: string | undefined) => {
     if (text !== undefined) setFeedback({ session, text });
@@ -514,10 +778,18 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const cardText = resultCardText(phase);
   const textActions = (text: string): PillAction[] => [
     {
-      label: t("insertCheck.card.paste"),
+      label: t(
+        phase.phase === "replied" && phase.replacement
+          ? "insertCheck.card.replace"
+          : "insertCheck.card.paste",
+      ),
       primary: true,
+      ...(phase.phase === "replied" ? { tone: "ask" } : {}),
       onClick: () => {
-        void backend.overlayPaste(text).then(
+        // The core has the answer it shows (docs/dictation.md §39.3), so no text goes along.
+        const pasting =
+          phase.phase === "replied" ? backend.askInsert() : backend.overlayPaste(text);
+        void pasting.then(
           (outcome) => {
             if (outcome.kind === "pasted") dismiss();
             else say(pasteFeedback(outcome, t));
@@ -567,28 +839,74 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
               },
             },
           ]
-        : cardText === undefined
-          ? []
-          : textActions(cardText);
+        : card === "needs_ai"
+          ? [
+              {
+                label: t("overlay.live.needsAiSetUp"),
+                primary: true,
+                onClick: () => {
+                  void backend.openInMain(routePath(polishSetupRoute(polishStatus(uiState))));
+                  dismiss();
+                },
+              },
+            ]
+          : cardText === undefined
+            ? []
+            : textActions(cardText);
   const failure =
     phase.phase === "failed"
       ? builtinAsrOut
         ? t("usage.pill.asrOut")
         : takeFailureText({ phase, kind: dictation.kind, source: dictation.source }, locale)
       : undefined;
+  const language = takeLanguage(uiState.settings, t);
+  const toLanguage = language.next;
+  // docs/dictation.md §28: the text a card is about, over what became of it.
+  const body = card === undefined || card === "replied" ? undefined : cardText;
   return (
-    // Anchored to the window's top edge: the shell places the window so that this is 24 px above
-    // the work area's bottom; if a platform gives the window more height than asked (X11 without a
-    // window manager did), the pill still lands where the design puts it instead of below the screen.
-    <div
-      className="flex h-full items-start justify-center bg-transparent pt-2"
-      data-testid="overlay-window"
-      // In 澄空 the pill is 夜空's dark glass, legible over any window (board 02).
-      data-theme={pillTheme}
-      data-session={dictation.session}>
+    <PillFrame extent={extent} theme={theme} session={dictation.session}>
       <Pill
+        {...look}
         state={pill}
-        levels={levels}
+        kind={pillKindFor(dictation)}
+        history={history}
+        // What the service writes in a voice edit is the edit itself, so it keeps its own colour.
+        polishing={phase.phase === "processing" && phase.stage === "refining" && !edit}
+        target={takeTarget(dictation, uiState.engines.inject, t)}
+        language={
+          dictation.kind !== "translate"
+            ? undefined
+            : {
+                label: language.label,
+                hint: language.hint,
+                ...(toLanguage === undefined
+                  ? {}
+                  : {
+                      onNext: () => {
+                        void backend.invoke("translate_target_set", { target: toLanguage });
+                      },
+                    }),
+              }
+        }
+        stopKey={hinted ? stop : undefined}
+        cancelKey={cancelKeyWorks(uiState.hotkey)}
+        onStop={() => {
+          void backend.invoke("dictation_stop");
+        }}
+        onCancel={() => {
+          void backend.invoke("dictation_cancel");
+        }}
+        onLink={(url) => {
+          void backend.openLink(url).catch(() => undefined);
+        }}
+        onError={(message) => {
+          void backend
+            .pageError(withoutOrigin(message, window.location.origin))
+            .catch(() => undefined);
+        }}
+        title={card === undefined ? undefined : cardTitle(card, phase, t)}
+        body={body}
+        question={phase.phase === "replied" ? phase.question : undefined}
         // The timer counts from the device's first samples (docs/dictation.md §11 `ready`).
         readout={
           phase.phase === "listening"
@@ -597,65 +915,81 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
               : "00:00"
             : phase.phase === "processing"
               ? formatSeconds(stageNow - stageStart(phase))
-              : phase.phase === "done"
-                ? viaLabel(phase.via, locale)
-                : undefined
+              : undefined
         }
         waiting={phase.phase === "listening" && !phase.ready}
+        waitingText={dictation.source === "system" ? t("ui.pill.waitingSystem") : undefined}
         // docs/dictation.md §13: a short press under hold_or_toggle locked the take.
         locked={phase.phase === "listening" && phase.locked}
-        live={phase.phase === "listening" ? pillLiveCaption(phase.live, locale) : undefined}
-        // docs/dictation.md §12, §14.3: what happens to the rest of the text from now on.
-        notice={liveNotice === undefined ? undefined : t(liveNotice)}
-        preview={phase.phase === "processing" ? phase.preview : undefined}
+        live={preview}
+        // docs/dictation.md §39.4: for a few seconds, why a second key changed nothing. §12, §14.3:
+        // what happens to the rest of the text from now on.
+        notice={
+          refused !== undefined
+            ? switchRefusedText(refused, locale)
+            : liveNotice === undefined
+              ? undefined
+              : t(liveNotice)
+        }
+        preview={
+          phase.phase === "processing" && recognises(phase.stage) ? phase.preview : undefined
+        }
+        // docs/dictation.md §11: what was recognised, then what is written, and with what became of
+        // it. A result card has the text itself.
+        result={
+          phase.phase === "processing" && !recognises(phase.stage)
+            ? phase.preview
+            : phase.phase === "done" && card === undefined && wordedTake === session
+              ? phase.text
+              : undefined
+        }
+        final={phase.phase === "processing" && phase.stage === "inserting"}
         label={
           phase.phase === "processing"
             ? label.text
-            : card === "not_written"
-              ? t("insertCheck.notWritten")
-              : card === "failed_kept" && failure !== undefined
-                ? t("insertCheck.failedKept", { reason: failure })
-                : phase.phase === "done"
-                  ? t(doneLabelKey(phase, edit), { n: doneChars(phase) })
-                  : builtinAsrOut
-                    ? t("usage.pill.asrOut")
-                    : phase.phase === "failed" && home
-                      ? // §36: a home take inserts nothing, so its failure is the reason alone.
-                        failure
-                      : phase.phase === "failed"
-                        ? t("overlay.live.failed", {
-                            reason: takeFailureText(
-                              { phase, kind: dictation.kind, source: dictation.source },
-                              locale,
-                            ),
-                          })
-                        : phase.phase === "cancelled"
-                          ? phase.injected_chars > 0
-                            ? // §12: live_inject does not take back what it already pasted.
-                              t("overlay.live.cancelledKept", { n: phase.injected_chars })
-                            : kept
-                              ? t("overlay.live.cancelledRecording")
-                              : t("overlay.live.cancelled")
-                          : undefined
+            : phase.phase === "replied"
+              ? phase.text
+              : card === "not_written"
+                ? t(body === undefined ? "insertCheck.notWritten" : "insertCheck.notWrittenHint")
+                : card === "needs_ai"
+                  ? t("overlay.live.needsAiText")
+                  : card === "failed_kept" && failure !== undefined
+                    ? t("insertCheck.failedKept", { reason: failure })
+                    : phase.phase === "done"
+                      ? t(doneLabelKey(phase, replaces), { n: doneChars(phase) })
+                      : builtinAsrOut
+                        ? t("usage.pill.asrOut")
+                        : phase.phase === "failed" && (home || mode)
+                          ? // §36: a home take inserts nothing, so its failure is the reason alone.
+                            failure
+                          : phase.phase === "failed"
+                            ? t("overlay.live.failed", {
+                                reason: takeFailureText(
+                                  { phase, kind: dictation.kind, source: dictation.source },
+                                  locale,
+                                ),
+                              })
+                            : phase.phase === "cancelled"
+                              ? phase.injected_chars > 0
+                                ? // §12: live_inject does not take back what it already pasted.
+                                  t("overlay.live.cancelledKept", { n: phase.injected_chars })
+                                : kept
+                                  ? t("overlay.live.cancelledRecording")
+                                  : t("overlay.live.cancelled")
+                              : undefined
         }
-        // The tag names where the audio goes; while refining it is the preset the clean-up runs
-        // with (§21; AI 润色 when the status names none), while a streaming mode waits for its
-        // final text (§12 `finalizing`) it is that stage, next to the preview.
-        // A home take's command with Home Assistant (§36) says so next to the preview, which
-        // takes the label's place.
+        // While recording the tag names where the audio goes. After it the step says what runs; while
+        // refining, the preset the clean-up runs with (§21) and a translation's language are added.
         mode={
-          phase.phase === "processing"
-            ? phase.stage === "refining"
-              ? dictation.preset === undefined
-                ? t("overlay.live.refineTag")
-                : presetRefLabel(dictation.preset, locale)
-              : phase.stage === "finalizing" ||
-                  (phase.stage === "commanding" && (phase.preview ?? "").length > 0)
-                ? label.text
-                : asrMode
-            : phase.phase === "listening"
-              ? asrMode
-              : undefined
+          phase.phase !== "processing"
+            ? recognitionName(recognition, locale)
+            : phase.stage !== "refining"
+              ? ""
+              : dictation.kind === "translate"
+                ? language.label
+                : dictation.kind === "ask" || dictation.preset === undefined
+                  ? ""
+                  : presetRefLabel(dictation.preset, locale)
         }
         // docs/dictation.md §18.6: the scene the take runs under, next to the mode tag.
         scene={
@@ -668,16 +1002,16 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
             ? t("overlay.live.editTag")
             : home
               ? t("overlay.live.homeTag")
-              : dictation.remote === undefined
-                ? undefined
-                : t("overlay.live.phoneTag", { name: dictation.remote })
+              : mode
+                ? takeKindLabel(dictation.kind, locale)
+                : dictation.remote === undefined
+                  ? undefined
+                  : t("overlay.live.phoneTag", { name: dictation.remote })
         }
         // docs/dictation.md §22: what the take records, and how far a long take's recognition got
         // while it records (the processing line counts on its own, `takePhaseLabel`).
         source={
-          dictation.source === undefined
-            ? undefined
-            : recordingSourceLabel(dictation.source, locale)
+          dictation.source === undefined ? undefined : t(`recordingSource.home.${dictation.source}`)
         }
         progress={
           phase.phase === "listening" && dictation.segments !== undefined
@@ -688,15 +1022,24 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         // §26: a failed take whose recording is kept says where to recognise it again (a card
         // says it in its sentence, §28).
         note={
-          builtinRefineOut
-            ? t("usage.pill.refineOut")
-            : phase.phase === "done" && !phase.refined && phase.refine_failure !== undefined
-              ? notRefinedText(phase.refine_failure, locale)
-              : phase.phase === "failed" && phase.text === undefined && kept && card === undefined
-                ? builtinAsrOut
-                  ? t("usage.pill.kept")
-                  : t("overlay.live.keptNote")
-                : undefined
+          phase.phase === "replied" && phase.truncated
+            ? t("dictation.ask.truncated")
+            : builtinRefineOut
+              ? t("usage.pill.refineOut")
+              : phase.phase === "done" &&
+                  !phase.refined &&
+                  phase.refine_failure !== undefined &&
+                  (!notSetUp(phase) || setupTake === session)
+                ? notRefinedText(phase.refine_failure, locale)
+                : phase.phase === "failed" &&
+                    !brief &&
+                    phase.text === undefined &&
+                    kept &&
+                    card === undefined
+                  ? builtinAsrOut
+                    ? t("usage.pill.kept")
+                    : t("overlay.live.keptNote")
+                  : undefined
         }
         // docs/dictation.md §28: a result card's buttons, what the last one did, and 关闭.
         actions={actions}
@@ -705,6 +1048,6 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         // docs/dictation.md §36: Home Assistant's answer.
         answer={answer}
       />
-    </div>
+    </PillFrame>
   );
 }

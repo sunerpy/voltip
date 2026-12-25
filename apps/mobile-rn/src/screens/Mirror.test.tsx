@@ -1,10 +1,15 @@
 // A computer's copy on the phone (docs/dictation.md §20.8): 记录's chips switch to it, its rows open
 // read-only entries, and 设置 lists the computer's settings as the copy last received them.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
-import { type HistoryEntry, MAX_PASTE_TEXT_CHARS, defaultSettings } from "@voltip/shared";
+import {
+  type HistoryEntry,
+  MAX_PASTE_TEXT_CHARS,
+  type MirrorProfile,
+  defaultSettings,
+} from "@voltip/shared";
 import { MockBackend, type MockMirror, mockMirrorProfile } from "@voltip/shared/mock";
 
-import { nth, openTab, renderApp } from "../test/render";
+import { nth, openSettingsGroup, openSettingsRow, openTab, renderApp } from "../test/render";
 import { appTheme } from "../theme/themes";
 
 const DESKTOP = "ab".repeat(32);
@@ -158,6 +163,102 @@ describe("记录 › a computer's copy", () => {
     });
   });
 
+  it("a question of the computer says what it is and names its texts", async () => {
+    const question = entry(1, {
+      kind: "ask",
+      refined: true,
+      raw_text: "几点开会",
+      text: "上午十点。",
+      outcome: { kind: "answered" },
+    });
+    await renderApp({ mock: { mirrors: [mirror([question])] } });
+    const page = within(await openEntry());
+    expect(page.getByText("AI 助手")).toBeOnTheScreen();
+    expect(page.getByText("已显示回答")).toBeOnTheScreen();
+    await fireEvent.press(page.getByText("问题"));
+    expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("几点开会");
+    await fireEvent.press(page.getByText("回答"));
+    expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("上午十点。");
+  });
+
+  it("a translation of the computer reads as its translation and its original", async () => {
+    const translation = entry(1, {
+      kind: "translate",
+      refined: true,
+      raw_text: "十点开会",
+      text: "The meeting is at ten.",
+      output_language: "en",
+    });
+    await renderApp({ mock: { mirrors: [mirror([translation])] } });
+    const page = within(await openEntry());
+    expect(page.getByText("翻译")).toBeOnTheScreen();
+    expect(page.getByText("译文（English）")).toBeOnTheScreen();
+    expect(page.getByText("English · en")).toBeOnTheScreen();
+    await fireEvent.press(page.getByText("识别的原文"));
+    expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("十点开会");
+  });
+
+  it("regression: the computer's translations and questions are named in the list and have their filters, this phone's own have not", async () => {
+    const history = [
+      entry(1),
+      entry(2, { kind: "translate", refined: true, text: "Ten.", output_language: "en" }),
+      entry(3, { kind: "ask", refined: true, text: "**十点**。", outcome: { kind: "answered" } }),
+    ];
+    await renderApp({ mock: { mirrors: [mirror(history)] } });
+    await openTab("history");
+    expect(await screen.findByTestId("history-filter-failed")).toBeOnTheScreen();
+    expect(screen.queryByTestId("history-filter-ask")).toBeNull();
+    await openCopy();
+    const kinds = () => screen.getAllByTestId("phone-history-kind");
+    await waitFor(() => {
+      expect(kinds()).toHaveLength(2);
+    });
+    expect(kinds()[0]).toHaveTextContent(/翻译$/);
+    expect(kinds()[1]).toHaveTextContent(/AI 助手$/);
+    await fireEvent.press(screen.getByTestId("history-filter-translate"));
+    await waitFor(() => {
+      expect(screen.getAllByTestId("phone-history-row")).toHaveLength(1);
+    });
+    expect(screen.getByText("Ten.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("history-filter-ask"));
+    expect(await screen.findByText("十点。")).toBeOnTheScreen();
+    // Back to this phone: the filter it does not have is off.
+    await fireEvent.press(screen.getByText("这部手机"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("history-filter-ask")).toBeNull();
+    });
+    expect(screen.getByTestId("history-filter-all")).toBeSelected();
+  });
+
+  it("regression: an answer that replaced the selection says so in its entry", async () => {
+    const replaced = entry(1, {
+      kind: "ask",
+      refined: true,
+      raw_text: "译成英文",
+      text: "See you.",
+      edit: { instruction: "译成英文", selection: "周四见" },
+    });
+    await renderApp({ mock: { mirrors: [mirror([replaced])] } });
+    const page = within(await openEntry());
+    expect(page.getByText("已替换选中的文字")).toBeOnTheScreen();
+    expect(page.getByText("问题")).toBeOnTheScreen();
+  });
+
+  it("regression: a translation that failed says that the text is not a translation", async () => {
+    const failed = entry(1, {
+      kind: "translate",
+      text: "十点开会。",
+      refined: false,
+      refine_failure: "failed",
+      output_language: "en",
+      outcome: { kind: "failed", reason: "translate: HTTP 500" },
+    });
+    await renderApp({ mock: { mirrors: [mirror([failed])] } });
+    const page = within(await openEntry());
+    expect(page.getByText("十点开会。")).toBeOnTheScreen();
+    expect(page.getByText("没有得到译文，未写入任何文字。")).toBeOnTheScreen();
+  });
+
   it("an entry not cleaned up says so; one that arrived shortened or past the paste limit says why it cannot go whole", async () => {
     const long = "长".repeat(MAX_PASTE_TEXT_CHARS + 1);
     const plain = entry(1, { text: long, raw_text: long });
@@ -210,7 +311,7 @@ describe("记录 › a computer's copy", () => {
     const page = within(await openEntry());
     expect(page.getByTestId("entry-outcome")).toHaveTextContent("已复制到剪贴板");
     expect(page.getByTestId("entry-outcome-lamp")).toHaveStyle({
-      backgroundColor: appTheme("glass").voltip.warning,
+      backgroundColor: appTheme("light").voltip.warning,
     });
   });
 
@@ -226,7 +327,7 @@ describe("记录 › a computer's copy", () => {
 describe("设置 › a computer's settings", () => {
   async function openSettings() {
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId(`settings-computerSettings-${DESKTOP}`));
+    await openSettingsRow(`settings-computerSettings-${DESKTOP}`);
     return screen.findByTestId("phone-computer-settings");
   }
 
@@ -242,8 +343,10 @@ describe("设置 › a computer's settings", () => {
       mock: { mirrors: [mirror([entry(1)], { profile: mockMirrorProfile(settings, lists) })] },
     });
     await openTab("settings");
-    expect(await screen.findByText("办公室电脑 的设置")).toBeOnTheScreen();
-    const page = within(await openSettings());
+    const connect = within(await openSettingsGroup("connect"));
+    expect(connect.getByText("办公室电脑 的设置")).toBeOnTheScreen();
+    await fireEvent.press(connect.getByTestId(`settings-computerSettings-${DESKTOP}`));
+    const page = within(await screen.findByTestId("phone-computer-settings"));
     expect(
       page.getByText("办公室电脑 的设置，在手机上只能查看；在电脑上修改后会同步到手机。"),
     ).toBeOnTheScreen();
@@ -297,6 +400,46 @@ describe("设置 › a computer's settings", () => {
     expect(page.getByText("内置服务 · —")).toBeOnTheScreen();
     expect(page.getByText("— · —")).toBeOnTheScreen();
     expect(page.getAllByText("无")).toHaveLength(4);
+  });
+
+  // A computer with no polish service chosen sends no provider: 「已开启」 beside a model of 「— · —」.
+  it("regression: a polish that is on without a service says that it still has to be set up", async () => {
+    const profile = { ...mockMirrorProfile(), refine_enabled: true, refine_model: "" };
+    delete profile.llm_provider;
+    await renderApp({ mock: { mirrors: [mirror([entry(1)], { profile })] } });
+    const page = within(await openSettings());
+    expect(page.getByText("待配置 · 仅识别")).toBeOnTheScreen();
+    expect(page.queryByText("已开启")).toBeNull();
+    expect(page.getByText("— · —")).toBeOnTheScreen();
+  });
+
+  // Groq chosen on the computer without a key: its own pages say 「缺少密钥」 and paste the text as
+  // recognised, while the phone said 「已开启」.
+  it("regression: a polish whose service has no key says so instead of 已开启", async () => {
+    const profile: MirrorProfile = {
+      ...mockMirrorProfile(),
+      refine_enabled: true,
+      llm_provider: "groq",
+      refine_issue: "key_missing",
+    };
+    await renderApp({ mock: { mirrors: [mirror([entry(1)], { profile })] } });
+    const page = within(await openSettings());
+    expect(page.getByText("待配置 · 仅识别")).toBeOnTheScreen();
+    expect(page.getByText("Groq：缺少密钥")).toBeOnTheScreen();
+    expect(page.queryByText("已开启")).toBeNull();
+  });
+
+  it("a polish the computer turned off is off, whatever its service lacks", async () => {
+    const profile: MirrorProfile = {
+      ...mockMirrorProfile(),
+      refine_enabled: false,
+      llm_provider: "groq",
+      refine_issue: "key_missing",
+    };
+    await renderApp({ mock: { mirrors: [mirror([entry(1)], { profile })] } });
+    const page = within(await openSettings());
+    expect(page.getByText("未开启")).toBeOnTheScreen();
+    expect(page.queryByText("Groq：缺少密钥")).toBeNull();
   });
 
   it("settings that cannot be read show as not received", async () => {

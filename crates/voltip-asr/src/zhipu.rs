@@ -12,12 +12,13 @@ use serde::Deserialize;
 use tokio::sync::mpsc;
 use url::Url;
 
-use crate::client::{Transcript, client_builder, http_error, map_reqwest, retry_after_ms, send, truncate_chars};
-use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
+use crate::client::{Transcript, client_builder, http_error, map_reqwest, no_client, retry_after_ms, send};
+use crate::config::AsrConfig;
 use crate::dashscope::{join_sentences, wav_format};
 use crate::error::{AsrError, error_fields};
 use crate::realtime::SAMPLE_RATE;
 use crate::vendor::{RealtimeEvents, RealtimeInput, VendorAsr, endpoint};
+use voltip_reply::reason::Reason;
 
 /// The longest piece one request carries: GLM-ASR takes 30 seconds, with a margin.
 pub const MAX_PIECE_MS: u64 = 28_000;
@@ -53,14 +54,14 @@ impl ZhipuAsr {
             .timeout(config.timeout)
             .user_agent(concat!("voltip-asr/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|e| AsrError::InvalidConfig(format!("http client: {e}")))?;
+            .map_err(no_client)?;
         Ok(Self { config, key, transcriptions, models, http })
     }
 
     /// One request: a piece as its WAV, the hot words, the text before it as context.
     async fn piece(&self, wav: Vec<u8>, hotwords: &[String], prompt: Option<&str>) -> Result<String, AsrError> {
         let request = || {
-            let file = Part::bytes(wav.clone()).file_name("audio.wav").mime_str("audio/wav").map_err(|e| AsrError::InvalidConfig(e.to_string()))?;
+            let file = Part::bytes(wav.clone()).file_name("audio.wav").mime_str("audio/wav").map_err(|e| AsrError::InvalidConfig(e.to_string().into()))?;
             let mut form = Form::new().part("file", file).text("model", self.model().to_owned()).text("stream", "false");
             // An array field: one part per term, as the SDKs send it.
             for word in hotwords {
@@ -78,7 +79,7 @@ impl ZhipuAsr {
         if !status.is_success() {
             return Err(zhipu_error(status, retry, &body));
         }
-        let parsed: Answer = serde_json::from_str(&body).map_err(|e| AsrError::BadResponse(format!("{e}: {}", truncate_chars(&body, MAX_ERROR_BODY_CHARS))))?;
+        let parsed: Answer = serde_json::from_str(&body).map_err(|e| AsrError::not_json("", &e, &body))?;
         Ok(parsed.text.trim().to_owned())
     }
 }
@@ -103,7 +104,7 @@ impl VendorAsr for ZhipuAsr {
         let started = Instant::now();
         let format = wav_format(wav)?;
         if format.sample_rate != SAMPLE_RATE {
-            return Err(AsrError::Audio(format!("{} Hz audio; GLM-ASR takes it at {SAMPLE_RATE} Hz here", format.sample_rate)));
+            return Err(AsrError::Audio(Reason::own(format!("{} Hz audio; GLM-ASR takes it at {SAMPLE_RATE} Hz here", format.sample_rate))));
         }
         let pcm = &wav[format.data.0..format.data.1];
         let hotwords = hotwords(glossary);
@@ -164,10 +165,10 @@ fn tail_chars(text: &str, max: usize) -> Option<&str> {
 /// rate limits; the rest sorts by status (docs/dictation.md §3.15).
 fn zhipu_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
     let (code, message) = error_fields(body);
-    let said = || voltip_reply::clean(&if message.is_empty() { code.clone() } else { format!("{code}: {message}") });
+    let said = || Reason::said(voltip_reply::clean(&if message.is_empty() { code.clone() } else { format!("{code}: {message}") }), &code);
     match code.as_str() {
-        "1113" | "1304" => AsrError::QuotaExhausted { message: voltip_reply::clean(&message), code, retry_at_ms: None },
-        "1302" | "1303" | "1305" => AsrError::RateLimited { retry_after_ms, message: said() },
+        "1113" | "1304" => AsrError::QuotaExhausted { message: voltip_reply::clean(&message).into(), code, retry_at_ms: None }.answered(status),
+        "1302" | "1303" | "1305" => AsrError::RateLimited { retry_after_ms, message: said() }.answered(status),
         _ => http_error(status, retry_after_ms, body),
     }
 }

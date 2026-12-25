@@ -18,6 +18,7 @@ use crate::dictation::TakeClients;
 use crate::engines::{FallbackSettings, ProviderId, ResolvedEngines, ServiceKind};
 use crate::import::run::{self, Outcome, Partial, Progress, Report};
 use crate::import::{ImportError, ImportFailure, ImportJob, ImportRequest, ImportState, ImportsView, MediaDecoder, file_name};
+use crate::logged;
 use crate::models::CancelToken;
 use crate::providers::KeyPolicy;
 use crate::vocabulary::Vocabulary;
@@ -273,7 +274,7 @@ impl Runtime {
                 }
             }
             Outcome::Failed { failure, resumable, partial } => {
-                tracing::info!(%id, ?failure, resumable, "an import stopped");
+                tracing::info!(%id, failure = %logged::import(&failure), resumable, "an import stopped");
                 if resumable {
                     (Some(ImportState::Failed { failure, resumable }), partial)
                 } else {
@@ -498,6 +499,8 @@ mod tests {
     fn config(dir: &Path, built_in: BuiltIn) -> CoreConfig {
         let mut config = CoreConfig::new(dir.to_path_buf());
         config.test_hooks.built_in = Some(built_in);
+        // Before the built-in clean-up's closing day (docs/dictation.md §3.19).
+        config.test_hooks.clock = Some(Arc::new(|| 1_798_000_000_000));
         config.media_decoder = Some(Arc::new(FakeMediaDecoder::new(25)));
         config
     }

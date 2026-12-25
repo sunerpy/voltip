@@ -8,46 +8,54 @@ When dictation does not behave as expected, look for the symptom below; each ans
 
 ## Dictation
 
-### Nothing is typed after I release the shortcut
+### Nothing is typed when the recording ends
 
 Check the overlay and the latest entry in the history; they say what happened.
 
 - **The text is on the clipboard**: Voltip could not paste, and the entry says why. Paste with <kbd>Ctrl</kbd> <kbd>V</kbd>, or <kbd>⌘</kbd> <kbd>V</kbd> on a Mac. On a Mac, check that Voltip has the Accessibility permission. On Linux with Wayland, install a paste tool; see [Platform notes](/reference/platforms#pasting).
-- **"No speech detected"** means the recording was silent or shorter than about a third of a second. Check the [recording source](/dictation/shortcuts#recording-source). If you use a microphone, click **Test microphone** on the home page and watch the ring around **Start dictation** move with your voice. If you record computer audio, open **Settings → Recording source** and check that the selected output device is playing sound.
-- **An error**: the recognition service could not be reached, or a key or model is missing. The home page shows which service is in use and what it needs.
+- **"No speech detected"** means the recording was silent or shorter than about a third of a second. Check the [recording source](/dictation/shortcuts#recording-source). If you use a microphone, open the **Mic** row in the **In use** card on the home page, click **Test microphone** and say a few words; the strength bar should follow your voice. If you record the system audio, open **Settings → Speaking → Microphone and recording** and check that the selected output device is playing sound.
+- **An error**: the recognition service could not be reached, or a key or model is missing. The **In use** card on the home page shows which service is in use and what it needs.
 
 ### The overlay shows no text while I speak {#no-live-text}
 
-With a provider that recognises while you speak, the overlay shows the words that service returns, with a tag naming where they come from, such as **Preview · Doubao Speech**. If none appear, first check that the model selected on the Speech models page is marked **realtime** and that **Provider's live text** is on under **Live preview** on the Recognition tab; with it off, a realtime model still recognises while you speak, and the overlay only shows no words. When the tag reads **Preview · Local model**, the words come from the live transcription model on this computer, not from the provider.
+With a provider that recognises while you speak, the overlay shows the words that service returns and names it, as in **Mic · Doubao Speech**. If none appear, first check that the model selected on the Speech models page is marked **realtime** and that **Provider's live text** is on under **Live preview** in **Settings → Speaking → Language and text → More options**; with it off, a realtime model still recognises while you speak, and the overlay only shows no words. When it also reads **Preview: This computer**, the words come from the live transcription model on this computer, not from the provider.
 
 Then open the entry's details in the history. If they say "Live transcription stopped; the whole recording was transcribed instead", the connection to the service dropped while you spoke, or the service returned no text; Voltip recognised the whole recording instead, so no words are lost. The reason after it names how often the service answered, how long the audio sent was and its loudest level (this part is in Chinese):
 
-- If it says the audio was nearly silent or silent (「几乎没有声音」, 「均为静音」), or the loudest level is very low, check the selected input or output device under **Settings → Recording source**.
+- If it says the audio was nearly silent or silent (「几乎没有声音」, 「均为静音」), or the loudest level is very low, check the selected input or output device under **Settings → Speaking → Microphone and recording**.
 - If the level is normal and the service returned no text, check in the provider's console that the selected model is activated and that the credentials match the model; see [Provider setup](/recognition/providers). Volcengine Doubao Speech also gives a log ID (日志 ID); give it to Volcengine's support when you contact them.
 
 ### The shortcut does nothing
 
-Another app may hold the same key combination; **Settings → Shortcuts** shows whether it is registered. On a pure Wayland session, apps cannot register global shortcuts: bind a system shortcut to `voltip-desktop --toggle`.
+Another app may hold the same key or key combination; **Settings → Speaking → Keys** shows whether it works. On a pure Wayland session, apps cannot register global shortcuts: bind a system shortcut to `voltip-desktop --toggle`.
 
 ### Can I use Voltip without an internet connection?
 
 Yes, with a [local model](/recognition/local). Download it once; recognition then works offline. AI polish needs a service, unless you run Ollama on your computer.
 
+### My dictations are not polished
+
+First check the **AI Polish** switch at the top right of the window. It has to be on; **Needs setup** beside it means that no AI service is ready, and clicking it leads to the setup. Otherwise the overlay and the entry's details in the history give the reason. The usual ones:
+
+- **No AI service is set up**: the built-in AI polish needs no key and works until January 15, 2027. From that day on, polish needs an AI service of your own; the recognised text is inserted as it is until you set one up on the **Polish and answer models** page under **AI and models**. We recommend a Groq key, see [Free AI polish with Groq](/recognition/groq). The date and what changes are explained in [Built-in AI polish closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027).
+- **Today's built-in AI polish is used up**: the built-in service polishes up to 100 times a day per device; see [Built-in usage](/recognition/cloud#built-in-usage).
+- **The service refused the request**: check the key and the model; see [AI polish and presets](/recognition/polish#services).
+
 ### It says built-in speech recognition is used up for today
 
-The built-in service has a daily limit per device: 60 minutes of speech recognition and 100 AI polishes, counted again every day at 00:00 Beijing time. Once it is used up, switch to an [on-device model](/recognition/local) or another provider; on a computer, recordings that were not recognised can be recognised again on another model. The **Usage** card in the sidebar shows the use and the time of the reset; see [Built-in usage](/recognition/cloud#built-in-usage).
+The built-in service has a daily limit per device: 60 minutes of speech recognition, counted again every day at 00:00 Beijing time. Once it is used up, switch to a [local model](/recognition/local) or another provider; on a computer, recordings that were not recognised can be recognised again on another model. The **Usage** card in the sidebar shows the use and the time of the reset; see [Built-in usage](/recognition/cloud#built-in-usage).
 
 ### My network needs a proxy
 
-Choose how Voltip connects under **Settings → Network**: it follows the system's proxy settings by default, or uses a proxy server you enter, with a user name, a password and the addresses that go direct. Recognition, polish, model downloads, updates and the connection to your phone all follow this setting; see [Network proxy](/recognition/cloud#network-proxy).
+Choose how Voltip connects under **Settings → Connections → Network proxy**: it follows the system's proxy settings by default, or uses a proxy server you enter, with a user name, a password and the addresses that go direct. Recognition, polish, model downloads, updates and the connection to your phone all follow this setting; see [Network proxy](/recognition/cloud#network-proxy).
 
 ### Does Voltip listen all the time?
 
-No. When you use a microphone, it opens at the start of the recording and closes when the recording ends. It stays closed when you record only computer audio. The microphone test on the home page runs for at most 15 seconds.
+No. When you use a microphone, it opens at the start of the recording and closes when the recording ends. It stays closed when you record only the system audio. The microphone test on the home page runs for at most 15 seconds.
 
 ### The text comes out in Traditional characters
 
-Some models write Traditional characters. Under **Speech models → Recognition → Chinese script**, choose **Simplified**, which is the default.
+Some models write Traditional characters. Under **Settings → Speaking → Language and text → Chinese script**, choose **Simplified**, which is the default.
 
 ### Esc does not cancel
 
@@ -101,6 +109,6 @@ Some phones close apps that run in the background. Allow Voltip to start automat
 
 ## Something else
 
-Use **Feedback** at the bottom of the sidebar, or [open an issue on GitHub](https://github.com/sunerpy/voltip/issues). The feedback dialog lists everything it sends before you send it.
+Use **Feedback** at the bottom of the sidebar or **Send Feedback…** in the tray menu (Windows and macOS), or [open an issue on GitHub](https://github.com/sunerpy/voltip/issues). The feedback dialog lists everything it sends before you send it. The [app log](/privacy#app-log) goes along to help find the cause; you can view it or leave it out.
 
 To ask other users, join one of the groups on the [Community](/reference/community) page.

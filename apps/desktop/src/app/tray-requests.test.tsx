@@ -94,7 +94,10 @@ describe("tray requests", () => {
 
     await tray.send({ action: "settings" });
     expect(await screen.findByRole("dialog", { name: "设置" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "通用" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "通用与外观" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await userEvent.keyboard("{Escape}");
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "设置" })).not.toBeInTheDocument();
@@ -103,6 +106,16 @@ describe("tray requests", () => {
     await tray.send({ action: "update" });
     expect(await screen.findByRole("dialog", { name: "软件更新" })).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledWith("update_check");
+  });
+
+  it("the tray's 发送反馈… opens the feedback dialog", async () => {
+    const tray = fakeTray();
+    renderApp({ traySource: tray.source });
+    await waitFor(() => {
+      expect(tray.subscribed()).toBe(true);
+    });
+    await tray.send({ action: "feedback" });
+    expect(await screen.findByRole("dialog", { name: "反馈" })).toBeInTheDocument();
   });
 
   it("docs/dictation.md section 28: the result card's 打开历史 brings the main window up on the history page", async () => {
@@ -127,7 +140,7 @@ describe("tray requests", () => {
     ).toBeInTheDocument();
     await tray.send({ action: "privacy" });
     expect(await screen.findByRole("dialog", { name: "设置" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "隐私与历史" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "隐私与数据" })).toHaveAttribute(
       "aria-selected",
       "true",
     );

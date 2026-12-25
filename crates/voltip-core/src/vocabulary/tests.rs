@@ -212,7 +212,8 @@ fn oversized_input_or_output_falls_back_to_the_input() {
 #[test]
 fn a_panicking_step_falls_back_to_its_input() {
     let step = guarded("原文", || panic!("boom"));
-    assert_eq!(step, Step { text: "原文".into(), hits: Vec::new(), error: Some("内部错误（已回退到原文）".into()) });
+    assert_eq!(step.fallback, Some(StepFallback { reason: "panic", rule: None }));
+    assert_eq!(step, Step { text: "原文".into(), hits: Vec::new(), error: Some("内部错误（已回退到原文）".into()), fallback: step.fallback });
 }
 
 /// Draft validation: trimming, limits, control characters, duplicates collapse, a variant equal to

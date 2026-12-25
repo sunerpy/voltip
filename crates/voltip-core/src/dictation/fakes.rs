@@ -3,7 +3,7 @@
 //! or a network, but nothing here belongs in a production wiring.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -12,12 +12,13 @@ use parking_lot::Mutex;
 use super::engine::DictationPorts;
 use super::insert_check::{Expected, FocusContext, FocusText, Sample, decide};
 use super::ports::{
-    AsrNote, AudioSource, Capture, CaptureOptions, DictationError, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, InjectNote, Injection,
-    Injector, InsertCheck, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LevelFrame, LivePcm, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE, PcmStream, Recording,
-    RefineHints, Refined, Refiner, Segment, SelectionTiming, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, Transcriber,
-    Transcript, UnconfirmedWhy, Via,
+    AskRoute, Asked, AsrNote, AudioSource, Capture, CaptureOptions, DictationError, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe,
+    InjectNote, Injection, Injector, InsertCheck, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LevelFrame, LivePcm, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE,
+    PcmStream, Recording, RefineHints, Refined, Refiner, Segment, SelectionTiming, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber,
+    Transcriber, Transcript, UnconfirmedWhy, Via,
 };
 use super::wav;
+use crate::app_icons::{AppIcon, AppIconSource, IconFormat};
 use crate::hotkey::Modifier;
 
 /// Sample rate of the synthetic recordings.
@@ -203,6 +204,72 @@ impl FakeAudio {
     /// The device id every start asked for, in order (`None` = the default input).
     pub fn devices(&self) -> Vec<Option<String>> {
         self.devices.lock().clone()
+    }
+}
+
+/// A microphone that numbers its samples: the recording of a capture holds the numbers of the
+/// samples spoken while it was open, so that a test sees one that is missing, doubled or out of
+/// order, and a device that was opened a second time.
+#[derive(Clone, Default)]
+pub struct NumberedAudio {
+    spoken: Arc<AtomicU64>,
+    starts: Arc<AtomicUsize>,
+    stops: Arc<AtomicUsize>,
+    lost: Arc<AtomicUsize>,
+}
+
+impl NumberedAudio {
+    /// The user speaks for `ms`.
+    pub fn speak(&self, ms: u64) {
+        self.spoken.fetch_add(ms * u64::from(SAMPLE_RATE_HZ) / 1000, Ordering::SeqCst);
+    }
+
+    /// Captures opened, captures stopped, and captures dropped with their audio.
+    pub fn captures(&self) -> (usize, usize, usize) {
+        (self.starts.load(Ordering::SeqCst), self.stops.load(Ordering::SeqCst), self.lost.load(Ordering::SeqCst))
+    }
+
+    /// Sample number `i` as the recording holds it.
+    pub fn sample(i: u64) -> i16 {
+        i16::try_from(i % 30_011).unwrap_or(i16::MAX)
+    }
+}
+
+impl AudioSource for NumberedAudio {
+    fn start(
+        &self,
+        _device_id: Option<&str>,
+        _on_level: Box<dyn Fn(LevelFrame) + Send>,
+        on_ready: Box<dyn FnOnce() + Send>,
+        _options: CaptureOptions,
+    ) -> Result<Box<dyn Capture>, DictationError> {
+        self.starts.fetch_add(1, Ordering::SeqCst);
+        on_ready();
+        Ok(Box::new(NumberedCapture { audio: self.clone(), from: self.spoken.load(Ordering::SeqCst), stopped: false }))
+    }
+}
+
+struct NumberedCapture {
+    audio: NumberedAudio,
+    from: u64,
+    stopped: bool,
+}
+
+impl Capture for NumberedCapture {
+    fn stop(mut self: Box<Self>) -> Result<Recording, DictationError> {
+        self.stopped = true;
+        self.audio.stops.fetch_add(1, Ordering::SeqCst);
+        let samples: Vec<i16> = (self.from..self.audio.spoken.load(Ordering::SeqCst)).map(NumberedAudio::sample).collect();
+        let duration_ms = samples.len() as u64 * 1000 / u64::from(SAMPLE_RATE_HZ);
+        Ok(Recording { wav: wav::encode_pcm16(&samples, SAMPLE_RATE_HZ), duration_ms, sample_rate_hz: SAMPLE_RATE_HZ })
+    }
+}
+
+impl Drop for NumberedCapture {
+    fn drop(&mut self) {
+        if !self.stopped {
+            self.audio.lost.fetch_add(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -429,6 +496,7 @@ pub struct FakeTranscriber {
     /// The glossary of every call (docs/dictation.md §16.3).
     glossaries: Mutex<Vec<Vec<String>>>,
     /// The language of every warm-up (docs/dictation.md §10.7).
+    connects: AtomicUsize,
     warms: Mutex<Vec<Option<String>>>,
     /// The service's own stream, a realtime model's (docs/dictation.md §11.9).
     stream: Option<Arc<FakeStreaming>>,
@@ -532,6 +600,7 @@ impl FakeTranscriber {
             languages: Mutex::new(Vec::new()),
             durations: Mutex::new(Vec::new()),
             glossaries: Mutex::new(Vec::new()),
+            connects: AtomicUsize::new(0),
             warms: Mutex::new(Vec::new()),
             stream: None,
             stream_glossaries: Mutex::new(Vec::new()),
@@ -589,6 +658,11 @@ impl FakeTranscriber {
     /// The glossary every call carried, in order.
     pub fn glossaries(&self) -> Vec<Vec<String>> {
         self.glossaries.lock().clone()
+    }
+
+    /// How often its connection was opened ahead of a request.
+    pub fn connects(&self) -> usize {
+        self.connects.load(Ordering::SeqCst)
     }
 
     /// The language hint of every warm-up, in order.
@@ -672,6 +746,10 @@ impl Transcriber for FakeTranscriber {
         self.warms.lock().push(language.map(str::to_owned));
     }
 
+    async fn connect(&self) {
+        self.connects.fetch_add(1, Ordering::SeqCst);
+    }
+
     fn streaming(&self, glossary: &[String]) -> Option<Arc<dyn StreamingTranscriber>> {
         let stream = self.stream.clone()?;
         self.stream_glossaries.lock().push(glossary.to_vec());
@@ -686,6 +764,11 @@ pub struct FakeRefiner {
     calls: AtomicUsize,
     inputs: Mutex<Vec<(String, RefineHints)>>,
     edits: Mutex<Vec<(String, String, RefineHints)>>,
+    asks: Mutex<Vec<(String, Option<String>, RefineHints)>>,
+    /// An answer about a selection replaces it ([`FakeRefiner::replacing`]).
+    replaces: bool,
+    /// Its answers to questions stop at the output limit ([`FakeRefiner::cutting_answers`]).
+    cut_answers: bool,
     /// The model its answers report ([`FAKE_REFINE_MODEL`] unless [`FakeRefiner::with_model`]).
     model: String,
     /// Holds every call until released ([`FakeRefiner::held`]).
@@ -738,6 +821,9 @@ impl FakeRefiner {
             calls: AtomicUsize::new(0),
             inputs: Mutex::new(Vec::new()),
             edits: Mutex::new(Vec::new()),
+            asks: Mutex::new(Vec::new()),
+            replaces: false,
+            cut_answers: false,
             model: FAKE_REFINE_MODEL.to_owned(),
             gate: None,
         }
@@ -845,6 +931,22 @@ impl FakeRefiner {
         self.edits.lock().iter().map(|(selection, instruction, hints)| (selection.clone(), instruction.clone(), hints.glossary.clone())).collect()
     }
 
+    /// Its answers to questions about a selection replace it (docs/dictation.md §39.3); they are
+    /// shown otherwise.
+    pub fn replacing(self) -> Self {
+        Self { replaces: true, ..self }
+    }
+
+    /// Its answers to questions stop at the output limit (docs/dictation.md §39.3).
+    pub fn cutting_answers(self) -> Self {
+        Self { cut_answers: true, ..self }
+    }
+
+    /// Every `(question, selection, hints)` it was asked, in order.
+    pub fn asks(&self) -> Vec<(String, Option<String>, RefineHints)> {
+        self.asks.lock().clone()
+    }
+
     /// Every hints struct an edit was given, in order (docs/dictation.md §19).
     pub fn edit_hints(&self) -> Vec<RefineHints> {
         self.edits.lock().iter().map(|(_, _, hints)| hints.clone()).collect()
@@ -888,6 +990,16 @@ impl Refiner for FakeRefiner {
             gate.pass().await;
         }
         self.answer().await
+    }
+
+    async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError> {
+        self.asks.lock().push((question.to_owned(), selection.map(str::to_owned), hints.clone()));
+        if let Some(gate) = &self.gate {
+            gate.pass().await;
+        }
+        let answer = self.answer().await?;
+        let route = if self.replaces && selection.is_some() { AskRoute::Replace } else { AskRoute::Answer };
+        Ok(Asked { route, truncated: self.cut_answers, answer })
     }
 }
 
@@ -987,6 +1099,100 @@ impl FakeProbe {
         let (open, cv) = &*self.gate;
         let released = open.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         drop(wait_released(released, cv, HOLD_LIMIT, |released| !*released));
+    }
+}
+
+/// A whole PNG of one pixel, `rgba`: what the icon tests keep and compare.
+pub fn png_icon(rgba: [u8; 4]) -> AppIcon {
+    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+        out.extend((data.len() as u32).to_be_bytes());
+        let checked: Vec<u8> = kind.iter().chain(data).copied().collect();
+        out.extend(&checked);
+        let crc = !checked
+            .iter()
+            .fold(u32::MAX, |crc, byte| (0..8).fold(crc ^ u32::from(*byte), |crc, _| if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 }));
+        out.extend(crc.to_be_bytes());
+    }
+    // One row: no filter, then the pixel; zlib around it, stored as it is.
+    let row: Vec<u8> = std::iter::once(0).chain(rgba).collect();
+    let (a, b) = row.iter().fold((1_u32, 0_u32), |(a, b), byte| ((a + u32::from(*byte)) % 65_521, (b + a + u32::from(*byte)) % 65_521));
+    let mut zlib = vec![0x78, 0x01, 0x01, 5, 0, 0xfa, 0xff];
+    zlib.extend(&row);
+    zlib.extend(((b << 16) | a).to_be_bytes());
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    chunk(&mut bytes, b"IHDR", &[0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+    chunk(&mut bytes, b"IDAT", &zlib);
+    chunk(&mut bytes, b"IEND", &[]);
+    AppIcon { format: IconFormat::Png, bytes }
+}
+
+/// The system's icons, played (docs/dictation.md §18.12): answers with the icons it was given and
+/// records every question with its window; held ([`FakeIcons::hold`]), every call blocks until it is
+/// released, as a window system that hangs does.
+#[derive(Default)]
+pub struct FakeIcons {
+    icons: Mutex<std::collections::HashMap<String, Result<AppIcon, String>>>,
+    /// Icons only an application in front has: asked for by its id alone, it has none.
+    in_front_only: AtomicBool,
+    asked: Mutex<Vec<(String, Option<u64>)>>,
+    answered: AtomicUsize,
+    held: std::sync::Mutex<bool>,
+    released: std::sync::Condvar,
+}
+
+impl FakeIcons {
+    /// A system that knows no icon yet.
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+
+    /// `app_id` has this icon from now on.
+    pub fn set(&self, app_id: &str, icon: AppIcon) {
+        self.icons.lock().insert(app_id.to_owned(), Ok(icon));
+    }
+
+    /// Asking for `app_id` fails with `error` from now on.
+    pub fn fail(&self, app_id: &str, error: &str) {
+        self.icons.lock().insert(app_id.to_owned(), Err(error.to_owned()));
+    }
+
+    /// Whether only a question with a window finds an icon.
+    pub fn set_in_front_only(&self, only: bool) {
+        self.in_front_only.store(only, Ordering::SeqCst);
+    }
+
+    /// Every call blocks from now on, until [`FakeIcons::release`].
+    pub fn hold(&self) {
+        *self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+    }
+
+    /// Let the held calls answer, and the later ones without waiting.
+    pub fn release(&self) {
+        *self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = false;
+        self.released.notify_all();
+    }
+
+    /// Every question so far: the application and the window it came with.
+    pub fn asked(&self) -> Vec<(String, Option<u64>)> {
+        self.asked.lock().clone()
+    }
+
+    /// How many questions got their answer.
+    pub fn answered(&self) -> usize {
+        self.answered.load(Ordering::SeqCst)
+    }
+}
+
+impl AppIconSource for FakeIcons {
+    fn icon(&self, app_id: &str, window: Option<u64>) -> Result<Option<AppIcon>, String> {
+        self.asked.lock().push((app_id.to_owned(), window));
+        let held = self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        drop(wait_released(held, &self.released, HOLD_LIMIT, |held| *held));
+        self.answered.fetch_add(1, Ordering::SeqCst);
+        if window.is_none() && self.in_front_only.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        self.icons.lock().get(app_id).cloned().transpose()
     }
 }
 
@@ -1737,8 +1943,9 @@ impl FakeStreaming {
 
 impl StreamingTranscriber for FakeStreaming {
     fn open(&self, language: Option<&str>) -> Result<Box<dyn StreamingSession>, DictationError> {
-        self.opens.fetch_add(1, Ordering::SeqCst);
+        // Counted last: a test that waits for the count then reads what the open was asked for.
         self.languages.lock().push(language.map(str::to_owned));
+        self.opens.fetch_add(1, Ordering::SeqCst);
         match &self.script {
             StreamScript::FailOpen(m) => Err(DictationError::Asr(m.clone())),
             StreamScript::Words { words, endpoint_every, error_after } => Ok(Box::new(FakeSession {
@@ -1902,6 +2109,7 @@ pub fn history_entry(text: &str) -> crate::HistoryEntry {
         app: None,
         scene: None,
         preset: None,
+        output_language: None,
         origin: None,
         processed: None,
         corrected: None,
