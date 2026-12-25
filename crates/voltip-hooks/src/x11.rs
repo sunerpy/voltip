@@ -81,7 +81,17 @@ pub struct Backend {
 
 impl Backend {
     /// Wake the loop, let it end and close the connection, which releases the grab.
-    pub fn stop(mut self) {
+    pub fn stop(self) {
+        drop(self);
+    }
+
+    /// Nothing to do: the thread notices a lost connection itself.
+    pub fn refresh(&self) {}
+}
+
+/// Nobody hears the watch any more: it ends, whoever forgot to [`Backend::stop`] it.
+impl Drop for Backend {
+    fn drop(&mut self) {
         let live = {
             let mut state = self.shared.state();
             state.stop = true;
@@ -98,9 +108,6 @@ impl Backend {
             let _ = thread.join();
         }
     }
-
-    /// Nothing to do: the thread notices a lost connection itself.
-    pub fn refresh(&self) {}
 }
 
 /// What the input is for.

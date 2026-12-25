@@ -115,12 +115,8 @@ pub struct Backend {
 
 impl Backend {
     /// Stop the run loop, which removes the tap.
-    pub fn stop(mut self) {
-        self.control.ask(|asks| asks.stop = true);
-        self.run_loop.stop();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+    pub fn stop(self) {
+        drop(self);
     }
 
     /// Check the tap now: a disabled one is installed again, and a pending attempt to bring one
@@ -128,6 +124,17 @@ impl Backend {
     pub fn refresh(&self) {
         self.control.ask(|asks| asks.refresh = true);
         self.run_loop.stop();
+    }
+}
+
+/// Nobody hears the tap any more: it goes, whoever forgot to [`Backend::stop`] it.
+impl Drop for Backend {
+    fn drop(&mut self) {
+        self.control.ask(|asks| asks.stop = true);
+        self.run_loop.stop();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
     }
 }
 
@@ -589,6 +596,9 @@ mod tests {
         let kind = if down { CGEventType::OtherMouseDown } else { CGEventType::OtherMouseUp };
         let event = CGEvent::new_mouse_event(source(), kind, CGPoint::new(10.0, 10.0), CGMouseButton::Center).expect("event");
         event.set_integer_value_field(EventField::MOUSE_EVENT_BUTTON_NUMBER, 3);
+        // A new event says which modifiers are down, and the system believes it: one that a test has
+        // just let go of would be held again.
+        event.set_flags(CGEventFlags::CGEventFlagNull);
         event.post(CGEventTapLocation::HID);
     }
 
@@ -693,6 +703,7 @@ mod tests {
         other_key();
         assert_eq!(next(), Some(CapturedKeys::Chord { hotkey: "Ctrl+F13".to_owned() }));
         drop(ctrl);
+        wait_for_reading(SoloKey::RightCtrl, false);
         back_button(true);
         back_button(false);
         assert_eq!(next(), Some(CapturedKeys::Solo { key: SoloKey::MouseBack }));

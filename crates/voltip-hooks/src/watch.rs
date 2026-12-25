@@ -5,7 +5,8 @@
 //!   no hook callback saw show that the hook is not called. A hook put back that still hears nothing
 //!   (another program's hook ahead of it keeps the input) is put back again less and less often.
 //! - [`Called`] (Windows): the events that no hook callback saw. Raw Input's report stands for each of
-//!   them at once, so nobody has to press twice.
+//!   them, so nobody has to press twice.
+//! - [`Clicks`] (Windows): the same for the mice, whose reports come before the calls to the hook.
 //! - [`KeyboardReports`] (Windows): the keyboards are registered for Raw Input only while another
 //!   program's window is in front, since the registration keeps the hook from being called over
 //!   Voltip's own.
@@ -129,8 +130,9 @@ pub enum What {
 /// time on the computer's clock (`KBDLLHOOKSTRUCT.time`, `GetMessageTime`), which starts again after
 /// 49 days.
 ///
-/// The hook is called for an event before Raw Input reports it, on the same thread, so a report
-/// without a callback is one that the hook missed.
+/// The keyboard hook is called for an event before Raw Input reports it, on the same thread, so a
+/// report without a callback is one that the hook missed. The mice are the other way round
+/// ([`Clicks`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Called {
     /// Callbacks that Raw Input has not reported yet.
@@ -190,6 +192,111 @@ impl Called {
         let may_be = |c: &Callback| (c.what, c.down) == (what, down) && (c.due || c.time == time);
         let own = self.waiting.iter().enumerate().filter(|(_, c)| may_be(c)).min_by_key(|(_, c)| apart(c.time)).map(|(i, _)| i);
         own.map(|i| self.waiting.remove(i)).is_some()
+    }
+}
+
+/// How long a report of the mice waits for its call to the hook when nothing else happens. The call
+/// comes right behind the report, unless another program's hook is asked first and is slow.
+pub const CALL_WITHIN_MS: u32 = 150;
+
+/// Raw Input's report of a mouse button, as [`Clicks`] keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Click {
+    /// The trigger or another button.
+    pub what: What,
+    /// It went down.
+    pub down: bool,
+    /// When, on the computer's clock.
+    pub time: u32,
+    /// A program sent it.
+    pub injected: bool,
+}
+
+impl Click {
+    fn is(&self, what: What, down: bool) -> bool {
+        (self.what, self.down) == (what, down)
+    }
+}
+
+/// The reports of the mice against the calls to the mouse hook (Windows).
+///
+/// Windows reports a mouse button and then calls the hook, and it reports what the hook keeps as well;
+/// for a key it calls the hook first and reports nothing that the hook keeps. (Measured on Windows
+/// Server 2025, 2026-12-25: both name the event by the same time.) So a report alone says nothing yet: it
+/// waits for its call. Windows takes the events one after the other, so with any later call or report
+/// that call is overdue, and the hook missed the click. When nothing comes, that is so after
+/// [`CALL_WITHIN_MS`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Clicks {
+    /// Reports whose call has not come.
+    waiting: Vec<Click>,
+    /// Reports that were taken for missed clicks. Their call may still come.
+    given_up: Vec<Click>,
+}
+
+/// What a call to the mouse hook is, by the reports before it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Answer {
+    /// The clicks before it that the hook was not called for, in their order.
+    pub missed: Vec<Click>,
+    /// The report of this one was there.
+    pub reported: bool,
+    /// This one was taken for a missed click before.
+    pub late: bool,
+}
+
+impl Clicks {
+    /// Raw Input reports a click, which the hook has not been called for.
+    pub fn wait(&mut self, click: Click) {
+        self.waiting.push(click);
+    }
+
+    /// The report of `what` going `down` or up at `time` waits for its call.
+    pub fn waits(&self, what: What, down: bool, time: u32) -> bool {
+        self.waiting.iter().any(|click| click.is(what, down) && click.time == time)
+    }
+
+    /// No report waits for its call.
+    pub fn none_waits(&self) -> bool {
+        self.waiting.is_empty()
+    }
+
+    /// The hook is called for `what` going `down` or up at `time`. The reports up to its own have been
+    /// read.
+    pub fn answer(&mut self, what: What, down: bool, time: u32) -> Answer {
+        self.given_up.retain(|click| time.wrapping_sub(click.time) as i32 <= SAME_EVENT_MS as i32);
+        let apart = |at: u32| (time.wrapping_sub(at) as i32).unsigned_abs();
+        let own = self.waiting.iter().enumerate().filter(|(_, c)| c.is(what, down) && apart(c.time) <= SAME_EVENT_MS);
+        let own = own.min_by_key(|(_, c)| apart(c.time)).map(|(i, _)| i);
+        // Two that Windows stamps alike keep their order: what was reported behind this one still waits.
+        let missed = match own {
+            Some(own) => {
+                let missed = self.overdue(own);
+                self.waiting.remove(0);
+                missed
+            }
+            None => self.before(time),
+        };
+        Answer { missed, reported: own.is_some(), late: own.is_none() && self.given_up.iter().any(|c| c.is(what, down) && c.time == time) }
+    }
+
+    /// Something else happened at `time`: the reports from before that no call came for.
+    pub fn before(&mut self, time: u32) -> Vec<Click> {
+        self.overdue(self.waiting.iter().take_while(|click| !later(click.time, time)).count())
+    }
+
+    /// No call came for any of them.
+    pub fn all(&mut self) -> Vec<Click> {
+        self.overdue(self.waiting.len())
+    }
+
+    fn overdue(&mut self, count: usize) -> Vec<Click> {
+        let missed: Vec<Click> = self.waiting.drain(..count).collect();
+        if let Some(last) = missed.last() {
+            self.given_up.retain(|click| last.time.wrapping_sub(click.time) as i32 <= SAME_EVENT_MS as i32);
+        }
+        self.given_up.extend(&missed);
+        missed
     }
 }
 
@@ -388,6 +495,64 @@ mod tests {
         called.awaits_report(What::Trigger, true, u32::MAX - 2);
         assert!(!called.settle(What::Trigger, true, SAME_EVENT_MS + 3));
         assert!(later(3, u32::MAX - 2) && !later(u32::MAX - 2, 3) && !later(3, 3));
+    }
+
+    const fn click(what: What, down: bool, time: u32) -> Click {
+        Click { what, down, time, injected: false }
+    }
+
+    /// Windows reports a mouse button before it calls the hook, whether the hook keeps it or not. The
+    /// report was taken for a click the hook had missed: the hooks were put back with every press of a side
+    /// button that starts the recording, and the click went on to the page.
+    #[test]
+    fn regression_the_report_of_a_click_waits_for_its_call() {
+        let mut clicks = Clicks::default();
+        for (down, at) in [(true, 1_000), (false, 1_080), (true, 1_300), (false, 1_300)] {
+            clicks.wait(click(What::Trigger, down, at));
+            assert_eq!(clicks.answer(What::Trigger, down, at), Answer { missed: vec![], reported: true, late: false }, "{down} at {at}");
+        }
+        assert!(clicks.none_waits() && clicks.all().is_empty());
+        // The call came first: `Called` waits for the report.
+        assert_eq!(clicks.answer(What::Trigger, true, 2_000), Answer { missed: vec![], reported: false, late: false });
+    }
+
+    #[test]
+    fn a_click_without_a_call_is_missed_with_the_next_event_or_after_a_while() {
+        let mut clicks = Clicks::default();
+        let (down, up) = (click(What::Trigger, true, 1_000), click(What::Trigger, false, 1_080));
+        clicks.wait(down);
+        assert_eq!(clicks.before(999), [], "what happened earlier says nothing");
+        assert_eq!(clicks.before(1_000), [down], "a key at the same time comes behind it");
+        clicks.wait(down);
+        clicks.wait(up);
+        assert_eq!(clicks.answer(What::Trigger, false, 1_080), Answer { missed: vec![down], reported: true, late: false });
+        clicks.wait(down);
+        clicks.wait(up);
+        assert_eq!(clicks.all(), [down, up]);
+        // Another program's hook was slow: the calls come after all. They are the same clicks.
+        assert!(clicks.answer(What::Trigger, true, 1_000).late && clicks.answer(What::Trigger, false, 1_080).late);
+        assert!(!clicks.answer(What::Trigger, true, 1_200).late, "the next press is another one");
+        assert!(!clicks.answer(What::Click, true, 1_000).late, "and so is another button");
+    }
+
+    /// The thread was behind: both reports of a click wait, stamped alike, and then the calls come.
+    #[test]
+    fn a_press_and_its_release_at_the_same_time_keep_their_order() {
+        let mut clicks = Clicks::default();
+        clicks.wait(click(What::Trigger, true, 1_000));
+        clicks.wait(click(What::Trigger, false, 1_000));
+        for down in [true, false] {
+            assert_eq!(clicks.answer(What::Trigger, down, 1_000), Answer { missed: vec![], reported: true, late: false }, "{down}");
+        }
+        // Two presses, the first of which went past the hook: the call is for the one at its time.
+        let presses = [click(What::Trigger, true, 2_000), click(What::Trigger, true, 2_200)];
+        presses.into_iter().for_each(|press| clicks.wait(press));
+        assert_eq!(clicks.answer(What::Trigger, true, 2_200), Answer { missed: vec![presses[0]], reported: true, late: false });
+        // The clock starts again at zero.
+        clicks.wait(click(What::Click, true, u32::MAX - 2));
+        assert!(clicks.answer(What::Click, true, u32::MAX - 2).reported);
+        clicks.wait(click(What::Click, true, u32::MAX - 2));
+        assert_eq!(clicks.before(3).len(), 1);
     }
 
     /// Over the app's own window the keyboards are not registered, so no report comes for what the
