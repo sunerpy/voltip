@@ -339,53 +339,94 @@ fi
 echo "smoke-desktop-linux: the pill was dragged from $from_x,$from_y to $X,$Y and its place saved"
 grep -iE "dictation" "$data/app.log" | sed -E 's/\x1b\[[0-9;]*m//g' | tail -4
 # 设置 in a window of its own (docs/frontend.md §4), user request 2026-12-02: 「让设置框可以拖拽移动，
-# 不能再与主窗口一起移动。」 Ctrl+, in the main window opens it; a drag of its title row moves that
-# window and leaves the main window where it is; Esc closes it. (Before, the settings were a dialog
+# 不能再与主窗口一起移动。」 Ctrl+, in the main window opens it; a drag of its corner makes it smaller,
+# a drag of its title row moves it and leaves the main window where it is; Esc closes it, and it
+# opens again as it was left. (Before, the settings were a dialog
 # in the main window whose header dragged the main window along.) Without a window manager the
 # keyboard goes to the window under the pointer: the pointer goes over the main window's page, with
 # no click (a click there can land on one of the 手机 page's controls).
 eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$win")"
 main_x=$X main_y=$Y
-DISPLAY=$display xdotool mousemove --window "$win" $((WIDTH / 2)) $((HEIGHT / 2))
-DISPLAY=$display xdotool key ctrl+comma
+main_middle="$((WIDTH / 2)) $((HEIGHT / 2))"
 settings_name='^(设置|Settings) - Voltip$'
-if ! timeout 20 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "$2" || true) | wc -l)" != "0" ]; do sleep 0.2; done' _ "$display" "$settings_name"; then
-  echo "smoke-desktop-linux: Ctrl+, did not open the settings in a window of their own"
-  voltip_smoke_plain "$data/app.log" | grep -E 'settings window|ui_guard' | tail -6; exit 1
-fi
-settings=$(DISPLAY=$display xdotool search --onlyvisible --name "$settings_name" | head -1)
-eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$settings")"
-settings_x=$X settings_y=$Y
+# Opens the settings from the main window; sets settings, X, Y, WIDTH and HEIGHT to the new window's.
+open_settings() {
+  # shellcheck disable=SC2086  # two numbers
+  DISPLAY=$display xdotool mousemove --window "$win" $main_middle
+  DISPLAY=$display xdotool key ctrl+comma
+  if ! timeout 20 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --onlyvisible --name "$2" || true) | wc -l)" != "0" ]; do sleep 0.2; done' _ "$display" "$settings_name"; then
+    echo "smoke-desktop-linux: Ctrl+, did not open the settings in a window of their own"
+    voltip_smoke_plain "$data/app.log" | grep -E 'settings window|ui_guard' | tail -6; exit 1
+  fi
+  settings=$(DISPLAY=$display xdotool search --onlyvisible --name "$settings_name" | head -1)
+  eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$settings")"
+}
+close_settings() {
+  DISPLAY=$display xdotool key Escape
+  if ! timeout 10 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --name "$2" || true) | wc -l)" = "0" ]; do sleep 0.2; done' _ "$display" "$settings_name"; then
+    echo "smoke-desktop-linux: Esc did not close the settings window"; exit 1
+  fi
+}
+# Presses at <x> <y>, moves by <dx> <dy> at a hand's pace, about two frames between moves, and
+# releases. <pause> between the press and the move: the system's move or resize of the window begins
+# once the press has gone through the page and the shell; without it the window trailed the pointer.
+drag() { # <x> <y> <dx> <dy> <pause>
+  local step
+  DISPLAY=$display xdotool mousemove "$1" "$2"
+  sleep 0.3
+  DISPLAY=$display xdotool mousedown 1
+  sleep "$5"
+  for step in 1 2 3 4 5 6 7 8 9 10; do
+    DISPLAY=$display xdotool mousemove "$(($1 + $3 * step / 10))" "$(($2 + $4 * step / 10))"
+    sleep 0.03
+  done
+  DISPLAY=$display xdotool mouseup 1
+}
+# Until the settings window meets <condition> (on X, Y, WIDTH, HEIGHT), at most three seconds.
+settings_are() { # <condition>
+  local _
+  for _ in $(seq 30); do
+    eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$settings")"
+    if (($1)); then return 0; fi
+    sleep 0.1
+  done
+  return 1
+}
+open_settings
+settings_x=$X settings_y=$Y settings_width=$WIDTH settings_height=$HEIGHT
 echo "smoke-desktop-linux: the settings window is up at $settings_x,$settings_y (${WIDTH}x$HEIGHT); the main window is at $main_x,$main_y"
-# The title row: 设置 at the top of the groups' column (16 px in, 12 px down, 14 px text).
-grip_x=$((settings_x + 60)) grip_y=$((settings_y + 20))
-DISPLAY=$display xdotool mousemove "$grip_x" "$grip_y" mousedown 1
-# A hand's pause between the press and the move: the system's move of the window begins once the
-# press has gone through the page and the shell (2026-12-02 here: without it the window trailed
-# the pointer by the first 45 px).
-sleep 0.3
-# Right and down: the window opens centred over the main window, near the screen's top-left here.
-for step in 1 2 3 4 5 6 7 8 9 10; do
-  DISPLAY=$display xdotool mousemove "$((grip_x + 15 * step))" "$((grip_y + 8 * step))"
-  # A hand's pace, as for the pill above.
-  sleep 0.03
+# Smaller by its bottom right corner, then moved by its title row: 设置 at the top of the groups'
+# column (16 px in, 12 px down, 14 px text), right and down, because the window opens near the
+# screen's top-left here. A busy machine takes the press late: again with a longer pause then.
+for pause in 0.3 1 2; do
+  drag $((X + WIDTH - 3)) $((Y + HEIGHT - 3)) -200 -100 "$pause"
+  if settings_are "WIDTH <= settings_width - 100 && HEIGHT <= settings_height - 50"; then break; fi
 done
-DISPLAY=$display xdotool mouseup 1
-settings_moved=$(timeout 5 sh -c 'until eval "$(DISPLAY=$1 xdotool getwindowgeometry --shell "$2")" && [ "$X" -ge $(($3 + 75)) ] && [ "$Y" -ge $(($4 + 40)) ]; do sleep 0.1; done; echo yes' _ "$display" "$settings" "$settings_x" "$settings_y" || true)
-eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$settings")"
+if [ "$WIDTH" -gt $((settings_width - 100)) ] || [ "$HEIGHT" -gt $((settings_height - 50)) ]; then
+  echo "smoke-desktop-linux: the settings window is ${WIDTH}x$HEIGHT after its corner was dragged; it was ${settings_width}x$settings_height"; exit 1
+fi
+for pause in 0.3 1 2; do
+  drag $((X + 60)) $((Y + 20)) 150 80 "$pause"
+  if settings_are "X >= settings_x + 75 && Y >= settings_y + 40"; then break; fi
+done
 settings_to="$X,$Y"
-eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$win")"
-if [ "$settings_moved" != "yes" ]; then
+if [ "$X" -lt $((settings_x + 75)) ] || [ "$Y" -lt $((settings_y + 40)) ]; then
   echo "smoke-desktop-linux: the dragged settings window is at $settings_to; it was at $settings_x,$settings_y"; exit 1
 fi
+settings_left="${WIDTH}x$HEIGHT at $settings_to"
+eval "$(DISPLAY=$display xdotool getwindowgeometry --shell "$win")"
 if [ "$X" != "$main_x" ] || [ "$Y" != "$main_y" ]; then
   echo "smoke-desktop-linux: dragging the settings window moved the main window from $main_x,$main_y to $X,$Y"; exit 1
 fi
-DISPLAY=$display xdotool key Escape
-if ! timeout 10 sh -c 'until [ "$( (DISPLAY=$1 xdotool search --name "$2" || true) | wc -l)" = "0" ]; do sleep 0.2; done' _ "$display" "$settings_name"; then
-  echo "smoke-desktop-linux: Esc did not close the settings window"; exit 1
+# It opens again where and as large as the user left it (docs/frontend.md §4).
+close_settings
+open_settings
+if [ "${WIDTH}x$HEIGHT at $X,$Y" != "$settings_left" ]; then
+  echo "smoke-desktop-linux: the settings window opened again ${WIDTH}x$HEIGHT at $X,$Y; the user had left it $settings_left"; exit 1
 fi
+close_settings
 echo "smoke-desktop-linux: the settings window was dragged from $settings_x,$settings_y to $settings_to, the main window stayed at $main_x,$main_y, and Esc closed it"
+echo "smoke-desktop-linux: made smaller by its corner, it opened again as the user had left it, $settings_left"
 if ! kill -0 "$app_pid" 2>/dev/null; then
   echo "smoke-desktop-linux: app exited early"; cat "$data/app.log"; exit 1
 fi

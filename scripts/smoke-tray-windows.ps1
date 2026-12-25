@@ -14,7 +14,8 @@
     3. a right click opens the native menu with exactly the build's entries in the UI's language
        (tray-menu.png);
     4. Open shows the main window; Settings shows it with the Settings dialog open (found in the
-       webview's accessibility tree, settings.png); Check for Updates asks the update source and
+       webview's accessibility tree, settings.png), and a settings window the user has moved and
+       resized opens again where and as large as it was; Check for Updates asks the update source and
        gets an answer (update.png); Send Feedback shows it with the Feedback dialog open
        (feedback.png); the AI Polish submenu lists its switch and every preset with
        the ones in use checked, choosing a preset or the switch reaches the core and the menu is
@@ -124,7 +125,7 @@ public static class VoltipTray {
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
   public const uint WM_CLOSE = 0x0010;
-  const uint LEFTDOWN = 0x0002, LEFTUP = 0x0004, RIGHTDOWN = 0x0008, RIGHTUP = 0x0010;
+  const uint MOVED = 0x0001, LEFTDOWN = 0x0002, LEFTUP = 0x0004, RIGHTDOWN = 0x0008, RIGHTUP = 0x0010;
   // The top-level window of `pid` titled exactly `title`, visible or not; IntPtr.Zero when none.
   public static IntPtr Find(uint pid, string title) {
     IntPtr found = IntPtr.Zero;
@@ -146,6 +147,26 @@ public static class VoltipTray {
     mouse_event(right ? RIGHTDOWN : LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
     System.Threading.Thread.Sleep(60);
     mouse_event(right ? RIGHTUP : LEFTUP, 0, 0, 0, UIntPtr.Zero);
+  }
+  // Press at one point, move to the other at a hand's pace, release.
+  public static void Drag(int x, int y, int toX, int toY) {
+    SetCursorPos(x, y);
+    System.Threading.Thread.Sleep(300);
+    mouse_event(LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(300);
+    for (int step = 1; step <= 10; step++) {
+      SetCursorPos(x + (toX - x) * step / 10, y + (toY - y) * step / 10);
+      // The move the system's own drag loop follows.
+      mouse_event(MOVED, 0, 0, 0, UIntPtr.Zero);
+      System.Threading.Thread.Sleep(40);
+    }
+    mouse_event(LEFTUP, 0, 0, 0, UIntPtr.Zero);
+  }
+  // Left, top, width, height.
+  public static int[] Frame(IntPtr hwnd) {
+    RECT r;
+    GetWindowRect(hwnd, out r);
+    return new[] { r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top };
   }
   // Two left presses 100 ms apart, well inside the double-click time.
   public static void DoubleClick(int x, int y) {
@@ -375,6 +396,44 @@ try {
   } $StepTimeoutSec "the '$title' dialog in the webview"
   (Save-Shot $window 'settings.png').Dispose()
   Note "Settings: window shown with the '$($dialog.Current.Name)' dialog"
+
+  # The settings window opens again as the user left it (docs/frontend.md, section 4): made smaller
+  # by its corner, moved by its title row, closed and opened. A release from before that says
+  # nothing of the window's place in its log.
+  if ($NoUpdater -or (Log-Text) -match 'settings window place') {
+    $settingsTitle = "$title - Voltip"
+    $settings = Wait-For {
+      $h = [VoltipTray]::Find([uint32]$app.Id, $settingsTitle)
+      if ($h -ne [IntPtr]::Zero -and [VoltipTray]::IsWindowVisible($h)) { $h }
+    } $StepTimeoutSec 'the settings window'
+    $opened = [VoltipTray]::Frame($settings)
+    # The corner answers within a few pixels of the frame.
+    foreach ($inset in 3, 6, 9) {
+      $x, $y = ($opened[0] + $opened[2] - $inset), ($opened[1] + $opened[3] - $inset)
+      [VoltipTray]::Drag($x, $y, $x - 120, $y - 90)
+      Start-Sleep -Milliseconds 500
+      $sized = [VoltipTray]::Frame($settings)
+      if ($sized[2] -lt $opened[2] - 60 -and $sized[3] -lt $opened[3] - 40) { break }
+    }
+    if ($sized[2] -ge $opened[2] - 60 -or $sized[3] -ge $opened[3] - 40) { throw "smoke-tray-windows: dragging the settings window's corner left it at $($sized -join ','); it was at $($opened -join ',')" }
+    [VoltipTray]::Drag($sized[0] + 60, $sized[1] + 20, $sized[0] + 130, $sized[1] + 75)
+    Start-Sleep -Milliseconds 500
+    $left = [VoltipTray]::Frame($settings)
+    if ($left[0] -lt $sized[0] + 40 -or $left[1] -lt $sized[1] + 30) { throw "smoke-tray-windows: dragging the settings window's title row left it at $($left -join ','); it was at $($sized -join ',')" }
+    [void][VoltipTray]::PostMessageW($settings, [VoltipTray]::WM_CLOSE, [IntPtr]::Zero, [IntPtr]::Zero)
+    Wait-For { [VoltipTray]::Find([uint32]$app.Id, $settingsTitle) -eq [IntPtr]::Zero } $StepTimeoutSec 'the settings window to close' | Out-Null
+    $menu = Open-TrayMenu
+    Click-MenuItem $menu $settingsLabel
+    $again = Wait-For {
+      $h = [VoltipTray]::Find([uint32]$app.Id, $settingsTitle)
+      if ($h -ne [IntPtr]::Zero -and [VoltipTray]::IsWindowVisible($h)) { $h }
+    } $StepTimeoutSec 'the settings window again'
+    $back = [VoltipTray]::Frame($again)
+    if (($back -join ',') -ne ($left -join ',')) { throw "smoke-tray-windows: the settings window opened again at $($back -join ','); the user had left it at $($left -join ',')" }
+    Note "Settings: opened at $($opened -join ','), left at $($left -join ',') by the user, and opened there again"
+    [void][VoltipTray]::PostMessageW($again, [VoltipTray]::WM_CLOSE, [IntPtr]::Zero, [IntPtr]::Zero)
+    Wait-For { [VoltipTray]::Find([uint32]$app.Id, $settingsTitle) -eq [IntPtr]::Zero } $StepTimeoutSec 'the settings window to close' | Out-Null
+  }
   [void][VoltipTray]::PostMessageW($hwnd, [VoltipTray]::WM_CLOSE, [IntPtr]::Zero, [IntPtr]::Zero)
   Wait-For { -not [VoltipTray]::IsWindowVisible($hwnd) } $StepTimeoutSec 'the window to hide' | Out-Null
 

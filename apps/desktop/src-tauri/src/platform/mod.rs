@@ -310,12 +310,16 @@ pub fn before_run<R: Runtime>(app: &mut tauri::App<R>, start_hidden: bool) {
     }
 }
 
-/// The event-loop callback. On the way out the main window's size is kept (`main_window`). macOS
-/// `Reopen` (Dock click / `open -a Voltip` while running): show the main window (it may be hidden or
-/// on another Space) and put the tray back if it went missing; other hosts never emit it.
+/// The event-loop callback. On the way out the main window's size is kept (`main_window`), and the
+/// size and place of an open settings window (`settings_place`). macOS `Reopen` (Dock click /
+/// `open -a Voltip` while running): show the main window (it may be hidden or on another Space) and
+/// put the tray back if it went missing; other hosts never emit it.
 pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
     match event {
-        tauri::RunEvent::ExitRequested { .. } => crate::main_window::keep(app),
+        tauri::RunEvent::ExitRequested { .. } => {
+            crate::main_window::keep(app);
+            crate::settings_place::keep(app);
+        }
         // The process ends right after this event, on Windows and macOS inside Tauri.
         tauri::RunEvent::Exit => {
             tracing::info!("voltip ends");

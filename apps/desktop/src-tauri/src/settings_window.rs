@@ -7,19 +7,20 @@
 //! when that is minimised, but moves on its own; on Linux it is transient for the main window. On
 //! macOS 设置 stays the dialog this round, as the pill's drag does (docs/dictation.md §38).
 //!
-//! The window is made hidden, centred over the main window on that window's screen, and shown once
-//! its page has painted its state (`settings_window_ready`), or after [`SHOW_AFTER`] if the page
-//! never says so; the page says so only once it listens for [`SECTION_EVENT`]. Asked again while it
-//! is open, it is brought forward and told to show the group asked for ([`SECTION_EVENT`]). Asked
-//! while its page has not painted, it stays hidden (unless the fallback has shown it) and the group
-//! is kept: `settings_window_ready` answers it. One open at a time makes a window
-//! ([`SettingsWindowSlot`]). When the window goes, the shell drops the level meters its page
-//! started and ends a chord recording it started (`window_gone` in lib.rs).
+//! The window is made hidden, where the user last left it, or over the main window until they have
+//! moved or resized it (`settings_place.rs`). It is shown once its page has painted its state
+//! (`settings_window_ready`), or after [`SHOW_AFTER`] if the page never says so; the page says so
+//! only once it listens for [`SECTION_EVENT`]. Asked again while it is open, it is brought forward
+//! and told to show the group asked for ([`SECTION_EVENT`]). Asked while its page has not painted,
+//! it stays hidden (unless the fallback has shown it) and the group is kept: `settings_window_ready`
+//! answers it. One open at a time makes a window ([`SettingsWindowSlot`]). When the window goes, the
+//! shell drops the level meters its page started and ends a chord recording it started
+//! (`window_gone` in lib.rs).
 
 use std::time::Duration;
 
 use serde_json::json;
-use tauri::{AppHandle, Emitter as _, Manager as _, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter as _, Manager as _, PhysicalSize, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::pill_drag::{Rect, clamp_origin};
 
@@ -82,7 +83,7 @@ pub fn main_path(path: &str) -> Result<&str, String> {
     }
 }
 
-fn pixels(logical: f64, scale: f64, room: u32, margin: f64) -> u32 {
+pub(crate) fn pixels(logical: f64, scale: f64, room: u32, margin: f64) -> u32 {
     let room = (f64::from(room) - 2.0 * margin * scale).max(0.0);
     // Window sizes are far inside u32; the clamp keeps the conversion defined.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -127,30 +128,6 @@ pub fn size_request(to: Rect, scale: f64) -> tauri::Size {
         tauri::LogicalSize::new(f64::from(to.width) / scale, f64::from(to.height) / scale).into()
     } else {
         PhysicalSize::new(to.width, to.height).into()
-    }
-}
-
-/// Size and place `window` over `main` on its screen. Nothing where no screen is known (the mock
-/// runtime): the builder's size stands. On Wayland the system places the window and ignores the
-/// position; the size still applies.
-fn place<R: Runtime>(window: &WebviewWindow<R>, main: Option<&WebviewWindow<R>>) {
-    let over = main.filter(|m| m.is_visible().unwrap_or(false) && !m.is_minimized().unwrap_or(false)).and_then(|m| {
-        let at = m.outer_position().ok()?;
-        let size = m.outer_size().ok()?;
-        Some(Rect { x: at.x, y: at.y, width: size.width, height: size.height })
-    });
-    let monitor = main.and_then(|m| m.current_monitor().ok().flatten()).or_else(|| window.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else { return };
-    let work = monitor.work_area();
-    let area = Rect { x: work.position.x, y: work.position.y, width: work.size.width, height: work.size.height };
-    let to = placement(over, area, monitor.scale_factor());
-    // Position first: a move to a screen of another scale makes the system resize the window to
-    // that scale, and the size set after it is the one that stays.
-    if let Err(e) = window.set_position(PhysicalPosition::new(to.x, to.y)) {
-        tracing::warn!(error = %e, "settings window position failed");
-    }
-    if let Err(e) = window.set_size(size_request(to, monitor.scale_factor())) {
-        tracing::warn!(error = %e, "settings window size failed");
     }
 }
 
@@ -324,7 +301,7 @@ impl<R: Runtime> Host for AppHost<'_, R> {
             None => make(),
         };
         let window = builder.build().map_err(|e| format!("settings_window_open: {e}"))?;
-        place(&window, main.as_ref());
+        crate::settings_place::put(self.app, &window, main.as_ref());
         Ok(window)
     }
 

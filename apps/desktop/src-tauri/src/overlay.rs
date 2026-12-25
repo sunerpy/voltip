@@ -886,7 +886,7 @@ fn spot<R: Runtime>(app: &AppHandle<R>, place: &PillPlace) -> Option<Spot> {
     let prefers = Grows::of(place.placement);
     let on = |screen: &Screen, (x, y): (i32, i32)| {
         let (width, height) = pill_size_at(screen.scale);
-        let area = shell_places_the_pill().then_some(screen.work_area);
+        let area = shell_places_windows().then_some(screen.work_area);
         Spot { base: Rect { x, y, width, height }, area, scale: screen.scale, prefers }
     };
     let position = match app.try_state::<OverlaySlot>() {
@@ -1132,8 +1132,8 @@ fn session_can_place_the_pill() -> (bool, &'static str) {
     here
 }
 
-/// Whether the shell decides where the pill's window is: a Wayland compositor places it itself.
-fn shell_places_the_pill() -> bool {
+/// Whether the shell decides where its windows are: a Wayland compositor places them itself.
+pub(crate) fn shell_places_windows() -> bool {
     movable_here() != (false, "wayland")
 }
 

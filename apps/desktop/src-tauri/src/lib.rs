@@ -43,6 +43,7 @@ pub mod pill_drag;
 pub mod pill_extent;
 pub mod platform;
 pub mod restart;
+pub mod settings_place;
 pub mod settings_window;
 pub mod solo_key;
 pub mod ui_guard;
@@ -1999,6 +2000,7 @@ pub fn window_gone<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) {
 /// destroyed takes along what its page started ([`window_gone`]).
 pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
     main_window::on_window_event(window, event);
+    settings_place::on_window_event(window, event);
     platform::on_window_event(window, event);
     if matches!(event, tauri::WindowEvent::Destroyed) {
         window_gone(window.app_handle(), window.label());
@@ -2150,6 +2152,7 @@ pub fn attach_bridge<R: Runtime>(
     app.manage(hub);
     app.manage(overlay::OverlaySlot::default());
     app.manage(settings_window::SettingsWindowSlot::default());
+    app.manage(settings_place::SettingsPlace::new(&data_dir));
     app.manage(overlay::PillStacking::default());
     app.manage(feedback::Attachments::default());
     app.manage(paste_probe);

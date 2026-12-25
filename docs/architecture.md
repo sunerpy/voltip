@@ -65,6 +65,7 @@ apps/server              无头服务端 voltip-server（Linux x64 tar.gz）：�
 | Trusted devices | `app_data_dir/trusted-devices.json`（只含公钥指纹、名称、平台、last_seen、connection_type） |
 | Settings | `app_data_dir/settings.json`（主题、relay url、热键等） |
 | 主窗口的大小 | `app_data_dir/window.json`（逻辑像素，用户调整过才有；不进备份和手机同步，`docs/frontend.md` §4） |
+| 设置窗口的大小和位置（Windows、Linux） | `app_data_dir/settings-window.json`（用户移动或调整过才有；不进备份和手机同步，`docs/frontend.md` §4） |
 | 手动代理的密码 | 平台安全存储的 `network-proxy-password` 条目，与服务商密钥相同；`settings.json` 只有方式、地址、用户名和不使用代理的地址（`docs/dictation.md` §24.3） |
 | Home Assistant 的长期访问令牌 | 平台安全存储的 `home-assistant-token` 条目（`HOME_TOKEN_ENTRY`），启动时读一次；不进 `settings.json`、`UserSecrets`、日志、备份和手机同步（`docs/dictation.md` §36.4） |
 | Home Assistant 的地址、管线与家居快捷键 | `app_data_dir/settings.json` 的 `home`（`url`、`pipeline`，没有设置时为 `{}`）与 `home_hotkey`（没有设置时不写出，§36.9） |

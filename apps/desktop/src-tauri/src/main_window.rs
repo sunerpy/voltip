@@ -14,6 +14,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter as _, Manager as _, PhysicalPosition, Runtime, WebviewWindow};
 use voltip_platform::main_window as steps;
@@ -39,37 +40,48 @@ pub struct Size {
 }
 
 impl Size {
-    fn near(self, other: Self) -> bool {
+    pub(crate) fn near(self, other: Self) -> bool {
         (self.width - other.width).abs() < SAME && (self.height - other.height).abs() < SAME
     }
 
-    fn sound(self) -> bool {
+    pub(crate) fn sound(self) -> bool {
         [self.width, self.height].iter().all(|side| side.is_finite() && *side >= 1.0 && *side <= SIDE_MAX)
     }
 }
 
 /// The size kept in `file`; none when there is no such file or it does not hold a size.
 pub fn read(file: &Path) -> Option<Size> {
-    let bytes = std::fs::read(file).ok()?;
-    match serde_json::from_slice::<Size>(&bytes) {
-        Ok(size) if size.sound() => Some(size),
-        Ok(size) => {
+    read_kept::<Size>(file).filter(|size| {
+        if !size.sound() {
             tracing::warn!(?size, "the kept window size is not one; opening at the default size");
-            None
         }
+        size.sound()
+    })
+}
+
+/// Keep `size` in `file`, through a temporary file renamed into place.
+pub fn write(file: &Path, size: Size) -> std::io::Result<()> {
+    write_kept(file, &size)
+}
+
+/// What a window's file holds; none when there is no such file or it holds something else.
+pub(crate) fn read_kept<T: DeserializeOwned>(file: &Path) -> Option<T> {
+    let bytes = std::fs::read(file).ok()?;
+    match serde_json::from_slice(&bytes) {
+        Ok(kept) => Some(kept),
         Err(e) => {
-            tracing::warn!(error = %e, "the kept window size is unreadable; opening at the default size");
+            tracing::warn!(error = %e, ?file, "what was kept of a window is unreadable; opening it as if nothing was");
             None
         }
     }
 }
 
-/// Keep `size` in `file`, through a temporary file renamed into place.
-pub fn write(file: &Path, size: Size) -> std::io::Result<()> {
+/// Write what is kept of a window to its file, through a temporary file renamed into place.
+pub(crate) fn write_kept<T: Serialize>(file: &Path, kept: &T) -> std::io::Result<()> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    let bytes = serde_json::to_vec(&size).map_err(std::io::Error::other)?;
+    let bytes = serde_json::to_vec(kept).map_err(std::io::Error::other)?;
     let tmp = file.with_extension("json.tmp");
     let written = std::fs::File::create(&tmp).and_then(|mut out| out.write_all(&bytes));
     if let Err(e) = written.and_then(|()| std::fs::rename(&tmp, file)) {
@@ -124,8 +136,8 @@ pub struct MainWindowSize {
     sizes: parking_lot::Mutex<Sizes>,
 }
 
-/// The window's own size, unless it is maximized, in full screen, minimized or outside the screens.
-fn own_size<R: Runtime>(window: &WebviewWindow<R>) -> Option<Size> {
+/// `window`'s own size, unless it is maximized, in full screen, minimized or outside the screens.
+pub(crate) fn own_size<R: Runtime>(window: &WebviewWindow<R>) -> Option<Size> {
     if window.is_maximized().ok()? || window.is_fullscreen().ok()? || window.is_minimized().ok()? || !on_screen(window) {
         return None;
     }
