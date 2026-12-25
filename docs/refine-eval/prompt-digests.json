@@ -1,6 +1,6 @@
 {
  "command": "make refine-eval",
- "evaluated_at": "2026-12-25",
+ "evaluated_at": "2026-12-26",
  "judge": "us.anthropic.claude-opus-5-5",
  "models": [
   "openai.gpt-oss-120b-1:0",
@@ -14,14 +14,14 @@
   "preset:formal": "573f523c5211c4d83a2028acdf8c2015b381bacd9ca229b17bb1d883b27509d3",
   "preset:notes": "dbe4f1e7ad876f471bccc9bf76265ccd3c41ed14152326ae0c7283e4a0d75669",
   "preset:prompt": "1e637fae90eb6c96853baa8b6ccdaea7ebdf16881b60dbe90872dd5fc2818708",
-  "preset:proofread": "12229bc9835792984312f3720f561dcc1b126f39741973f9ae4166ed6327c0ac",
+  "preset:proofread": "543ae020ef0543616cb74f817cd0dbdd136f950e07b296cf14ae02f51d1017ca",
   "preset:punctuation": "24122ac7511b84153c849c091f1ed947fead9ec53404258b0666ca948720cddf",
   "preset:translate": "55e2a9d108393167aa222bf9637457b076ab2223b0082eb4897f9800e4e1ccfb",
-  "scene:academic": "e598ab523451ec6965f650c093a20937855b52591136c644538593cd732b8271",
-  "scene:coding": "67400f3fab6d98edb0b51a3b37ff222ed5bc6535397303b83229c4db42256607",
-  "scene:finance": "98f4e96c9db0c2be30ea934cebc846665573fc731c45709eb1476d3f70d86bea",
-  "scene:legal": "769f8803770629dc67298c4fce33accf2c64e6520c008abbdc6de8b3303267b7",
-  "scene:medical": "342afdcf777dc31f40c7a261a7a331cab7c6691e7cac5edf839d7c3c90b94ffa",
+  "scene:academic": "998b8d4bc70bd32f6cbc06eba8e625cebfb1b6a2d4c73ca2bbcf3ff199248bfa",
+  "scene:coding": "ed5b2cf3078fcca9c6dc78d7654470b88b1d76881c17f7e55ec9c7cd63ab1924",
+  "scene:finance": "88686bdeea3d22a3d124d851bc8b80556bfd83da7dc51dcbde4909f2c6d4561e",
+  "scene:legal": "6da307d5bfbf3d2d563690c3cfad1484a1056318dd3492f668b282311993446f",
+  "scene:medical": "a7e25b90e64d598ef6bc2013414d4ed6ec82541eda1e9222f312261dc6f14870",
   "scene:office": "dc5f68739599546539bd7848a8d1b1bdb85e0bc15dc742dd436bc38ffd881a43"
  }
 }
