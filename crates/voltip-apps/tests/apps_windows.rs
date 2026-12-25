@@ -40,6 +40,29 @@ fn windows_folder(path: &str) -> PathBuf {
     Path::new(&std::env::var_os("SystemRoot").expect("SystemRoot")).join(path)
 }
 
+/// Windows PowerShell, which every Windows has too.
+fn powershell() -> PathBuf {
+    windows_folder(r"System32\WindowsPowerShell\v1.0\powershell.exe")
+}
+
+/// What the Start menu calls the entries that start `file` as it is, asked of the shell by a script.
+fn start_menu_calls(file: &Path) -> Vec<String> {
+    let list = format!(
+        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; (New-Object -ComObject Shell.Application).NameSpace('shell:AppsFolder').Items() | \
+         Where-Object {{ $_.ExtendedProperty('System.Link.TargetParsingPath') -eq '{}' -and -not $_.ExtendedProperty('System.Link.Arguments') }} | \
+         ForEach-Object {{ $_.Name }} | Sort-Object -Unique",
+        file.display()
+    );
+    let listed = Command::new(powershell()).args(["-NoProfile", "-NonInteractive", "-Command", &list]).creation_flags(CREATE_NO_WINDOW.0).output().unwrap();
+    assert!(listed.status.success(), "{}", String::from_utf8_lossy(&listed.stderr));
+    String::from_utf8(listed.stdout)
+        .unwrap()
+        .lines()
+        .map(|name| name.trim_start_matches('\u{feff}').trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
 /// Programs every Windows has: Notepad and Explorer are in the Start menu, Edge there and in the
 /// App Paths.
 fn known() -> Vec<PathBuf> {
@@ -123,8 +146,7 @@ fn programs_have_the_names_of_the_start_menu() {
     println!("the Start menu's list: {:?}", start.elapsed());
     let system = |file: &str| windows_folder("System32").join(file);
     let edge = known().pop().unwrap();
-    let [notepad, explorer, desktop, shell] =
-        [system("notepad.exe"), windows_folder("explorer.exe"), system("mstsc.exe"), system(r"WindowsPowerShell\v1.0\powershell.exe")];
+    let [notepad, explorer, desktop, shell] = [system("notepad.exe"), windows_folder("explorer.exe"), system("mstsc.exe"), powershell()];
     let hosts = [system("cmd.exe"), windows_folder(r"SysWOW64\cmd.exe"), system("rundll32.exe")];
     for file in [&notepad, &explorer, &edge, &desktop, &shell].into_iter().chain(&hosts).chain(&others()) {
         let own = from_exe_path(file.to_str().unwrap()).unwrap();
@@ -139,9 +161,14 @@ fn programs_have_the_names_of_the_start_menu() {
     let check = |file: &Path, interface: Option<&str>, want: &str| {
         assert_eq!(name(file, interface).as_deref(), Some(want), "{} for {interface:?} on {language:#06x}", file.display());
     };
+    // Its entry is not called the same everywhere: "Windows PowerShell 5.1" on GitHub's image of 2026-12-13.
+    let listed = start_menu_calls(&shell);
+    println!("the Start menu calls it {listed:?}");
+    let shell_name = if let [name] = &listed[..] { name } else { "Windows PowerShell" };
+    assert!(shell_name.starts_with("Windows PowerShell"), "{listed:?}");
     for interface in [None, Some("zh-CN"), Some("en")] {
         check(&edge, interface, "Microsoft Edge");
-        check(&shell, interface, "Windows PowerShell");
+        check(&shell, interface, shell_name);
     }
     check(&notepad, Some("en"), "Notepad");
     check(&desktop, Some("en"), "Remote Desktop Connection");
@@ -220,7 +247,7 @@ impl HiddenWindow {
         let script = "Add-Type -AssemblyName System.Windows.Forms; $w = New-Object System.Windows.Forms.NativeWindow; \
                       $w.CreateHandle((New-Object System.Windows.Forms.CreateParams)); [Console]::Out.WriteLine($w.Handle.ToInt64()); \
                       $null = [Console]::In.ReadLine(); $w.DestroyHandle()";
-        let mut process = Command::new(windows_folder(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+        let mut process = Command::new(powershell())
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
