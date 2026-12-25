@@ -400,19 +400,33 @@ export function OnboardingHotkey({ recorder }: { recorder: Shortcut }) {
                   data-mode={mode}
                   className="flex items-center gap-3 border-b border-line px-3.5 py-2.5 last:border-b-0">
                   <FunctionIcon kind={mode} size={34} />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-body font-semibold text-fg">
-                      {t(`home.modes.${mode}.name`)}
-                    </span>
-                    <span className="text-aux leading-normal text-fg-muted">{uses[mode]}</span>
-                  </span>
-                  {caps === undefined ? (
-                    <span className="shrink-0 text-aux text-fg-subtle">
-                      {t("home.modes.noKey")}
-                    </span>
-                  ) : (
-                    <KeyCaps caps={caps} size="sm" tone={mode} />
-                  )}
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex items-center gap-3">
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-body font-semibold text-fg">
+                          {t(`home.modes.${mode}.name`)}
+                        </span>
+                        <span className="text-aux leading-normal text-fg-muted">{uses[mode]}</span>
+                      </span>
+                      {caps === undefined ? (
+                        <span className="shrink-0 text-aux text-fg-subtle">
+                          {t("home.modes.noKey")}
+                        </span>
+                      ) : (
+                        <KeyCaps caps={caps} size="sm" tone={mode} />
+                      )}
+                    </div>
+                    {mode === "translate" && keys.translateSelection !== undefined && (
+                      <div
+                        className="flex items-center gap-3"
+                        data-testid="onboarding-use-selection">
+                        <span className="min-w-0 flex-1 text-aux leading-normal text-fg-muted">
+                          {t("onboarding.hotkey.useSelection")}
+                        </span>
+                        <KeyCaps caps={keys.translateSelection} size="sm" tone={mode} />
+                      </div>
+                    )}
+                  </div>
                 </li>
               );
             })}

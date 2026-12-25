@@ -36,7 +36,7 @@ Voltip is the same app on every desktop system. This page lists what differs bet
 
 - **Packages**: `.deb` and AppImage, for x64. They are built on Ubuntu 22.04 and need glibc 2.34 or newer.
 - **Sessions**: X11 and Wayland. Closing the window quits Voltip, because there is no tray icon on Linux.
-- **Translate and the assistant** have shortcuts of their own, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd> and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd> on X11; a second key pressed while the dictation key is held is not available. See [Three ways to speak](/dictation/shortcuts#three-ways-to-speak).
+- **Translate, Translate selection and the assistant** have shortcuts of their own, on X11 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd>, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>U</kbd> and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd>; a second key pressed while the dictation key is held is not available. See [Three ways to speak](/dictation/shortcuts#three-ways-to-speak).
 - **GPU**: Vulkan, with a driver that supports it (`libvulkan1`).
 - **System audio** is recorded from the default output's monitor through PulseAudio; PipeWire's PulseAudio service (`pipewire-pulse`) works too. Without a sound server the option is dimmed. The microphone is recorded as before, whatever the sound server.
 
@@ -74,7 +74,7 @@ If GNOME does not answer or reports an error, the text stays on the clipboard to
 
 A Wayland session without X11 support places some limits on all apps:
 
-- No global shortcut and no single-key trigger. Bind system shortcuts to `voltip-desktop --toggle`, `--translate-toggle`, `--ask-toggle`, `--edit-toggle` and `--cancel` instead; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
+- No global shortcut and no single-key trigger. Bind system shortcuts to `voltip-desktop --toggle`, `--translate-toggle`, `--translate-selection`, `--ask-toggle`, `--edit-toggle` and `--cancel` instead; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
 - Esc does not cancel; use the `--cancel` shortcut.
 - The app in front cannot be detected, so [scenes](/recognition/scenes) do not apply.
 - The overlay cannot be dragged, and the desktop decides where it appears.

@@ -174,7 +174,7 @@ describe("记录 › a computer's copy", () => {
     await renderApp({ mock: { mirrors: [mirror([question])] } });
     const page = within(await openEntry());
     expect(page.getByText("AI 助手")).toBeOnTheScreen();
-    expect(page.getByText("已显示回答")).toBeOnTheScreen();
+    expect(page.getByText("已显示结果")).toBeOnTheScreen();
     await fireEvent.press(page.getByText("问题"));
     expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("几点开会");
     await fireEvent.press(page.getByText("回答"));
@@ -196,6 +196,30 @@ describe("记录 › a computer's copy", () => {
     expect(page.getByText("English · en")).toBeOnTheScreen();
     await fireEvent.press(page.getByText("识别的原文"));
     expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("十点开会");
+  });
+
+  it("the computer's translation of selected text shows both texts and nothing about a recording", async () => {
+    const selected = entry(1, {
+      kind: "translate_selection",
+      refined: true,
+      raw_text: "Ship it on Friday.",
+      text: "周五发布。",
+      asr_model: "",
+      duration_ms: 0,
+      asr_ms: 0,
+      output_language: "zh",
+      outcome: { kind: "answered" },
+    });
+    await renderApp({ mock: { mirrors: [mirror([selected])] } });
+    const page = within(await openEntry());
+    expect(page.getByText("翻译选中文字")).toBeOnTheScreen();
+    expect(page.getByText("已显示结果")).toBeOnTheScreen();
+    expect(page.queryByText("识别模型")).toBeNull();
+    expect(page.queryByText("时长")).toBeNull();
+    await fireEvent.press(page.getByText("选中的原文"));
+    expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("Ship it on Friday.");
+    await fireEvent.press(page.getByText("译文（中文）"));
+    expect(page.getByTestId("phone-mirror-entry-text")).toHaveTextContent("周五发布。");
   });
 
   it("regression: the computer's translations and questions are named in the list and have their filters, this phone's own have not", async () => {

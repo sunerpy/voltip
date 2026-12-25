@@ -69,7 +69,7 @@ use super::ports::{
     FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, GateCancel, InjectNote, Injection, Injector, InsertCheck, InsertGate, InsertSession, Inserted,
     LevelFrame, LivePcm, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MIN_RECORDING, PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ, PcmStream, Receipt, Recording,
     RefineContext, RefineHints, Refined, Refiner, Segment, Segmenter, SegmenterFactory, SelectionTiming, ServiceProbe, Settled, StreamEvent, StreamFinal,
-    StreamingSession, StreamingTranscriber, SwitchReason, Transcriber, Transcript, UnconfirmedWhy, Via, done_dwell, max_recording,
+    StreamingSession, StreamingTranscriber, SwitchReason, Transcriber, Transcript, TranslateInto, Translated, UnconfirmedWhy, Via, done_dwell, max_recording,
 };
 use super::redecode::RedecodeStreaming;
 use super::tee;
@@ -474,19 +474,50 @@ pub struct PipelineOutcome {
     pub edit: Option<Box<EditRecord>>,
 }
 
+impl PipelineOutcome {
+    /// The outcome of a take nobody spoke for (docs/dictation.md §39.11): `source`, translated into
+    /// `text`. Nothing was recognised.
+    fn unspoken(source: String, text: String, delivered: Delivered) -> Self {
+        Self {
+            raw_text: source,
+            text,
+            refined: true,
+            asr_ms: 0,
+            asr_model: None,
+            asr_note: None,
+            asr_provider: None,
+            asr_fallback: None,
+            asr_glossary_sent: None,
+            refine_ms: None,
+            refine_error: None,
+            refine_failure: None,
+            refine_model: None,
+            refine_provider: None,
+            refine_fallback: None,
+            vocabulary: VocabularyHits::default(),
+            delivered,
+            check: None,
+            edit: None,
+        }
+    }
+}
+
 /// What became of a pipeline's text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Delivered {
     /// It went to the injector, or was kept from it: the injection outcome.
     Sent(Result<Injection, DictationError>),
-    /// A question's answer (docs/dictation.md §39.3): shown, neither typed nor copied.
+    /// A question's answer (docs/dictation.md §39.3) or a selection's translation (§39.11): shown,
+    /// neither typed nor copied.
     Shown {
-        /// The question as it was asked (the dictionary's corrections applied).
+        /// The question as it was asked (the dictionary's corrections applied); the selected text.
         question: String,
         /// The answer stopped at the model's output limit.
         truncated: bool,
-        /// It is the selected text rewritten, for the user to put in its place.
+        /// It is the selected text rewritten or translated, for the user to put in its place.
         replacement: bool,
+        /// The language the selection was translated into.
+        language: Option<String>,
     },
 }
 
@@ -821,6 +852,9 @@ pub const EDIT_NEEDS_REFINE: &str = concat!("语音编辑需要 AI 服务，目�
 
 /// The message of a translation refused for want of an LLM (docs/dictation.md §39.2).
 pub const TRANSLATE_NEEDS_AI: &str = concat!("翻译需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("润色与问答模型"), "添加并设为当前");
+
+/// The message of a selection the service translated into nothing (docs/dictation.md §39.11).
+const SELECTION_TRANSLATION_EMPTY: &str = "没有得到译文，选中的文字未改动";
 
 /// The message of a question refused for want of an LLM (docs/dictation.md §39.3).
 pub const ASK_NEEDS_AI: &str = concat!("AI 助手需要 AI 服务，目前尚未配置。请在", crate::engines::models_page!("润色与问答模型"), "添加并设为当前");
@@ -1164,6 +1198,11 @@ pub struct DictationEngine {
     /// `Settings.translate_target` (docs/dictation.md §39.2; set by the runtime): the language of
     /// the translations whose recording has not ended yet.
     translate_target: String,
+    /// What a selected text in that language already is translated into (§39.11).
+    translate_other: String,
+    /// The translation of a selection the last take showed (§39.11), until another take ended or the
+    /// user closed it: the same text selected again is replaced by it.
+    translation: Option<ShownTranslation>,
     refine_enabled: bool,
     /// `EngineSettings.refine_preset` of the last configuration (docs/dictation.md §21).
     refine_preset: PresetId,
@@ -1374,7 +1413,7 @@ pub fn capture_independent_of_scene(scenes: &[Scene], kind: TakeKind) -> bool {
     match kind {
         TakeKind::Dictation => !scenes.iter().any(|scene| scene.enabled && scene.overrides.output_mode.is_some()),
         TakeKind::Translate | TakeKind::Ask => true,
-        TakeKind::Edit | TakeKind::Home => false,
+        TakeKind::Edit | TakeKind::Home | TakeKind::TranslateSelection => false,
     }
 }
 
@@ -1447,6 +1486,8 @@ impl DictationEngine {
             chinese_script: engines.chinese_script,
             output_language: engines.output_language.clone(),
             translate_target: crate::settings::DEFAULT_TRANSLATE_TARGET.to_owned(),
+            translate_other: "zh".to_owned(),
+            translation: None,
             refine_enabled: engines.refine_enabled,
             refine_preset: engines.refine_preset,
             asr_model: engines.asr_model.clone(),
@@ -1496,6 +1537,12 @@ impl DictationEngine {
     /// in, the running one included as long as its recording has not ended.
     pub fn set_translate_target(&mut self, target: String) {
         self.translate_target = target;
+    }
+
+    /// What a selected text in the target language already is translated into (docs/dictation.md
+    /// §39.11).
+    pub fn set_translate_other(&mut self, other: String) {
+        self.translate_other = other;
     }
 
     /// The custom presets the runs that start from now on resolve against (docs/dictation.md §21);
@@ -1633,6 +1680,7 @@ impl DictationEngine {
         }
         self.disarm();
         self.pinned = None;
+        self.translation = None;
         vec![self.set_phase(DictationPhase::Idle)]
     }
 
@@ -1869,6 +1917,59 @@ impl DictationEngine {
         self.begin(TakeKind::Ask, held, None, UsageOrigin::ThisDevice)
     }
 
+    /// The selected text translated without a word being said (docs/dictation.md §39.11): no
+    /// microphone opens. The selection is copied as for a voice edit (the same `held` and
+    /// [`DictationEngine::capture_selection`]) and translated into the target language
+    /// ([`DictationEngine::set_translate_target`]), or into the other one when it is in that already
+    /// ([`crate::translation::direction`]); the translation is shown ([`DictationPhase::Replied`]).
+    /// While it was the last thing shown, the same text selected again is replaced by it. Without
+    /// a refiner it fails at once with `translate_unavailable`; nothing selected, a terminal in
+    /// front and a selection too long for the built-in service end it as they end a voice edit.
+    pub fn start_translate_selection(&mut self, held: Vec<Modifier>) -> Result<Vec<Effect>, DictationError> {
+        if matches!(self.status.phase, DictationPhase::Listening { .. } | DictationPhase::Processing { .. }) {
+            return Err(DictationError::Busy);
+        }
+        self.disarm();
+        self.pinned = None;
+        self.abort_pipeline();
+        // docs/dictation.md §35.10: a new take is under way; the last one's field is not followed.
+        self.drop_follow();
+        self.status.session += 1;
+        self.status.kind = TakeKind::TranslateSelection;
+        self.recording_ms = 0;
+        let session = self.status.session;
+        self.take = Take::with_presets(
+            OutputMode::WholeTake,
+            self.vocabulary.clone(),
+            self.scenes.clone(),
+            (self.refine_preset, self.presets.clone()),
+            self.context_sharing,
+        );
+        self.status.context = None;
+        self.status.preset = None;
+        self.status.segments = None;
+        self.status.source = None;
+        self.status.recording = None;
+        self.status.retake = false;
+        self.status.has_selection = false;
+        // A previous session's capture still open (its stop never came back) is released now.
+        if let Mic::Open(capture) = std::mem::replace(&mut *self.mic.lock(), Mic::Closed) {
+            release(capture);
+        }
+        if let Err(e) = self.check_ai(TakeKind::TranslateSelection) {
+            tracing::warn!(session, "the selection is not translated: no LLM is configured");
+            return Ok(self.fail(&e, None));
+        }
+        self.take.edit = Some(EditTake { held, selection: SelectionState::Pending, app_known: self.probe.is_none(), copy_wanted: false });
+        let now = now_ms();
+        let started = self.set_phase(DictationPhase::Processing { stage: ProcessingStage::Refining, started_at: now, stage_started_at: now, preview: None });
+        if let Some(probe) = self.probe.clone() {
+            self.take.probe = Some(ProbeWait::Alongside);
+            self.spawn_probe(probe);
+        }
+        Ok(vec![started])
+    }
+
     /// Turn the take that is recording into one of `kind` (docs/dictation.md §39.4): the same
     /// session goes on with the same capture, so not a sample is lost; the application in front,
     /// the timeline and the lock stay. What changes is what happens to the text, for which the
@@ -1958,7 +2059,7 @@ impl DictationEngine {
         match kind {
             TakeKind::Dictation | TakeKind::Home => Ok(()),
             TakeKind::Edit => Err(DictationError::EditUnavailable(EDIT_NEEDS_REFINE.to_owned())),
-            TakeKind::Translate => Err(DictationError::TranslateUnavailable(TRANSLATE_NEEDS_AI.to_owned())),
+            TakeKind::Translate | TakeKind::TranslateSelection => Err(DictationError::TranslateUnavailable(TRANSLATE_NEEDS_AI.to_owned())),
             TakeKind::Ask => Err(DictationError::AskUnavailable(ASK_NEEDS_AI.to_owned())),
         }
     }
@@ -2008,15 +2109,15 @@ impl DictationEngine {
 
     /// `app` is in front, as the probe answered (`None`: nothing it can name): a take that works on
     /// a selection may copy it from now on — but not from a terminal, whose selection is program
-    /// output (docs/dictation.md §19.2). A voice edit cannot run there; a question goes on without
-    /// a selection (§39.3).
+    /// output (docs/dictation.md §19.2). A voice edit and the translation of a selection cannot run
+    /// there; a question goes on without a selection (§39.3).
     fn guard_selection(&mut self, app: Option<&ForegroundApp>) -> Result<(), DictationError> {
         let session = self.status.session;
         let terminal = app.filter(|a| self.injector.is_terminal_app(&a.app_id)).map(|a| a.app_id.clone());
         let Some(edit) = self.take.edit.as_mut() else { return Ok(()) };
         if let Some(terminal) = terminal {
-            if self.status.kind == TakeKind::Edit {
-                tracing::warn!(session, app = %terminal, "edit take refused: a terminal is in front");
+            if self.status.kind != TakeKind::Ask {
+                tracing::warn!(session, app = %terminal, kind = self.status.kind.as_str(), "take refused: a terminal is in front");
                 return Err(DictationError::EditInTerminal);
             }
             tracing::info!(session, app = %terminal, "a terminal is in front: the question goes without a selection");
@@ -2248,7 +2349,7 @@ impl DictationEngine {
                 mode
             }
             // A voice edit's instruction and a home take's command (docs/dictation.md §36).
-            TakeKind::Edit | TakeKind::Home => {
+            TakeKind::Edit | TakeKind::Home | TakeKind::TranslateSelection => {
                 tracing::info!(session, kind = kind.as_str(), "a whole take whatever the output mode");
                 OutputMode::WholeTake
             }
@@ -2378,7 +2479,7 @@ impl DictationEngine {
             (_, true) => CaptureOptions { live, max_duration: max_recording(self.take.mode), ..CaptureOptions::default() },
             // §30.3: a voice edit's instruction is spoken into the microphone too, and so is a home
             // take's command, with the same cap (§36), and a question (§39.3).
-            (TakeKind::Edit | TakeKind::Home | TakeKind::Ask, false) => {
+            (TakeKind::Edit | TakeKind::Home | TakeKind::Ask | TakeKind::TranslateSelection, false) => {
                 CaptureOptions { live, ready_cue: self.recording.ready_sound, ..CaptureOptions::default() }
             }
             (TakeKind::Dictation | TakeKind::Translate, false) => CaptureOptions::dictation(&self.recording, live),
@@ -2453,8 +2554,10 @@ impl DictationEngine {
                 if let Err(e) = self.guard_selection(app.clone().and_then(ForegroundApp::sanitized).as_ref()) {
                     return self.abort_take(&e);
                 }
-                // A release that came before the answer runs without a scene, as below.
-                let mut effects = if self.scene_still_open() { self.apply_context(app) } else { Vec::new() };
+                // A release that came before the answer runs without a scene, as below. A selection to
+                // translate has no scene and is never listening: the application is its context.
+                let applies = self.scene_still_open() || self.status.kind == TakeKind::TranslateSelection;
+                let mut effects = if applies { self.apply_context(app) } else { Vec::new() };
                 effects.extend(self.start_waiting_preview());
                 effects.extend(self.selection_guarded());
                 return effects;
@@ -2675,7 +2778,7 @@ impl DictationEngine {
     fn take_output_language(&self) -> Option<String> {
         match self.status.kind {
             TakeKind::Translate => return Some(self.take.translate_target.clone().unwrap_or_else(|| self.translate_target.clone())),
-            TakeKind::Ask => return None,
+            TakeKind::Ask | TakeKind::TranslateSelection => return None,
             TakeKind::Dictation | TakeKind::Edit | TakeKind::Home => {}
         }
         match self.take.scene.as_ref().and_then(|s| s.overrides.output_language.as_deref()) {
@@ -2895,6 +2998,15 @@ impl DictationEngine {
     /// phase goes back to `Idle` at once. Text that is already in the application is still reported:
     /// it stays there.
     pub fn discard(&mut self) -> Result<Vec<Effect>, DictationError> {
+        // §39.11: a press that comes to nothing ends no take. It may be the main key of the keys that
+        // put the translation shown before it in its text's place.
+        let translation = self.translation.take();
+        let effects = self.discard_take();
+        self.translation = translation;
+        effects
+    }
+
+    fn discard_take(&mut self) -> Result<Vec<Effect>, DictationError> {
         let mut effects = self.cancel()?;
         if self.status.phase == DictationPhase::CANCELLED {
             effects.retain(|effect| !matches!(effect, Effect::Status(_)));
@@ -3765,6 +3877,9 @@ impl DictationEngine {
         if let Some(edit) = self.take.edit.as_mut() {
             edit.selection = SelectionState::Ready { text, chars };
         }
+        if self.status.kind == TakeKind::TranslateSelection {
+            return self.translate_copied();
+        }
         if ask {
             self.status.has_selection = true;
             let mut effects = vec![Effect::Status(Box::new(self.status.clone()))];
@@ -3772,6 +3887,47 @@ impl DictationEngine {
             return effects;
         }
         self.try_run_edit()
+    }
+
+    /// The selection to translate is here (docs/dictation.md §39.11). It is the text whose translation
+    /// was shown last: that translation takes its place. Otherwise it is translated and shown
+    /// ([`run_translation`]).
+    fn translate_copied(&mut self) -> Vec<Effect> {
+        let Some(EditTake { selection: SelectionState::Ready { text: selection, chars }, .. }) = self.take.edit.take() else { return Vec::new() };
+        let session = self.status.session;
+        if let Some(shown) = self.translation.take().filter(|shown| shown.source == selection) {
+            tracing::info!(session, chars, "the translation shown takes the selection's place");
+            let effects = self.stage(ProcessingStage::Inserting, None);
+            let rewrite = Rewrite { text: shown.text, selection, long_selection: false, stopped: tokio::time::Instant::now() };
+            let (delivery, tx) = (self.delivery(), self.internal.clone());
+            self.pipeline = Some(tokio::spawn(async move {
+                let (raw_text, text) = (rewrite.selection.clone(), rewrite.text.clone());
+                let Insertion::Done { injection, check } = rewrite.deliver(delivery).await else {
+                    tracing::debug!(session, "the cancel came before the translation went out");
+                    return;
+                };
+                let outcome = PipelineOutcome { check, ..PipelineOutcome::unspoken(raw_text, text, Delivered::Sent(injection)) };
+                let _ = tx.send(Internal::Finished { session, result: Ok(outcome) }).await;
+            }));
+            return effects;
+        }
+        let Some(refiner) = self.refiner.clone() else {
+            // The key was removed while the text was copied.
+            return self.abort_take(&DictationError::TranslateUnavailable(TRANSLATE_NEEDS_AI.to_owned()));
+        };
+        let into = crate::translation::direction(&selection, &self.translate_target, &self.translate_other);
+        let job = TranslationJob {
+            session,
+            selection,
+            into,
+            refiner,
+            refine_provider: self.refine_provider,
+            hints: self.refine_hints(),
+            script: self.take_script(),
+            tx: self.internal.clone(),
+        };
+        self.pipeline = Some(tokio::spawn(run_translation(job)));
+        Vec::new()
     }
 
     /// End the current take with `error` before it produced anything: the microphone is released
@@ -4528,15 +4684,17 @@ impl DictationEngine {
         };
         // docs/dictation.md §30.1: the timeline as the take ends.
         let timing = self.take.timing.finish();
+        let translates_selection = self.status.kind == TakeKind::TranslateSelection;
         let mut entry = HistoryEntry {
             id: Uuid::new_v4(),
             at_ms: now_ms(),
             raw_text: raw_text.clone(),
             text: text.clone(),
             refined,
-            asr_model: recognised.model.unwrap_or(take_asr_model),
+            // §39.11: nothing was said, so nothing was recognised.
+            asr_model: if translates_selection { String::new() } else { recognised.model.unwrap_or(take_asr_model) },
             asr_note: asr_note.max(self.take.served_asr_note),
-            asr_provider: Some(recognised.provider.unwrap_or(take_asr_provider)),
+            asr_provider: (!translates_selection).then(|| recognised.provider.unwrap_or(take_asr_provider)),
             asr_fallback: recognised.fallback,
             refine_model: if refined { Some(cleaned.model.unwrap_or(take_refine_model)) } else { None },
             refine_provider: if refined { cleaned.provider.or(take_refine_provider) } else { None },
@@ -4582,10 +4740,15 @@ impl DictationEngine {
         let linked = kept.map(|recording| Effect::Kept { recording, status: KeptStatus::Recognized { entry: entry.id } });
         let injection = match delivered {
             Delivered::Sent(injection) => injection,
-            Delivered::Shown { question, truncated, replacement } => {
-                // docs/dictation.md §39.3: the answer is read, not inserted.
+            Delivered::Shown { question, truncated, replacement, language } => {
+                // docs/dictation.md §39.3, §39.11: the answer is read, not inserted.
                 entry.outcome = Outcome::Answered;
-                let mut effects = self.terminal(DictationPhase::Replied { question, text, truncated, replacement }, DWELL);
+                let translation = (translates_selection && replacement).then(|| ShownTranslation { source: question.clone(), text: text.clone() });
+                if translates_selection {
+                    entry.output_language.clone_from(&language);
+                }
+                let mut effects = self.terminal(DictationPhase::Replied { question, text, truncated, replacement, language }, DWELL);
+                self.translation = translation;
                 effects.push(Effect::Record(Box::new(entry)));
                 effects.extend(linked);
                 return effects;
@@ -4640,14 +4803,15 @@ impl DictationEngine {
                     rest: self.take.inject.copied.take(),
                 };
                 let mut effects = self.terminal(phase, dwell);
-                effects.push(Effect::Record(Box::new(entry)));
+                // §39.11: a translation that takes its text's place is in the history since it was shown.
+                effects.extend((!translates_selection).then(|| Effect::Record(Box::new(entry))));
                 effects.extend(linked);
                 effects
             }
             Err(e) => {
                 entry.outcome = Outcome::Failed { reason: e.to_string() };
                 let mut effects = self.fail(&e, undelivered);
-                effects.push(Effect::Record(Box::new(entry)));
+                effects.extend((!translates_selection).then(|| Effect::Record(Box::new(entry))));
                 effects.extend(linked);
                 effects
             }
@@ -4723,6 +4887,8 @@ impl DictationEngine {
             self.take.recording = None;
             self.take.question = None;
         }
+        // §39.11: the translation shown before this take is not what the user looks at any more.
+        self.translation = None;
         self.log_end(&phase);
         self.end_live_session(false);
         self.discard_long(&phase);
@@ -5906,7 +6072,7 @@ async fn run_ask(job: AskJob) {
         }
         (AskRoute::Replace, Some(_)) if hints.reads_as_question => {
             tracing::info!(session, "a rewrite of the selection waits for the user: the words did not ask for a change");
-            (Delivered::Shown { question: question.clone(), truncated, replacement: true }, None, None)
+            (Delivered::Shown { question: question.clone(), truncated, replacement: true, language: None }, None, None)
         }
         (AskRoute::Replace, Some(selection)) => {
             let _ = tx.send(Internal::Stage { session, stage: ProcessingStage::Inserting, text: Some(answer.text.clone()) }).await;
@@ -5918,9 +6084,62 @@ async fn run_ask(job: AskJob) {
             // The text that was replaced stays with the entry, as a voice edit's does.
             (Delivered::Sent(injection), check, Some(Box::new(EditRecord { instruction: question.clone(), selection })))
         }
-        _ => (Delivered::Shown { question: question.clone(), truncated, replacement: false }, None, None),
+        _ => (Delivered::Shown { question: question.clone(), truncated, replacement: false, language: None }, None, None),
     };
     finish(Ok(answered(heard, question, answer, refine_provider, vocabulary, delivered, check, edit))).await;
+}
+
+/// A selection's translation as it was shown (docs/dictation.md §39.11).
+struct ShownTranslation {
+    /// The text it was made from, as it was copied.
+    source: String,
+    text: String,
+}
+
+struct TranslationJob {
+    session: u64,
+    /// The selected text, as copied.
+    selection: String,
+    into: TranslateInto,
+    refiner: Arc<dyn Refiner>,
+    refine_provider: Option<ProviderId>,
+    /// Of the take's hints only the app in front goes out, as the privacy switches allow.
+    hints: RefineHints,
+    script: ChineseScript,
+    tx: mpsc::Sender<Internal>,
+}
+
+/// The translation of a selection (docs/dictation.md §39.11), off the core task: one request, its
+/// Chinese in the configured script (§17). It is shown, with nothing typed and the clipboard
+/// untouched; one that was cut off is shown as far as it goes and never replaces the whole text.
+async fn run_translation(job: TranslationJob) {
+    let TranslationJob { session, selection, into, refiner, refine_provider, mut hints, script, tx } = job;
+    let result = match refiner.translate(&selection, &into, &hints).await {
+        Ok(Translated { answer, .. }) if answer.text.trim().is_empty() => Err(DictationError::Translate(SELECTION_TRANSLATION_EMPTY.to_owned())),
+        Ok(Translated { language, truncated, answer }) => {
+            let language = crate::translation::written_in(&into, language, &answer.text);
+            hints.output_language = Some(language.clone());
+            let text = steps::refined_in_script(script, &hints, &answer.text);
+            let delivered = Delivered::Shown { question: selection.clone(), truncated, replacement: !truncated, language: Some(language) };
+            Ok(PipelineOutcome {
+                refine_ms: Some(answer.latency_ms),
+                refine_model: Some(answer.model),
+                refine_provider: answer.provider.or(refine_provider),
+                refine_fallback: answer.fallback,
+                ..PipelineOutcome::unspoken(selection, text, delivered)
+            })
+        }
+        Err(e) => {
+            tracing::warn!(session, failure = ?RefineFailure::of(&e), "the selection was not translated; nothing changed");
+            // docs/dictation.md §3.19: as the next one is refused.
+            Err(if e.is_closed() {
+                DictationError::TranslateUnavailable(TRANSLATE_NEEDS_AI.to_owned())
+            } else {
+                DictationError::Translate(translation_failure(Some(RefineFailure::of(&e)), Some(&e.to_string())))
+            })
+        }
+    };
+    let _ = tx.send(Internal::Finished { session, result }).await;
 }
 
 struct HomeJob {

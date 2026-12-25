@@ -100,9 +100,11 @@
     "copy_last_hotkey": "Ctrl+Shift+V",
     "home_hotkey": "Ctrl+Alt+H",
     "ask_hotkey": "Ctrl+Alt+Q",
+    "translate_selection_hotkey": "Ctrl+Alt+U",
     "solo_key": "right_ctrl",
     "translate_combo": "right_shift",
     "ask_combo": "space",
+    "translate_selection_combo": "period",
     "translate_targets": ["en", "zh", "ja"],
     "translate_target": "ja",
     "pairing_always_on": true,
@@ -241,6 +243,7 @@
     "learn_registered": "Ctrl+Alt+L",
     "translate_registered": "Ctrl+Alt+Y",
     "ask_registered": "Ctrl+Alt+Q",
+    "translate_selection_registered": "Ctrl+Alt+U",
     "home_registered": "Ctrl+Alt+H",
     "capabilities": {
       "global": true,
@@ -269,7 +272,8 @@
       ],
       "altgr": false,
       "translate_toggle_command": "voltip-desktop --translate-toggle",
-      "ask_toggle_command": "voltip-desktop --ask-toggle"
+      "ask_toggle_command": "voltip-desktop --ask-toggle",
+      "translate_selection_command": "voltip-desktop --translate-selection"
     },
     "solo_registered": "right_ctrl",
     "solo_pressed": false,

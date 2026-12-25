@@ -83,7 +83,7 @@ fn lenient_overlay_position<'de, D: serde::Deserializer<'de>>(deserializer: D) -
     Ok(OverlayPosition::from_value(&value))
 }
 
-/// A second key from a settings file (`Settings.translate_combo`, `Settings.ask_combo`): one this
+/// A second key from a settings file (`Settings.translate_combo` and the two beside it): one this
 /// build does not know is none.
 fn lenient_combo<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<SoloCombo>, D::Error> {
     let value = <serde_json::Value as serde::Deserialize>::deserialize(deserializer)?;
@@ -435,6 +435,9 @@ pub struct Settings {
     /// The question's own chord, likewise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_hotkey: Option<String>,
+    /// The chord that translates the selected text (docs/dictation.md §39.11), likewise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate_selection_hotkey: Option<String>,
     /// The lone-key trigger (docs/dictation.md §13.1): a right-hand modifier, Fn or a mouse button
     /// that drives a take on its own, next to [`Settings::hotkey`]; `None` (the default, and files
     /// written before it) = off.
@@ -448,6 +451,9 @@ pub struct Settings {
     /// The second key that makes it a question, likewise.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_combo")]
     pub ask_combo: Option<SoloCombo>,
+    /// The second key that translates the selected text instead (docs/dictation.md §39.11), likewise.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_combo")]
+    pub translate_selection_combo: Option<SoloCombo>,
     /// The translation and the assistant had keys on this computer before, given by the app or
     /// chosen by the user (docs/dictation.md §39.5): the app gives them none by itself again, so
     /// that keys the user took away stay away. Off, and not written, until then.
@@ -792,9 +798,11 @@ impl Default for Settings {
             home_hotkey: None,
             translate_hotkey: None,
             ask_hotkey: None,
+            translate_selection_hotkey: None,
             solo_key: None,
             translate_combo: None,
             ask_combo: None,
+            translate_selection_combo: None,
             mode_keys_given: false,
             keys_notice: false,
             translate_targets: default_translate_targets(),

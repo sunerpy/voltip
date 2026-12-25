@@ -58,7 +58,7 @@ describe("the guide card", () => {
     const { backend } = renderApp({
       mock: {
         identity: { ...desktopIdentity(), platform: "macos" },
-        settings: LONE_KEY,
+        settings: { ...LONE_KEY, translate_selection_combo: "period" },
         permissions: { platform: "macos", accessibility: "denied", microphone: "granted" },
       },
     });
@@ -77,6 +77,7 @@ describe("the guide card", () => {
     const waits: readonly (readonly [string, readonly string[]])[] = [
       ["home-other-keys", ["右 Option"]],
       ["home-mode-keys-translate", ["右 Option", "右 Shift"]],
+      ["home-mode-keys-translate-selection", ["右 Option", "句号"]],
       ["home-mode-keys-ask", ["右 Option", "空格"]],
     ];
     for (const [id, set] of waits) {
@@ -201,27 +202,27 @@ describe("the guide card", () => {
       for (const row of [name, note, more]) expect(row).toHaveClass("col-start-2");
     }
     expect(new Set(cards.map((card) => card.parentElement)).size).toBe(1);
-    // The menu is in the second row, whose label is as tall as it is in every card.
-    expect(screen.getByTestId("home-mode-more-translate")).toContainElement(
-      screen.getByTestId("home-translate-target"),
-    );
+    // The menu is in the note, and the keys of a second use in the second row: what every card says
+    // there is as tall as they are.
+    expect(cards[1]?.children[2]).toContainElement(screen.getByTestId("home-translate-target"));
     expect(screen.getByTestId("home-translate-target")).toHaveClass("h-[1.9em]");
-    for (const card of cards)
-      expect(within(card).getByTestId(/^home-mode-more-/).firstElementChild).toHaveClass(
-        "min-h-[1.9em]",
-      );
+    for (const card of cards) {
+      const [, , note, more] = card.children;
+      for (const row of [note, more])
+        expect(row?.querySelector('[class~="min-h-[1.9em]"]')).not.toBeNull();
+    }
   });
 
-  it("each card has a second row: the shortcut beside the lone key, the language, and the assistant's other use", async () => {
+  it("each card has a second row: the shortcut beside the lone key, and the other use of a translation and of the assistant", async () => {
     renderApp({ mock: { settings: LONE_KEY } });
     await ready();
     const more = (mode: string) => screen.getByTestId(`home-mode-more-${mode}`);
     expect(more("talk")).toHaveTextContent(/^组合键/);
     expect(caps("home-mode-more-talk")).toEqual(["Ctrl", "Alt", "Space"]);
-    expect(more("translate")).toHaveTextContent(/^译成English$/);
+    expect(more("translate")).toHaveTextContent(/^翻译选中文字未设置按键$/);
+    expect(more("translate").querySelector("svg")).toHaveAttribute("data-icon", "text");
     expect(more("ask")).toHaveTextContent(/^语音编辑修改选中的文字$/);
     expect(more("ask").querySelector("svg")).toHaveAttribute("data-icon", "edit");
-    expect(screen.getByTestId("home-mode-translate")).toHaveTextContent("说完后写成另一种语言");
     // The line over each is in the function's own colour.
     for (const mode of ["talk", "translate", "ask"])
       expect(more(mode)).toHaveClass("border-t", "mode-rule");
@@ -243,9 +244,33 @@ describe("the guide card", () => {
     expect(within(card).getAllByRole("button")).toHaveLength(1);
   });
 
+  it("the translation's card names both of its uses, each with its keys: words spoken, in a language chosen beside them, and the text selected", async () => {
+    renderApp({ mock: { settings: { ...LONE_KEY, translate_selection_combo: "period" } } });
+    await ready();
+    const card = screen.getByTestId("home-mode-translate");
+    expect(card).toHaveAccessibleName("翻译");
+    expect(card).toHaveTextContent(
+      /^翻译右 Alt\+右 Shift语音翻译译成English翻译选中文字右 Alt\+句号$/,
+    );
+    expect(caps("home-mode-keys-translate-selection")).toEqual(["右 Alt", "句号"]);
+    expect(within(card).getByTestId("home-mode-keys-translate-selection")).toHaveAccessibleName(
+      "更改「翻译选中文字」的按键 · 右 Alt + 句号",
+    );
+  });
+
   it.each([
     ["更改「说话」的按键 · 组合键 Ctrl + Alt + Space", "hotkey", LONE_KEY],
     ["单键触发 · 未设置", "solo_key", {}],
+    [
+      "更改「翻译选中文字」的按键 · 右 Alt + 句号",
+      "translate_selection_combo",
+      { ...LONE_KEY, translate_selection_combo: "period" as const },
+    ],
+    [
+      "更改「翻译选中文字」的按键 · Ctrl + Alt + U",
+      "translate_selection_hotkey",
+      { translate_selection_hotkey: "Ctrl+Alt+U" },
+    ],
   ])(
     "the key in a second row, 「%s」, leads to where it is set",
     async (name, setting, settings) => {
@@ -335,7 +360,9 @@ describe("the guide card", () => {
       expect(card.getByRole("button", { name: "去设置" })).toBeInTheDocument();
     }
     // The language is a setting, which can be changed without one.
+    expect(screen.getByTestId("home-mode-more-translate")).toHaveTextContent(/^译成English$/);
     expect(screen.getByTestId("home-translate-target")).toBeEnabled();
+    expect(screen.queryByTestId("home-mode-keys-translate-selection")).toBeNull();
     expect(screen.queryByTestId("home-mode-setup-talk")).toBeNull();
     await user.click(screen.getByTestId("home-mode-setup-ask"));
     expect(await screen.findByTestId("page-ai")).toBeInTheDocument();

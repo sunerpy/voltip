@@ -24,10 +24,11 @@ export function KeysNotice() {
     !press &&
     loneTalkKey(state, t) === undefined &&
     keys.translate === undefined &&
-    keys.ask === undefined
+    keys.ask === undefined &&
+    keys.translateSelection === undefined
   )
     return null;
-  const list = (["talk", "translate", "ask"] as const).flatMap((mode) => {
+  const list = (["talk", "translate", "translateSelection", "ask"] as const).flatMap((mode) => {
     const caps = keys[mode];
     return caps === undefined ? [] : [t(`home.keysNotice.${mode}`, { keys: caps.join(" + ") })];
   });

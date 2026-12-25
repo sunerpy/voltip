@@ -22,7 +22,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use voltip_asr::{AsrClient, AsrConfig, AsrError, AudioUpload, DashscopeMode};
-use voltip_core::dictation::{AskRoute, Asked, DictationError, RefineHints, Refined, Refiner, ServiceProbe, Transcriber, Transcript};
+use voltip_core::dictation::{
+    AskRoute, Asked, DictationError, RefineHints, Refined, Refiner, ServiceProbe, Transcriber, Transcript, TranslateInto, Translated,
+};
 use voltip_core::providers::is_dashscope;
 use voltip_core::usage::{AUDIO_MS_HEADER, AsrCall, Metering, PURPOSE_HEADER, QuotaReport, UsageProbe, UsagePurpose};
 use voltip_core::{AsrProtocol, BuiltinPreset, ProbeError, ProbeFailure, ProviderId, RemoteService, ResolvedEngines, ServiceKind, TakePreset};
@@ -214,6 +216,18 @@ impl Refiner for HttpRefiner {
         let answer = Refined { text: r.text, latency_ms: r.latency_ms, model: r.model, provider: None, fallback: None };
         Ok(Asked { route, truncated: r.truncated, answer })
     }
+
+    /// A selected text in another language (docs/dictation.md §39.11) through the same client: the
+    /// translation prompt uses the app block of the hints alone.
+    async fn translate(&self, text: &str, into: &TranslateInto, hints: &RefineHints) -> Result<Translated, DictationError> {
+        let into = match into {
+            TranslateInto::Language(target) => voltip_refine::TranslateInto::Language(target),
+            TranslateInto::OtherThan { target, other } => voltip_refine::TranslateInto::OtherThan { target, other },
+        };
+        let r = self.client.translate(text, into, &prompt_hints(hints).context).await.map_err(refine_error)?;
+        let answer = Refined { text: r.text, latency_ms: r.latency_ms, model: r.model, provider: None, fallback: None };
+        Ok(Translated { language: r.language, truncated: r.truncated, answer })
+    }
 }
 
 /// The core's error for a recognition request that failed ([`asr_failure`]), with its line in the
@@ -314,6 +328,10 @@ impl Refiner for Unconfigured {
     }
 
     async fn ask(&self, _question: &str, _selection: Option<&str>, _hints: &RefineHints) -> Result<Asked, DictationError> {
+        Err(DictationError::Refine(self.0.clone()))
+    }
+
+    async fn translate(&self, _text: &str, _into: &TranslateInto, _hints: &RefineHints) -> Result<Translated, DictationError> {
         Err(DictationError::Refine(self.0.clone()))
     }
 }

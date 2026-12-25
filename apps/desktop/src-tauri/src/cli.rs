@@ -1,10 +1,11 @@
 //! Command line of the desktop binary (docs/dictation.md §13).
 //!
 //! Two kinds of flags: remote controls for a running instance (`--toggle`, `--edit-toggle`,
-//! `--home-toggle`, `--translate-toggle`, `--ask-toggle`, `--cancel`, `--quit`, `--copy-last`),
+//! `--home-toggle`, `--translate-toggle`, `--ask-toggle`, `--translate-selection`, `--cancel`,
+//! `--quit`, `--copy-last`),
 //! which the single-instance plugin forwards as `HotkeyEdge { source: cli }` (with `purpose: edit`
 //! for the voice edit of docs/dictation.md §19, `purpose: home` for the home take of §36,
-//! `translate` and `ask` for those of §39) / `DictationCancel` / an app exit / 复制上一条结果 (§28),
+//! `translate`, `ask` and `translate_selection` for those of §39) / `DictationCancel` / an app exit / 复制上一条结果 (§28),
 //! and which Wayland users bind to a compositor shortcut in place of a global hotkey; and
 //! headless utilities (`--list-devices`, `--list-compute`, `--list-models`, `--download-model`,
 //! `--transcribe-file`) that run
@@ -53,6 +54,12 @@ pub struct Cli {
     /// on key release.
     #[arg(long, conflicts_with_all = ["cancel", "toggle", "edit_toggle", "home_toggle", "translate_toggle", "list_devices", "list_models", "transcribe_file"])]
     pub ask_toggle: bool,
+    /// Translate the selected text in the running instance (docs/dictation.md §39.11): the
+    /// translation is shown, and the same once more puts it in the text's place. Nothing is
+    /// recorded. Bind it to a compositor shortcut where no global hotkey exists (Wayland),
+    /// preferably on key release.
+    #[arg(long, conflicts_with_all = ["cancel", "toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "list_devices", "list_models", "transcribe_file"])]
+    pub translate_selection: bool,
     /// Discard the running instance's recording or pending result.
     #[arg(long, conflicts_with_all = ["list_devices", "list_models", "transcribe_file"])]
     pub cancel: bool,
@@ -60,17 +67,17 @@ pub struct Cli {
     #[arg(long, conflicts_with_all = ["list_devices", "list_models", "transcribe_file"])]
     pub start_hidden: bool,
     /// Quit the running instance (what the tray's 退出 Voltip does); nothing happens when none runs.
-    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "cancel", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
+    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "translate_selection", "cancel", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub quit: bool,
     /// Put the running instance's newest result on the clipboard (复制上一条结果, docs/dictation.md
     /// §28); bind it to a compositor shortcut where no global hotkey exists (Wayland). Nothing
     /// happens when none runs.
-    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "cancel", "quit", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
+    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "translate_selection", "cancel", "quit", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub copy_last: bool,
     /// Have the running instance learn from the selected text (从选中文字学习, docs/dictation.md
     /// §35): the corrected text selected in another application; bind it to a compositor shortcut
     /// where no global hotkey exists (Wayland). Nothing happens when none runs.
-    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "cancel", "quit", "copy_last", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
+    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "translate_selection", "cancel", "quit", "copy_last", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub learn_selection: bool,
     /// Print the input devices (`id<TAB>name`, default first) and exit.
     #[arg(long, conflicts_with_all = ["list_models", "transcribe_file"])]
@@ -141,6 +148,9 @@ pub enum Remote {
     TranslateToggle,
     /// `--ask-toggle` → `HotkeyEdge { pressed: true, source: cli, purpose: ask }` (§39.3).
     AskToggle,
+    /// `--translate-selection` → `HotkeyEdge { pressed: true, source: cli, purpose:
+    /// translate_selection }` (§39.11).
+    TranslateSelection,
     /// `--cancel` → `DictationCancel`.
     Cancel,
 }
@@ -156,6 +166,7 @@ impl Remote {
             Self::HomeToggle => press(TakeKind::Home),
             Self::TranslateToggle => press(TakeKind::Translate),
             Self::AskToggle => press(TakeKind::Ask),
+            Self::TranslateSelection => press(TakeKind::TranslateSelection),
             Self::Cancel => UiCommand::DictationCancel,
         }
     }
@@ -169,7 +180,7 @@ pub enum Action {
         /// `--start-hidden`.
         start_hidden: bool,
         /// `--toggle` / `--edit-toggle` / `--home-toggle` / `--translate-toggle` / `--ask-toggle` /
-        /// `--cancel`.
+        /// `--translate-selection` / `--cancel`.
         remote: Option<Remote>,
     },
     /// `--quit`: reach the running instance through the single-instance plugin (while the app is
@@ -249,6 +260,8 @@ impl Cli {
             Some(Remote::TranslateToggle)
         } else if self.ask_toggle {
             Some(Remote::AskToggle)
+        } else if self.translate_selection {
+            Some(Remote::TranslateSelection)
         } else if self.cancel {
             Some(Remote::Cancel)
         } else {

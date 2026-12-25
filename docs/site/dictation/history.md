@@ -10,7 +10,7 @@ The home page lists the newest entries under **Recent**: as many as fit in the w
 
 ## What an entry shows
 
-- The text that was inserted and the text that was recognised, with a view of what changed between them. An entry marked **Translation** shows the recognised text and the translation with the language it is in; one marked **Assistant** shows the question and the answer, and says when selected text was replaced.
+- The text that was inserted and the text that was recognised, with a view of what changed between them. An entry marked **Translation** shows the recognised text and the translation with the language it is in; one marked **Translate selection** shows the selected text and its translation, without a recording length or a speech model; one marked **Assistant** shows the question and the answer, and says when selected text was replaced.
 - Which dictionary corrections and replacement rules applied, and the app, with [its icon](/privacy#application-icons), and [scene](/recognition/scenes) the dictation was for.
 - The [polish preset](/recognition/polish#presets) that AI polish used, when it ran.
 - The models used and how long each step took; when a local model was moved to the processor because the graphics card failed, **Recognised on** says so. On the computer the entry also names the provider of the recognition and of the polish; when a fallback model did the work, it says whether the selected model's quota was used up or the model failed (see [When a model's quota runs out](/recognition/cloud#when-a-model-s-quota-runs-out)).

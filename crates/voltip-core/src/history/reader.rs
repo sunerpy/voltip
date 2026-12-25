@@ -217,8 +217,10 @@ impl HistoryReader {
             filter.push_str(" AND outcome NOT IN ('inserted', 'answered')");
         }
         if let Some(kind) = query.kind {
-            filter.push_str(" AND kind = ?");
-            args.push(Value::Text(derived::kind_name(kind).to_owned()));
+            // A selection's translation (docs/dictation.md §39.11) is listed with what was spoken for one.
+            let kinds: &[TakeKind] = if kind == TakeKind::Translate { &[kind, TakeKind::TranslateSelection] } else { &[kind] };
+            filter.push_str(if kinds.len() == 1 { " AND kind = ?" } else { " AND kind IN (?, ?)" });
+            args.extend(kinds.iter().map(|kind| Value::Text(derived::kind_name(*kind).to_owned())));
         }
         if let Some(needle) = derived::search_needle(&query.query) {
             let scenes = derived::additional_scene_matches(&needle);

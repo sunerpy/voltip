@@ -28,6 +28,9 @@ import {
   MOCK_MIC_READY_MS,
   MOCK_REFINE_FAILED,
   MOCK_REFINE_MS,
+  MOCK_SELECTED_TEXT,
+  MOCK_SELECTED_TRANSLATION,
+  MOCK_SHORTCUT_MS,
   MOCK_SWITCH_REFUSALS,
   MOCK_TRANSLATE_UNAVAILABLE,
   MockBackend,
@@ -460,14 +463,170 @@ describe("one recording, another purpose (docs/dictation.md §39.4)", () => {
   });
 });
 
+describe("the translation of the selected text (docs/dictation.md §39.11)", () => {
+  const translated = () => {
+    tick(MOCK_COPY_MS + MOCK_REFINE_MS);
+  };
+  const kinds = (events: readonly UiEvent[]) =>
+    events.flatMap((e) => (e.type === "dictation" ? [`${e.kind} ${e.phase.phase}`] : []));
+
+  it("is shown without the microphone, and the same key once more puts it in the text's place", async () => {
+    const { backend, edge, events } = backendWith();
+    backend.setSelection(MOCK_SELECTED_TEXT);
+    await backend.invoke("translate_target_set", { target: "zh" });
+    await edge({ pressed: true, purpose: "translate_selection" });
+    await edge({ pressed: false, purpose: "translate_selection" });
+    translated();
+    expect(kinds(events)).toEqual([
+      "translate_selection processing",
+      "translate_selection replied",
+    ]);
+    expect(backend.peek().dictation.phase).toEqual({
+      phase: "replied",
+      question: MOCK_SELECTED_TEXT,
+      text: MOCK_SELECTED_TRANSLATION,
+      truncated: false,
+      replacement: true,
+      language: "zh",
+    });
+    expect(backend.peek().history_recent[0]).toMatchObject({
+      kind: "translate_selection",
+      raw_text: MOCK_SELECTED_TEXT,
+      text: MOCK_SELECTED_TRANSLATION,
+      asr_model: "",
+      duration_ms: 0,
+      output_language: "zh",
+      outcome: { kind: "answered" },
+    });
+    // It waits on the pill, however long the user reads it.
+    tick(60_000);
+    expect(backend.peek().dictation.phase.phase).toBe("replied");
+    await edge({ pressed: true, purpose: "translate_selection" });
+    tick(MOCK_COPY_MS + MOCK_FINALIZE_MS);
+    expect(backend.peek().dictation).toMatchObject({
+      kind: "translate_selection",
+      phase: { phase: "done", text: MOCK_SELECTED_TRANSLATION, via: "paste" },
+    });
+    expect(backend.peek().history_recent).toHaveLength(1);
+    tick(MOCK_DICTATION_DWELL_MS * 10);
+    // Closed, the next press translates again.
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+    await edge({ pressed: true, purpose: "translate_selection" });
+    translated();
+    expect(backend.peek().dictation.phase.phase).toBe("replied");
+    backend.destroy();
+  });
+
+  it("another text is translated; one in the target language goes into the next of the list", async () => {
+    const { backend, edge } = backendWith();
+    const press = async (selection: string) => {
+      backend.setSelection(selection);
+      await edge({ pressed: true, purpose: "translate_selection" });
+      translated();
+      const { phase } = backend.peek().dictation;
+      return phase.phase === "replied" ? phase.language : phase.phase;
+    };
+    expect(backend.peek().settings.translate_target).toBe("en");
+    expect(await press("会议改到周四")).toBe("en");
+    expect(await press("See you on Thursday")).toBe("zh");
+    backend.destroy();
+  });
+
+  it("the second key drops the dictation its press started, and leaves one with words alone", async () => {
+    const { backend, edge, events } = backendWith({ solo_key: "right_alt" });
+    backend.setSelection("会议改到周四");
+    await edge({ pressed: true });
+    tick(100);
+    await edge({ pressed: true, joined: "translate_selection" });
+    await edge({ pressed: false });
+    translated();
+    expect(kinds(events).filter((kind) => !kind.endsWith("listening"))).toEqual([
+      "translate_selection processing",
+      "translate_selection replied",
+    ]);
+    await edge({ pressed: true });
+    listen();
+    tick(MOCK_SHORTCUT_MS);
+    await edge({ pressed: true, joined: "translate_selection" });
+    expect(backend.peek().dictation).toMatchObject({
+      kind: "dictation",
+      phase: { phase: "listening" },
+    });
+    backend.destroy();
+  });
+
+  it("without a selection, in a terminal, over the limit or without an AI service it says why", async () => {
+    const failed = async (
+      backend: MockBackend,
+      edge: (args: HotkeyEdgeArgs) => Promise<unknown>,
+      selection: string | null,
+    ) => {
+      backend.setSelection(selection);
+      await edge({ pressed: true, purpose: "translate_selection" });
+      tick(MOCK_COPY_MS);
+      const { phase } = backend.peek().dictation;
+      return phase.phase === "failed"
+        ? [phase.code, takeFailureText({ phase, kind: "translate_selection" })]
+        : [phase.phase];
+    };
+    const { backend, edge } = backendWith();
+    expect(await failed(backend, edge, null)).toEqual(["no_selection", "没有选中文本"]);
+    expect(await failed(backend, edge, "长".repeat(2_001))).toEqual([
+      "selection_too_long",
+      "选中的文字超过 2000 字，内置服务无法翻译，可切换到自己的 AI 服务",
+    ]);
+    backend.setForegroundApp({ id: "windowsterminal", name: "Windows Terminal" });
+    expect(await failed(backend, edge, "ls -la")).toEqual([
+      "edit_in_terminal",
+      "终端里不支持翻译选中文字",
+    ]);
+    expect(backend.peek().history_recent).toEqual([]);
+    backend.destroy();
+    const without = backendWith(keyless);
+    expect((await failed(without.backend, without.edge, "十点"))[0]).toBe("translate_unavailable");
+    without.backend.destroy();
+  });
+
+  it("its keys are its own: no other function's, and the second key follows the lone key", async () => {
+    const { backend, errors } = backendWith({ solo_key: "right_alt" });
+    const keys = {
+      translateCombo: "right_shift",
+      askCombo: "slash",
+      translateSelectionCombo: "period",
+      translateHotkey: null,
+      askHotkey: null,
+      translateSelectionHotkey: "Ctrl+Alt+U",
+    } as const;
+    await backend.invoke("settings_set_mode_keys", keys);
+    expect(backend.peek().hotkey.translate_selection_registered).toBe("Ctrl+Alt+U");
+    expect(modeKeysOf(backend.peek().settings)).toEqual(keys);
+    await backend.invoke("settings_set_mode_keys", { ...keys, translateSelectionCombo: "slash" });
+    await backend.invoke("settings_set_edit_hotkey", { hotkey: "Ctrl+Alt+U" });
+    expect(errors()).toEqual([
+      "ask_combo: 「AI 助手」和「翻译选中文字」不能使用同一个第二键",
+      "edit_hotkey: Ctrl+Alt+U 已用作「翻译选中文字」的快捷键",
+    ]);
+    const after = async (key: SoloKey) => {
+      await backend.invoke("settings_set_solo_key", { key });
+      const { ask_combo, translate_selection_combo } = backend.peek().settings;
+      return [ask_combo, translate_selection_combo];
+    };
+    expect(await after("right_ctrl")).toEqual(["space", "left_shift"]);
+    expect(await after("mouse_back")).toEqual(["slash", "period"]);
+    backend.destroy();
+  });
+});
+
 describe("the keys and the pill's look (docs/dictation.md §39.4 to 39.6)", () => {
-  it("the four keys are saved together or not at all", async () => {
+  it("the keys are saved together or not at all", async () => {
     const { backend, errors } = backendWith({ solo_key: "right_alt" });
     const none = {
       translateCombo: null,
       askCombo: null,
+      translateSelectionCombo: null,
       translateHotkey: null,
       askHotkey: null,
+      translateSelectionHotkey: null,
     };
     await backend.invoke("settings_set_mode_keys", {
       ...none,
@@ -511,8 +670,10 @@ describe("the keys and the pill's look (docs/dictation.md §39.4 to 39.6)", () =
       await backend.invoke("settings_set_mode_keys", {
         translateCombo,
         askCombo,
+        translateSelectionCombo: null,
         translateHotkey: null,
         askHotkey: null,
+        translateSelectionHotkey: null,
       });
       await backend.invoke("settings_set_solo_key", { key });
       return backend.peek().settings.ask_combo;
@@ -538,6 +699,7 @@ describe("the keys and the pill's look (docs/dictation.md §39.4 to 39.6)", () =
       solo_key: "right_alt",
       translate_combo: "right_shift",
       ask_combo: "slash",
+      translate_selection_combo: "period",
     });
     await backend.invoke("settings_set_solo_key", { key: "mouse_back" });
     expect(backend.peek().recommended_keys).toBe(false);
@@ -557,8 +719,10 @@ describe("the keys and the pill's look (docs/dictation.md §39.4 to 39.6)", () =
     expect(modeKeysOf({ translate_combo: "space", ask_hotkey: "Ctrl+Alt+Q" })).toEqual({
       translateCombo: "space",
       askCombo: null,
+      translateSelectionCombo: null,
       translateHotkey: null,
       askHotkey: "Ctrl+Alt+Q",
+      translateSelectionHotkey: null,
     });
     expect(addableTargets(["en", "zh", "it"])).toEqual(["ja", "ko", "fr", "de", "es"]);
     const full = Array.from({ length: MAX_TRANSLATE_TARGETS }, (_, i) => `x${String(i)}`);
@@ -609,6 +773,7 @@ describe("what the takes and their entries are called", () => {
       "家居指令",
       "翻译",
       "AI 助手",
+      "翻译选中文字",
     ]);
   });
 
@@ -627,6 +792,14 @@ describe("what the takes and their entries are called", () => {
         "ask",
       ),
     ).toBe("已回答");
+    expect(line(refining, "translate_selection")).toBe("正在翻译…");
+    const shown = { phase: "replied", question: "十点", text: "Ten o'clock" } as const;
+    expect(
+      line(
+        { ...shown, truncated: false, replacement: true, language: "en" },
+        "translate_selection",
+      ),
+    ).toBe("已翻译，未替换原文");
   });
 
   it("a failure says what went wrong in the interface's language", () => {
@@ -657,7 +830,7 @@ describe("what the takes and their entries are called", () => {
   });
 
   it("a question's entry shows the question and the answer, a translation's both languages", () => {
-    expect(outcomeLabel(question.outcome)).toEqual({ text: "已显示回答", tone: "ok" });
+    expect(outcomeLabel(question.outcome)).toEqual({ text: "已显示结果", tone: "ok" });
     expect(historyTextLabels(question)).toEqual({ raw: "问题", text: "回答" });
     // A question that changed the selection is still a question: what was asked, what came of it.
     expect(
@@ -667,6 +840,10 @@ describe("what the takes and their entries are called", () => {
     ).toEqual({ raw: "问题", text: "回答" });
     expect(historyTextLabels(translation)).toEqual({
       raw: "识别的原文",
+      text: "译文（English）",
+    });
+    expect(historyTextLabels({ ...translation, kind: "translate_selection" })).toEqual({
+      raw: "选中的原文",
       text: "译文（English）",
     });
     // An entry without its target, and a language this build has no name for.
@@ -694,6 +871,7 @@ describe("what the takes and their entries are called", () => {
       "家居指令",
       "翻译",
       "AI 助手",
+      "翻译选中文字",
     ]);
     expect(historyKindLabel("ask", "en")).toBe("Assistant");
   });
@@ -718,6 +896,18 @@ describe("what the takes and their entries are called", () => {
 
   it("a translation counts as a dictation, a question does not; neither is 未写入 for being shown", () => {
     expect([translation, question].map(countsForStats)).toEqual([true, false]);
+    // Nothing was said for the translation of a selection; it is listed with the other translations.
+    const selected = entry({
+      id: "s",
+      kind: "translate_selection",
+      outcome: { kind: "answered" },
+    });
+    expect([countsForStats(selected), fixScope(selected, "desktop").kind]).toEqual([false, "none"]);
+    const listed = historyPageOf([selected, question, translation], {
+      limit: 10,
+      kind: "translate",
+    });
+    expect(listed.entries.map((e) => e.id)).toEqual(["s", translation.id]);
     const failed = entry({ id: "f", kind: "translate", outcome: { kind: "failed", reason: "x" } });
     const page = historyPageOf([question, translation, failed], { limit: 10, failed: true });
     expect(page.entries.map((e) => e.id)).toEqual(["f"]);

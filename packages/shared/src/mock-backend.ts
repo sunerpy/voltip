@@ -1079,6 +1079,32 @@ export const MOCK_TRANSLATIONS: Readonly<Record<string, string>> = {
 export function mockTranslation(target: string): string {
   return MOCK_TRANSLATIONS[target] ?? `[${target}] ${MOCK_DICTATION_TEXT}`;
 }
+/** A text to select in the preview and its translation (docs/dictation.md §39.11); any other text
+ *  comes back under the code of the language. */
+export const MOCK_SELECTED_TEXT = "Ship it once the test is fixed, and tell the team.";
+export const MOCK_SELECTED_TRANSLATION = "修好测试后就发布，并通知团队。";
+/** `translation::direction` as far as the preview needs it: a text in the target language goes into
+ *  the next one of the list. */
+export function mockSelectionTranslation(
+  text: string,
+  settings: Pick<Settings, "translate_target" | "translate_targets">,
+): { text: string; language: string } {
+  const { translate_target: target, translate_targets: targets } = settings;
+  const written = /\p{Script=Han}/u.test(text) ? "zh" : "en";
+  const next = targets[(targets.indexOf(target) + 1) % targets.length] ?? target;
+  const language =
+    written !== target ? target : next !== target ? next : target === "zh" ? "en" : "zh";
+  return {
+    text:
+      text === MOCK_SELECTED_TEXT && language === "zh"
+        ? MOCK_SELECTED_TRANSLATION
+        : `[${language}] ${text}`,
+    language,
+  };
+}
+/** A second key that joins a dictation younger than this belongs to it from the start
+ *  (`LoneKeyTimes::shortcut`). */
+export const MOCK_SHORTCUT_MS = 1500;
 /** The preview's question (docs/dictation.md §39.3) and its answer. */
 export const MOCK_ASK_QUESTION = "session assembly 是做什么的";
 export const MOCK_ASK_ANSWER =
@@ -1240,6 +1266,7 @@ export const MOCK_HOTKEY_CAPABILITIES: HotkeyCapabilities = {
   home_toggle_command: "voltip-desktop --home-toggle",
   translate_toggle_command: "voltip-desktop --translate-toggle",
   ask_toggle_command: "voltip-desktop --ask-toggle",
+  translate_selection_command: "voltip-desktop --translate-selection",
   // A Windows session's lone keys (docs/dictation.md §13.1): no Fn, which only macOS has.
   solo_keys: SOLO_KEYS.filter((key) => key !== "fn"),
   solo_combos: [...SOLO_COMBOS],
@@ -1252,19 +1279,40 @@ export const MOCK_RECOMMENDED_KEYS = {
   solo_key: "right_alt",
   translate_combo: "right_shift",
   ask_combo: "slash",
+  translate_selection_combo: "period",
 } as const satisfies Partial<Settings>;
 
 /** The assistant's second key next to a lone key (`mode_keys::recommended_ask_combo`). */
 const recommendedAskCombo = (solo: SoloKey): SoloCombo =>
   solo === "right_ctrl" || solo === "right_shift" ? "space" : "slash";
 
-/** The assistant's second key once the lone key is `next` (`mode_keys::ask_combo_for`). */
-function askComboFor(settings: Settings, next: SoloKey | null): SoloCombo | null | undefined {
-  const { solo_key, translate_combo, ask_combo } = settings;
-  if (solo_key === null || next === null || ask_combo !== recommendedAskCombo(solo_key))
-    return ask_combo;
-  const combo = recommendedAskCombo(next);
-  return combo === translate_combo ? ask_combo : combo;
+/** The second key of a selection's translation next to a lone key
+ *  (`mode_keys::recommended_selection_combo`). */
+function recommendedSelectionCombo(
+  solo: SoloKey,
+  translate: SoloCombo | null | undefined,
+): SoloCombo {
+  if (solo === "right_ctrl") return translate === "left_shift" ? "right_shift" : "left_shift";
+  return solo === "right_shift" ? "right_ctrl" : "period";
+}
+
+/** `settings` with the lone key `next`; the second keys recommended next to the old one follow it
+ *  (`mode_keys::with_solo_key`). */
+function withSoloKey(settings: Settings, next: SoloKey | null): Settings {
+  const { solo_key: solo, translate_combo: translate } = settings;
+  const changed: Settings = { ...settings, solo_key: next };
+  if (solo === null || next === null) return changed;
+  const ask = recommendedAskCombo(next);
+  if (settings.ask_combo === recommendedAskCombo(solo) && translate !== ask)
+    changed.ask_combo = ask;
+  const selection = recommendedSelectionCombo(next, translate);
+  if (
+    settings.translate_selection_combo === recommendedSelectionCombo(solo, translate) &&
+    translate !== selection &&
+    changed.ask_combo !== selection
+  )
+    changed.translate_selection_combo = selection;
+  return changed;
 }
 
 /** `voltip_core::mode_keys::Chord`: every chord setting, in the order a clash is looked for, and
@@ -1277,6 +1325,7 @@ const CHORDS = [
   ["home_hotkey", "「家居」的快捷键"],
   ["translate_hotkey", "「翻译」的快捷键"],
   ["ask_hotkey", "「AI 助手」的快捷键"],
+  ["translate_selection_hotkey", "「翻译选中文字」的快捷键"],
 ] as const satisfies readonly (readonly [keyof Settings, string])[];
 type ChordSetting = (typeof CHORDS)[number][0];
 
@@ -1295,24 +1344,45 @@ function chordRefusal(settings: Settings, owner: ChordSetting, chord: string): s
 
 /** Why the second keys of `settings` do not go with its lone key (`mode_keys::check_combos`). */
 function comboRefusal(settings: Settings, field: string): string | undefined {
-  const { solo_key, translate_combo, ask_combo } = settings;
-  if (translate_combo != null && translate_combo === ask_combo)
-    return `${field}: 「翻译」和「AI 助手」不能使用同一个第二键`;
-  if (solo_key !== null && translate_combo === solo_key)
-    return `${field}: 「翻译」的第二键与主键相同`;
-  if (solo_key !== null && ask_combo === solo_key) return `${field}: 「AI 助手」的第二键与主键相同`;
+  const combos = [
+    [settings.translate_combo, "翻译"],
+    [settings.ask_combo, "AI 助手"],
+    [settings.translate_selection_combo, "翻译选中文字"],
+  ] as const;
+  for (const [at, [combo, name]] of combos.entries()) {
+    const other = combos.slice(at + 1).find(([key]) => combo != null && key === combo);
+    if (other !== undefined) return `${field}: 「${name}」和「${other[1]}」不能使用同一个第二键`;
+  }
+  for (const [combo, name] of combos)
+    if (settings.solo_key !== null && combo === settings.solo_key)
+      return `${field}: 「${name}」的第二键与主键相同`;
   return undefined;
 }
 
-/** `settings` with the four keys of the translation and the question; an unset one is absent. */
+/** `settings` with the keys of the translation, the question and the translation of a selection; an
+ *  unset one is absent. */
 function withModeKeys(settings: Settings, keys: SetModeKeysArgs): Settings {
-  const { translate_combo, ask_combo, translate_hotkey, ask_hotkey, ...rest } = settings;
+  const {
+    translate_combo,
+    ask_combo,
+    translate_selection_combo,
+    translate_hotkey,
+    ask_hotkey,
+    translate_selection_hotkey,
+    ...rest
+  } = settings;
   return {
     ...rest,
     ...(keys.translateCombo === null ? {} : { translate_combo: keys.translateCombo }),
     ...(keys.askCombo === null ? {} : { ask_combo: keys.askCombo }),
     ...(keys.translateHotkey === null ? {} : { translate_hotkey: keys.translateHotkey }),
     ...(keys.askHotkey === null ? {} : { ask_hotkey: keys.askHotkey }),
+    ...(keys.translateSelectionCombo === null
+      ? {}
+      : { translate_selection_combo: keys.translateSelectionCombo }),
+    ...(keys.translateSelectionHotkey === null
+      ? {}
+      : { translate_selection_hotkey: keys.translateSelectionHotkey }),
   };
 }
 
@@ -1323,8 +1393,10 @@ function recommendedInForce(settings: Settings): boolean {
     settings.solo_key === MOCK_RECOMMENDED_KEYS.solo_key &&
     settings.translate_combo === MOCK_RECOMMENDED_KEYS.translate_combo &&
     settings.ask_combo === MOCK_RECOMMENDED_KEYS.ask_combo &&
+    settings.translate_selection_combo === MOCK_RECOMMENDED_KEYS.translate_selection_combo &&
     settings.translate_hotkey == null &&
-    settings.ask_hotkey == null
+    settings.ask_hotkey == null &&
+    settings.translate_selection_hotkey == null
   );
 }
 
@@ -1541,6 +1613,8 @@ export class MockBackend implements Backend {
   private takeApp: ForegroundApp | undefined;
   /** A question about the text that was selected (§39.3). */
   private takeHasSelection = false;
+  /** The translation on the pill and the text it was made from (docs/dictation.md §39.11). */
+  private shownTranslation: { source: string; text: string } | undefined;
   /** What the next question is answered with (`setAskReply`). */
   private askReply: { text: string; replace: boolean; truncated: boolean; unasked: boolean } = {
     text: MOCK_ASK_ANSWER,
@@ -1826,6 +1900,9 @@ export class MockBackend implements Backend {
         ...(this.role === "phone" || settings.ask_hotkey == null
           ? {}
           : { ask_registered: settings.ask_hotkey }),
+        ...(this.role === "phone" || settings.translate_selection_hotkey == null
+          ? {}
+          : { translate_selection_registered: settings.translate_selection_hotkey }),
         backend: MOCK_HOTKEY_BACKEND,
         ...(this.role === "phone"
           ? {}
@@ -3061,14 +3138,10 @@ export class MockBackend implements Backend {
     settings_set_solo_key: (args) => {
       // Mirrors `SetSoloKey` (docs/dictation.md §13.1): any key is stored; the shell then says
       // whether this session can watch it. The second key of a translation or a question is
-      // refused: it cannot join itself. The assistant's follows while it is the recommended one.
+      // refused: it cannot join itself. The assistant's and the one of a selection's translation
+      // follow while they are the recommended ones.
       const { key } = required(args);
-      const askCombo = askComboFor(this.state.settings, key);
-      const next: Settings = {
-        ...this.state.settings,
-        solo_key: key,
-        ...(askCombo === undefined ? {} : { ask_combo: askCombo }),
-      };
+      const next = withSoloKey(this.state.settings, key);
       const refused = comboRefusal(next, "solo_key");
       if (refused !== undefined) {
         this.emit({ type: "error", message: refused });
@@ -3078,25 +3151,28 @@ export class MockBackend implements Backend {
       this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
     },
     settings_set_mode_keys: (args) => {
-      // Mirrors `SetModeKeys` (docs/dictation.md §39.4): all four are checked together, so a
-      // clash changes none of them.
+      // Mirrors `SetModeKeys` (docs/dictation.md §39.4): all of them are checked together, so a
+      // clash changes none.
       this.setModeKeys(this.state.settings, required(args));
     },
     settings_apply_recommended_keys: () => {
-      // Mirrors `ApplyRecommendedKeys` (§39.5): only the activation, the lone key and the four
-      // keys of the translation and the question change.
+      // Mirrors `ApplyRecommendedKeys` (§39.5): only the activation, the lone key and the keys of
+      // the translation, the question and a selection's translation change.
       if (this.role === "phone") {
         this.emit({ type: "error", message: "hotkey: 此设备没有推荐按键" });
         return;
       }
-      const { activation, solo_key, translate_combo, ask_combo } = MOCK_RECOMMENDED_KEYS;
+      const { activation, solo_key, translate_combo, ask_combo, translate_selection_combo } =
+        MOCK_RECOMMENDED_KEYS;
       this.setModeKeys(
         { ...this.state.settings, activation, solo_key },
         {
           translateCombo: translate_combo,
           askCombo: ask_combo,
+          translateSelectionCombo: translate_selection_combo,
           translateHotkey: null,
           askHotkey: null,
+          translateSelectionHotkey: null,
         },
       );
     },
@@ -5785,6 +5861,7 @@ export class MockBackend implements Backend {
     // The take's context rides next to the phase until the take is over (§18.6), and so does the
     // phone a take's audio comes from (§20).
     if (phase.phase === "idle") {
+      this.shownTranslation = undefined;
       this.takeContext = undefined;
       this.takeRemote = undefined;
       this.takePreset = undefined;
@@ -6550,15 +6627,19 @@ export class MockBackend implements Backend {
     this.emit({ type: "hotkey", ...this.hotkeyStatus(false) });
   }
 
-  /** `ModeKeys::put_into`: the keys of the translation and the question over `settings`. */
+  /** `ModeKeys::put_into`: the keys of the translation, the question and a selection's translation
+   *  over `settings`. */
   private setModeKeys(settings: Settings, keys: SetModeKeysArgs) {
     const next = withModeKeys(settings, keys);
-    const chord = (owner: "translate_hotkey" | "ask_hotkey") => {
+    const chord = (owner: "translate_hotkey" | "ask_hotkey" | "translate_selection_hotkey") => {
       const set = next[owner];
       return set == null ? undefined : chordRefusal(next, owner, set);
     };
     const refused =
-      comboRefusal(next, "ask_combo") ?? chord("translate_hotkey") ?? chord("ask_hotkey");
+      comboRefusal(next, "ask_combo") ??
+      chord("translate_hotkey") ??
+      chord("ask_hotkey") ??
+      chord("translate_selection_hotkey");
     if (refused !== undefined) {
       this.emit({ type: "error", message: refused });
       return;
@@ -6587,7 +6668,7 @@ export class MockBackend implements Backend {
   private hotkeyStatus(capturing: boolean): HotkeyStatus {
     const { hotkey, edit_hotkey, solo_key, copy_last_hotkey, learn_hotkey, home_hotkey } =
       this.state.settings;
-    const { translate_hotkey, ask_hotkey } = this.state.settings;
+    const { translate_hotkey, ask_hotkey, translate_selection_hotkey } = this.state.settings;
     return {
       ...(capturing ? {} : { registered: hotkey }),
       ...(capturing || edit_hotkey === null ? {} : { edit_registered: edit_hotkey }),
@@ -6596,6 +6677,9 @@ export class MockBackend implements Backend {
       ...(capturing || home_hotkey == null ? {} : { home_registered: home_hotkey }),
       ...(capturing || translate_hotkey == null ? {} : { translate_registered: translate_hotkey }),
       ...(capturing || ask_hotkey == null ? {} : { ask_registered: ask_hotkey }),
+      ...(capturing || translate_selection_hotkey == null
+        ? {}
+        : { translate_selection_registered: translate_selection_hotkey }),
       ...(capturing ? {} : mockSoloStatus(solo_key)),
       pressed: false,
       capturing,
@@ -6645,8 +6729,9 @@ export class MockBackend implements Backend {
     };
   }
 
-  /** The text the foreground application has selected, as the next voice edit's copy will find
-   *  it (docs/dictation.md §19); `null` (the default) = nothing selected. */
+  /** The text the foreground application has selected, as the next voice edit's copy, or the next
+   *  translation of a selection, will find it (docs/dictation.md §19, §39.11); `null` (the default)
+   *  = nothing selected. */
   setSelection(text: string | null) {
     this.selection = text;
   }
@@ -6657,6 +6742,11 @@ export class MockBackend implements Backend {
    *  partials follow (§11), shown in the pill while `preview_source` names whose words they are
    *  (§11.10). */
   private startDictation(kind: TakeKind) {
+    if (kind === "translate_selection") {
+      this.translateSelection();
+      return;
+    }
+    this.shownTranslation = undefined;
     this.takeDriver = kind;
     this.takeHasSelection = false;
     this.clearDictationTimers();
@@ -6888,6 +6978,7 @@ export class MockBackend implements Backend {
       case "edit":
         return { code: "edit_unavailable", message: MOCK_EDIT_UNAVAILABLE };
       case "translate":
+      case "translate_selection":
         return { code: "translate_unavailable", message: MOCK_TRANSLATE_UNAVAILABLE };
       case "ask":
         return { code: "ask_unavailable", message: MOCK_ASK_UNAVAILABLE };
@@ -6974,8 +7065,142 @@ export class MockBackend implements Backend {
    *  take this press did not start and that goes on (a phone's, under `hold`). */
   private keyJoined(purpose: TakeKind, kind: TakeKind) {
     const own = this.heldKey === purpose && this.takeDriver === purpose;
+    if (kind === "translate_selection") {
+      // §39.11: nothing is said for it, so the dictation this press has just started is dropped. One
+      // that runs for longer has words in it, and goes on.
+      const young = this.now() - this.takeStartedAt < MOCK_SHORTCUT_MS;
+      if (own && young && this.takeKind === "dictation" && this.listeningIn(this.session()))
+        this.translateSelection();
+      return;
+    }
     const refused = own ? this.switchTake(kind) : this.switchRefusal(kind);
     if (refused !== undefined && refused !== "not_listening") this.simulateSwitchRefused(refused);
+  }
+
+  private session(): number {
+    return this.state.dictation.session;
+  }
+
+  /** `DictationEngine::start_translate_selection` (docs/dictation.md §39.11): the selection is
+   *  copied, translated and shown; the same text selected again right after is replaced by that
+   *  translation. The microphone stays closed. */
+  private translateSelection() {
+    const shown = this.shownTranslation;
+    this.shownTranslation = undefined;
+    this.clearDictationTimers();
+    this.pinned = undefined;
+    this.clearLiveTimers();
+    this.clearExtraStop();
+    this.takeKind = "translate_selection";
+    this.takeDriver = "translate_selection";
+    this.takeHasSelection = false;
+    this.takeScene = undefined;
+    this.takeContext = undefined;
+    this.takeSource = undefined;
+    this.takeSegments = undefined;
+    this.takePreset = undefined;
+    this.takeRecording = undefined;
+    this.takeRetake = false;
+    this.takeLive = undefined;
+    this.copiedSelection = undefined;
+    this.releasedAt = undefined;
+    const session = this.session() + 1;
+    const end = (code: DictationFailureCode, message: string, ms = MOCK_DICTATION_DWELL_MS) => {
+      this.emitPhase({ phase: "failed", code, message }, session);
+      this.dwell(ms, session);
+    };
+    const unavailable = this.unavailable("translate_selection");
+    if (unavailable !== undefined) {
+      end(unavailable.code, unavailable.message, MOCK_DICTATION_FAILED_DWELL_MS);
+      return;
+    }
+    const app = this.foregroundApp === null ? undefined : sanitizeForegroundApp(this.foregroundApp);
+    this.takeApp = app;
+    if (app !== undefined) this.takeContext = { app: { id: app.id, name: app.name } };
+    if (this.inTerminal()) {
+      end("edit_in_terminal", MOCK_EDIT_IN_TERMINAL);
+      return;
+    }
+    const startedAt = this.now();
+    const stage = (name: ProcessingStage) => {
+      this.emitPhase(
+        { phase: "processing", stage: name, started_at: startedAt, stage_started_at: this.now() },
+        session,
+      );
+    };
+    stage("refining");
+    const selection = this.selection;
+    const engines = this.state.engines;
+    const row = (
+      made: { text: string; language: string },
+      outcome: HistoryEntry["outcome"],
+    ): HistoryEntry => ({
+      id: this.uuid(),
+      at_ms: this.now(),
+      raw_text: selection ?? "",
+      text: made.text,
+      refined: true,
+      asr_model: "",
+      refine_model: engines.refine_model,
+      duration_ms: 0,
+      asr_ms: 0,
+      refine_ms: MOCK_REFINE_MS,
+      outcome,
+      starred: false,
+      mode: "whole_take",
+      kind: "translate_selection",
+      output_language: made.language,
+      ...(app === undefined ? {} : { app: { id: app.id, name: app.name } }),
+    });
+    this.laterDictation(MOCK_COPY_MS, () => {
+      if (this.session() !== session) return;
+      if (selection === null || selection.trim().length === 0) {
+        end("no_selection", MOCK_NO_SELECTION);
+        return;
+      }
+      const chars = Array.from(selection).length;
+      const provider = engines.llm_provider;
+      if (chars > MAX_EDIT_SELECTION_CHARS && (provider === undefined || provider === "builtin")) {
+        end(
+          "selection_too_long",
+          `选中文本过长：${chars} 字（上限 ${MAX_EDIT_SELECTION_CHARS} 字）`,
+        );
+        return;
+      }
+      if (shown?.source === selection) {
+        stage("inserting");
+        this.laterDictation(MOCK_FINALIZE_MS, () => {
+          if (this.session() !== session) return;
+          this.emitPhase({
+            phase: "done",
+            text: shown.text,
+            raw_text: selection,
+            chars: Array.from(shown.text).length,
+            via: engines.inject === "clipboard_only" ? "clipboard" : "paste",
+            refined: true,
+            duration_ms: 0,
+            asr_ms: 0,
+            mode: "whole_take",
+          });
+          this.dwell(this.doneDwellMs(), session);
+        });
+        return;
+      }
+      this.laterDictation(MOCK_REFINE_MS, () => {
+        if (this.session() !== session) return;
+        const made = mockSelectionTranslation(selection, this.state.settings);
+        this.shownTranslation = { source: selection, text: made.text };
+        this.recordHistory(row(made, { kind: "answered" }));
+        this.emitPhase({
+          phase: "replied",
+          question: selection,
+          text: made.text,
+          truncated: false,
+          replacement: true,
+          language: made.language,
+        });
+      });
+    });
   }
 
   /** The copy of the selection at the press (§19.2): a selection over the limit ends the take at
@@ -7116,6 +7341,11 @@ export class MockBackend implements Backend {
     const purpose = edge.purpose ?? "dictation";
     if (edge.joined != null) {
       this.keyJoined(purpose, edge.joined);
+      return;
+    }
+    if (purpose === "translate_selection") {
+      // §39.11: a press is all there is to it; while a take runs it does nothing.
+      if (edge.pressed && !listening && phase.phase !== "processing") this.translateSelection();
       return;
     }
     const { activation, hold_threshold_ms } = this.state.settings;
@@ -8443,6 +8673,7 @@ export function mockOptionsFromQuery(
           solo_key: "right_alt" as const,
           translate_combo: "right_shift" as const,
           ask_combo: "slash" as const,
+          translate_selection_combo: "period" as const,
         }
       : {}),
     ...(reminder === undefined ? {} : { refine_reminder: reminder }),

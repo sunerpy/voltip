@@ -194,6 +194,8 @@ describe("settings search", () => {
       "translate_combo",
       "translate_hotkey",
       "translate_targets",
+      "translate_selection_combo",
+      "translate_selection_hotkey",
       "output_language",
     ]);
     expect(found("粘贴")).toEqual(

@@ -232,6 +232,8 @@ export const zhCN = {
       aboutSelection: "可修改或询问选中的文字",
       translateTo: "译为 {language}",
       translateToNext: "点击改为 {language}",
+      /** On a selection's translation: the same keys once more put it in the text's place. */
+      replaceAgain: "再按 {keys} 替换原文",
       /** A card in a word or two, in the capsule. */
       finished: "已完成",
       unfinished: "未完成",
@@ -439,6 +441,14 @@ export const zhCN = {
       empty: "没有得到译文",
       tooLong: "文字过长，内置服务无法翻译",
     },
+    /** The translation of the selected text (docs/dictation.md §39.11): what the take says once the
+     *  translation is on the pill, and why it did not run. */
+    translateSelection: {
+      replied: "已翻译，未替换原文",
+      truncated: "译文超出长度上限，未完整显示",
+      selectionTooLong: "选中的文字超过 2000 字，内置服务无法翻译，可切换到自己的 AI 服务",
+      terminal: "终端里不支持翻译选中文字",
+    },
     /** A question (docs/dictation.md §39.3): its phase line, and why it was not answered. */
     ask: {
       listening: "正在听问题或要求… {elapsed}",
@@ -503,8 +513,9 @@ export const zhCN = {
     insertedVia: "已写入 · {via}",
     clipboard: "已复制到剪贴板",
     failed: "未写入 · {reason}",
-    /** A question's answer, shown and not inserted (docs/dictation.md §39.3). */
-    answered: "已显示回答",
+    /** A question's answer or a selection's translation, shown and not inserted
+     *  (docs/dictation.md §39.3, §39.11). */
+    answered: "已显示结果",
   },
   /** What a take was for (`TakeKind`), as a history entry and the pill name it. */
   takeKind: {
@@ -513,6 +524,7 @@ export const zhCN = {
     home: "家居指令",
     translate: "翻译",
     ask: "AI 助手",
+    translate_selection: "翻译选中文字",
   },
   /** Output modes (docs/dictation.md §12): name, one-line description, and the fallback note. */
   /** docs/dictation.md §3.6: the built-in AI polish service turned a take down; the home pages
@@ -960,8 +972,15 @@ export const zhCN = {
         /** In a session that hears no lone key. */
         noLoneKey: "当前会话不支持",
       },
-      /** `into`: before the menu of the languages. */
-      translate: { name: "翻译", note: "说完后写成另一种语言", into: "译成" },
+      /** `note` in the setup guide; `into` before the menu of the languages. On the home page its
+       *  two uses: speaking, and the text selected (docs/dictation.md §39.11). */
+      translate: {
+        name: "翻译",
+        note: "说完后写成另一种语言",
+        into: "译成",
+        speech: "语音翻译",
+        selection: "翻译选中文字",
+      },
       /** `note` in the setup guide; on the home page its two uses, each with what it does. */
       ask: {
         name: "AI 助手",
@@ -980,7 +999,7 @@ export const zhCN = {
       language: "翻译成的语言",
       manageLanguages: "管理语言…",
     },
-    /** The keys an update gave (docs/dictation.md §39.5); `{list}` joins the three parts. */
+    /** The keys an update gave (docs/dictation.md §39.5); `{list}` joins the parts. */
     keysNotice: {
       title: "按键已更新",
       /** `press`: a press starts a take and a press of the main key ends it, whatever it is for;
@@ -993,6 +1012,7 @@ export const zhCN = {
       talk: "{keys} 说话",
       translate: "{keys} 翻译",
       ask: "{keys} 使用 AI 助手",
+      translateSelection: "{keys} 翻译选中文字",
       join: "，",
       change: "更改按键",
     },
@@ -1406,6 +1426,8 @@ export const zhCN = {
       /** The answer was written over the text the question was about. */
       replaced: "已替换选中的文字",
     },
+    /** The text a selection's translation was made from (docs/dictation.md §39.11). */
+    translateSelection: { source: "选中的原文" },
     context: {
       label: "应用与场景",
       app: "应用",
@@ -1631,6 +1653,8 @@ export const zhCN = {
       title: "耗时 · 从结束录音到写入",
       /** An imported audio or video file (docs/dictation.md §31): recognising and polishing it. */
       titleImport: "耗时 · 导入这个文件",
+      /** A selection's translation (docs/dictation.md §39.11): nothing was recorded. */
+      titleNoRecording: "耗时",
       label: "耗时拆解",
       asr: "识别 {n} ms",
       total: "总计 {n} ms",
@@ -3091,6 +3115,8 @@ export const zhCN = {
       keys: "按键",
       triggerModes: "录音方式",
       uses: "三种用法",
+      /** The second line of 翻译: the text selected (docs/dictation.md §39.11). */
+      useSelection: "选中文字后直接翻译，不用说话",
       usesNeedService: "翻译和 AI 助手需要 AI 服务，可以在下一步配置。",
       edgeTitle: "测试快捷键",
       edgePassed: "已检测到，快捷键可以使用",
@@ -3799,6 +3825,8 @@ export const zhCN = {
         copyTranslate: "复制翻译命令",
         askCommand: "AI 助手",
         copyAsk: "复制 AI 助手命令",
+        translateSelectionCommand: "翻译选中文字",
+        copyTranslateSelection: "复制翻译选中文字的命令",
         copied: "已复制命令",
       },
       platform: "平台",
@@ -3880,6 +3908,14 @@ export const zhCN = {
         translateRerecordLabel: "重新录制 · 翻译",
         translateCancelLabel: "取消录制 · 翻译",
         translateClearLabel: "清除 · 翻译",
+        translateSelectionCombo: "翻译选中文字的第二键",
+        translateSelectionComboHelp: "翻译选中的文字并显示在悬浮窗中，不用说话；再按一次替换原文。",
+        translateSelectionShortcut: "翻译选中文字的快捷键",
+        translateSelectionShortcutHelp: "按这个快捷键直接翻译选中的文字。",
+        translateSelectionRecordLabel: "录制 · 翻译选中文字",
+        translateSelectionRerecordLabel: "重新录制 · 翻译选中文字",
+        translateSelectionCancelLabel: "取消录制 · 翻译选中文字",
+        translateSelectionClearLabel: "清除 · 翻译选中文字",
         askShortcut: "AI 助手快捷键",
         askShortcutHelp: "按这个快捷键直接使用 AI 助手。",
         askRecordLabel: "录制 · AI 助手",
@@ -3898,7 +3934,7 @@ export const zhCN = {
         targetAdd: "添加目标语言",
         targetAddPlaceholder: "添加语言…",
         recommended: "推荐按键",
-        recommendedHelp: "录音方式、单键、翻译和 AI 助手的按键都改为推荐设置，其他设置不变。",
+        recommendedHelp: "录音方式、单键和第二键改为推荐设置，其他设置不变。",
         recommendedApply: "使用推荐按键",
         recommendedInUse: "正在使用",
         recommendedNotInUse: "未使用",
@@ -5521,6 +5557,8 @@ export const zhCN = {
       translate_combo: "翻译 第二键 组合键 切换 译文 翻译成 中译英 按键",
       translate_hotkey: "快捷键 热键 翻译 译文 翻译成",
       translate_targets: "翻译 译文 翻译成 英文 日文 中译英",
+      translate_selection_combo: "翻译 选中文本 选区 划词翻译 不说话 第二键 组合键 译文 按键",
+      translate_selection_hotkey: "快捷键 热键 翻译 选中文本 选区 划词翻译 不说话 译文",
       ask_combo: "AI 助手 提问 问答 编辑 修改 第二键 组合键 切换 问 AI 问题 回答 按键",
       ask_hotkey: "快捷键 热键 AI 助手 提问 问答 编辑 修改 问 AI 问题 回答",
       recommended_keys: "默认按键 恢复 快捷键 第二键 单键 主键",

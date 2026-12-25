@@ -144,6 +144,8 @@ const IMPORT_IDS: [&str; 13] = [
 const EDIT_SELECTION: &str = "大家好，会议改到周四十点哈";
 const EDIT_INSTRUCTION: &str = "改得更正式";
 const EDIT_REWRITE: &str = "各位同事：会议改至周四上午十点。";
+const SELECTED_TEXT: &str = "Ship it once the test is fixed.";
+const SELECTED_TRANSLATED: &str = "修好测试后再发布。";
 /// A home take (docs/dictation.md §36): the user's Home Assistant at a placeholder address on the
 /// local network, an Assist pipeline's id, and a command as the recogniser heard it and as the
 /// dictionary corrected it.
@@ -205,6 +207,7 @@ fn capabilities(global: bool, everywhere: bool) -> HotkeyCapabilities {
         home_toggle_command: "voltip-desktop --home-toggle".into(),
         translate_toggle_command: "voltip-desktop --translate-toggle".into(),
         ask_toggle_command: "voltip-desktop --ask-toggle".into(),
+        translate_selection_command: "voltip-desktop --translate-selection".into(),
         // A registering session watches lone keys too (docs/dictation.md §13.1); pure Wayland none.
         solo_keys: if global {
             vec![
@@ -475,6 +478,9 @@ fn settings() -> Settings {
         translate_combo: Some(SoloCombo::RightShift),
         ask_combo: Some(SoloCombo::Space),
         ask_hotkey: Some("Ctrl+Alt+Q".into()),
+        // §39.11: and both for the translation of a selection.
+        translate_selection_combo: Some(SoloCombo::Period),
+        translate_selection_hotkey: Some("Ctrl+Alt+U".into()),
         translate_targets: vec!["en".into(), "zh".into(), "ja".into()],
         translate_target: "ja".into(),
         // docs/dictation.md §39.6: a pill of the user's own look.
@@ -599,6 +605,8 @@ fn home_events() -> Vec<UiEvent> {
             translate_combo: None,
             ask_combo: None,
             ask_hotkey: None,
+            translate_selection_combo: None,
+            translate_selection_hotkey: None,
             overlay_style: OverlayStyle::default(),
             ..settings()
         })),
@@ -725,6 +733,23 @@ fn mode_events() -> Vec<UiEvent> {
         output_language: None,
         ..asked.clone()
     };
+    // docs/dictation.md §39.11: a selection translated without a word being said: no recogniser.
+    let selection = HistoryEntry {
+        id: uuid(HISTORY_ID_4),
+        kind: TakeKind::TranslateSelection,
+        raw_text: SELECTED_TEXT.into(),
+        text: SELECTED_TRANSLATED.into(),
+        output_language: Some("zh".into()),
+        asr_model: String::new(),
+        asr_provider: None,
+        asr_ms: 0,
+        asr_note: None,
+        glossary_sent: None,
+        duration_ms: 0,
+        timing: None,
+        starred: false,
+        ..asked.clone()
+    };
     let mut events = vec![
         // The lone key is down, and a second key may follow: the pill waits.
         UiEvent::Dictation(DictationStatus { undecided: true, ..status(TakeKind::Dictation, 39, listening(AT_MS + 200)) }),
@@ -735,17 +760,17 @@ fn mode_events() -> Vec<UiEvent> {
         UiEvent::Dictation(status(
             TakeKind::Ask,
             41,
-            DictationPhase::Replied { question: ASK_QUESTION.into(), text: ASK_ANSWER.into(), truncated: false, replacement: false },
+            DictationPhase::Replied { question: ASK_QUESTION.into(), text: ASK_ANSWER.into(), truncated: false, replacement: false, language: None },
         )),
         UiEvent::Dictation(status(
             TakeKind::Ask,
             42,
-            DictationPhase::Replied { question: ASK_QUESTION.into(), text: "听写是".into(), truncated: true, replacement: false },
+            DictationPhase::Replied { question: ASK_QUESTION.into(), text: "听写是".into(), truncated: true, replacement: false, language: None },
         )),
         UiEvent::Dictation(status(
             TakeKind::Ask,
             43,
-            DictationPhase::Replied { question: ASK_QUESTION.into(), text: ASK_ANSWER.into(), truncated: false, replacement: true },
+            DictationPhase::Replied { question: ASK_QUESTION.into(), text: ASK_ANSWER.into(), truncated: false, replacement: true, language: None },
         )),
         // Nothing was inserted: the original is on the card, to be pasted or copied by hand.
         UiEvent::Dictation(status(TakeKind::Translate, 43, failed(FailureCode::Translate, "translate: 没有得到译文", Some("明天下午三点开会")))),
@@ -759,7 +784,28 @@ fn mode_events() -> Vec<UiEvent> {
             45,
             failed(FailureCode::AskUnavailable, "ask: AI 助手需要 AI 服务，目前尚未配置。请在「AI 与模型」的「润色与问答模型」页添加并设为当前", None),
         )),
-        history_event(vec![translated, asked, replaced]),
+        UiEvent::Dictation(status(
+            TakeKind::TranslateSelection,
+            46,
+            DictationPhase::Processing { stage: ProcessingStage::Refining, started_at: AT_MS, stage_started_at: AT_MS, preview: None },
+        )),
+        UiEvent::Dictation(status(
+            TakeKind::TranslateSelection,
+            46,
+            DictationPhase::Replied {
+                question: SELECTED_TEXT.into(),
+                text: SELECTED_TRANSLATED.into(),
+                truncated: false,
+                replacement: true,
+                language: Some("zh".into()),
+            },
+        )),
+        UiEvent::Dictation(status(
+            TakeKind::TranslateSelection,
+            47,
+            failed(FailureCode::NoSelection, &voltip_core::DictationError::NoSelection.to_string(), None),
+        )),
+        history_event(vec![translated, asked, replaced, selection]),
     ];
     // A second key or the pill asked the recording take for another purpose, and did not get it.
     events.extend(SwitchRefusal::ALL.map(|why| UiEvent::Error { message: why.text().into(), switch_refused: Some(why) }));
@@ -1754,6 +1800,8 @@ fn full_state() -> UiState {
             translate_error: None,
             ask_registered: Some("Ctrl+Alt+Q".into()),
             ask_error: None,
+            translate_selection_registered: Some("Ctrl+Alt+U".into()),
+            translate_selection_error: None,
             combos_error: None,
             capabilities: capabilities(true, true),
             solo_registered: Some(SoloKey::RightCtrl),
@@ -2188,6 +2236,8 @@ fn all_events() -> Vec<UiEvent> {
             translate_error: None,
             ask_registered: Some("Ctrl+Alt+Q".into()),
             ask_error: None,
+            translate_selection_registered: Some("Ctrl+Alt+U".into()),
+            translate_selection_error: None,
             combos_error: None,
             capabilities: capabilities(true, true),
             solo_registered: Some(SoloKey::MouseBack),
@@ -2217,6 +2267,8 @@ fn all_events() -> Vec<UiEvent> {
             translate_error: Some("Ctrl+Alt+Y 注册失败：already registered".into()),
             ask_registered: None,
             ask_error: Some("Ctrl+Alt+Q 与另一个快捷键相同，未生效".into()),
+            translate_selection_registered: None,
+            translate_selection_error: Some("Ctrl+Alt+U 注册失败：already registered".into()),
             // A second key was chosen where none can be watched.
             combos_error: Some("此设备不支持主键加第二键".into()),
             capabilities: capabilities(true, false),
@@ -2251,6 +2303,8 @@ fn all_events() -> Vec<UiEvent> {
             translate_error: Some("Ctrl+Alt+Y 未能生效：纯 Wayland 会话不允许应用设置全局快捷键".into()),
             ask_registered: None,
             ask_error: None,
+            translate_selection_registered: None,
+            translate_selection_error: None,
             combos_error: None,
             capabilities: capabilities(false, false),
             solo_registered: None,
@@ -3431,7 +3485,14 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         // question, set together (`null` assigns none); then the keys recommended for this computer.
         (
             "settings_set_mode_keys",
-            json!({ "translateCombo": "right_shift", "askCombo": "space", "translateHotkey": null, "askHotkey": "Ctrl+Alt+Q" }),
+            json!({
+                "translateCombo": "right_shift",
+                "askCombo": "space",
+                "translateSelectionCombo": "period",
+                "translateHotkey": null,
+                "askHotkey": "Ctrl+Alt+Q",
+                "translateSelectionHotkey": "Ctrl+Alt+U",
+            }),
             "SettingsSetModeKeys",
         ),
         ("settings_apply_recommended_keys", Value::Null, "SettingsApplyRecommendedKeys"),
@@ -3933,7 +3994,9 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
             None,
             Some(EDIT_INSTRUCTION),
             // docs/dictation.md §36: the command heard, while Home Assistant answers.
-            Some(HOME_HEARD)
+            Some(HOME_HEARD),
+            // §39.11: selected text is translated without anything said.
+            None
         ]
     );
     // docs/dictation.md §18.6: the context rides next to the phase; a take without a scene omits it.
@@ -3995,7 +4058,7 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
     assert_eq!(tiers, ["balanced", "light", "medical", "streaming"].map(String::from).into_iter().collect());
     assert_eq!(capabilities, ["offline", "streaming", "whole_take_only"].map(String::from).into_iter().collect());
     // docs/dictation.md §19 on the wire: every status says its kind; the edit samples say `edit`,
-    // the home take's `home` (§36), `translate` and `ask` theirs (§39); every failure code is sampled; the switched-off edit hotkey is
+    // the home take's `home` (§36), `translate`, `ask` and `translate_selection` theirs (§39); every failure code is sampled; the switched-off edit hotkey is
     // an explicit `null`.
     let kinds: std::collections::BTreeSet<String> = events
         .iter()
@@ -4105,16 +4168,22 @@ fn events_fixture_covers_every_variant_and_matches_serde_output() {
         .iter()
         .filter_map(|e| if let UiEvent::History { recent, .. } = e { Some(recent) } else { None })
         .flatten()
-        .filter(|e| matches!(e.kind, TakeKind::Translate | TakeKind::Ask))
+        .filter(|e| matches!(e.kind, TakeKind::Translate | TakeKind::Ask | TakeKind::TranslateSelection))
         .map(|e| serde_json::to_value(e).unwrap())
         .collect();
     assert_eq!((entries[0]["kind"].as_str(), entries[0]["output_language"].as_str()), (Some("translate"), Some("en")));
     assert_eq!((entries[1]["kind"].as_str(), &entries[1]["outcome"]), (Some("ask"), &json!({ "kind": "answered" })));
     assert_eq!(entries[2]["outcome"]["kind"], "inserted");
+    // docs/dictation.md §39.11: the translation of a selection, on the card and in the history.
+    let shown = json!({ "phase": "replied", "question": SELECTED_TEXT, "text": SELECTED_TRANSLATED, "replacement": true, "language": "zh" });
+    assert_eq!(replies[3], &shown);
+    assert_eq!((entries[3]["kind"].as_str(), entries[3]["asr_model"].as_str()), (Some("translate_selection"), Some("")));
+    assert!(entries[3].get("asr_provider").is_none_or(Value::is_null), "{}", entries[3]);
     assert_eq!(settings_json[0]["translate_targets"], json!(["en", "zh", "ja"]));
     assert_eq!((settings_json[0]["translate_combo"].as_str(), settings_json[0]["ask_combo"].as_str()), (Some("right_shift"), Some("space")));
     assert_eq!(settings_json[0]["overlay_style"]["color"], "#0a84ff");
-    for unset in ["translate_combo", "ask_combo", "translate_hotkey", "ask_hotkey", "overlay_style"] {
+    for unset in ["translate_combo", "ask_combo", "translate_hotkey", "ask_hotkey", "translate_selection_combo", "translate_selection_hotkey", "overlay_style"]
+    {
         assert!(settings_json[2].get(unset).is_none(), "{unset}: {}", settings_json[2]);
     }
     assert_eq!(hotkeys[0]["capabilities"]["solo_combos"], json!(["space", "left_shift", "right_shift", "right_ctrl", "comma", "period", "slash"]));

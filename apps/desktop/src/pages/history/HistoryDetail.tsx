@@ -30,6 +30,7 @@ import {
   takePolishPairs,
   textMarks,
   wordAt,
+  wasSpoken,
 } from "@voltip/shared";
 import {
   Badge,
@@ -68,11 +69,13 @@ import { boundaryOffset, selectOffsets, selectionIn } from "./text-offsets";
 
 export type View = "raw" | "polished" | "diff" | "processed";
 
-/** The view the detail shows for the one chosen, which stays from entry to entry: a voice edit and a
- *  question show both their texts at once; a translation is in another language than what was
- *  recognised, so there is nothing to compare, and one that failed has one text. */
+/** The view the detail shows for the one chosen, which stays from entry to entry: a voice edit, a
+ *  question and a selection's translation show both their texts at once; a translation is in another
+ *  language than what was recognised, so there is nothing to compare, and one that failed has one
+ *  text. */
 export function shownView(entry: HistoryEntry, view: View, processed = entry.processed): View {
-  if (entry.kind === "edit" || entry.kind === "ask") return "polished";
+  if (entry.kind === "edit" || entry.kind === "ask" || entry.kind === "translate_selection")
+    return "polished";
   if (view === "processed" && processed === undefined) return "polished";
   if (entry.kind === "translate" && (view === "diff" || (view === "raw" && !entry.refined)))
     return "polished";
@@ -555,7 +558,9 @@ export function HistoryDetail({
 
   return (
     <div className="flex h-full flex-col gap-4">
-      {entry.kind === "ask" || (entry.kind === "edit" && entry.edit !== undefined) ? (
+      {entry.kind === "ask" ||
+      entry.kind === "translate_selection" ||
+      (entry.kind === "edit" && entry.edit !== undefined) ? (
         <EditDetail entry={entry} />
       ) : (
         <>
@@ -739,7 +744,9 @@ export function HistoryDetail({
       <div
         className="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3"
         data-testid="history-facts">
-        <Readout label={t("history.detail.asrModel")} value={entry.asr_model} mono size="sm" />
+        {wasSpoken(entry) && (
+          <Readout label={t("history.detail.asrModel")} value={entry.asr_model} mono size="sm" />
+        )}
         {entry.asr_provider !== undefined && (
           // docs/dictation.md §3.14: whose model wrote the text, and why a fallback model did.
           <Readout
@@ -845,11 +852,13 @@ export function HistoryDetail({
             size="sm"
           />
         )}
-        <Readout
-          label={t("history.detail.duration")}
-          value={formatTakeLength(entry.duration_ms, locale)}
-          size="sm"
-        />
+        {wasSpoken(entry) && (
+          <Readout
+            label={t("history.detail.duration")}
+            value={formatTakeLength(entry.duration_ms, locale)}
+            size="sm"
+          />
+        )}
         <Readout
           label={t("history.detail.chars")}
           value={t("count.chars", { n: textChars(entry.text) })}

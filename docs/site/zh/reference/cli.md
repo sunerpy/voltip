@@ -14,6 +14,7 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 | --- | --- |
 | `--toggle` | 开始听写，或结束听写并写入文字 |
 | `--translate-toggle` | 开始或结束一次[翻译](/zh/dictation/shortcuts#三种说话方式) |
+| `--translate-selection` | [翻译选中文字](/zh/dictation/shortcuts#翻译选中文字)并显示译文；译文还显示时再运行一次，替换原文 |
 | `--ask-toggle` | 开始使用 [AI 助手](/zh/dictation/voice-edit)提问或修改选中的文字，或结束录音 |
 | `--edit-toggle` | 开始或结束一次[语音编辑](/zh/dictation/voice-edit#单独的语音编辑快捷键)，只修改选中的文字 |
 | `--cancel` | 取消当前的录音或结果 |
@@ -23,7 +24,7 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 | `--learn-selection` | 从当前应用中选中的文字学习，见[从选中文字学习](/zh/recognition/dictionary#从选中文字学习) |
 | `--home-toggle` | 开始一条[智能家居指令](/zh/dictation/smart-home)，或结束录音并把指令交给 Home Assistant <StatusTag status="building" /> |
 
-在 Linux 的 Wayland 会话中，请为 `--toggle`、`--translate-toggle`、`--ask-toggle`、`--edit-toggle`、`--cancel`、`--copy-last`、`--learn-selection` 和 `--home-toggle` 绑定系统快捷键，见[快捷键与录音方式](/zh/dictation/shortcuts#linux-与-wayland)。
+在 Linux 的 Wayland 会话中，请为 `--toggle`、`--translate-toggle`、`--translate-selection`、`--ask-toggle`、`--edit-toggle`、`--cancel`、`--copy-last`、`--learn-selection` 和 `--home-toggle` 绑定系统快捷键，见[快捷键与录音方式](/zh/dictation/shortcuts#linux-与-wayland)。
 
 ## 不打开窗口
 

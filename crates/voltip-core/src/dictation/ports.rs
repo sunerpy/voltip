@@ -850,6 +850,38 @@ pub trait Refiner: Send + Sync {
     /// ([`AskRoute`]); without a selection it is always shown. A replacement that was cut off must
     /// be an error; an answer that was says so in [`Asked::truncated`].
     async fn ask(&self, question: &str, selection: Option<&str>, hints: &RefineHints) -> Result<Asked, DictationError>;
+
+    /// Translate the selected `text` (docs/dictation.md §39.11). Of the hints only the application in
+    /// front is used. Where `into` leaves the model the choice, [`Translated::language`] is what it
+    /// says it wrote. The translation is shown first: one that was cut off says so in
+    /// [`Translated::truncated`], and an empty one is an error.
+    async fn translate(&self, text: &str, into: &TranslateInto, hints: &RefineHints) -> Result<Translated, DictationError>;
+}
+
+/// The language a selected text is translated into (docs/dictation.md §39.11), as codes (`en`, `zh`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TranslateInto {
+    /// This one, whatever the text is in.
+    Language(String),
+    /// `target`, unless the text is in it already: then `other`. The text itself does not tell
+    /// (English and French share a script), so the model does.
+    OtherThan {
+        /// The language the user translates into.
+        target: String,
+        /// What a text in that language is translated into.
+        other: String,
+    },
+}
+
+/// What [`Refiner::translate`] returns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Translated {
+    /// The language the model says it wrote, when it had the choice and said so.
+    pub language: Option<String>,
+    /// The translation stopped at the model's output limit.
+    pub truncated: bool,
+    /// The translation (never empty) with the round trip and the model that wrote it.
+    pub answer: Refined,
 }
 
 /// Where the answer to a question goes (docs/dictation.md §39.3).

@@ -14,6 +14,7 @@ These options are passed to the Voltip that is already running. Without a runnin
 | --- | --- |
 | `--toggle` | Starts dictation, or stops it and inserts the text |
 | `--translate-toggle` | Starts a dictation that is [translated](/dictation/shortcuts#three-ways-to-speak), or finishes it |
+| `--translate-selection` | [Translates the selected text](/dictation/shortcuts#translate-selected-text) and shows the translation; run again while it is shown, it replaces the text |
 | `--ask-toggle` | Starts the [assistant](/dictation/voice-edit) to ask a question or change the selected text, or ends the recording |
 | `--edit-toggle` | Starts or finishes a [voice edit](/dictation/voice-edit#a-separate-voice-edit-shortcut), which only changes the selected text |
 | `--cancel` | Cancels the current recording or result |
@@ -23,7 +24,7 @@ These options are passed to the Voltip that is already running. Without a runnin
 | `--learn-selection` | [Learns from the text selected](/recognition/dictionary#learn-from-selection) in the app in front |
 | `--home-toggle` | Starts a [smart home command](/dictation/smart-home), or ends it and sends it to Home Assistant <StatusTag status="building" /> |
 
-On Linux with Wayland, bind system shortcuts to `--toggle`, `--translate-toggle`, `--ask-toggle`, `--edit-toggle`, `--cancel`, `--copy-last`, `--learn-selection` and `--home-toggle`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
+On Linux with Wayland, bind system shortcuts to `--toggle`, `--translate-toggle`, `--translate-selection`, `--ask-toggle`, `--edit-toggle`, `--cancel`, `--copy-last`, `--learn-selection` and `--home-toggle`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
 
 ## Without a window
 

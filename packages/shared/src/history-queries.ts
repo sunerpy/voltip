@@ -18,8 +18,8 @@ import {
 /** `voltip_core::history::derived::CORRECTION_PIECE_CHARS`. */
 export const CORRECTION_PIECE_CHARS = 2000;
 
-/** Dictations and translations count; voice edits, questions, texts or the clipboard a phone sent,
- *  and imported files (docs/dictation.md §31) do not. */
+/** Dictations and translations count; voice edits, questions, translated selections, texts or the
+ *  clipboard a phone sent, and imported files (docs/dictation.md §31) do not. */
 export function countsForStats(entry: HistoryEntry): boolean {
   return (
     (entry.kind === "dictation" || entry.kind === "translate") &&
@@ -123,7 +123,10 @@ export function historyPageOf(
         (e.outcome.kind === "inserted"
           ? e.outcome.check === "not_written"
           : e.outcome.kind !== "answered")) &&
-      (args.kind == null || e.kind === args.kind) &&
+      (args.kind == null ||
+        e.kind === args.kind ||
+        // A selection's translation is listed with what was spoken for one (§39.11).
+        (args.kind === "translate" && e.kind === "translate_selection")) &&
       matchesHistoryQuery(e, args.query ?? ""),
   );
   const offset = args.offset ?? 0;

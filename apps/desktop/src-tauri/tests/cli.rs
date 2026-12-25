@@ -179,18 +179,23 @@ fn home_toggle_flag_parses_into_a_home_edge_and_conflicts_with_the_other_actions
     assert!(help.contains("--home-toggle"), "{help}");
 }
 
-/// docs/dictation.md §39: `--translate-toggle` and `--ask-toggle` are the remote controls of the
-/// translation's and the question's keys, under the rules of `--edit-toggle`.
+/// docs/dictation.md §39: `--translate-toggle`, `--ask-toggle` and `--translate-selection` are the
+/// remote controls of the keys of the translation, the question and a selection's translation, under
+/// the rules of `--edit-toggle`.
 #[test]
 fn translate_and_ask_toggle_flags_parse_into_their_edges_and_conflict_with_the_other_actions() {
     let argv = |a: &[&str]| std::iter::once("voltip").chain(a.iter().copied()).map(str::to_owned).collect::<Vec<_>>();
     let help = parse(&["--help"]).unwrap_err().to_string();
-    for (flag, remote, kind) in [("--translate-toggle", Remote::TranslateToggle, TakeKind::Translate), ("--ask-toggle", Remote::AskToggle, TakeKind::Ask)] {
+    for (flag, remote, kind) in [
+        ("--translate-toggle", Remote::TranslateToggle, TakeKind::Translate),
+        ("--ask-toggle", Remote::AskToggle, TakeKind::Ask),
+        ("--translate-selection", Remote::TranslateSelection, TakeKind::TranslateSelection),
+    ] {
         assert_eq!(parse(&[flag]).unwrap().action(), Action::Gui { start_hidden: false, remote: Some(remote) });
         assert_eq!(parse(&["--start-hidden", flag]).unwrap().action(), Action::Gui { start_hidden: true, remote: Some(remote) });
         let others =
             ["--toggle", "--edit-toggle", "--home-toggle", "--translate-toggle", "--ask-toggle", "--cancel", "--quit", "--copy-last", "--learn-selection"];
-        for other in others.into_iter().chain(["--list-models", "--list-devices"]).filter(|other| *other != flag) {
+        for other in others.into_iter().chain(["--translate-selection", "--list-models", "--list-devices"]).filter(|other| *other != flag) {
             assert!(parse(&[flag, other]).is_err(), "{flag} {other}");
         }
         assert!(parse(&[flag, "--transcribe-file", "a.wav"]).is_err());

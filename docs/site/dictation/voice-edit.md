@@ -36,6 +36,8 @@ Select a passage in any app, then say how to change it, for example:
 
 The new text replaces the selected text. Avoid moving the cursor or changing the selection in the same window while Voltip processes it.
 
+To only translate the selected text, you do not have to speak: press the keys that [translate selected text](/dictation/shortcuts#translate-selected-text).
+
 ### When the original is not replaced
 
 When you ask a question, or ask for a summary or for new text ("Summarise this", "Write a reply"), the result only shows in the overlay and does not replace the selected text. If the AI service rewrote the text all the same, the overlay says **Rewritten, original unchanged**. To use the new text, make sure the original is still selected and click **Replace original**, or click **Copy**. With another application in front, **Replace original** only copies the new text to the clipboard.
@@ -73,7 +75,7 @@ In editors that copy the whole line when nothing is selected, such as VS Code, t
 
 ## Privacy
 
-The recognised question or request is sent to the AI service, the same destination as AI polish; the selected text is sent only when you use the assistant or voice edit. With [history](/dictation/history) on, the question and the answer are saved on your computer; when selected text was replaced, the original is saved too, and you can view or delete it.
+The recognised question or request is sent to the AI service, the same destination as AI polish; the selected text is sent only when you use the assistant, voice edit or **Translate selection**. With [history](/dictation/history) on, the question and the answer are saved on your computer; when selected text was replaced, the original is saved too, and you can view or delete it.
 
 For selections over 2,000 characters, phone sync and both manual and automatic backups omit the original selection. They keep the instruction and the new text, which can include passages from the original. If you replace local history with a backup, the omitted selection cannot be recovered from it.
 

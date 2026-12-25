@@ -36,8 +36,9 @@ export interface PillAction {
   onClick: () => void;
   /** The card's main action, drawn in colour. */
   primary?: boolean;
-  /** A question's own colour for a main action; the others have the theme's accent. */
-  tone?: "ask";
+  /** A question's or a translation's own colour for a main action; the others have the theme's
+   *  accent. */
+  tone?: "ask" | "translate";
 }
 
 /** The part of a box that scrolls once it is taller than the room there is. */

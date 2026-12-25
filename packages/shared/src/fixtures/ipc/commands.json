@@ -118,7 +118,9 @@
       "askCombo": "space",
       "askHotkey": "Ctrl+Alt+Q",
       "translateCombo": "right_shift",
-      "translateHotkey": null
+      "translateHotkey": null,
+      "translateSelectionCombo": "period",
+      "translateSelectionHotkey": "Ctrl+Alt+U"
     },
     "name": "settings_set_mode_keys"
   },

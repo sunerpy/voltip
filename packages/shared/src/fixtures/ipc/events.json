@@ -110,7 +110,8 @@
         "solo_combos": [],
         "altgr": false,
         "translate_toggle_command": "",
-        "ask_toggle_command": ""
+        "ask_toggle_command": "",
+        "translate_selection_command": ""
       },
       "solo_pressed": false,
       "cancel_key_active": false
@@ -571,9 +572,11 @@
     "copy_last_hotkey": "Ctrl+Shift+V",
     "home_hotkey": "Ctrl+Alt+H",
     "ask_hotkey": "Ctrl+Alt+Q",
+    "translate_selection_hotkey": "Ctrl+Alt+U",
     "solo_key": "right_ctrl",
     "translate_combo": "right_shift",
     "ask_combo": "space",
+    "translate_selection_combo": "period",
     "translate_targets": ["en", "zh", "ja"],
     "translate_target": "ja",
     "pairing_always_on": true,
@@ -845,6 +848,7 @@
     "copy_last_registered": "Ctrl+Shift+V",
     "translate_registered": "Ctrl+Alt+Y",
     "ask_registered": "Ctrl+Alt+Q",
+    "translate_selection_registered": "Ctrl+Alt+U",
     "home_registered": "Ctrl+Alt+H",
     "capabilities": {
       "global": true,
@@ -873,7 +877,8 @@
       ],
       "altgr": false,
       "translate_toggle_command": "voltip-desktop --translate-toggle",
-      "ask_toggle_command": "voltip-desktop --ask-toggle"
+      "ask_toggle_command": "voltip-desktop --ask-toggle",
+      "translate_selection_command": "voltip-desktop --translate-selection"
     },
     "solo_registered": "mouse_back",
     "solo_pressed": true,
@@ -892,6 +897,7 @@
     "learn_error": "Ctrl+Alt+L 与另一个快捷键相同，未生效",
     "translate_error": "Ctrl+Alt+Y 注册失败：already registered",
     "ask_error": "Ctrl+Alt+Q 与另一个快捷键相同，未生效",
+    "translate_selection_error": "Ctrl+Alt+U 注册失败：already registered",
     "combos_error": "此设备不支持主键加第二键",
     "home_error": "Ctrl+Alt+H 与另一个快捷键相同，未生效",
     "capabilities": {
@@ -913,7 +919,8 @@
       "solo_combos": [],
       "altgr": true,
       "translate_toggle_command": "voltip-desktop --translate-toggle",
-      "ask_toggle_command": "voltip-desktop --ask-toggle"
+      "ask_toggle_command": "voltip-desktop --ask-toggle",
+      "translate_selection_command": "voltip-desktop --translate-selection"
     },
     "solo_registered": "right_alt",
     "solo_loss": "display",
@@ -940,7 +947,8 @@
       "solo_combos": [],
       "altgr": false,
       "translate_toggle_command": "voltip-desktop --translate-toggle",
-      "ask_toggle_command": "voltip-desktop --ask-toggle"
+      "ask_toggle_command": "voltip-desktop --ask-toggle",
+      "translate_selection_command": "voltip-desktop --translate-selection"
     },
     "solo_error": "右 Ctrl 无法单独触发：纯 Wayland 会话不允许应用监听全局按键",
     "solo_pressed": false,
@@ -979,7 +987,8 @@
       ],
       "altgr": false,
       "translate_toggle_command": "voltip-desktop --translate-toggle",
-      "ask_toggle_command": "voltip-desktop --ask-toggle"
+      "ask_toggle_command": "voltip-desktop --ask-toggle",
+      "translate_selection_command": "voltip-desktop --translate-selection"
     },
     "solo_pressed": false,
     "cancel_key_active": false
@@ -1021,7 +1030,8 @@
       ],
       "altgr": false,
       "translate_toggle_command": "voltip-desktop --translate-toggle",
-      "ask_toggle_command": "voltip-desktop --ask-toggle"
+      "ask_toggle_command": "voltip-desktop --ask-toggle",
+      "translate_selection_command": "voltip-desktop --translate-selection"
     },
     "solo_pressed": false,
     "cancel_key_active": false
@@ -1064,7 +1074,8 @@
       ],
       "altgr": false,
       "translate_toggle_command": "voltip-desktop --translate-toggle",
-      "ask_toggle_command": "voltip-desktop --ask-toggle"
+      "ask_toggle_command": "voltip-desktop --ask-toggle",
+      "translate_selection_command": "voltip-desktop --translate-selection"
     },
     "solo_pressed": false,
     "cancel_key_active": false
@@ -1106,7 +1117,8 @@
       ],
       "altgr": false,
       "translate_toggle_command": "voltip-desktop --translate-toggle",
-      "ask_toggle_command": "voltip-desktop --ask-toggle"
+      "ask_toggle_command": "voltip-desktop --ask-toggle",
+      "translate_selection_command": "voltip-desktop --translate-selection"
     },
     "solo_pressed": false,
     "cancel_key_active": false
@@ -9004,9 +9016,11 @@
     "copy_last_hotkey": "Ctrl+Shift+V",
     "home_hotkey": "Ctrl+Alt+H",
     "ask_hotkey": "Ctrl+Alt+Q",
+    "translate_selection_hotkey": "Ctrl+Alt+U",
     "solo_key": "right_ctrl",
     "translate_combo": "right_shift",
     "ask_combo": "space",
+    "translate_selection_combo": "period",
     "mode_keys_given": true,
     "keys_notice": true,
     "translate_targets": ["en", "zh", "ja"],
@@ -10466,6 +10480,42 @@
     "source": "microphone"
   },
   {
+    "type": "dictation",
+    "phase": {
+      "phase": "processing",
+      "stage": "refining",
+      "started_at": 1758700600000,
+      "stage_started_at": 1758700600000
+    },
+    "session": 46,
+    "kind": "translate_selection",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "replied",
+      "question": "Ship it once the test is fixed.",
+      "text": "修好测试后再发布。",
+      "replacement": true,
+      "language": "zh"
+    },
+    "session": 46,
+    "kind": "translate_selection",
+    "source": "microphone"
+  },
+  {
+    "type": "dictation",
+    "phase": {
+      "phase": "failed",
+      "code": "no_selection",
+      "message": "没有选中文本"
+    },
+    "session": 47,
+    "kind": "translate_selection",
+    "source": "microphone"
+  },
+  {
     "type": "history",
     "recent": [
       {
@@ -10598,9 +10648,33 @@
           "done_ms": 6731
         },
         "glossary_sent": true
+      },
+      {
+        "id": "6a0c1f5e-2b7d-4c3a-9e8f-0d1c2b3a4f56",
+        "at_ms": 1758700600000,
+        "raw_text": "Ship it once the test is fixed.",
+        "text": "修好测试后再发布。",
+        "refined": true,
+        "asr_model": "",
+        "refine_model": "qwen/qwen3.8-27b",
+        "refine_provider": "groq",
+        "duration_ms": 0,
+        "asr_ms": 0,
+        "refine_ms": 2400,
+        "outcome": {
+          "kind": "answered"
+        },
+        "starred": false,
+        "mode": "whole_take",
+        "kind": "translate_selection",
+        "app": {
+          "id": "code",
+          "name": "Code"
+        },
+        "output_language": "zh"
       }
     ],
-    "total": 3
+    "total": 4
   },
   {
     "type": "error",

@@ -29,6 +29,7 @@ import {
   sceneLabel,
   segmentsDoneLabel,
   stopKeys,
+  takeKeys,
   switchRefusedText,
   takeFailureText,
   takeKindLabel,
@@ -182,7 +183,7 @@ function doneChars(phase: Extract<DictationPhase, { phase: "done" }>): number {
 }
 
 /** What a result card's 粘贴 and 复制 take (docs/dictation.md §28): a failure's kept text, a
- *  question's answer (§39.3), or a finished take's text — only the copied rest when 边说边输入
+ *  question's answer (§39.3), a selection's translation (§39.11), or a finished take's text — only the copied rest when 边说边输入
  *  typed its start already (§12, §14.3); nothing for any other state. */
 export function resultCardText(phase: DictationPhase): string | undefined {
   if (phase.phase === "done") return phase.rest ?? phase.text;
@@ -191,7 +192,11 @@ export function resultCardText(phase: DictationPhase): string | undefined {
 }
 
 /** A card in a word or two, for the capsule; `undefined` for the plain 已完成 or 未完成. */
-function cardTitle(card: ResultCard, phase: DictationPhase, t: TFunction): string | undefined {
+function cardTitle(
+  card: ResultCard,
+  { phase, kind }: Pick<DictationStatus, "phase" | "kind">,
+  t: TFunction,
+): string | undefined {
   switch (card) {
     case "answer": {
       const outcome = phase.phase === "answered" ? homeAnswerOutcome(phase.answer) : undefined;
@@ -209,6 +214,7 @@ function cardTitle(card: ResultCard, phase: DictationPhase, t: TFunction): strin
     case "remote_unavailable":
       return t("insertCheck.card.copied");
     case "replied":
+      if (kind === "translate_selection") return t("dictation.translateSelection.replied");
       return t(
         phase.phase === "replied" && phase.replacement
           ? "dictation.ask.rewritten"
@@ -519,7 +525,10 @@ interface OverlayView {
 /** A translation or a question that came to nothing: with the pill off it is said in one line
  *  (docs/dictation.md §39.3), since nothing else on screen would. */
 function failedUnseen({ phase, kind }: DictationStatus): boolean {
-  return phase.phase === "failed" && (kind === "translate" || kind === "ask");
+  return (
+    phase.phase === "failed" &&
+    (kind === "translate" || kind === "ask" || kind === "translate_selection")
+  );
 }
 
 /** The take's pill in the live window; `undefined` paints nothing. With the pill off that is every
@@ -736,11 +745,18 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const label = takePhaseLabel(dictation, now, locale);
   const liveNotice = phase.phase === "listening" ? pillLiveNotice(phase.live) : undefined;
   // docs/dictation.md §19: a voice edit says so, and says what it replaced; a question whose
-  // answer took the selection's place (§39.3) replaced it the same way.
+  // answer took the selection's place (§39.3) replaced it the same way, and so did a selection's
+  // translation (§39.11).
   const edit = dictation.kind === "edit";
-  const replaces = edit || dictation.kind === "ask";
+  const selected = dictation.kind === "translate_selection";
+  const replaces = edit || selected || dictation.kind === "ask";
   // docs/dictation.md §39: what these takes failed at is in the reason itself.
-  const mode = dictation.kind === "translate" || dictation.kind === "ask";
+  const mode = selected || dictation.kind === "translate" || dictation.kind === "ask";
+  // docs/dictation.md §39.11: a selection's translation is replaced by the keys that made it, too.
+  const again =
+    selected && phase.phase === "replied" && phase.replacement
+      ? takeKeys(uiState, t).translateSelection
+      : undefined;
   // docs/dictation.md §36: a home take says so too; Home Assistant's answer is a two-row card.
   const home = dictation.kind === "home";
   const answer =
@@ -784,7 +800,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
           : "insertCheck.card.paste",
       ),
       primary: true,
-      ...(phase.phase === "replied" ? { tone: "ask" } : {}),
+      ...(phase.phase === "replied" ? { tone: selected ? "translate" : "ask" } : {}),
       onClick: () => {
         // The core has the answer it shows (docs/dictation.md §39.3), so no text goes along.
         const pasting =
@@ -872,21 +888,31 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         history={history}
         // What the service writes in a voice edit is the edit itself, so it keeps its own colour.
         polishing={phase.phase === "processing" && phase.stage === "refining" && !edit}
-        target={takeTarget(dictation, uiState.engines.inject, t)}
+        target={
+          again === undefined
+            ? takeTarget(dictation, uiState.engines.inject, t)
+            : t("ui.pill.replaceAgain", { keys: again.join(" + ") })
+        }
         language={
-          dictation.kind !== "translate"
-            ? undefined
-            : {
-                label: language.label,
-                hint: language.hint,
-                ...(toLanguage === undefined
-                  ? {}
-                  : {
-                      onNext: () => {
-                        void backend.invoke("translate_target_set", { target: toLanguage });
-                      },
-                    }),
+          phase.phase === "replied" && phase.language !== undefined
+            ? {
+                label: t("ui.pill.translateTo", {
+                  language: outputLanguageShortName(phase.language, t),
+                }),
               }
+            : dictation.kind !== "translate"
+              ? undefined
+              : {
+                  label: language.label,
+                  hint: language.hint,
+                  ...(toLanguage === undefined
+                    ? {}
+                    : {
+                        onNext: () => {
+                          void backend.invoke("translate_target_set", { target: toLanguage });
+                        },
+                      }),
+                }
         }
         stopKey={hinted ? stop : undefined}
         cancelKey={cancelKeyWorks(uiState.hotkey)}
@@ -904,7 +930,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
             .pageError(withoutOrigin(message, window.location.origin))
             .catch(() => undefined);
         }}
-        title={card === undefined ? undefined : cardTitle(card, phase, t)}
+        title={card === undefined ? undefined : cardTitle(card, dictation, t)}
         body={body}
         question={phase.phase === "replied" ? phase.question : undefined}
         // The timer counts from the device's first samples (docs/dictation.md §11 `ready`).
@@ -987,7 +1013,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
               ? ""
               : dictation.kind === "translate"
                 ? language.label
-                : dictation.kind === "ask" || dictation.preset === undefined
+                : selected || dictation.kind === "ask" || dictation.preset === undefined
                   ? ""
                   : presetRefLabel(dictation.preset, locale)
         }
@@ -1023,7 +1049,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
         // says it in its sentence, §28).
         note={
           phase.phase === "replied" && phase.truncated
-            ? t("dictation.ask.truncated")
+            ? t(selected ? "dictation.translateSelection.truncated" : "dictation.ask.truncated")
             : builtinRefineOut
               ? t("usage.pill.refineOut")
               : phase.phase === "done" &&

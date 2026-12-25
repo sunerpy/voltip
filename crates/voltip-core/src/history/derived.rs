@@ -53,7 +53,7 @@ pub(super) fn latency_ms(entry: &HistoryEntry) -> u64 {
 pub(super) const fn kind_name(kind: TakeKind) -> &'static str {
     match kind {
         // A home take is never stored (docs/dictation.md §36), but it has its name.
-        TakeKind::Dictation | TakeKind::Edit | TakeKind::Home | TakeKind::Translate | TakeKind::Ask => kind.as_str(),
+        TakeKind::Dictation | TakeKind::Edit | TakeKind::Home | TakeKind::Translate | TakeKind::Ask | TakeKind::TranslateSelection => kind.as_str(),
     }
 }
 

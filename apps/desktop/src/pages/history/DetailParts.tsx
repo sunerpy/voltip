@@ -14,13 +14,15 @@ import {
   isImported,
   llmWork,
   replacedSelection,
+  wasSpoken,
 } from "@voltip/shared";
 import { Button, RichText, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { textChars } from "../../features/history/stats";
 
-/** The detail of a voice edit (docs/dictation.md §19.5) and of a question (§39.3): what was said as
- *  sent to the LLM, the rewrite that was pasted or the answer, and the selection it was about
- *  behind a disclosure. A question about no selection, or only answered, keeps none. */
+/** The detail of a voice edit (docs/dictation.md §19.5), of a question (§39.3) and of a selection's
+ *  translation (§39.11): what was said as sent to the LLM, or the text selected; the rewrite that
+ *  was pasted, the answer or the translation; and the selection an instruction was about behind a
+ *  disclosure. A question about no selection, or only answered, keeps none. */
 export function EditDetail({ entry }: { entry: HistoryEntry }) {
   const { t, locale } = useI18n();
   const { backend } = useBackend();
@@ -34,7 +36,10 @@ export function EditDetail({ entry }: { entry: HistoryEntry }) {
       <div>
         <div className="eyebrow mb-1">{labels.raw}</div>
         <div
-          className="rounded-inner bg-inset px-4 py-2 text-body leading-normal text-fg"
+          className={cx(
+            "rounded-inner bg-inset px-4 py-2 text-body leading-normal text-fg",
+            !wasSpoken(entry) && "whitespace-pre-wrap",
+          )}
           data-testid="history-edit-instruction"
           data-user-text>
           {edit?.instruction ?? entry.raw_text}
@@ -189,15 +194,20 @@ function Timeline({
   timing,
   work,
   answered,
+  spoken,
   t,
 }: {
   timing: TakeTiming;
   work: LlmWork;
+  /** Something was recognised: the other takes have no such step. */
+  spoken: boolean;
   /** The answer was shown and written nowhere: there is no writing step. */
   answered: boolean;
   t: TFunction;
 }) {
-  const steps = timelineSteps(timing).filter((step) => !(answered && step.key === "insert"));
+  const steps = timelineSteps(timing).filter(
+    (step) => !(answered && step.key === "insert") && (spoken || step.key !== "asr"),
+  );
   const span = Math.max(
     timing.done_ms,
     steps.reduce((sum, step) => sum + step.ms, 0),
@@ -208,7 +218,7 @@ function Timeline({
     <div data-testid="history-timeline">
       <div className="eyebrow">
         {t(
-          timing.released_ms === undefined
+          timing.released_ms === undefined && spoken
             ? "history.timing.timelineNoCapture"
             : "history.timing.timeline",
         )}
@@ -250,6 +260,7 @@ export function TimingBar({ entry, t }: { entry: HistoryEntry; t: TFunction }) {
         timing={entry.timing}
         work={work}
         answered={entry.outcome.kind === "answered"}
+        spoken={wasSpoken(entry)}
         t={t}
       />
     );
@@ -259,20 +270,29 @@ export function TimingBar({ entry, t }: { entry: HistoryEntry; t: TFunction }) {
   if (total === 0)
     return <div className="text-caption text-fg-subtle">{t("history.timing.none")}</div>;
   const pct = (n: number) => `${(n / total) * 100}%`;
+  const spoken = wasSpoken(entry);
   return (
     <div>
       <div className="eyebrow">
-        {t(isImported(entry) ? "history.timing.titleImport" : "history.timing.title")}
+        {t(
+          isImported(entry)
+            ? "history.timing.titleImport"
+            : spoken
+              ? "history.timing.title"
+              : "history.timing.titleNoRecording",
+        )}
       </div>
       <div className={BAR} role="img" aria-label={t("history.timing.label")}>
-        <span className="bg-fn-talk" style={{ width: pct(asr) }} />
+        {spoken && <span className="bg-fn-talk" style={{ width: pct(asr) }} />}
         {refine > 0 && <span className="bg-fn-polish" style={{ width: pct(refine) }} />}
       </div>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums text-caption text-fg-muted">
-        <span className="flex items-center gap-1.5">
-          <Swatch color="bg-fn-talk" />
-          {t("history.timing.asr", { n: formatCount(asr) })}
-        </span>
+        {spoken && (
+          <span className="flex items-center gap-1.5">
+            <Swatch color="bg-fn-talk" />
+            {t("history.timing.asr", { n: formatCount(asr) })}
+          </span>
+        )}
         <span className="flex items-center gap-1.5">
           <Swatch color="bg-fn-polish" />
           {entry.refined

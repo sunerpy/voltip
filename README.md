@@ -48,8 +48,9 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
 - Translation and assistant: with the dictation key held, Right Shift has what you say translated
   and inserts only the translation, and `/` (the space bar if that key is Right Ctrl) starts the
   assistant, whose answer shows in the pill (on Linux, `Ctrl+Alt+Y` and `Ctrl+Alt+Q`). Select text
-  first and tell the assistant "make it more formal" or "translate it into English", and the rewrite
-  replaces the selection; you can also ask about the text. See
+  first and tell the assistant "make it more formal", and the rewrite replaces the selection; you can
+  also ask about the text. Selected text is translated without speaking: the dictation key and the
+  period (`Ctrl+Alt+U` on Linux) show the translation, and pressing them again puts it in. See
   [Three ways to speak](https://voltip.firlab.app/dictation/shortcuts#three-ways-to-speak).
 - Recognition from a cloud provider or on-device. Cloud: OpenAI, Groq, xAI Grok, Mistral AI,
   SiliconFlow, Alibaba Cloud Model Studio, Volcengine Doubao Speech, Tencent Cloud, iFlytek, Baidu
@@ -168,8 +169,8 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
    missing are added once, and holding the key to talk becomes a press to start and a press to
    stop; Settings → Speaking changes it back.
 3. On a pure Wayland session there is no global hotkey. Bind compositor shortcuts to
-   `voltip-desktop --toggle`, and to `--translate-toggle` and `--ask-toggle` for translations and
-   the assistant.
+   `voltip-desktop --toggle`, to `--translate-toggle` and `--ask-toggle` for translations and the
+   assistant, and to `--translate-selection` to translate selected text.
 
 <p align="center">
   <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="A note editor with the cursor in it: holding Ctrl+Alt+Space brings up Voltip's overlay, which listens, transcribes and polishes, and the spoken sentence appears at the cursor" />

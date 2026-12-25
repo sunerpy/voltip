@@ -543,18 +543,27 @@ fn settings_set_solo_key(bridge: tauri::State<'_, Bridge>, key: Option<voltip_co
     Ok(bridge.dispatch(UiCommand::SettingsSetSoloKey { key })?)
 }
 
-/// The keys of the translation and the question (docs/dictation.md §39.4): the second key next to
-/// the lone key and a chord of its own for each, `null` for none. The core checks the four as a
-/// whole, persists and re-emits `settings`.
+/// The keys of the translation, the question and a selection's translation (docs/dictation.md §39.4,
+/// §39.11): the second key next to the lone key and a chord of its own for each, `null` for none. The
+/// core checks them as a whole, persists and re-emits `settings`.
 #[tauri::command]
 fn settings_set_mode_keys(
     bridge: tauri::State<'_, Bridge>,
     translate_combo: Option<voltip_core::SoloCombo>,
     ask_combo: Option<voltip_core::SoloCombo>,
+    translate_selection_combo: Option<voltip_core::SoloCombo>,
     translate_hotkey: Option<String>,
     ask_hotkey: Option<String>,
+    translate_selection_hotkey: Option<String>,
 ) -> Result<(), String> {
-    Ok(bridge.dispatch(UiCommand::SettingsSetModeKeys { translate_combo, ask_combo, translate_hotkey, ask_hotkey })?)
+    Ok(bridge.dispatch(UiCommand::SettingsSetModeKeys {
+        translate_combo,
+        ask_combo,
+        translate_selection_combo,
+        translate_hotkey,
+        ask_hotkey,
+        translate_selection_hotkey,
+    })?)
 }
 
 /// The keys recommended for this computer (docs/dictation.md §39.5); every other setting stays.
@@ -2025,8 +2034,8 @@ pub fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
 }
 
 /// Apply a second invocation's arguments to this (running) instance: `--quit` exits, `--toggle` /
-/// `--edit-toggle` / `--home-toggle` / `--translate-toggle` / `--ask-toggle` / `--cancel` reach the
-/// core as a CLI edge of the key they name / a cancel; anything else brings the main window to the front.
+/// `--edit-toggle` / `--home-toggle` / `--translate-toggle` / `--ask-toggle` /
+/// `--translate-selection` / `--cancel` reach the core as a CLI edge of the key they name / a cancel; anything else brings the main window to the front.
 pub fn on_second_instance<R: Runtime>(app: &tauri::AppHandle<R>, args: &[String]) {
     if cli::quit_from_args(args) {
         tracing::info!("quit requested by a second invocation");

@@ -197,6 +197,12 @@ export function isAnswer({ kind, edit }: Pick<HistoryEntry, "kind" | "edit">): b
   return kind === "ask" && edit === undefined;
 }
 
+/** Whether an entry was made from something said or recorded. The translation of selected text
+ *  (docs/dictation.md §39.11) was not: it has no recording, no length and no speech model. */
+export function wasSpoken({ kind }: Pick<HistoryEntry, "kind">): boolean {
+  return kind !== "translate_selection";
+}
+
 /** An entry's text as a list shows it, on a line or two. */
 export function entryPreview(entry: Pick<HistoryEntry, "kind" | "edit" | "text">): string {
   return isAnswer(entry) ? plainText(entry.text) : entry.text;

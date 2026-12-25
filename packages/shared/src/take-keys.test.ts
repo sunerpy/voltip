@@ -106,6 +106,26 @@ describe("the keys a take is started with", () => {
       }),
     ).toEqual({ talk: ["右 Alt"], ask: ["Ctrl", "Alt", "Q"] });
   });
+
+  it("the translation of the selected text has keys of its own", () => {
+    expect(
+      keys((s) => {
+        s.settings.translate_selection_combo = "period";
+      }).translateSelection,
+    ).toEqual(["右 Alt", "句号"]);
+    const chord = (s: UiState) => {
+      s.settings.solo_key = null;
+      s.settings.translate_selection_combo = "period";
+      s.settings.translate_selection_hotkey = "Ctrl+Alt+U";
+    };
+    expect(keys(chord).translateSelection).toEqual(["Ctrl", "Alt", "U"]);
+    expect(
+      keys((s) => {
+        chord(s);
+        s.hotkey.translate_selection_error = "被占用";
+      }).translateSelection,
+    ).toBeUndefined();
+  });
 });
 
 describe("the keys that are set and do not work now", () => {
@@ -151,6 +171,12 @@ describe("the keys that are set and do not work now", () => {
         s.hotkey.ask_error = "被占用";
       }),
     ).toEqual({ ask: ["Ctrl", "Alt", "Q"] });
+    expect(
+      silent((s) => {
+        s.settings.translate_selection_combo = "period";
+        s.hotkey.solo_error = "需要授权";
+      }).translateSelection,
+    ).toEqual(["右 Alt", "句号"]);
   });
 });
 

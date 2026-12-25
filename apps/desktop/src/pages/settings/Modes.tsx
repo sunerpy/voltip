@@ -27,15 +27,18 @@ import { type Shortcut, ShortcutRow } from "./Hotkey";
 
 /** 翻译与 AI 助手 (docs/dictation.md §39.2 to §39.5): for a translation and the assistant, the second
  *  key that turns a recording of the lone key into it and a shortcut that starts it; the languages
- *  translated into; the shortcut of a voice edit (§19), which only changes the selected text and is
- *  there for whoever wants a key of that alone; and the keys recommended for this computer. The core checks the four keys, and the
- *  list with the language in use, as a whole. */
+ *  translated into; the same two keys for the translation of the selected text (§39.11), for which
+ *  nothing is said; the shortcut of a voice edit (§19), which only changes the selected text and is
+ *  there for whoever wants a key of that alone; and the keys recommended for this computer. The core
+ *  checks the keys, and the list with the language in use, as a whole. */
 export function ModesSection({
   translate,
+  translateSelection,
   ask,
   edit,
 }: {
   translate: Shortcut;
+  translateSelection: Shortcut;
   ask: Shortcut;
   edit: Shortcut;
 }) {
@@ -61,6 +64,8 @@ export function ModesSection({
         <ComboRow field="translateCombo" anchor="translate_combo" />
         <ModeShortcutRow mode="translate" shortcut={translate} />
         <TargetsRow />
+        <ComboRow field="translateSelectionCombo" anchor="translate_selection_combo" />
+        <ModeShortcutRow mode="translateSelection" shortcut={translateSelection} />
         <ComboRow field="askCombo" anchor="ask_combo" />
         <ModeShortcutRow mode="ask" shortcut={ask} />
         <EditShortcutRow shortcut={edit} />
@@ -87,9 +92,16 @@ export function ModesSection({
   );
 }
 
-/** The second key of a translation or of the assistant: the ones this session's input hook can tell
- *  apart (`capabilities.solo_combos`), and why the one chosen does not work. */
-function ComboRow({ field, anchor }: { field: "translateCombo" | "askCombo"; anchor: string }) {
+/** The second key of a translation, of the assistant or of the translation of the selected text: the
+ *  ones this session's input hook can tell apart (`capabilities.solo_combos`), and why the one chosen
+ *  does not work. */
+function ComboRow({
+  field,
+  anchor,
+}: {
+  field: "translateCombo" | "askCombo" | "translateSelectionCombo";
+  anchor: string;
+}) {
   const { backend } = useBackend();
   const { t } = useI18n();
   const { settings, hotkey: status } = useUiState();
@@ -140,7 +152,17 @@ function ComboRow({ field, anchor }: { field: "translateCombo" | "askCombo"; anc
 }
 
 const SHORTCUT_WORDS = {
+  translateSelection: {
+    anchor: "translate_selection",
+    label: "settings.hotkey.modes.translateSelectionShortcut",
+    help: "settings.hotkey.modes.translateSelectionShortcutHelp",
+    record: "settings.hotkey.modes.translateSelectionRecordLabel",
+    rerecord: "settings.hotkey.modes.translateSelectionRerecordLabel",
+    cancel: "settings.hotkey.modes.translateSelectionCancelLabel",
+    clear: "settings.hotkey.modes.translateSelectionClearLabel",
+  },
   translate: {
+    anchor: "translate",
     label: "settings.hotkey.modes.translateShortcut",
     help: "settings.hotkey.modes.translateShortcutHelp",
     record: "settings.hotkey.modes.translateRecordLabel",
@@ -149,6 +171,7 @@ const SHORTCUT_WORDS = {
     clear: "settings.hotkey.modes.translateClearLabel",
   },
   ask: {
+    anchor: "ask",
     label: "settings.hotkey.modes.askShortcut",
     help: "settings.hotkey.modes.askShortcutHelp",
     record: "settings.hotkey.modes.askRecordLabel",
@@ -156,17 +179,30 @@ const SHORTCUT_WORDS = {
     cancel: "settings.hotkey.modes.askCancelLabel",
     clear: "settings.hotkey.modes.askClearLabel",
   },
-} as const satisfies Record<string, Record<string, MessageKey>>;
+} as const satisfies Record<
+  string,
+  { anchor: string } & Record<
+    "label" | "help" | "record" | "rerecord" | "cancel" | "clear",
+    MessageKey
+  >
+>;
 
-/** The shortcut that starts a translation or the assistant by itself; none by default. */
-function ModeShortcutRow({ mode, shortcut }: { mode: "translate" | "ask"; shortcut: Shortcut }) {
+/** The shortcut that starts a translation, the assistant or the translation of the selected text by
+ *  itself; none by default. */
+function ModeShortcutRow({
+  mode,
+  shortcut,
+}: {
+  mode: keyof typeof SHORTCUT_WORDS;
+  shortcut: Shortcut;
+}) {
   const { t } = useI18n();
   const words = SHORTCUT_WORDS[mode];
   return (
     <ShortcutRow
       shortcut={shortcut}
-      anchor={`${mode}_hotkey`}
-      testId={`${mode}-hotkey`}
+      anchor={`${words.anchor}_hotkey`}
+      testId={`${words.anchor.replaceAll("_", "-")}-hotkey`}
       label={t(words.label)}
       help={t(words.help)}
       none={t("settings.hotkey.modes.none")}

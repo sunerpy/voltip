@@ -231,6 +231,7 @@ export const zhTW: Messages = {
       aboutSelection: "可修改或詢問選取的文字",
       translateTo: "譯為 {language}",
       translateToNext: "點選改為 {language}",
+      replaceAgain: "再按 {keys} 取代原文",
       /** A card in a word or two, in the capsule. */
       finished: "已完成",
       unfinished: "未完成",
@@ -435,6 +436,12 @@ export const zhTW: Messages = {
       empty: "沒有得到譯文",
       tooLong: "文字過長，內建服務無法翻譯",
     },
+    translateSelection: {
+      replied: "已翻譯，未取代原文",
+      truncated: "譯文超出長度上限，未完整顯示",
+      selectionTooLong: "選取的文字超過 2000 字，內建服務無法翻譯，可切換到自己的 AI 服務",
+      terminal: "終端機裡不支援翻譯選取的文字",
+    },
     /** A question (docs/dictation.md §39.3): its phase line, and why it was not answered. */
     ask: {
       listening: "正在聽問題或要求… {elapsed}",
@@ -497,7 +504,7 @@ export const zhTW: Messages = {
     clipboard: "已複製到剪貼簿",
     failed: "未寫入 · {reason}",
     /** A question's answer, shown and not inserted (docs/dictation.md §39.3). */
-    answered: "已顯示回答",
+    answered: "已顯示結果",
   },
   /** What a take was for (`TakeKind`), as a history entry and the pill name it. */
   takeKind: {
@@ -506,6 +513,7 @@ export const zhTW: Messages = {
     home: "家居指令",
     translate: "翻譯",
     ask: "AI 助理",
+    translate_selection: "翻譯選取的文字",
   },
   /** Output modes (docs/dictation.md §12): name, one-line description, and the fallback note. */
   /** docs/dictation.md §3.6: the built-in AI polish service turned a take down; the home pages
@@ -942,7 +950,13 @@ export const zhTW: Messages = {
         chord: "組合鍵",
         noLoneKey: "目前的工作階段不支援",
       },
-      translate: { name: "翻譯", note: "說完後寫成另一種語言", into: "譯成" },
+      translate: {
+        name: "翻譯",
+        note: "說完後寫成另一種語言",
+        into: "譯成",
+        speech: "語音翻譯",
+        selection: "翻譯選取的文字",
+      },
       ask: {
         name: "AI 助理",
         note: "語音提問，或用語音修改選取的文字",
@@ -969,6 +983,7 @@ export const zhTW: Messages = {
       talk: "{keys} 說話",
       translate: "{keys} 翻譯",
       ask: "{keys} 使用 AI 助理",
+      translateSelection: "{keys} 翻譯選取的文字",
       join: "，",
       change: "更改按鍵",
     },
@@ -1379,6 +1394,7 @@ export const zhTW: Messages = {
       /** The answer was written over the text the question was about. */
       replaced: "已取代選取的文字",
     },
+    translateSelection: { source: "選取的原文" },
     context: {
       label: "應用程式與情境",
       app: "應用程式",
@@ -1602,6 +1618,8 @@ export const zhTW: Messages = {
       title: "耗時 · 從結束錄音到寫入",
       /** An imported audio or video file (docs/dictation.md §31): recognising and polishing it. */
       titleImport: "耗時 · 匯入這個檔案",
+      /** A selection's translation (docs/dictation.md §39.11): nothing was recorded. */
+      titleNoRecording: "耗時",
       label: "耗時拆解",
       asr: "辨識 {n} ms",
       total: "總計 {n} ms",
@@ -3052,6 +3070,7 @@ export const zhTW: Messages = {
       keys: "按鍵",
       triggerModes: "錄音方式",
       uses: "三種用法",
+      useSelection: "選取文字後直接翻譯，不用說話",
       usesNeedService: "翻譯和 AI 助理需要 AI 服務，可以在下一步設定。",
       edgeTitle: "測試快速鍵",
       edgePassed: "已偵測到，快速鍵可以使用",
@@ -3741,6 +3760,8 @@ export const zhTW: Messages = {
         copyTranslate: "複製翻譯命令",
         askCommand: "AI 助理",
         copyAsk: "複製 AI 助理命令",
+        translateSelectionCommand: "翻譯選取的文字",
+        copyTranslateSelection: "複製翻譯選取文字的命令",
         copied: "已複製命令",
       },
       platform: "平台",
@@ -3821,6 +3842,14 @@ export const zhTW: Messages = {
         translateRerecordLabel: "重新錄製 · 翻譯",
         translateCancelLabel: "取消錄製 · 翻譯",
         translateClearLabel: "清除 · 翻譯",
+        translateSelectionCombo: "翻譯選取文字的第二鍵",
+        translateSelectionComboHelp: "翻譯選取的文字並顯示在懸浮窗中，不用說話；再按一次取代原文。",
+        translateSelectionShortcut: "翻譯選取文字的快速鍵",
+        translateSelectionShortcutHelp: "按這個快速鍵直接翻譯選取的文字。",
+        translateSelectionRecordLabel: "錄製 · 翻譯選取的文字",
+        translateSelectionRerecordLabel: "重新錄製 · 翻譯選取的文字",
+        translateSelectionCancelLabel: "取消錄製 · 翻譯選取的文字",
+        translateSelectionClearLabel: "清除 · 翻譯選取的文字",
         askShortcut: "AI 助理快速鍵",
         askShortcutHelp: "按這個快速鍵直接使用 AI 助理。",
         askRecordLabel: "錄製 · AI 助理",
@@ -3839,7 +3868,7 @@ export const zhTW: Messages = {
         targetAdd: "新增目標語言",
         targetAddPlaceholder: "新增語言…",
         recommended: "推薦按鍵",
-        recommendedHelp: "錄音方式、單鍵、翻譯和 AI 助理的按鍵都改為推薦設定，其他設定不變。",
+        recommendedHelp: "錄音方式、單鍵和第二鍵改為推薦設定，其他設定不變。",
         recommendedApply: "使用推薦按鍵",
         recommendedInUse: "正在使用",
         recommendedNotInUse: "未使用",
@@ -5457,6 +5486,8 @@ export const zhTW: Messages = {
       translate_combo: "翻譯 第二鍵 組合鍵 切換 譯文 翻譯成 中翻英 按鍵",
       translate_hotkey: "快速鍵 熱鍵 翻譯 譯文 翻譯成",
       translate_targets: "翻譯 譯文 翻譯成 英文 日文 中翻英",
+      translate_selection_combo: "翻譯 選取文字 選區 劃詞翻譯 不說話 第二鍵 組合鍵 譯文 按鍵",
+      translate_selection_hotkey: "快速鍵 熱鍵 翻譯 選取文字 選區 劃詞翻譯 不說話 譯文",
       ask_combo: "AI 助理 助手 提問 問答 編輯 修改 第二鍵 組合鍵 切換 問 AI 問題 回答 按鍵",
       ask_hotkey: "快速鍵 熱鍵 AI 助理 助手 提問 問答 編輯 修改 問 AI 問題 回答",
       recommended_keys: "預設按鍵 恢復 快速鍵 第二鍵 單鍵 主鍵",

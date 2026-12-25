@@ -77,6 +77,7 @@ const KIND_ICONS: Record<TakeKind, string> = {
   home: "home-outline",
   translate: "translate",
   ask: "chat-question-outline",
+  translate_selection: "translate",
 };
 
 /** What a computer's take was for (docs/dictation.md §19.5, §39); a dictation says nothing. */

@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::closing::{OPEN_FOR_MS, Word};
 use crate::dictation::{
     Asked, DictationError, LIVE_SAMPLE_RATE_HZ, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason,
-    Transcriber, Transcript,
+    Transcriber, Transcript, TranslateInto, Translated,
 };
 use crate::logged;
 use crate::providers::{ProviderId, ServiceKind};
@@ -517,6 +517,13 @@ impl Refiner for MeteredRefiner {
         let asked = self.inner.ask(question, selection, hints).await.map_err(|e| self.failed(UsagePurpose::Ask, e))?;
         self.metering.used(self.provider, Some(asked.answer.model.clone()), ServiceKind::Llm, UsagePurpose::Ask, 1, hints.origin.clone());
         Ok(asked)
+    }
+
+    /// Counted with the clean-up, as the built-in service counts it.
+    async fn translate(&self, text: &str, into: &TranslateInto, hints: &RefineHints) -> Result<Translated, DictationError> {
+        let translated = self.inner.translate(text, into, hints).await.map_err(|e| self.failed(UsagePurpose::Refine, e))?;
+        self.metering.used(self.provider, Some(translated.answer.model.clone()), ServiceKind::Llm, UsagePurpose::Refine, 1, hints.origin.clone());
+        Ok(translated)
     }
 }
 

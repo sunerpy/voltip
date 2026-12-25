@@ -538,6 +538,12 @@ pub struct HotkeyStatus {
     /// Why the question's chord is not registered (conflict, pure Wayland, another chord's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_error: Option<String>,
+    /// The chord of a selection's translation actually registered (docs/dictation.md §39.11), if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate_selection_registered: Option<String>,
+    /// Why that chord is not registered (conflict, pure Wayland, another chord's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translate_selection_error: Option<String>,
     /// Why the second keys of the translation and the question do not work (docs/dictation.md
     /// §13.1): this platform cannot watch them, or no lone key is watched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -616,6 +622,9 @@ pub struct HotkeyCapabilities {
     /// The same for a question (`… --ask-toggle`).
     #[serde(default)]
     pub ask_toggle_command: String,
+    /// What translates the selected text (`… --translate-selection`).
+    #[serde(default)]
+    pub translate_selection_command: String,
 }
 
 /// Snapshot of everything the UI renders.

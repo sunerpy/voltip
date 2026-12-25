@@ -309,7 +309,7 @@ describe("a computer's history on the phone", () => {
     await user.click(await screen.findByText("上午十点。"));
     const entry = await screen.findByTestId("phone-mirror-entry");
     expect(fact(entry, "类型")).toBe("AI 助手");
-    expect(entry).toHaveTextContent("已显示回答");
+    expect(entry).toHaveTextContent("已显示结果");
     await user.click(within(entry).getByRole("radio", { name: "问题" }));
     expect(within(entry).getByTestId("phone-mirror-entry-text")).toHaveTextContent("几点开会");
     expect(within(entry).getByRole("radio", { name: "回答" })).toBeInTheDocument();
@@ -323,6 +323,35 @@ describe("a computer's history on the phone", () => {
     expect(within(second).getByRole("radio", { name: "译文（English）" })).toBeInTheDocument();
     expect(within(second).getByRole("radio", { name: "识别的原文" })).toBeInTheDocument();
     expect(fact(second, "输出语言")).toBe("English · en");
+    backend.destroy();
+  });
+
+  it("a computer's translation of selected text shows both texts and nothing about a recording", async () => {
+    const user = userEvent.setup();
+    const selected = take(6, {
+      kind: "translate_selection",
+      raw_text: "Ship it on Friday.",
+      text: "周五发布。",
+      asr_model: "",
+      duration_ms: 0,
+      asr_ms: 0,
+      output_language: "zh",
+      outcome: { kind: "answered" },
+    });
+    const backend = phone([mirror({ history: [selected] })]);
+    renderApp({ backend, initialScreen: "history" });
+    await user.click(await screen.findByRole("radio", { name: "MacBook Pro" }));
+    await user.click(await screen.findByText("周五发布。"));
+    const entry = await screen.findByTestId("phone-mirror-entry");
+    expect(fact(entry, "类型")).toBe("翻译选中文字");
+    expect(entry).toHaveTextContent("已显示结果");
+    expect(within(entry).queryByText("识别模型")).toBeNull();
+    expect(within(entry).queryByText("时长")).toBeNull();
+    await user.click(within(entry).getByRole("radio", { name: "选中的原文" }));
+    expect(within(entry).getByTestId("phone-mirror-entry-text")).toHaveTextContent(
+      "Ship it on Friday.",
+    );
+    expect(within(entry).getByRole("radio", { name: "译文（中文）" })).toBeInTheDocument();
     backend.destroy();
   });
 

@@ -20,6 +20,7 @@ import {
   shortClockLabel,
   takeKindLabel,
   textChars,
+  wasSpoken,
 } from "@voltip/shared";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -108,6 +109,7 @@ export function MirrorEntry() {
   };
   // docs/dictation.md §39: a question and its answer, a translation and its original.
   const labels = historyTextLabels(entry, locale);
+  const spoken = wasSpoken(entry);
   const views: { value: TextView; label: string }[] = [
     {
       value: "polished",
@@ -169,12 +171,14 @@ export function MirrorEntry() {
               value={t(`history.origin.${entry.origin.kind}`, { device: entry.origin.device })}
             />
           )}
-          <FactRow
-            label={t("history.detail.duration")}
-            value={formatDuration(entry.duration_ms, locale)}
-          />
+          {spoken && (
+            <FactRow
+              label={t("history.detail.duration")}
+              value={formatDuration(entry.duration_ms, locale)}
+            />
+          )}
           <FactRow label={t("history.detail.chars")} value={String(textChars(entry.text))} mono />
-          <FactRow label={t("history.detail.asrModel")} value={entry.asr_model} mono />
+          {spoken && <FactRow label={t("history.detail.asrModel")} value={entry.asr_model} mono />}
           <FactRow
             label={t(`history.llm.${llmWork(entry.kind)}.model`)}
             value={

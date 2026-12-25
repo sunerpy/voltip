@@ -26,13 +26,15 @@
 //! pure Wayland the compositor runs `--home-toggle` instead.
 //!
 //! The translation and the question (docs/dictation.md §39.4) have chords of their own as well
-//! (`Settings.translate_hotkey`, `Settings.ask_hotkey`; `--translate-toggle`, `--ask-toggle`).
+//! (`Settings.translate_hotkey`, `Settings.ask_hotkey`; `--translate-toggle`, `--ask-toggle`), and so
+//! has the translation of a selection (§39.11: `Settings.translate_selection_hotkey`,
+//! `--translate-selection`).
 //!
 //! The lone-key trigger (`Settings.solo_key`, docs/dictation.md §13.1) is watched by
 //! [`crate::solo_key`] next to the chords, with the same lifecycle: installed by [`apply`],
 //! suspended while the recorder is open, reported as `solo_registered` / `solo_error` /
 //! `solo_pressed`. Its edges are dictation `HotkeyEdge`s; a second key that joins it
-//! (`Settings.translate_combo`, `Settings.ask_combo`) goes to the core as `joined`, which says what
+//! (`Settings.translate_combo` and the two beside it) goes to the core as `joined`, which says what
 //! the take is for; any other key makes a chord with it (Right Ctrl + C), which goes to the core
 //! as `chorded` and cancels the take that press started. `combos_error` says why the second keys
 //! do not work here. Its hook keeps
@@ -77,7 +79,8 @@ pub fn edge_command(pressed: bool, source: EdgeSource, purpose: TakeKind) -> UiC
 
 /// What the shell registers: the dictation hotkey, the voice-edit hotkey (`None` = off), the
 /// lone-key trigger (`None` = off) with its second keys, the 复制上一条结果 chord, the 从选中文字学习
-/// chord, and the chords of the translation, the question and the home take (`None` = none).
+/// chord, and the chords of the translation, the question, a selection's translation and the home take
+/// (`None` = none).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Chords {
     /// `Settings.hotkey`.
@@ -94,9 +97,11 @@ pub struct Chords {
     pub translate_hotkey: Option<String>,
     /// `Settings.ask_hotkey`.
     pub ask_hotkey: Option<String>,
+    /// `Settings.translate_selection_hotkey`.
+    pub translate_selection_hotkey: Option<String>,
     /// `Settings.home_hotkey` (docs/dictation.md §36).
     pub home_hotkey: Option<String>,
-    /// `Settings.translate_combo` and `Settings.ask_combo`, which join the lone key.
+    /// `Settings.translate_combo` and the two beside it, which join the lone key.
     pub combos: ModeCombos,
 }
 
@@ -110,8 +115,9 @@ impl From<&Settings> for Chords {
             learn_hotkey: settings.learn_hotkey.clone(),
             translate_hotkey: settings.translate_hotkey.clone(),
             ask_hotkey: settings.ask_hotkey.clone(),
+            translate_selection_hotkey: settings.translate_selection_hotkey.clone(),
             home_hotkey: settings.home_hotkey.clone(),
-            combos: ModeCombos { translate: settings.translate_combo, ask: settings.ask_combo },
+            combos: ModeCombos { translate: settings.translate_combo, ask: settings.ask_combo, translate_selection: settings.translate_selection_combo },
         }
     }
 }
@@ -137,6 +143,21 @@ pub fn ask_conflict(chords: &Chords) -> Option<String> {
     conflict(chord, others)
 }
 
+/// [`conflict`] for the chord of a selection's translation (docs/dictation.md §39.11); `None` without
+/// one.
+pub fn translate_selection_conflict(chords: &Chords) -> Option<String> {
+    let chord = chords.translate_selection_hotkey.as_deref()?;
+    let others = [
+        Some(&chords.hotkey),
+        chords.edit_hotkey.as_ref(),
+        chords.copy_last_hotkey.as_ref(),
+        chords.learn_hotkey.as_ref(),
+        chords.translate_hotkey.as_ref(),
+        chords.ask_hotkey.as_ref(),
+    ];
+    conflict(chord, others)
+}
+
 /// [`conflict`] for the home chord (docs/dictation.md §36), the last one registered; `None` without
 /// one.
 pub fn home_conflict(chords: &Chords) -> Option<String> {
@@ -148,6 +169,7 @@ pub fn home_conflict(chords: &Chords) -> Option<String> {
         chords.learn_hotkey.as_ref(),
         chords.translate_hotkey.as_ref(),
         chords.ask_hotkey.as_ref(),
+        chords.translate_selection_hotkey.as_ref(),
     ];
     conflict(chord, others)
 }
@@ -267,6 +289,7 @@ pub fn capabilities_for(os: &str, session: Option<SessionKind>, command: impl Fn
         home_toggle_command: command("--home-toggle"),
         translate_toggle_command: command("--translate-toggle"),
         ask_toggle_command: command("--ask-toggle"),
+        translate_selection_command: command("--translate-selection"),
         solo_keys: solo_key::available(os, session),
         solo_combos: solo_key::combos_available(os),
         altgr: false,
@@ -302,6 +325,12 @@ pub fn translate_toggle_command() -> String {
 /// The same for the question's key (docs/dictation.md §39.3): `voltip-desktop --ask-toggle`.
 pub fn ask_toggle_command() -> String {
     remote_command("--ask-toggle")
+}
+
+/// What translates the selected text (docs/dictation.md §39.11): `voltip-desktop
+/// --translate-selection`.
+pub fn translate_selection_command() -> String {
+    remote_command("--translate-selection")
 }
 
 /// The same for 复制上一条结果 (docs/dictation.md §28): `voltip-desktop --copy-last`.
@@ -373,8 +402,7 @@ fn reserved_cancel(modifiers: &[Modifier]) -> bool {
 }
 
 /// The shortcuts the cancel key is registered as: bare, and under the modifiers of each take's
-/// chord (the dictation's, the voice edit's, the translation's, the question's, the home key's), of
-/// a lone modifier key, and of that key with a second one that is a modifier too (the ones a `hold`
+/// chord (the dictation's, the voice edit's, those of §39, the home key's), of a lone modifier key, and of that key with a second one that is a modifier too (the ones a `hold`
 /// take keeps down). Chords that do not parse, and reserved combinations, add nothing.
 pub fn cancel_shortcuts(chords: &Chords) -> Vec<String> {
     cancel_shortcuts_for(chords, std::env::consts::OS)
@@ -393,6 +421,7 @@ fn cancel_shortcuts_for(chords: &Chords, os: &str) -> Vec<String> {
         .chain(chords.edit_hotkey.as_ref())
         .chain(chords.translate_hotkey.as_ref())
         .chain(chords.ask_hotkey.as_ref())
+        .chain(chords.translate_selection_hotkey.as_ref())
         .chain(chords.home_hotkey.as_ref())
         .filter_map(|chord| Hotkey::parse(chord).ok().map(|hotkey| hotkey.modifiers))
         .chain(lone.map(|m| vec![m]))
@@ -621,7 +650,7 @@ impl HotkeyRegistry {
             match source {
                 held::Source::Chord(TakeKind::Dictation) => st.pressed = false,
                 held::Source::Solo => st.solo_pressed = false,
-                held::Source::Chord(TakeKind::Edit | TakeKind::Home | TakeKind::Translate | TakeKind::Ask) => return false,
+                held::Source::Chord(TakeKind::Edit | TakeKind::Home | TakeKind::Translate | TakeKind::Ask | TakeKind::TranslateSelection) => return false,
             }
             true
         });
@@ -757,6 +786,15 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &Arc<Hot
             },
         }
     }
+    if let Some(selection) = &chords.translate_selection_hotkey {
+        match translate_selection_conflict(chords) {
+            Some(conflict) => status.translate_selection_error = Some(conflict),
+            None => match register(app, bridge, registry, selection, TakeKind::TranslateSelection, session) {
+                Ok(label) => status.translate_selection_registered = Some(label),
+                Err(e) => status.translate_selection_error = Some(e),
+            },
+        }
+    }
     // docs/dictation.md §36: the home key, a take key like those, registered last.
     if let Some(home) = &chords.home_hotkey {
         match home_conflict(chords) {
@@ -789,7 +827,7 @@ fn sync_solo(bridge: &Bridge, registry: &Arc<HotkeyRegistry>, chords: &Chords, s
         if let Some(key) = key {
             match solo_key::watch(key, combos, session, false, solo_sink(bridge.clone(), Arc::downgrade(registry), key, combos)) {
                 Ok(hook) => {
-                    tracing::info!(key = %key, translate = ?combos.translate, ask = ?combos.ask, "lone-key trigger watched");
+                    tracing::info!(key = %key, translate = ?combos.translate, ask = ?combos.ask, translate_selection = ?combos.translate_selection, "lone-key trigger watched");
                     *slot = Some(hook);
                 }
                 Err(e) => {
@@ -998,6 +1036,7 @@ fn register<R: Runtime>(
         TakeKind::Home => home_toggle_command(),
         TakeKind::Translate => translate_toggle_command(),
         TakeKind::Ask => ask_toggle_command(),
+        TakeKind::TranslateSelection => translate_selection_command(),
     };
     // Pure Wayland: nothing to grab from, and the plugin would answer `Ok` anyway (§14).
     if let Some(blocked) = session_block(session, &label, &remote) {
@@ -1127,6 +1166,7 @@ pub fn follow_settings<R: Runtime>(app: AppHandle<R>, bridge: Bridge, registry: 
             home_toggle = %logged(&home_toggle_command()),
             translate_toggle = %logged(&translate_toggle_command()),
             ask_toggle = %logged(&ask_toggle_command()),
+            translate_selection = %logged(&translate_selection_command()),
             selection_timing = ?selection_timing_for(Some(session.kind)),
             "linux session"
         );
@@ -1316,7 +1356,7 @@ mod tests {
         assert!(!keeps_solo_hook(Some((key, true)), None), "switched off");
         assert!(!keeps_solo_hook(None, Some(key)), "nothing runs: install");
         // docs/dictation.md §13.1: the second keys are part of what a hook watches.
-        let asks = |ask| (key, ModeCombos { translate: None, ask });
+        let asks = |ask| (key, ModeCombos { ask, ..ModeCombos::default() });
         assert!(keeps_solo_hook(Some((asks(Some(SoloCombo::Space)), true)), Some(asks(Some(SoloCombo::Space)))));
         assert!(!keeps_solo_hook(Some((asks(None), true)), Some(asks(Some(SoloCombo::Space)))), "a second key was set");
     }
@@ -1412,13 +1452,14 @@ mod tests {
             hotkey: "Ctrl+Alt+Space".into(),
             translate_hotkey: Some("Ctrl+Meta+Y".into()),
             ask_hotkey: Some("Alt+Meta+Shift+Q".into()),
+            translate_selection_hotkey: Some("Ctrl+Alt+Shift+U".into()),
             ..Chords::default()
         };
-        assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape", "Control+Super+Escape", "Alt+Shift+Super+Escape"]);
+        assert_eq!(cancel_shortcuts(&chords), ["Escape", "Control+Alt+Escape", "Control+Super+Escape", "Alt+Shift+Super+Escape", "Control+Alt+Shift+Escape"]);
         let chords = Chords {
             hotkey: "Ctrl+Alt+Space".into(),
             solo_key: Some(SoloKey::RightAlt),
-            combos: ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space) },
+            combos: ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space), translate_selection: None },
             ..Chords::default()
         };
         assert_eq!(cancel_shortcuts_for(&chords, "windows"), ["Escape", "Control+Alt+Escape", "Alt+Escape", "Alt+Shift+Escape"]);
@@ -1481,6 +1522,7 @@ mod tests {
             (wayland.translate_toggle_command.as_str(), wayland.ask_toggle_command.as_str()),
             ("voltip-desktop --translate-toggle", "voltip-desktop --ask-toggle")
         );
+        assert_eq!(wayland.translate_selection_command, "voltip-desktop --translate-selection");
         // docs/dictation.md §13.1: a second key where the hook can keep it from the application.
         assert_eq!(caps("windows", None).solo_combos, SoloCombo::ALL);
         assert_eq!(caps("macos", None).solo_combos, SoloCombo::ALL);
@@ -1510,8 +1552,9 @@ mod tests {
         }
     }
 
-    /// docs/dictation.md §39.4: the translation's and the question's chords are registered after the
-    /// four before them and give way to them; the home chord gives way to both.
+    /// docs/dictation.md §39.4, §39.11: the chords of the translation, the question and a selection's
+    /// translation are registered after the four before them, in this order, and give way to those
+    /// before; the home chord gives way to all.
     #[test]
     fn a_mode_chord_is_refused_when_it_is_another_chord() {
         let chords = Chords {
@@ -1521,22 +1564,27 @@ mod tests {
             learn_hotkey: Some("Ctrl+Alt+L".into()),
             translate_hotkey: Some("Ctrl+Alt+Y".into()),
             ask_hotkey: Some("Ctrl+Alt+Q".into()),
+            translate_selection_hotkey: Some("Ctrl+Alt+U".into()),
             home_hotkey: Some("Ctrl+Alt+H".into()),
             ..Chords::default()
         };
         assert_eq!((translate_conflict(&chords), ask_conflict(&chords), home_conflict(&chords)), (None, None, None));
+        assert_eq!(translate_selection_conflict(&chords), None);
         let refused = |chord: &str| Some(format!("{chord} 与另一个快捷键相同，未生效"));
         for taken in ["alt+ctrl+space", "Ctrl+Alt+E", "Ctrl+Alt+C", "Ctrl+Alt+L"] {
             assert_eq!(translate_conflict(&Chords { translate_hotkey: Some(taken.into()), ..chords.clone() }), refused(taken));
             assert_eq!(ask_conflict(&Chords { ask_hotkey: Some(taken.into()), ..chords.clone() }), refused(taken));
         }
+        for taken in ["alt+ctrl+space", "Ctrl+Alt+E", "Ctrl+Alt+C", "Ctrl+Alt+L", "Ctrl+Alt+Y", "Ctrl+Alt+Q"] {
+            assert_eq!(translate_selection_conflict(&Chords { translate_selection_hotkey: Some(taken.into()), ..chords.clone() }), refused(taken));
+        }
         let same = Chords { translate_hotkey: Some("Ctrl+Alt+Q".into()), ..chords.clone() };
         assert_eq!((translate_conflict(&same), ask_conflict(&same)), (None, refused("Ctrl+Alt+Q")), "the first one registered keeps it");
-        for taken in ["Ctrl+Alt+Y", "Ctrl+Alt+Q"] {
+        for taken in ["Ctrl+Alt+Y", "Ctrl+Alt+Q", "Ctrl+Alt+U"] {
             assert_eq!(home_conflict(&Chords { home_hotkey: Some(taken.into()), ..chords.clone() }), refused(taken));
         }
         let none = Chords { hotkey: "Ctrl+Alt+Space".into(), ..Chords::default() };
-        assert_eq!((translate_conflict(&none), ask_conflict(&none)), (None, None), "none assigned");
+        assert_eq!((translate_conflict(&none), ask_conflict(&none), translate_selection_conflict(&none)), (None, None, None), "none assigned");
     }
 
     /// docs/dictation.md §39.4: a second key turns the take the lone key started, and the lone key
@@ -1557,7 +1605,7 @@ mod tests {
         let config = voltip_core::CoreConfig::new(dir.path().to_path_buf());
         let bridge = Bridge::start_with(config, Arc::new(voltip_identity::MemorySecretStore::new()), ports).unwrap();
         let registry = Arc::new(HotkeyRegistry::default());
-        let combos = ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space) };
+        let combos = ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space), translate_selection: None };
         let sink = solo_sink(bridge.clone(), Arc::downgrade(&registry), SoloKey::RightAlt, combos);
         let mut events = bridge.events();
         let mut until = async |what: &str, pred: fn(&voltip_core::DictationStatus) -> bool| {
@@ -1705,6 +1753,7 @@ mod tests {
         assert!(home_toggle_command().ends_with(" --home-toggle"));
         assert!(translate_toggle_command().ends_with(" --translate-toggle"));
         assert!(ask_toggle_command().ends_with(" --ask-toggle"));
+        assert!(translate_selection_command().ends_with(" --translate-selection"));
         let edit = session_block(Some(SessionKind::Wayland), "Ctrl+Alt+E", "voltip-desktop --edit-toggle").unwrap();
         assert!(edit.contains("Ctrl+Alt+E") && edit.contains("`voltip-desktop --edit-toggle`"), "{edit}");
         if !cfg!(target_os = "linux") {
@@ -1739,11 +1788,15 @@ mod tests {
             ask_hotkey: Some("Ctrl+Alt+Q".into()),
             translate_combo: Some(SoloCombo::RightShift),
             ask_combo: Some(SoloCombo::Space),
+            translate_selection_combo: Some(SoloCombo::Period),
+            translate_selection_hotkey: Some("Ctrl+Alt+U".into()),
             ..settings
         };
         let chords = Chords::from(&settings);
         assert_eq!((chords.translate_hotkey.as_deref(), chords.ask_hotkey.as_deref()), (Some("Ctrl+Alt+Y"), Some("Ctrl+Alt+Q")));
-        assert_eq!(chords.combos, ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space) });
+        assert_eq!(chords.translate_selection_hotkey.as_deref(), Some("Ctrl+Alt+U"));
+        let period = Some(SoloCombo::Period);
+        assert_eq!(chords.combos, ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space), translate_selection: period });
         assert!(matches!(
             joined_command(TakeKind::Ask),
             UiCommand::HotkeyEdge { pressed: true, chorded: false, purpose: TakeKind::Dictation, joined: Some(TakeKind::Ask), source: EdgeSource::Hotkey, .. }

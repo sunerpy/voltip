@@ -19,7 +19,7 @@ use tokio::sync::watch;
 
 use super::ports::{
     Asked, DictationError, Outage, RefineHints, Refined, Refiner, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason, Transcriber,
-    Transcript,
+    Transcript, TranslateInto, Translated,
 };
 use crate::logged;
 use crate::providers::{ProviderId, ServiceKind};
@@ -555,6 +555,12 @@ impl Refiner for FallbackRefiner {
         let (links, policy) = self.for_input(selection.unwrap_or(question));
         let (asked, served) = first_available(&links, &self.ledger, policy, |port| port.ask(question, selection, hints)).await?;
         Ok(Asked { answer: served_refined((asked.answer, served)), ..asked })
+    }
+
+    async fn translate(&self, text: &str, into: &TranslateInto, hints: &RefineHints) -> Result<Translated, DictationError> {
+        let (links, policy) = self.for_input(text);
+        let (translated, served) = first_available(&links, &self.ledger, policy, |port| port.translate(text, into, hints)).await?;
+        Ok(Translated { answer: served_refined((translated.answer, served)), ..translated })
     }
 }
 

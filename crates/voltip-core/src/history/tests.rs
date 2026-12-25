@@ -668,7 +668,8 @@ fn the_reader_pages_filters_and_searches_like_the_page_did() {
 }
 
 /// The translations and the questions are filters of their own, beside the others and the search;
-/// a query that names no kind, as older interfaces send it, has every entry.
+/// a selection's translation (docs/dictation.md §39.11) is one of the translations. A query that names
+/// no kind, as older interfaces send it, has every entry.
 #[test]
 fn the_history_lists_one_kind_of_take() {
     let dir = tempfile::tempdir().unwrap();
@@ -689,6 +690,9 @@ fn the_history_lists_one_kind_of_take() {
     assert_eq!(raw(serde_json::from_str(r#"{"limit":10}"#).unwrap()).len(), kinds.len());
     let page = reader.query(&HistoryQuery { kind: Some(TakeKind::Translate), limit: 1, ..Default::default() }).unwrap();
     assert_eq!((page.entries.len(), page.matching, page.total), (1, 2, 5), "counted on every page");
+    store.push(HistoryEntry { at_ms: 1_010, kind: TakeKind::TranslateSelection, ..entry("选中的话") }, MAX_ENTRIES).unwrap();
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::Translate), ..Default::default() }), ["选中的话", "第4句", "第1句"]);
+    assert_eq!(raw(HistoryQuery { kind: Some(TakeKind::TranslateSelection), ..Default::default() }), ["选中的话"]);
 }
 
 /// docs/dictation.md §4.5: the page sends local midnights (a 23 h and a 25 h day included); the

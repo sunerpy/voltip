@@ -1,5 +1,6 @@
 import {
   type KeyCaps as Caps,
+  type MessageKey,
   type TakeKind,
   aiServiceMissing,
   loneTalkKey,
@@ -14,6 +15,7 @@ import {
   FUNCTION_ICONS,
   FunctionIcon,
   Icon,
+  type IconName,
   Lamp,
   Menu,
   cx,
@@ -40,6 +42,9 @@ const SIDES = cx(
   "@min-[42rem]:@max-[58rem]:items-start @min-[42rem]:@max-[58rem]:justify-start",
 );
 const ROW = cx(SIDES, "col-start-2 content-start gap-y-1");
+/** As tall as the language menu and the keys, so that what the three cards say in a row stands on one
+ *  line whatever is beside it. */
+const LINE = "inline-flex min-h-[1.9em] items-center gap-1.5";
 const PILL =
   "inline-flex h-[1.9em] items-center gap-1 rounded-tag border border-line bg-float px-2 font-medium transition-colors hover:border-border-strong disabled:opacity-60";
 
@@ -149,18 +154,25 @@ function KeyButton({
   );
 }
 
-/** One of the assistant's two uses, by its name. */
-function Use({ kind }: { kind: "ask" | "edit" }) {
+/** The two uses of a translation and of the assistant, each by its icon and its name. */
+const USES = {
+  speech: { icon: "mic", color: "text-fn-translate-icon", name: "home.modes.translate.speech" },
+  selection: {
+    icon: "text",
+    color: "text-fn-translate-icon",
+    name: "home.modes.translate.selection",
+  },
+  ask: { icon: FUNCTION_ICONS.ask, color: "text-fn-ask-icon", name: "home.modes.ask.question" },
+  edit: { icon: FUNCTION_ICONS.edit, color: "text-fn-ask-icon", name: "home.modes.ask.edit" },
+} as const satisfies Record<string, { icon: IconName; color: string; name: MessageKey }>;
+
+function Use({ use }: { use: keyof typeof USES }) {
   const { t } = useI18n();
+  const { icon, color, name } = USES[use];
   return (
-    <span className="inline-flex items-center gap-1.5 font-medium text-fg">
-      <Icon
-        name={FUNCTION_ICONS[kind]}
-        size={13}
-        strokeWidth={1.9}
-        className="shrink-0 text-fn-ask-icon"
-      />
-      {t(kind === "ask" ? "home.modes.ask.question" : "home.modes.ask.edit")}
+    <span className={cx(LINE, "font-medium text-fg")}>
+      <Icon name={icon} size={13} strokeWidth={1.9} className={cx("shrink-0", color)} />
+      {t(name)}
     </span>
   );
 }
@@ -168,9 +180,9 @@ function Use({ kind }: { kind: "ask" | "edit" }) {
 const keySetting = (anchor: string): Route => ({ name: "settings", section: "speak", anchor });
 
 /** The three things a take can be for, each with the keys that start it now and, in a second row,
- *  what else belongs to it: the other way to start a take, and the language of a translation. The
- *  assistant's two rows name its two uses, a question and a voice edit, which share its key. A key
- *  leads to where it is set. Without an AI service the translation and the assistant say so and lead
+ *  what else belongs to it. A translation's and the assistant's two rows name their two uses: words
+ *  spoken, with the language they are written in, and the text selected, which has keys of its own;
+ *  a question and a voice edit, which share theirs. A key leads to where it is set. Without an AI service the translation and the assistant say so and lead
  *  to one. While a take runs its own card is lit and the others step back; all three do while none
  *  can start (`idle`). In a narrow window the keys are written short. */
 export function ModeCards({
@@ -208,18 +220,29 @@ export function ModeCards({
     ask: `ask_${own(settings.ask_combo, settings.ask_hotkey)}`,
   };
   const note = (mode: TakeMode): ReactNode => {
-    if (mode === "talk") return t(`home.modes.talk.${polished ? "polished" : "plain"}.${how}`);
+    if (mode === "talk")
+      return (
+        <span className={LINE}>
+          {t(`home.modes.talk.${polished ? "polished" : "plain"}.${how}`)}
+        </span>
+      );
     if (!missing)
       return mode === "translate" ? (
-        t("home.modes.translate.note")
+        <span className={SIDES}>
+          <Use use="speech" />
+          <span className={LINE}>
+            {t("home.modes.translate.into")}
+            <LanguageMenu disabled={take !== undefined} />
+          </span>
+        </span>
       ) : (
         <span className={SIDES}>
-          <Use kind="ask" />
+          <Use use="ask" />
           <span>{t("home.modes.ask.questionNote")}</span>
         </span>
       );
     return (
-      <span className="inline-flex flex-wrap items-center gap-x-2">
+      <span className={cx(LINE, "flex-wrap gap-x-2")}>
         <span className="text-warning">{t("home.modes.needsService")}</span>
         <button
           type="button"
@@ -239,13 +262,30 @@ export function ModeCards({
   const loneSilent = keysWait && silent.lone !== undefined ? t("home.modes.keyWaits") : broken;
   const more = (mode: TakeMode): { label: ReactNode; control: ReactNode } => {
     if (mode === "translate")
-      return {
-        label: t("home.modes.translate.into"),
-        control: <LanguageMenu disabled={take !== undefined} />,
-      };
+      return missing
+        ? {
+            label: t("home.modes.translate.into"),
+            control: <LanguageMenu disabled={take !== undefined} />,
+          }
+        : {
+            label: <Use use="selection" />,
+            control: (
+              <KeyButton
+                name={t("home.modes.translate.selection")}
+                caps={keys.translateSelection}
+                silent={silent.translateSelection}
+                none={silent.translateSelection === undefined ? t("home.modes.noKey") : loneSilent}
+                compact={compact}
+                to={keySetting(
+                  `translate_selection_${own(settings.translate_selection_combo, settings.translate_selection_hotkey)}`,
+                )}
+                testId="home-mode-keys-translate-selection"
+              />
+            ),
+          };
     if (mode === "ask")
       return {
-        label: <Use kind="edit" />,
+        label: <Use use="edit" />,
         control: <span>{t("home.modes.ask.editNote")}</span>,
       };
     // The key that is not in the first row: the shortcut beside the lone key, or the lone key.
@@ -318,14 +358,13 @@ export function ModeCards({
                 testId={`home-mode-keys-${mode}`}
               />
             </div>
-            <div className="col-start-2 min-w-0 py-[0.2em] text-aux leading-normal text-fg-muted">
+            <div className="col-start-2 min-w-0 text-aux leading-normal text-fg-muted">
               {note(mode)}
             </div>
             <div
               className={cx(ROW, "mode-rule mt-2.5 border-t pt-2.5 text-aux text-fg-muted")}
               data-testid={`home-mode-more-${mode}`}>
-              {/* As tall as the language menu, so that the three labels stand on one line. */}
-              <span className="inline-flex min-h-[1.9em] items-center gap-1.5">{label}</span>
+              <span className={LINE}>{label}</span>
               {control}
             </div>
           </section>
