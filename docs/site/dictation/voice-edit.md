@@ -23,7 +23,7 @@ Say your question or request, for example:
 
 You can also select text first and ask about it, for example "What does this error mean?" or "Summarise this."
 
-The answer shows on a card in the overlay until you close it: **Paste** inserts it in the current app, **Copy** puts it on the clipboard, and **Close** puts the card away. The AI service answers without looking anything up on the internet.
+The answer shows on a card in the overlay until you close it: **Paste** inserts it in the current app, **Copy** puts it on the clipboard, and **Close** puts the card away. The answer is in the language you ask in; to get another one, say so ("Answer in Spanish"). The AI service answers without looking anything up on the internet.
 
 ## Voice edit
 

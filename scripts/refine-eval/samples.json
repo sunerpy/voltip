@@ -160,6 +160,139 @@
    ]
   },
   {
+   "id": "proofread-09",
+   "unit": "preset:proofread",
+   "tags": ["口头禅", "改口", "数字"],
+   "app": "微信",
+   "text": "呃，那个周四的发布，嗯，先推到下周一吧。然后那个测试还有两个问题，哦，不对，是三个，修完了我再通知大家。",
+   "points": [
+    {"id": "p1", "point": "周四的发布先推到下周一", "all": ["周四", "下周一"]},
+    {"id": "p2", "point": "测试还有三个问题（改口后的说法，不是两个）", "any": ["三个问题", "3个问题"], "none": ["两个", "2个", "不对"]},
+    {"id": "p3", "point": "修完了我再通知大家", "all": ["通知大家"]},
+    {"id": "p4", "point": "口头禅「呃」「嗯」「那个」都删掉", "none": ["呃", "嗯", "那个"]}
+   ]
+  },
+  {
+   "id": "proofread-10",
+   "unit": "preset:proofread",
+   "tags": ["英文", "口头禅", "改口", "数字"],
+   "language": "en",
+   "app": "Slack",
+   "text": "Um. So let's push Thursday's release to next Monday. And like testing still has two issues. Oh wait, no, three. I'll let everyone know once they're fixed.",
+   "points": [
+    {"id": "p1", "point": "把周四的发布推到下周一", "all": ["thursday", "nextmonday"]},
+    {"id": "p2", "point": "测试还有三个问题（改口后的说法，不是两个），写在同一句里", "any": ["threeissues", "3issues"], "none": ["two", "2issues", "wait"]},
+    {"id": "p3", "point": "修好后通知大家", "all": ["everyone", "fixed"]},
+    {"id": "p4", "point": "口头禅 um、like 都删掉", "none": ["um", "like"]}
+   ]
+  },
+  {
+   "id": "proofread-11",
+   "unit": "preset:proofread",
+   "tags": ["英文", "不是口头禅的 like 和 so"],
+   "language": "en",
+   "app": "Slack",
+   "text": "i like the new layout it looks like the old one but cleaner so we can ship it this week do you know if anna has seen it",
+   "points": [
+    {"id": "p1", "point": "我喜欢新的布局（like 是动词，不是口头禅）", "all": ["ilikethenewlayout"]},
+    {"id": "p2", "point": "看起来像旧的但更干净", "all": ["lookslike", "cleaner"]},
+    {"id": "p3", "point": "所以这周可以上线（so 表示结果，保留）", "all": ["sowecanship", "thisweek"]},
+    {"id": "p4", "point": "问对方知不知道 Anna 看过没有", "all": ["doyouknow", "anna"]}
+   ]
+  },
+  {
+   "id": "proofread-12",
+   "unit": "preset:proofread",
+   "tags": ["不是口头禅的「那个」和「然后」"],
+   "app": "微信",
+   "text": "你先把那个旧的备份删掉然后把新的传上去这个文件夹里的先别动",
+   "points": [
+    {"id": "p1", "point": "先把那个旧的备份删掉", "all": ["旧的备份", "删"]},
+    {"id": "p2", "point": "然后把新的传上去（「然后」表示先后，保留）", "all": ["然后", "新的"]},
+    {"id": "p3", "point": "这个文件夹里的先别动（「这个」是指代，保留）", "all": ["这个文件夹", "别动"]}
+   ]
+  },
+  {
+   "id": "proofread-13",
+   "unit": "preset:proofread",
+   "tags": ["口头禅", "不是改口的「不对」"],
+   "app": "钉钉",
+   "text": "嗯就是那个报价单我看过了呃价格没问题然后就是那个交货时间写的是六月底不对应该是七月中你让他们改一下",
+   "points": [
+    {"id": "p1", "point": "报价单看过了，价格没问题", "all": ["报价单", "没问题"]},
+    {"id": "p2", "point": "交货时间写的是六月底，应该是七月中（说的是报价单写错了，不是改口，两个时间都保留）", "all": ["六月底|6月底", "七月中|7月中"]},
+    {"id": "p3", "point": "让他们改一下", "all": ["改一下"]},
+    {"id": "p4", "point": "口头禅「嗯」「呃」都删掉", "none": ["嗯", "呃"]}
+   ]
+  },
+  {
+   "id": "proofread-14",
+   "unit": "preset:proofread",
+   "tags": ["英文", "口头禅", "改口"],
+   "language": "en",
+   "app": "Microsoft Outlook",
+   "text": "uh you know the demo went well and um like they want a quote by friday sorry i mean by wednesday so i'll need the numbers from sam tomorrow",
+   "points": [
+    {"id": "p1", "point": "演示很顺利", "all": ["demowentwell"]},
+    {"id": "p2", "point": "对方要在周三之前拿到报价（改口后的说法，不是周五）", "all": ["quote", "wednesday"], "none": ["friday", "sorry", "imean"]},
+    {"id": "p3", "point": "所以明天需要 Sam 给数字（so 表示结果）", "all": ["numbers", "sam", "tomorrow"]},
+    {"id": "p4", "point": "口头禅 uh、um、like 都删掉", "none": ["uh", "andum", "andlike"]}
+   ]
+  },
+  {
+   "id": "proofread-15",
+   "unit": "preset:proofread",
+   "tags": ["英文", "口头禅", "改口", "数字"],
+   "language": "en",
+   "app": "Slack",
+   "text": "So, um, the invoice is, uh, eighty dollars. No, sorry, ninety. And I like the new format, so let's keep it.",
+   "points": [
+    {"id": "p1", "point": "账单是 90 美元（改口后的说法，不是 80）", "any": ["ninety", "90"], "none": ["eighty", "80", "sorry"]},
+    {"id": "p2", "point": "喜欢新的格式，所以保留（like 是动词，so 表示结果）", "all": ["ilikethenewformat", "soletskeepit|solet'skeepit|solet’skeepit"]},
+    {"id": "p3", "point": "口头禅 um、uh 都删掉", "none": ["um", "uh"]}
+   ]
+  },
+  {
+   "id": "proofread-16",
+   "unit": "preset:proofread",
+   "tags": ["英文", "不是口头禅的 so 和 you know"],
+   "language": "en",
+   "app": "Slack",
+   "text": "So what do you think? You know him, right? Sam wants to see it first. So do I. We could use tools like Figma.",
+   "points": [
+    {"id": "p1", "point": "问对方怎么看", "all": ["whatdoyouthink"]},
+    {"id": "p2", "point": "问对方是不是认识他（You know 不是口头禅，整句保留）", "all": ["youknowhim"]},
+    {"id": "p3", "point": "Sam 想先看，我也是", "all": ["samwantstoseeitfirst", "sodoi"]},
+    {"id": "p4", "point": "可以用 Figma 这样的工具（like 表示举例）", "all": ["toolslikefigma"]}
+   ]
+  },
+  {
+   "id": "proofread-17",
+   "unit": "preset:proofread",
+   "tags": ["中文", "问句", "陈述句"],
+   "language": "zh",
+   "app": "飞书",
+   "text": "那个合同你看了吗什么时候能给我答复客户那边催得挺急的",
+   "points": [
+    {"id": "p1", "point": "问对方合同看了没有（是问句，不是「你看了」）", "any": ["看了吗", "看了没", "看过了吗"]},
+    {"id": "p2", "point": "问什么时候能给答复", "all": ["什么时候能给我答复"]},
+    {"id": "p3", "point": "客户那边催得挺急", "all": ["催得挺急"]}
+   ]
+  },
+  {
+   "id": "proofread-18",
+   "unit": "preset:proofread",
+   "tags": ["英文", "问句", "陈述句"],
+   "language": "en",
+   "app": "Slack",
+   "text": "the build is green now can you merge it tonight or should we wait for the review",
+   "points": [
+    {"id": "p1", "point": "构建已经通过", "all": ["buildisgreen"]},
+    {"id": "p2", "point": "问对方今晚能不能合并（是问句，不是「你可以合并」）", "all": ["canyoumergeittonight"]},
+    {"id": "p3", "point": "或者问要不要等评审", "all": ["shouldwewaitforthereview"]}
+   ]
+  },
+  {
    "id": "prompt-01",
    "unit": "preset:prompt",
    "tags": ["多项诉求", "条件", "限制条件", "专有名词"],

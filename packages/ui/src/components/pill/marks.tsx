@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { cx } from "../../cx";
 import { useT } from "../../i18n/I18nProvider";
 import { Icon } from "../Icon";
@@ -19,16 +19,21 @@ export function KindTag({ label }: { label: string }) {
   );
 }
 
-/** Words that belong together, a dot between them; on a second line where one has no room. */
-export function Dotted({ children, className }: { children: ReactNode; className?: string }) {
+/** Words that belong together, a dot between them; on a second line where one has no room.
+ *
+ *  The dots are elements of their own, not a style of every part but the last: WebKitGTK does not
+ *  always style a part again when `预览` joins the row after it. A child that draws nothing must be
+ *  left out, not be empty. */
+export function Dotted({ children }: { children: ReactNode }) {
+  const parts = Children.toArray(children);
   return (
-    <span
-      className={cx(
-        "flex min-w-0 flex-wrap items-center text-pill-muted",
-        "[&>*:not(:last-child)]:after:mx-[0.45em] [&>*:not(:last-child)]:after:content-['·']",
-        className,
-      )}>
-      {children}
+    <span className="flex min-w-0 flex-wrap items-center text-pill-muted" data-testid="pill-about">
+      {parts.map((part, at) => (
+        <span key={isValidElement(part) ? part.key : at} className="flex min-w-0 items-center">
+          {part}
+          {at < parts.length - 1 && <span className="mx-[0.45em] shrink-0">·</span>}
+        </span>
+      ))}
     </span>
   );
 }
@@ -64,8 +69,7 @@ export function ResultTag({ children }: { children: string }) {
 }
 
 /** What the take records. */
-export function SourceTag({ name }: { name: string | undefined }) {
-  if (name === undefined || name.length === 0) return null;
+export function SourceTag({ name }: { name: string }) {
   return (
     <span className="shrink-0" data-testid="pill-source">
       {name}
@@ -79,9 +83,8 @@ export function ModeTag({ children }: { children: string }) {
 }
 
 /** The matched scene's name (the user's text, clipped), titled `场景：<name>`. */
-export function SceneTag({ name }: { name: string | undefined }) {
+export function SceneTag({ name }: { name: string }) {
   const t = useT();
-  if (name === undefined || name.length === 0) return null;
   return (
     <span
       className="max-w-[10em] min-w-0 truncate"
