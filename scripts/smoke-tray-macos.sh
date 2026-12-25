@@ -5,9 +5,11 @@
 #
 #   1. the app starts, the tray is installed (the log names the menu's language and whether the
 #      build has an update source), the title bar's left end is pictured (window-top.png) with the
-#      space measured between the traffic lights and whatever is drawn next (at least 12 pt, a hard
-#      check with VOLTIP_CHECK_CHROME=1 as CI sets for the build under test; user feedback
-#      2026-09-29: they crowded the app mark), and the main window's close button hides it;
+#      space measured between the traffic lights and whatever is drawn next: the brand's name, at
+#      least 12 pt away, or in a window narrower than 1136 pt, where the sidebar is a rail of icons,
+#      the edge of the rail that holds the lights, at least 10 pt away (hard checks with
+#      VOLTIP_CHECK_CHROME=1, as CI sets for the build under test); and the main window's close
+#      button hides it;
 #   2. the status item's pixels are the template mark (tray-icon.png), one handwritten stroke that
 #      stands out from the menu bar, and no colour icon;
 #   3. its menu holds exactly the build's entries in the UI's language;
@@ -168,8 +170,9 @@ expected=("$open_label" "$copy_last_label" "$polish_label" "$settings_label")
 [ "$updater" = 1 ] && expected+=("$update_label")
 expected+=("$feedback_label" "$quit_label")
 wait_for 60 'the main window' window_shown
-# The window is mapped before its webview draws: wait for the brand's text, then for pixels.
-ax wait-text Voltip Voltip >/dev/null
+# The window is mapped before its webview draws: wait for a text of the page, then for pixels. Not
+# for the brand's name: a window narrower than 1136 px has the sidebar as icons (docs/frontend.md §4).
+ax wait-text Voltip >/dev/null
 ui_guard_ok='the window runs the interface the program carries window='
 if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   wait_for 30 "the main window's interface check" log_has "${ui_guard_ok}\"main\""
@@ -189,7 +192,12 @@ wait_for 20 'the title bar to draw past the traffic lights' measure_strip
 gap_pt=$((gap / scale))
 note "window at $wx,$wy ${ww}x${wh} pt: the first thing after the traffic lights starts ${gap_pt} pt after them (window-top.png)"
 if [ "${VOLTIP_CHECK_CHROME:-0}" = 1 ]; then
-  [ "$gap_pt" -ge 12 ] || fail "the traffic lights crowd the brand: ${gap_pt} pt between them (see window-top.png)"
+  if [ "$ww" -ge 1136 ]; then
+    [ "$gap_pt" -ge 12 ] || fail "the traffic lights crowd the brand: ${gap_pt} pt between them (see window-top.png)"
+  else
+    # No name beside the lights in the rail: what follows them is the rail's own edge.
+    [ "$gap_pt" -ge 10 ] || fail "the sidebar's rail does not hold the traffic lights: ${gap_pt} pt to its edge (see window-top.png)"
+  fi
 fi
 ax close Voltip
 wait_for 30 'the window to hide' window_hidden

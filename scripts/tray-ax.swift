@@ -21,8 +21,8 @@
 //   tray-ax <pid> close <title>      press the close button of the window titled <title>
 //   tray-ax <pid> dialog <name>      exit 0 when a window holds a dialog named <name>
 //                                    (a webview's role=dialog: AXApplicationDialog)
-//   tray-ax <pid> wait-text <title> <text>  wait until the window titled <title> shows <text>
-//                                    (a static text or heading of its webview): it has drawn
+//   tray-ax <pid> wait-text <title>  wait until the page in the window titled <title> shows a text
+//                                    (a static text or heading): it has drawn
 //   tray-ax <pid> chrome <title>     "x y width height zoom-right" of the window titled <title>:
 //                                    its frame and where its green (zoom) button ends (points)
 //   tray-ax ink <png>                "ink=<share> blue=<share>": the pixels that stand out from
@@ -348,14 +348,16 @@ case "doubleclick":
 case "windows":
     for window in windows() { print(text(window, kAXTitleAttribute)) }
 case "wait-text":
-    guard args.count == 5 else { fail("wait-text needs a window title and a text") }
-    let (title, wanted) = (args[3], args[4])
-    let found = wait(30, "'\(wanted)' in the window '\(title)'") { () -> AXUIElement? in
-        guard let window = windows().first(where: { text($0, kAXTitleAttribute) == title }) else { return nil }
-        return find(window) { node in
+    guard args.count == 4 else { fail("wait-text needs a window title") }
+    let title = args[3]
+    let found = wait(30, "a text on the page in the window '\(title)'") { () -> AXUIElement? in
+        guard let window = windows().first(where: { text($0, kAXTitleAttribute) == title }),
+              let page = find(window, { text($0, kAXRoleAttribute) == "AXWebArea" })
+        else { return nil }
+        return find(page) { node in
             let role = text(node, kAXRoleAttribute)
             return (role == kAXStaticTextRole || role == "AXHeading")
-                && (text(node, kAXValueAttribute) == wanted || text(node, kAXTitleAttribute) == wanted)
+                && !(text(node, kAXValueAttribute) + text(node, kAXTitleAttribute)).isEmpty
         }
     }
     let (x, y, w, h) = frame(found)
