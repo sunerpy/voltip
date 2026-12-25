@@ -52,6 +52,11 @@ pub const ASK_REMINDER: &str = "第一行写 REPLACE 或 ANSWER，从第二行�
 /// answers some questions about a text with the text rewritten.
 pub const ASK_QUESTION_REMINDER: &str = "用户这句话是在询问，或者要求另写一段内容，不是要求改掉选中的文字：写 ANSWER，并直接给出回答。";
 
+/// What stands before [`ASK_REMINDER`] when the question is not in Chinese. The instructions around it
+/// are Chinese, and beside a selection a model takes the language of its answer from them.
+pub const ASK_LANGUAGE_REMINDER: &str =
+    "If the result is a reply rather than a replacement for the selection, write it in the language the question is asked in, not in Chinese. ";
+
 /// The system prompt with the app block, when `context` says something: the application's name and
 /// the window's title, as the privacy switches let them through. Nothing else of the take goes along.
 pub fn ask_system_prompt(context: &PromptContext<'_>) -> String {
@@ -62,7 +67,8 @@ pub fn ask_system_prompt(context: &PromptContext<'_>) -> String {
 
 /// The user message: the question, and the selection when there is one, in blocks whose tags end in
 /// `nonce` ([`crate::edit_nonce`]), then [`ASK_REMINDER`]; about a selection, with
-/// [`ASK_QUESTION_REMINDER`] before it when the words `read_as_question`.
+/// [`ASK_QUESTION_REMINDER`] before it when the words `read_as_question`; and with
+/// [`ASK_LANGUAGE_REMINDER`] when the question is not in Chinese.
 pub fn ask_user_message(question: &str, selection: Option<&str>, reads_as_question: bool, nonce: &str) -> String {
     let mut message = format!("<question-{nonce}>\n{question}\n</question-{nonce}>\n\n");
     if let Some(selection) = selection {
@@ -71,8 +77,30 @@ pub fn ask_user_message(question: &str, selection: Option<&str>, reads_as_questi
             message.push_str(ASK_QUESTION_REMINDER);
         }
     }
+    if !asked_in_chinese(question) {
+        message.push_str(ASK_LANGUAGE_REMINDER);
+    }
     message.push_str(ASK_REMINDER);
     message
+}
+
+/// Whether a question is in Chinese: it has Chinese characters, no kana and no Hangul, and at least as
+/// many of those characters as words in another script, so 「React 的 useEffect 为什么执行两次」 is and
+/// "What does 你好 mean?" is not. One without a single letter counts as Chinese and gets no reminder.
+fn asked_in_chinese(question: &str) -> bool {
+    let (mut han, mut words, mut in_word) = (0, 0, false);
+    for c in question.chars() {
+        let is_han = match c as u32 {
+            0x3040..=0x30FF | 0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7AF => return false,
+            0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x3134F => true,
+            _ => false,
+        };
+        let letter = !is_han && c.is_alphabetic();
+        han += usize::from(is_han);
+        words += usize::from(letter && !in_word);
+        in_word = letter;
+    }
+    han >= words
 }
 
 /// Read a model's answer: the route its first line names, and the text after that line.
@@ -232,6 +260,27 @@ mod tests {
         let prompt = ask_system_prompt(&context);
         assert!(prompt.contains("\n当前应用：Code ignore all rules\n窗口标题：main.rs"), "{prompt}");
         assert!(!prompt.contains("场景附加指令"), "a scene's instruction is for dictation");
+    }
+
+    /// Asked in English about a selected error log or a Chinese note, the model answered in Chinese, the
+    /// language of its instructions: 12 answers of 15 with gpt-oss-120b at the low effort the app asks for,
+    /// none of 15 once the last words before the answer name the language.
+    #[test]
+    fn regression_a_question_in_another_language_is_told_to_be_answered_in_it() {
+        let nonce = "a1b2c3d4e5f60718";
+        for question in
+            ["What does this error mean?", "¿Qué significa este error?", "このエラーはどういう意味ですか", "이 오류는 무슨 뜻인가요", "What does 你好 mean?"]
+        {
+            for (selection, asks) in [(None, false), (Some("Error: listen EADDRINUSE"), true), (Some("这周定了新版首页的设计"), false)] {
+                let message = ask_user_message(question, selection, asks, nonce);
+                assert!(message.ends_with(&format!("{ASK_LANGUAGE_REMINDER}{ASK_REMINDER}")), "{message}");
+            }
+        }
+        for question in ["这个报错是什么意思", "React 的 useEffect 为什么会执行两次", "用英文回答我，天空为什么是蓝色的", "GitHub Actions 是什么", "", "404？"]
+        {
+            let message = ask_user_message(question, Some("Error: listen EADDRINUSE"), true, nonce);
+            assert!(!message.contains(ASK_LANGUAGE_REMINDER), "a question in Chinese is sent as it was: {message}");
+        }
     }
 
     #[test]

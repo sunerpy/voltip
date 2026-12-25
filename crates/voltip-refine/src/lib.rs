@@ -39,7 +39,10 @@ mod error;
 mod presets;
 mod prompt;
 
-pub use ask::{ASK_CONTEXT_CLAUSE, ASK_QUESTION_REMINDER, ASK_REMINDER, ASK_SYSTEM_PROMPT, AskRoute, ask_system_prompt, ask_user_message, parse_ask_answer};
+pub use ask::{
+    ASK_CONTEXT_CLAUSE, ASK_LANGUAGE_REMINDER, ASK_QUESTION_REMINDER, ASK_REMINDER, ASK_SYSTEM_PROMPT, AskRoute, ask_system_prompt, ask_user_message,
+    parse_ask_answer,
+};
 pub use chat::ChatThinking;
 pub use client::{Asked, RefineClient, Refined, chat_thinking_options, clean_answer, clean_edit_answer, edit_token_budget, list_models, refine_request};
 pub use config::{DEFAULT_TIMEOUT, MAX_ERROR_BODY_CHARS, Metering, PURPOSE_HEADER, QUOTA_HEADER, ReasoningEffort, RefineApi, RefineConfig, normalize_base_url};
