@@ -848,7 +848,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       expect(screen.getByTestId("pill-box")).toHaveTextContent("预览");
       // docs/dictation.md section 11.10: the tag names whose words they are.
       expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览 本机$/);
-      expect(screen.getByTestId("pill-head")).toHaveTextContent(/麦克风内置服务预览 本机/);
+      expect(screen.getByTestId("pill-head")).toHaveTextContent(/麦克风·内置服务·预览 本机/);
       expect(screen.queryByTestId("pill-waiting")).toBeNull();
       // The endpoint commits the first sentence; the second one grows underneath it.
       await act(async () => {
@@ -1104,20 +1104,20 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
             models,
           },
           // The same service recognises the whole take once more: these words are a preview.
-          names: "麦克风内置服务预览",
+          names: "麦克风·内置服务·预览",
           source: "cloud",
         },
-        { options: realtime({}), names: "麦克风百炼", source: "stream" },
+        { options: realtime({}), names: "麦克风·百炼", source: "stream" },
         {
           options: realtime({ provider_preview: false }),
-          names: "麦克风百炼预览 本机",
+          names: "麦克风·百炼·预览 本机",
           source: "stream",
         },
         // The realtime model still recognises the take; the pill only shows no words.
         {
           options: realtime({ provider_preview: false, local_preview: false }),
           words: false,
-          names: "麦克风百炼",
+          names: "麦克风·百炼",
           source: "stream",
         },
       ];
@@ -1135,7 +1135,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         seen.push({
           caption: screen.queryByTestId("pill-live") !== null,
           // What the take records, who recognises it, and who else writes the words so far.
-          names: screen.getByTestId("pill-source").parentElement?.textContent,
+          names: screen.getByTestId("pill-about").textContent,
           live_ready,
           live_source,
         });
@@ -1386,9 +1386,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       expect(listening).toHaveAttribute("data-state", "listening");
       expect(screen.getByTestId("pill-scene")).toHaveTextContent("聊天");
       expect(screen.getByTestId("pill-scene")).toHaveAttribute("title", "场景：聊天");
-      expect(screen.getByText("内置服务").nextElementSibling).toBe(
-        screen.getByTestId("pill-scene"),
-      );
+      expect(screen.getByTestId("pill-about").textContent).toMatch(/内置服务·聊天/);
       await act(async () => {
         await backend.invoke("dictation_stop");
       });

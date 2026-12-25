@@ -413,9 +413,9 @@ function TakeBox({
     worded && listening && warned === undefined ? (live?.tag ?? t("ui.pill.livePreview")) : "";
   const about = (
     <Dotted>
-      {listening && <SourceTag name={source} />}
+      {listening && hasText(source) && <SourceTag name={source} />}
       {mode !== "" && <ModeTag>{mode ?? t("ui.pill.local")}</ModeTag>}
-      <SceneTag name={scene} />
+      {hasText(scene) && <SceneTag name={scene} />}
       {previewed !== "" && (
         <span className="shrink-0" data-testid="pill-live-tag">
           <DottedText text={previewed} />

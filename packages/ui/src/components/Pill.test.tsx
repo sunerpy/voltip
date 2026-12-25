@@ -139,7 +139,7 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     expect(screen.getByTestId("pill-live-tag")).toHaveTextContent(/^预览 · 豆包语音$/);
     expect(screen.getByTestId("pill-live")).toHaveTextContent(/^你好$/);
     // Beside where the audio goes, over the words.
-    expect(screen.getByTestId("pill-head")).toHaveTextContent(/本地预览 · 豆包语音/);
+    expect(screen.getByTestId("pill-head")).toHaveTextContent(/本地·预览 · 豆包语音/);
     expect(screen.getByTestId("pill-box")).toHaveTextContent(/预览 · 豆包语音.*你好/);
     rerender(
       <Pill state="listening" live={{ committed: "", current: "你好", tag: "预览 · 本地模型" }} />,
@@ -406,12 +406,13 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     const tag = screen.getByTestId("pill-scene");
     expect(tag).toHaveTextContent("聊天");
     expect(tag).toHaveAttribute("title", "场景：聊天");
-    // Right after the mode tag.
-    expect(screen.getByText("云端").nextElementSibling).toBe(tag);
+    // Right after the mode tag, a dot between them.
+    const about = () => screen.getByTestId("pill-about").textContent;
+    expect(about()).toBe("云端·聊天");
     rerender(<Pill state="locked" mode="云端" scene="聊天" />);
-    expect(screen.getByText("云端").nextElementSibling).toBe(screen.getByTestId("pill-scene"));
+    expect(about()).toBe("云端·聊天");
     rerender(<Pill state="processing" mode="LLM" scene="聊天" />);
-    expect(screen.getByText("LLM").nextElementSibling).toBe(screen.getByTestId("pill-scene"));
+    expect(about()).toBe("LLM·聊天");
     for (const state of ["inserted", "error", "armed"] as const) {
       rerender(<Pill state={state} scene="聊天" />);
       expect(screen.queryByTestId("pill-scene")).toBeNull();
@@ -421,6 +422,23 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     expect(screen.queryByTestId("pill-scene")).toBeNull();
     rerender(<Pill state="listening" mode="云端" scene="" />);
     expect(screen.queryByTestId("pill-scene")).toBeNull();
+  });
+
+  it("regression: the dot before 预览 is there when 预览 joins the row during a take", () => {
+    // Seen in the real app on Linux: in 5 of 7 first takes after a start the header read
+    // "Mic · Built-inPreview" (or "ChatPreview") to the end. The dot was a pseudo-element of every tag
+    // but the last, and WebKitGTK did not style the tag again that stopped being the last.
+    const row = { state: "listening", source: "Mic", mode: "Built-in", scene: "Chat" } as const;
+    const { rerender } = render(<Pill {...row} />);
+    const about = screen.getByTestId("pill-about");
+    expect(about.textContent).toBe("Mic·Built-in·Chat");
+    rerender(<Pill {...row} live={{ committed: "", current: "Could we", tag: "Preview" }} />);
+    expect(about.textContent).toBe("Mic·Built-in·Chat·Preview");
+    expect(screen.getByTestId("pill-scene").textContent).toBe("Chat");
+    // A dot stands between two tags only, and no rule of the style sheet draws one.
+    rerender(<Pill {...row} source={undefined} scene={undefined} />);
+    expect(about.textContent).toBe("Built-in");
+    expect(about.innerHTML).not.toContain("after:");
   });
 
   it("regression: a take names what it records before the mode tag and a long take counts its segments after the timer while it records, nowhere else (docs/dictation.md section 22)", () => {
@@ -436,8 +454,7 @@ describe("Pill live preview (docs/dictation.md §11)", () => {
     );
     const source = screen.getByTestId("pill-source");
     expect(source).toHaveTextContent("麦克风 + 系统音频");
-    expect(source.nextElementSibling).toBe(screen.getByText("云端"));
-    expect(screen.getByText("云端").nextElementSibling).toBe(screen.getByTestId("pill-scene"));
+    expect(screen.getByTestId("pill-about").textContent).toBe("麦克风 + 系统音频·云端·会议");
     const count = screen.getByTestId("pill-progress");
     expect(count).toHaveTextContent("已识别 12 段");
     expect(screen.getByText("1:02:03").nextElementSibling).toBe(count);
