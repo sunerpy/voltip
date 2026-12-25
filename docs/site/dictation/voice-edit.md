@@ -1,5 +1,5 @@
 ---
-description: Ask the AI a question by voice, or change selected text by voice: how to use it, what it needs, and where it does not work.
+description: "Ask the AI a question by voice, or change selected text by voice: how to use it, what it needs, and where it does not work."
 ---
 
 # Assistant
