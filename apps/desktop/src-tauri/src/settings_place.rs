@@ -5,10 +5,11 @@
 //! `settings-window.json` in the data folder, the size in logical pixels and the place in physical
 //! ones, with the screen it was on. When that screen has changed since (another resolution, scale
 //! or taskbar), the window is moved and made smaller as little as it takes to be inside the work
-//! area; when the screen is gone, it opens in the middle of the main window at the size kept.
+//! area; when the screen is gone, it opens in the middle of the main window at the size kept. Made
+//! smaller to fit and then only moved, it is as large as before again where there is room.
 //!
 //! What is kept is written when the window loses the focus, is closed and when the app exits, never
-//! while it is maximized, in full screen or minimized. A Wayland compositor places the windows and
+//! while it is maximized, in full screen or minimized, nor before it has shown. A Wayland compositor places the windows and
 //! does not say where: only the size is kept there.
 
 use std::path::{Path, PathBuf};
@@ -19,7 +20,7 @@ use voltip_platform::main_window::{Area, reachable};
 
 use crate::main_window::{Size, own_size, read_kept, write_kept};
 use crate::pill_drag::{Rect, clamp_origin};
-use crate::settings_window::{MIN_SIZE, SETTINGS_WINDOW, pixels, place_in, placement, size_request};
+use crate::settings_window::{MIN_SIZE, SETTINGS_WINDOW, SIZE, pixels, place_in, placement, size_request};
 
 /// The file, in the data folder.
 pub const FILE: &str = "settings-window.json";
@@ -79,32 +80,60 @@ pub struct Kept {
     /// Its place; none where the system does not say it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
+    /// How large it was on that screen, where there was no room for `size`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fitted: Option<Size>,
 }
 
 /// Where the window opens and the screen that is on: as it was `kept`, or in the middle of `over`
 /// (the main window) on `home`, that window's screen. `screens` are all of them.
 pub fn opening(kept: Option<Kept>, over: Option<Rect>, home: Screen, screens: &[Screen]) -> (Rect, Screen) {
-    let Some(Kept { size, place }) = kept else { return (placement(over, home.work_area, home.scale), home) };
-    let size = (size.width.max(MIN_SIZE.0), size.height.max(MIN_SIZE.1));
+    let Some(Kept { place, fitted, .. }) = kept else { return (placement(over, home.work_area, home.scale), home) };
+    let size = wanted(kept);
     if let Some(Place { x, y, screen: was }) = place {
-        let left_at = |scale: f64| Rect { x, y, width: pixels(size.0, scale, u32::MAX, 0.0), height: pixels(size.1, scale, u32::MAX, 0.0) };
-        let within_reach = |at: Rect, screens: &[Screen]| {
-            let window = Area { x: at.x, y: at.y, width: at.width, height: at.height };
-            reachable(window, &screens.iter().map(Screen::area).collect::<Vec<_>>())
+        let left_at = |size: Size, scale: f64| {
+            let side = |logical: f64| pixels(logical, scale, u32::MAX, 0.0);
+            Area { x, y, width: side(size.width), height: side(size.height) }
         };
         if let Some(screen) = screens.iter().find(|screen| screen.is(&was)) {
             // The same screen: where it was, even if a part of it was past the edge.
-            let at = left_at(screen.scale);
-            if within_reach(at, screens) {
-                return (at, *screen);
+            let at = left_at(fitted.map_or(size, at_least), screen.scale);
+            if reachable(at, &screens.iter().map(Screen::area).collect::<Vec<_>>()) {
+                return (Rect { x, y, width: at.width, height: at.height }, *screen);
             }
-        } else if let Some(screen) = screens.iter().find(|screen| within_reach(left_at(screen.scale), std::slice::from_ref(*screen))) {
-            let Rect { width, height, .. } = place_in(size, 0.0, None, screen.work_area, screen.scale);
-            let (x, y) = clamp_origin((x, y), (width, height), screen.work_area);
-            return (Rect { x, y, width, height }, *screen);
+        } else {
+            // Another one now: the one that has most of it.
+            let shares = screens.iter().filter_map(|screen| {
+                let at = left_at(size, screen.scale);
+                reachable(at, &[screen.area()]).then(|| (share_on(at, screen.work_area), screen))
+            });
+            if let Some((_, screen)) = shares.max_by(|(a, _), (b, _)| a.total_cmp(b)) {
+                let Rect { width, height, .. } = place_in((size.width, size.height), 0.0, None, screen.work_area, screen.scale);
+                let (x, y) = clamp_origin((x, y), (width, height), screen.work_area);
+                return (Rect { x, y, width, height }, *screen);
+            }
         }
     }
-    (place_in(size, 0.0, over, home.work_area, home.scale), home)
+    (place_in((size.width, size.height), 0.0, over, home.work_area, home.scale), home)
+}
+
+/// The size to open with where there is room for it.
+fn wanted(kept: Option<Kept>) -> Size {
+    kept.map_or(Size { width: SIZE.0, height: SIZE.1 }, |kept| at_least(kept.size))
+}
+
+fn at_least(size: Size) -> Size {
+    Size { width: size.width.max(MIN_SIZE.0), height: size.height.max(MIN_SIZE.1) }
+}
+
+/// How much of `window` is on a screen with this `work_area`: 0 to 1.
+fn share_on(window: Area, work_area: Rect) -> f64 {
+    let overlap = |at: i32, side: u32, from: i32, room: u32| {
+        let (at, from) = (i64::from(at), i64::from(from));
+        let end = (at + i64::from(side)).min(from + i64::from(room));
+        f64::from(u32::try_from(end - at.max(from)).unwrap_or(0)) / f64::from(side.max(1))
+    };
+    overlap(window.x, window.width, work_area.x, work_area.width) * overlap(window.y, window.height, work_area.y, work_area.height)
 }
 
 /// What the shell knows of the open window, to tell the user's changes from its own.
@@ -116,18 +145,29 @@ pub struct Watch {
     pub first: Option<Kept>,
     /// As it was last written to the file.
     pub saved: Option<Kept>,
+    /// It has had the focus, so it was on the screen: before that, some systems give a made-up place.
+    pub seen: bool,
 }
 
 impl Watch {
+    /// The shell has put the window at `to` on `screen`, as it was `kept` or for the first time;
+    /// `placed` where the system lets it say where.
+    pub fn opened(kept: Option<Kept>, to: Rect, screen: Screen, placed: bool) -> Self {
+        let size = wanted(kept);
+        let opened = Size { width: f64::from(to.width) / screen.scale, height: f64::from(to.height) / screen.scale };
+        let place = placed.then_some(Place { x: to.x, y: to.y, screen });
+        Self { asked: Some(Kept { size, place, fitted: (!opened.near(size)).then_some(opened) }), ..Self::default() }
+    }
+
     /// What to keep of the window as it is `now`; none when the user has changed nothing since it was
     /// opened or last kept. A side the user left alone is kept as it was asked for: what a window
     /// manager adds to it must not add up from one opening to the next.
     pub fn to_keep(&self, now: Kept) -> Option<Kept> {
         let asked = self.asked?;
         let opened = [Some(asked), self.first];
-        let mut openings = opened.iter().flatten();
+        let mut sizes = opened.iter().flatten().flat_map(|own| [Some(own.size), own.fitted]).flatten();
         let mut places = opened.iter().flatten().filter_map(|own| own.place);
-        let size = if openings.any(|own| own.size.near(now.size)) { asked.size } else { now.size };
+        let (size, fitted) = if sizes.any(|own| own.near(now.size)) { (asked.size, asked.fitted) } else { (now.size, None) };
         let place = match now.place {
             Some(at) if places.any(|own| own.near(&at)) => asked.place,
             other => other,
@@ -137,7 +177,7 @@ impl Watch {
             (Some(last), Some(now)) => last.near(&now),
             (last, now) => last.is_none() == now.is_none(),
         };
-        (!(unmoved && last.size.near(size))).then_some(Kept { size, place })
+        (!(unmoved && last.size.near(size))).then_some(Kept { size, place, fitted })
     }
 }
 
@@ -166,7 +206,7 @@ fn own_place<R: Runtime>(window: &WebviewWindow<R>) -> Option<Place> {
 }
 
 fn as_it_is<R: Runtime>(window: &WebviewWindow<R>) -> Option<Kept> {
-    Some(Kept { size: own_size(window)?, place: own_place(window) })
+    Some(Kept { size: own_size(window)?, place: own_place(window), fitted: None })
 }
 
 /// Size and place the new, hidden `window`. Nothing where no screen is known (the mock runtime): the
@@ -185,24 +225,29 @@ pub fn put<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>, main: Opti
     let kept = slot.as_ref().and_then(|slot| read_kept::<Kept>(&slot.file)).filter(|kept| kept.size.sound());
     let (to, screen) = opening(kept, over, home, &screens);
     // Position first: a move to a screen of another scale makes the system resize the window to
-    // that scale, and the size set after it is the one that stays.
-    if let Err(e) = window.set_position(PhysicalPosition::new(to.x, to.y)) {
-        tracing::warn!(error = %e, "settings window position failed");
-    }
-    if let Err(e) = window.set_size(size_request(to, screen.scale)) {
-        tracing::warn!(error = %e, "settings window size failed");
+    // that scale, and the size set after it is the one that stays. Windows takes the window for the
+    // other screen's once most of it is there, which may only be with that size, and then resizes it
+    // again: the second time, it is on its screen from the start.
+    for _ in 0..if cfg!(windows) { 2 } else { 1 } {
+        if let Err(e) = window.set_position(PhysicalPosition::new(to.x, to.y)) {
+            tracing::warn!(error = %e, "settings window position failed");
+        }
+        if let Err(e) = window.set_size(size_request(to, screen.scale)) {
+            tracing::warn!(error = %e, "settings window size failed");
+        }
     }
     tracing::info!(x = to.x, y = to.y, width = to.width, height = to.height, scale = screen.scale, kept = kept.is_some(), "settings window place");
     if let Some(slot) = slot {
-        let size = Size { width: f64::from(to.width) / screen.scale, height: f64::from(to.height) / screen.scale };
-        let place = crate::overlay::shell_places_windows().then_some(Place { x: to.x, y: to.y, screen });
-        *slot.watch.lock() = Watch { asked: Some(Kept { size, place }), ..Watch::default() };
+        *slot.watch.lock() = Watch::opened(kept, to, screen, crate::overlay::shell_places_windows());
     }
 }
 
 /// Keep how the user left the window, if that is new.
 pub fn keep<R: Runtime>(app: &AppHandle<R>) {
     let (Some(slot), Some(window)) = (app.try_state::<SettingsPlace>(), app.get_webview_window(SETTINGS_WINDOW)) else { return };
+    if !window.is_visible().unwrap_or(false) || !slot.watch.lock().seen {
+        return;
+    }
     let Some(now) = as_it_is(&window) else { return };
     let mut watch = slot.watch.lock();
     let Some(kept) = watch.to_keep(now) else { return };
@@ -224,6 +269,7 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::Win
                 let now = as_it_is(&window);
                 let mut watch = slot.watch.lock();
                 watch.first = watch.first.or(now);
+                watch.seen = true;
             }
         }
         tauri::WindowEvent::Focused(false) | tauri::WindowEvent::CloseRequested { .. } => keep(app),
@@ -247,7 +293,7 @@ mod tests {
     const MAIN: Rect = Rect { x: 320, y: 70, width: 1280, height: 900 };
 
     const fn kept(width: f64, height: f64, x: i32, y: i32, screen: Screen) -> Kept {
-        Kept { size: Size { width, height }, place: Some(Place { x, y, screen }) }
+        Kept { size: Size { width, height }, place: Some(Place { x, y, screen }), fitted: None }
     }
 
     const fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
@@ -287,6 +333,49 @@ mod tests {
         assert_eq!(opening(Some(left), Some(MAIN), scaled, &[scaled]), (rect(570, 192, 1350, 840), scaled));
     }
 
+    /// The window was on the right screen, a little of it on the left one, and the right one has
+    /// another resolution now: it was put on the left one, the first that shows a part of it.
+    #[test]
+    fn regression_it_stays_on_the_screen_most_of_it_was_on() {
+        let (right, smaller) = (screen(1920, 0, 1920, 1080, 1.0), screen(1920, 0, 1600, 900, 1.0));
+        let left = kept(900.0, 560.0, 1700, 200, right);
+        for screens in [[HD, smaller], [smaller, HD]] {
+            assert_eq!(opening(Some(left), Some(MAIN), HD, &screens), (rect(1920, 200, 900, 560), smaller));
+        }
+        // Most of it on the left one, which has changed: there.
+        let shorter = screen(0, 0, 1920, 1000, 1.0);
+        let left = kept(900.0, 560.0, 1300, 200, HD);
+        assert_eq!(opening(Some(left), Some(MAIN), smaller, &[smaller, shorter]), (rect(1020, 200, 900, 560), shorter));
+    }
+
+    /// A window as large as a big screen allows, opened smaller on a small one and moved there: the
+    /// small size was kept for the user's, and it stayed small on the big screen.
+    #[test]
+    fn regression_a_size_the_screen_had_no_room_for_is_still_the_users_after_a_move() {
+        let small = screen(0, 0, 1366, 728, 1.0);
+        let large = kept(1200.0, 900.0, 40, 30, HD);
+        let (to, on) = opening(Some(large), Some(MAIN), small, &[small]);
+        assert_eq!((to, on), (rect(40, 0, 1200, 728), small));
+        let mut watch = Watch::opened(Some(large), to, on, true);
+        assert_eq!(watch.to_keep(kept(1200.0, 728.0, 40, 0, small)), None, "nothing changed");
+        let moved = watch.to_keep(kept(1200.0, 728.0, 100, 0, small)).unwrap();
+        assert_eq!(moved.size, large.size, "only moved");
+        watch.saved = Some(moved);
+        assert_eq!(watch.to_keep(kept(1200.0, 728.0, 100, 0, small)), None, "kept already");
+        // As it was on the small screen, and as large as before on the big one.
+        assert_eq!(opening(Some(moved), Some(MAIN), small, &[small]).0, rect(100, 0, 1200, 728));
+        assert_eq!(opening(Some(moved), Some(MAIN), HD, &[HD]).0, rect(100, 0, 1200, 900));
+        // The same for the size it opens with the first time.
+        let laptop = screen(0, 0, 1024, 600, 1.0);
+        let (to, on) = opening(None, None, laptop, &[laptop]);
+        let moved = Watch::opened(None, to, on, true).to_keep(kept(976.0, 552.0, 0, 0, laptop)).unwrap();
+        assert_eq!(moved.size, Size { width: 1120.0, height: 660.0 });
+        assert_eq!(opening(Some(moved), None, laptop, &[laptop]).0, rect(0, 0, 976, 552));
+        // Made smaller by the user on the small screen: that is the size.
+        let resized = kept(800.0, 600.0, 40, 0, small);
+        assert_eq!(Watch::opened(Some(large), rect(40, 0, 1200, 728), small, true).to_keep(resized), Some(resized));
+    }
+
     /// The screen it was on was unplugged: over the main window, at the size the user gave it.
     #[test]
     fn without_its_screen_it_opens_over_the_main_window() {
@@ -303,9 +392,9 @@ mod tests {
     /// Wayland says no place: the size alone comes back.
     #[test]
     fn the_size_alone_is_kept_where_the_system_places_the_windows() {
-        let left = Kept { size: Size { width: 900.0, height: 560.0 }, place: None };
+        let left = Kept { size: Size { width: 900.0, height: 560.0 }, place: None, fitted: None };
         assert_eq!(opening(Some(left), Some(MAIN), HD, &[HD]).0, rect(510, 240, 900, 560));
-        let asked = Kept { size: Size { width: 1120.0, height: 660.0 }, place: None };
+        let asked = Kept { size: Size { width: 1120.0, height: 660.0 }, place: None, fitted: None };
         let watch = Watch { asked: Some(asked), ..Watch::default() };
         assert_eq!(watch.to_keep(asked), None);
         assert_eq!(watch.to_keep(left), Some(left));

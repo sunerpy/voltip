@@ -322,6 +322,12 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
         }
         // The process ends right after this event, on Windows and macOS inside Tauri.
         tauri::RunEvent::Exit => {
+            // Windows signs the user out or shuts down without the request before it.
+            #[cfg(windows)]
+            {
+                crate::main_window::keep(app);
+                crate::settings_place::keep(app);
+            }
             tracing::info!("voltip ends");
             voltip_logs::flush();
         }

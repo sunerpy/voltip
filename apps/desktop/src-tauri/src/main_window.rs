@@ -141,8 +141,20 @@ pub(crate) fn own_size<R: Runtime>(window: &WebviewWindow<R>) -> Option<Size> {
     if window.is_maximized().ok()? || window.is_fullscreen().ok()? || window.is_minimized().ok()? || !on_screen(window) {
         return None;
     }
+    #[cfg(target_os = "linux")]
+    if full_screen_by_the_window_manager(window) {
+        return None;
+    }
     let size = window.inner_size().ok()?.to_logical::<f64>(window.scale_factor().ok()?);
     Some(Size { width: size.width, height: size.height })
+}
+
+/// Whether the window manager has the window in full screen: tao knows only what the app itself asked for.
+#[cfg(target_os = "linux")]
+fn full_screen_by_the_window_manager<R: Runtime>(window: &WebviewWindow<R>) -> bool {
+    use gtk::prelude::WidgetExt as _;
+    let native = window.gtk_window().ok().and_then(|window| window.window());
+    native.is_some_and(|native| native.state().contains(gtk::gdk::WindowState::FULLSCREEN))
 }
 
 /// Give the main window its size before it shows. Nothing without a window, its configuration or a
