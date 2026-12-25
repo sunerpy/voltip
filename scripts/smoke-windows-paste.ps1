@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Paste a history entry into Notepad through the real window: the "Paste into the previous window"
-  button of an opened result on the home page.
+  Paste a history entry into Notepad through the real window: the "Paste into the last window"
+  button of an opened result on the home page. Then the settings window: it opens as it was left.
 
 .DESCRIPTION
   What it proves (the history paste, apps/desktop/src-tauri/src/paste.rs), on a machine with an
@@ -15,7 +15,11 @@
     3. Voltip stays minimised after a paste that landed (it comes back only when it did not);
     4. closed from there, as from its taskbar button, it goes into the tray, and opening it again
        (a second start, which ends where a click on the tray icon does) puts it back on the screen
-       where it was. In 0.3.3 it stayed where Windows keeps minimised windows, outside the screen.
+       where it was. In 0.3.3 it stayed where Windows keeps minimised windows, outside the screen;
+    5. the settings window opens again as it was left: after it was only moved, after it was moved
+       and made smaller, and after Voltip has ended and started again. On this screen (1024 x 768 on
+       GitHub's image) there is no room for its first size, so the move alone also says that the
+       size it was given is not taken for one the user chose.
   The entry goes into the runner user's real data directory (Windows resolves it through the
   Known Folder API, which no environment variable redirects) as a history.json that the app
   imports into a new history.sqlite3 at start-up (docs/dictation.md section 4.3); a database or a
@@ -86,6 +90,13 @@ public static class VoltipPaste {
   const uint WM_CLOSE = 0x0010;
   // Where the window is: "left,top widthxheight".
   public static string Place(IntPtr hwnd) { RECT r; GetWindowRect(hwnd, out r); return r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top); }
+  // Put it there as a person who drags it does: neither activated nor raised.
+  public static void Move(IntPtr hwnd, int right, int down, int narrower, int lower) {
+    RECT r; GetWindowRect(hwnd, out r);
+    SetWindowPos(hwnd, IntPtr.Zero, r.Left + right, r.Top + down, r.Right - r.Left - narrower, r.Bottom - r.Top - lower, SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
   public static void Close(IntPtr hwnd) { PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
   const uint GA_ROOT = 2;
@@ -225,7 +236,7 @@ function Front-Text {
 $cjk = -join ([char[]](0x7C98, 0x8D34, 0x6D4B, 0x8BD5))
 $text = "Voltip paste smoke $cjk"
 # The button's accessible name in both interface languages (English, and the Chinese of zh-CN.ts).
-$buttonNames = @('Paste into the previous window', (-join ([char[]](0x7C98, 0x8D34, 0x5230, 0x4E0A, 0x4E00, 0x4E2A, 0x7A97, 0x53E3))))
+$buttonNames = @('Paste into the last window', (-join ([char[]](0x7C98, 0x8D34, 0x5230, 0x4E0A, 0x4E00, 0x4E2A, 0x7A97, 0x53E3))))
 # The entry in the home page's list, closed or open: the button that expands it is named after its text.
 function Find-Row {
   $expands = New-Object System.Windows.Automation.AndCondition((Cond $A::ControlTypeProperty $CT::Button), (Cond $A::IsExpandCollapsePatternAvailableProperty $true))
@@ -235,8 +246,13 @@ function Find-Row {
   $null
 }
 # The paste button of the opened entry, looked up afresh in the main window's tree ($window, step 2).
-function Find-Button {
-  foreach ($name in $buttonNames) {
+function Find-Button { Find-Named $buttonNames }
+# The sidebar's button of the settings, in both languages, and the title of their window.
+$settingsZh = -join ([char[]](0x8BBE, 0x7F6E))
+$settingsNames = @('Settings', $settingsZh)
+$settingsTitles = @('Settings - Voltip', "$settingsZh - Voltip")
+function Find-Named([string[]] $names) {
+  foreach ($name in $names) {
     $found = $window.FindFirst($TS::Descendants, (New-Object System.Windows.Automation.AndCondition((Cond $A::NameProperty $name), (Cond $A::ControlTypeProperty $CT::Button))))
     if ($null -ne $found) { return $found }
   }
@@ -249,7 +265,7 @@ $database = Join-Path $dataDir 'history.sqlite3'
 # The history's files: the database with its WAL files, and the file of before it.
 $historyFiles = @($database, "$database-wal", "$database-shm", $history)
 # Set aside with them, and put back: the settings (the description says why).
-$profileFiles = $historyFiles + (Join-Path $dataDir 'settings.json')
+$profileFiles = $historyFiles + (Join-Path $dataDir 'settings.json') + (Join-Path $dataDir 'settings-window.json')
 # The import renames the file history.json.imported-<seconds>: only the ones this run adds go.
 function Imported { @(Get-ChildItem -LiteralPath $dataDir -Filter 'history.json.imported-*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) }
 $importedBefore = @()
@@ -392,11 +408,71 @@ try {
   [void]$again.WaitForExit($StepTimeoutSec * 1000)
   Note "closed and opened again at $place"
 
-  # 6. --quit ends the instance.
-  $quit = Start-Process -FilePath $Binary -ArgumentList '--quit' -PassThru
-  if (-not $app.WaitForExit($StepTimeoutSec * 1000)) { throw 'smoke-windows-paste: --quit did not end the running instance' }
-  [void]$quit.WaitForExit($StepTimeoutSec * 1000)
-  if ($app.ExitCode -ne 0) { throw "smoke-windows-paste: the instance exited with $($app.ExitCode)" }
+  # 6. The settings window: moved, then moved and made smaller. It is as large as before when it was
+  #    only moved, though the screen has no room for the size it asks for.
+  function Settings-Window {
+    foreach ($title in $settingsTitles) {
+      $found = [VoltipPaste]::FindByTitle([uint32]$app.Id, $title)
+      if ($found -ne [IntPtr]::Zero) { return $found }
+    }
+    [IntPtr]::Zero
+  }
+  # Opens them and waits until they are in front: before that nothing about the window is kept.
+  function Open-Settings {
+    $button = Wait-Settled { Find-Named $settingsNames } 'the settings button'
+    # A button that says it opens something can be expanded and not invoked.
+    $press = $null
+    if ($button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref] $press)) { $press.Invoke() }
+    else { $button.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() }
+    $opened = Wait-For { $w = Settings-Window; if ($w -ne [IntPtr]::Zero -and [VoltipPaste]::IsWindowVisible($w)) { $w } } $StepTimeoutSec 'the settings window'
+    Focus $opened 'the settings window'
+    try {
+      Wait-For { [VoltipPaste]::Root([VoltipPaste]::GetForegroundWindow()) -eq $opened } $StepTimeoutSec 'the settings window in front' | Out-Null
+    } catch { Note "in front: $(Front-Text)"; throw }
+    $opened
+  }
+  function Close-Settings([IntPtr] $opened) {
+    [VoltipPaste]::Close($opened)
+    Wait-For { (Settings-Window) -eq [IntPtr]::Zero } $StepTimeoutSec 'the settings window to close' | Out-Null
+  }
+  # Read twice, half a second apart: a window that is still on its way is not where it stays.
+  function Settled-Place([IntPtr] $opened) {
+    Wait-For { $at = [VoltipPaste]::Place($opened); Start-Sleep -Milliseconds 500; if ([VoltipPaste]::Place($opened) -eq $at) { $at } } $StepTimeoutSec 'the settings window to stand still'
+  }
+  function Quit-App {
+    $quit = Start-Process -FilePath $Binary -ArgumentList '--quit' -PassThru
+    if (-not $app.WaitForExit($StepTimeoutSec * 1000)) { throw 'smoke-windows-paste: --quit did not end the running instance' }
+    [void]$quit.WaitForExit($StepTimeoutSec * 1000)
+    if ($app.ExitCode -ne 0) { throw "smoke-windows-paste: the instance exited with $($app.ExitCode)" }
+  }
+  Focus $hwnd 'Voltip'
+  $settings = Open-Settings
+  $first = Settled-Place $settings
+  $left = $first
+  foreach ($change in @(@(30, 20, 0, 0, 'moved'), @(20, 15, 150, 80, 'moved and made smaller'))) {
+    $before = $left
+    [VoltipPaste]::Move($settings, $change[0], $change[1], $change[2], $change[3])
+    $left = Settled-Place $settings
+    if ($left -eq $before) { throw "smoke-windows-paste: the settings window was not $($change[4]): it is still at $before" }
+    Close-Settings $settings
+    $settings = Open-Settings
+    $now = Settled-Place $settings
+    if ($now -ne $left) { throw "smoke-windows-paste: the settings window was $($change[4]) to $left and opened again at $now" }
+    Note "settings window $($change[4]) from $before to $left, opened again there"
+  }
+
+  # 7. --quit ends the instance, and the next one opens the settings where they were.
+  Quit-App
+  $app = Start-Process -FilePath $Binary -PassThru -RedirectStandardError (Join-Path $OutDir 'app-again.log') -RedirectStandardOutput (Join-Path $OutDir 'app-again.out')
+  $null = $app.Handle
+  $script:hwnd = [IntPtr]::Zero
+  Wait-For { $script:hwnd = [VoltipPaste]::FindByTitle([uint32]$app.Id, 'Voltip'); $script:hwnd -ne [IntPtr]::Zero -and [VoltipPaste]::IsWindowVisible($script:hwnd) } $WindowTimeoutSec 'the main window of the next start' | Out-Null
+  $window = $A::FromHandle($script:hwnd)
+  Focus $script:hwnd 'Voltip'
+  $now = Settled-Place (Open-Settings)
+  if ($now -ne $left) { throw "smoke-windows-paste: after a restart the settings window opened at $now; it was left at $left" }
+  Note "after a restart the settings window opened at $now"
+  Quit-App
   $app = $null
   Note 'OK'
 } finally {

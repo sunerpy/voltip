@@ -9,8 +9,8 @@
 //! smaller to fit and then only moved, it is as large as before again where there is room.
 //!
 //! What is kept is written when the window loses the focus, is closed and when the app exits, never
-//! while it is maximized, in full screen or minimized, nor before it has shown. A Wayland compositor places the windows and
-//! does not say where: only the size is kept there.
+//! while it is maximized, in full screen or minimized, nor before it has shown. A Wayland compositor
+//! places the windows and does not say where: only the size is kept there.
 
 use std::path::{Path, PathBuf};
 
@@ -24,6 +24,8 @@ use crate::settings_window::{MIN_SIZE, SETTINGS_WINDOW, SIZE, pixels, place_in, 
 
 /// The file, in the data folder.
 pub const FILE: &str = "settings-window.json";
+/// A window manager has a say in where a window is and how large: everywhere but on Windows.
+const MANAGED: bool = !cfg!(windows);
 /// A place that differs by less than this many pixels is the same one.
 const SAME: u32 = 2;
 
@@ -145,18 +147,29 @@ pub struct Watch {
     pub first: Option<Kept>,
     /// As it was last written to the file.
     pub saved: Option<Kept>,
-    /// It has had the focus, so it was on the screen: before that, some systems give a made-up place.
+    /// What it says of its size and place is true. Where a window manager has a say in them, only
+    /// from its first focus on.
     pub seen: bool,
 }
 
 impl Watch {
     /// The shell has put the window at `to` on `screen`, as it was `kept` or for the first time;
-    /// `placed` where the system lets it say where.
-    pub fn opened(kept: Option<Kept>, to: Rect, screen: Screen, placed: bool) -> Self {
+    /// `placed` where the system lets it say where, `managed` where a window manager has a say in it.
+    pub fn opened(kept: Option<Kept>, to: Rect, screen: Screen, placed: bool, managed: bool) -> Self {
         let size = wanted(kept);
         let opened = Size { width: f64::from(to.width) / screen.scale, height: f64::from(to.height) / screen.scale };
         let place = placed.then_some(Place { x: to.x, y: to.y, screen });
-        Self { asked: Some(Kept { size, place, fitted: (!opened.near(size)).then_some(opened) }), ..Self::default() }
+        Self { asked: Some(Kept { size, place, fitted: (!opened.near(size)).then_some(opened) }), seen: !managed, ..Self::default() }
+    }
+
+    /// It has the focus, and is as it is `now`. Without a window manager that says nothing new: Windows
+    /// tells it of a new window while that is being made, before the shell has put it anywhere, and
+    /// again whenever the user comes back to it.
+    pub fn focused(&mut self, now: Option<Kept>, managed: bool) {
+        if managed {
+            self.first = self.first.or(now);
+            self.seen = true;
+        }
     }
 
     /// What to keep of the window as it is `now`; none when the user has changed nothing since it was
@@ -238,7 +251,7 @@ pub fn put<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>, main: Opti
     }
     tracing::info!(x = to.x, y = to.y, width = to.width, height = to.height, scale = screen.scale, kept = kept.is_some(), "settings window place");
     if let Some(slot) = slot {
-        *slot.watch.lock() = Watch::opened(kept, to, screen, crate::overlay::shell_places_windows());
+        *slot.watch.lock() = Watch::opened(kept, to, screen, crate::overlay::shell_places_windows(), MANAGED);
     }
 }
 
@@ -267,9 +280,7 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::Win
         tauri::WindowEvent::Focused(true) => {
             if let (Some(slot), Some(window)) = (app.try_state::<SettingsPlace>(), app.get_webview_window(SETTINGS_WINDOW)) {
                 let now = as_it_is(&window);
-                let mut watch = slot.watch.lock();
-                watch.first = watch.first.or(now);
-                watch.seen = true;
+                slot.watch.lock().focused(now, MANAGED);
             }
         }
         tauri::WindowEvent::Focused(false) | tauri::WindowEvent::CloseRequested { .. } => keep(app),
@@ -356,7 +367,7 @@ mod tests {
         let large = kept(1200.0, 900.0, 40, 30, HD);
         let (to, on) = opening(Some(large), Some(MAIN), small, &[small]);
         assert_eq!((to, on), (rect(40, 0, 1200, 728), small));
-        let mut watch = Watch::opened(Some(large), to, on, true);
+        let mut watch = Watch::opened(Some(large), to, on, true, true);
         assert_eq!(watch.to_keep(kept(1200.0, 728.0, 40, 0, small)), None, "nothing changed");
         let moved = watch.to_keep(kept(1200.0, 728.0, 100, 0, small)).unwrap();
         assert_eq!(moved.size, large.size, "only moved");
@@ -368,12 +379,12 @@ mod tests {
         // The same for the size it opens with the first time.
         let laptop = screen(0, 0, 1024, 600, 1.0);
         let (to, on) = opening(None, None, laptop, &[laptop]);
-        let moved = Watch::opened(None, to, on, true).to_keep(kept(976.0, 552.0, 0, 0, laptop)).unwrap();
+        let moved = Watch::opened(None, to, on, true, true).to_keep(kept(976.0, 552.0, 0, 0, laptop)).unwrap();
         assert_eq!(moved.size, Size { width: 1120.0, height: 660.0 });
         assert_eq!(opening(Some(moved), None, laptop, &[laptop]).0, rect(0, 0, 976, 552));
         // Made smaller by the user on the small screen: that is the size.
         let resized = kept(800.0, 600.0, 40, 0, small);
-        assert_eq!(Watch::opened(Some(large), rect(40, 0, 1200, 728), small, true).to_keep(resized), Some(resized));
+        assert_eq!(Watch::opened(Some(large), rect(40, 0, 1200, 728), small, true, true).to_keep(resized), Some(resized));
     }
 
     /// The screen it was on was unplugged: over the main window, at the size the user gave it.
@@ -420,6 +431,28 @@ mod tests {
         // Resized only.
         assert_eq!(watch.to_keep(kept(900.0, 560.0, 405, 220, HD)), Some(kept(900.0, 560.0, 400, 190, HD)));
         assert_eq!(Watch::default().to_keep(asked), None, "no screen was known when it opened");
+    }
+
+    /// CI's Windows of 2026-12-25: moved and closed, the settings opened where they had been before. The
+    /// only word of the focus had come before the window was put in its place, and it was waited for.
+    #[test]
+    fn regression_windows_says_where_the_window_is_from_the_start() {
+        let mut watch = Watch::default();
+        watch.focused(None, false);
+        watch = Watch::opened(None, rect(32, 34, 976, 660), HD, true, false);
+        assert!(watch.seen, "nothing more is waited for");
+        let moved = kept(976.0, 660.0, 62, 54, HD);
+        let left = watch.to_keep(moved).unwrap();
+        assert_eq!(left.place, moved.place);
+        watch.saved = Some(left);
+        // Away to another window and back: where it is now is still the user's place.
+        watch.focused(Some(moved), false);
+        assert_eq!(watch.to_keep(moved), None);
+        // A window manager's say: what it made of the window by the first focus is not the user's.
+        let mut watch = Watch::opened(None, rect(32, 34, 976, 660), HD, true, true);
+        assert!(!watch.seen);
+        watch.focused(Some(moved), true);
+        assert!(watch.seen && watch.to_keep(moved).is_none());
     }
 
     /// Written once per change, and once more when the user puts it back where it opened.
