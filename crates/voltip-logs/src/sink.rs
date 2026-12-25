@@ -36,9 +36,9 @@ const RECENT_WAIT: Duration = Duration::from_secs(2);
 pub struct Excerpt {
     /// What wrote the log, then its last lines.
     pub text: String,
-    /// When the first of the lines was written, in milliseconds since 1970.
+    /// The time of the earliest of the lines, in milliseconds since 1970.
     pub from_ms: i64,
-    /// When the last one was.
+    /// And of the latest.
     pub to_ms: i64,
 }
 
@@ -132,9 +132,10 @@ impl Logs {
         self.flush(RECENT_WAIT);
         let folder = self.0.open.get()?;
         let end = end_of(&folder.dir, RECENT_BYTES.saturating_sub(folder.about.len() as u64 + 1));
-        let mut times = end.lines().filter_map(written_at);
-        let from_ms = times.next()?.timestamp_millis();
-        let to_ms = times.next_back().map_or(from_ms, |at| at.timestamp_millis());
+        // Not simply the first line's and the last one's: threads that write at once, and a clock set
+        // back, leave lines out of order.
+        let times = || end.lines().filter_map(written_at).map(|at| at.timestamp_millis());
+        let (from_ms, to_ms) = (times().min()?, times().max()?);
         Some(Excerpt { text: format!("{}\n{end}", folder.about), from_ms, to_ms })
     }
 }
@@ -405,6 +406,20 @@ mod tests {
         assert!(recent.to_ms >= before, "{recent:?}");
         assert!(recent.from_ms <= recent.to_ms);
         assert!(recent.text.len() as u64 <= RECENT_BYTES);
+    }
+
+    /// A line gets its time in the thread it comes from and its place in the file afterwards: two threads
+    /// that write at once can come in the other order (the phone's log of two lines ended before it
+    /// began, Windows, 2026-12-25).
+    #[test]
+    fn regression_the_recent_part_does_not_end_before_it_begins() {
+        let dir = tempfile::tempdir().unwrap();
+        let line = |ms: &str| format!("2026-12-01T08:00:00.{ms}+08:00  INFO voltip: line\n");
+        std::fs::write(dir.path().join("voltip-2026-12-01.log"), format!("Voltip 0.9\n{}{}{}", line("007"), line("009"), line("004"))).unwrap();
+        let logs = Logs::default();
+        logs.open(dir.path(), "Voltip 1.0", Scrubber::default()).unwrap();
+        let recent = logs.recent().unwrap();
+        assert_eq!((recent.from_ms % 1000, recent.to_ms % 1000), (4, 9), "{recent:?}");
     }
 
     #[test]
