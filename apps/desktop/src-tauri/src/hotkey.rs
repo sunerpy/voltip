@@ -1675,7 +1675,8 @@ mod tests {
     fn a_log_line_does_not_say_where_the_program_is() {
         let folder = Path::new("/run/media/li/移动硬盘");
         let block = |toggle: &str| session_block(Some(SessionKind::Wayland), "Ctrl+Alt+Space", toggle).unwrap();
-        let line = without_folders(&block("'/run/media/li/移动硬盘/Voltip 0.4.AppImage' --toggle"), [folder, Path::new("/")].into_iter());
+        let whole = format!("'{}' --toggle", folder.join("Voltip 0.4.AppImage").display());
+        let line = without_folders(&block(&whole), [folder, Path::new("/")].into_iter());
         assert_eq!(line, block("'Voltip 0.4.AppImage' --toggle"));
         let own = std::env::current_exe().unwrap();
         let line = logged(&format!("{} --toggle", own.display()));

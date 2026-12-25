@@ -1,12 +1,13 @@
 <#
 .SYNOPSIS
-  Paste a history entry into Notepad through the real window: the home page's
-  "Paste into the previous window" button.
+  Paste a history entry into Notepad through the real window: the "Paste into the previous window"
+  button of an opened result on the home page.
 
 .DESCRIPTION
   What it proves (the history paste, apps/desktop/src-tauri/src/paste.rs), on a machine with an
   interactive desktop (CI `windows-native`: GitHub's windows-2025 image has one):
-    1. with one entry seeded in the history, the home page's recent table offers the button;
+    1. with one entry seeded in the history, the home page lists it, and opening it offers the
+       button;
     2. pressing it (UI Automation Invoke) moves Voltip out of the way, Notepad comes back to the
        front and receives the entry's text, CJK included (read back from its edit control). The
        script never activates Notepad itself (a background script may not): Voltip, still in
@@ -24,9 +25,9 @@
   a profile with a history and no settings opens. Each step has a timeout and the first
   failure stops the run. <OutDir> receives summary.txt and app.log, and uia-tree.txt (the main
   window's accessibility tree) when the text does not arrive.
-  The button is pressed once, and only when the accessibility tree shows the same button element
-  (its UI Automation runtime id), enabled, for SettleMs; the element pressed is the one the last
-  lookup returned. Twice in some 190 CI runs (2026-11-08, runs 42458882631 and 42495010182) a
+  The result is opened once, and the button is pressed once, each only when the accessibility tree
+  shows the same element (its UI Automation runtime id), enabled, for SettleMs; the element used is
+  the one the last lookup returned. Twice in some 190 CI runs (2026-11-08, runs 42458882631 and 42495010182) a
   press on the button of the very first lookup, 162 and 171 ms after the main window's page loaded,
   reached nothing: no paste request in the log, Voltip left in front. Of the 61 runs whose logs
   tell, all 58 presses 220 ms or more after the page loaded pasted. Every element id seen, the
@@ -38,10 +39,10 @@
 .PARAMETER Binary
   Path to voltip-desktop.exe.
 .PARAMETER SettleMs
-  How long the button must stay the same element before it is pressed. 0 presses the first button
-  found, as runs before 2026-11-09 did (to reproduce the lost press).
+  How long the result and its button must stay the same element before they are used. 0 takes the
+  first one found, as runs before 2026-11-09 did (to reproduce the lost press).
 .PARAMETER PollMs
-  How often the tree is looked up while waiting for the button.
+  How often the tree is looked up while waiting for them.
 #>
 param(
   [Parameter(Mandatory = $true)] [string] $Binary,
@@ -225,7 +226,15 @@ $cjk = -join ([char[]](0x7C98, 0x8D34, 0x6D4B, 0x8BD5))
 $text = "Voltip paste smoke $cjk"
 # The button's accessible name in both interface languages (English, and the Chinese of zh-CN.ts).
 $buttonNames = @('Paste into the previous window', (-join ([char[]](0x7C98, 0x8D34, 0x5230, 0x4E0A, 0x4E00, 0x4E2A, 0x7A97, 0x53E3))))
-# The recent table's paste button, looked up afresh in the main window's tree ($window, step 2).
+# The entry in the home page's list, closed or open: the button that expands it is named after its text.
+function Find-Row {
+  $expands = New-Object System.Windows.Automation.AndCondition((Cond $A::ControlTypeProperty $CT::Button), (Cond $A::IsExpandCollapsePatternAvailableProperty $true))
+  foreach ($found in $window.FindAll($TS::Descendants, $expands)) {
+    try { if ($found.Current.Name.Contains($text)) { return $found } } catch { }
+  }
+  $null
+}
+# The paste button of the opened entry, looked up afresh in the main window's tree ($window, step 2).
 function Find-Button {
   foreach ($name in $buttonNames) {
     $found = $window.FindFirst($TS::Descendants, (New-Object System.Windows.Automation.AndCondition((Cond $A::NameProperty $name), (Cond $A::ControlTypeProperty $CT::Button))))
@@ -294,32 +303,41 @@ try {
   $place = [VoltipPaste]::Place($hwnd)
   Note "voltip window 0x$($hwnd.ToString('x')) (pid $($app.Id)) at $windowMs ms; in front: $(Front-Text)"
 
-  # 3. The recent table's paste button, found in the webview's accessibility tree and pressed once
-  #    it has been the same element, enabled, for SettleMs (the description says why). Every
-  #    element the lookups return is noted with the time since Voltip started.
+  # 3. The entry is opened and its paste button pressed, each once it has been the same element,
+  #    enabled, for SettleMs (the description says why). Every element the lookups return is noted
+  #    with the time since Voltip started.
   $script:ids = New-Object System.Collections.Generic.List[string]
-  $script:sameId = ''
-  $script:sameSince = 0
-  try {
-    $button = Wait-For {
-      $found = Find-Button
-      $id = ''
-      $enabled = $false
-      if ($null -ne $found) {
-        $id = Runtime-Id $found
-        try { $enabled = $found.Current.IsEnabled } catch { $id = 'gone' }
-      }
-      if ($id -ne $script:sameId) {
-        $script:sameId = $id
-        $script:sameSince = $started.ElapsedMilliseconds
-        $script:ids.Add("$(if ($id) { $id } else { 'none' }) at $($script:sameSince) ms")
-      }
-      if ($id -and $id -ne 'gone' -and $enabled -and ($started.ElapsedMilliseconds - $script:sameSince) -ge $SettleMs) { $found }
-    } $StepTimeoutSec "the paste button, the same element for $SettleMs ms" $PollMs
-  } catch {
-    Note "button ids seen: $($script:ids -join ' > '); now: $(Element-Text (Find-Button))"
-    throw
+  function Wait-Settled([scriptblock] $find, [string] $what) {
+    $script:sameId = ''
+    $script:sameSince = 0
+    $script:ids.Clear()
+    try {
+      Wait-For {
+        $found = & $find
+        $id = ''
+        $enabled = $false
+        if ($null -ne $found) {
+          $id = Runtime-Id $found
+          try { $enabled = $found.Current.IsEnabled } catch { $id = 'gone' }
+        }
+        if ($id -ne $script:sameId) {
+          $script:sameId = $id
+          $script:sameSince = $started.ElapsedMilliseconds
+          $script:ids.Add("$(if ($id) { $id } else { 'none' }) at $($script:sameSince) ms")
+        }
+        if ($id -and $id -ne 'gone' -and $enabled -and ($started.ElapsedMilliseconds - $script:sameSince) -ge $SettleMs) { $found }
+      } $StepTimeoutSec "$what, the same element for $SettleMs ms" $PollMs
+    } catch {
+      Note "$what, ids seen: $($script:ids -join ' > '); now: $(Element-Text (& $find))"
+      $tree = @(Dump-Tree $window (Join-Path $OutDir 'uia-tree.txt'))
+      Note "uia-tree.txt: $($tree.Count) lines"
+      throw
+    }
   }
+  $row = Wait-Settled { Find-Row } 'the entry on the home page'
+  Note "entry $(Element-Text $row) opened at $($started.ElapsedMilliseconds) ms"
+  $row.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+  $button = Wait-Settled { Find-Button } 'the paste button'
   $pressedMs = $started.ElapsedMilliseconds
   Note "button $(Element-Text $button) pressed at $pressedMs ms; in front: $(Front-Text)"
   $pressedAt = [DateTime]::UtcNow
