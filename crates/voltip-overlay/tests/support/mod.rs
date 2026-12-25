@@ -209,9 +209,10 @@ impl TestWindow {
         Self { hwnd, thread, join: Some(join) }
     }
 
-    /// Show it the way tao shows Voltip's pill (`ShowWindow(SW_SHOWNOACTIVATE)`; the shell's
-    /// `set_always_on_top(true)` after it changes nothing while the window already is).
-    pub fn show_like_tao(&self) {
+    /// Show it as the shell shows Voltip's pill: without activating it, in the place in the
+    /// stacking order it had (the shell's `set_always_on_top(true)` after it changes nothing while
+    /// the window already is).
+    pub fn show_inactive(&self) {
         // SAFETY: a live window handle of this test.
         unsafe { ShowWindow(self.hwnd as HWND, SW_SHOWNOACTIVATE) };
     }

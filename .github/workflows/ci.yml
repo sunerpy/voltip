@@ -959,6 +959,16 @@ jobs:
         timeout-minutes: 5
         run: cargo test -p voltip-overlay --test stacking_windows -- --ignored --test-threads=1 --nocapture
 
+      # The pill shown while Voltip's own window is the active one (docs/dictation.md §32.5): two
+      # windows of tao's, as Voltip's are; the main one stays active and keeps the keyboard focus.
+      # Only the small voltip-overlay crate is built.
+      - name: Build the active window test
+        run: cargo test -p voltip-overlay --test active_windows --no-run
+
+      - name: Real active window (cargo test -p voltip-overlay --test active_windows -- --ignored)
+        timeout-minutes: 5
+        run: cargo test -p voltip-overlay --test active_windows -- --ignored --test-threads=1 --nocapture
+
       # The main window closed into the tray and opened again (docs/dictation.md §15.4): a window of
       # tao's, as Voltip's is, minimised, hidden and moved behind tao's back. Only the small
       # voltip-overlay crate is built.

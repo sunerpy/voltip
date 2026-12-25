@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Keeps the pill window above the other windows without taking the focus (docs/dictation.md §32): HWND_TOPMOST on every show and phase on Windows, and again while it shows whenever another window comes to the front or one that covers it appears or is put on top; the status window level on macOS; the stacking order on X11, kept while it shows as on Windows. On Windows it also gives the pill back the transparency a restart of dwm.exe takes (§37). Kept apart from the desktop shell so CI can run its tests against real windows on Windows, macOS and X11 desktops without building the app."
+description = "Keeps the pill window above the other windows without taking the focus (docs/dictation.md §32): on Windows, shown without becoming the active window, HWND_TOPMOST on every show and phase, and again while it shows whenever another window comes to the front or one that covers it appears or is put on top; the status window level on macOS; the stacking order on X11, kept while it shows as on Windows. On Windows it also gives the pill back the transparency a restart of dwm.exe takes (§37). Kept apart from the desktop shell so CI can run its tests against real windows on Windows, macOS and X11 desktops without building the app."
 
 # Win32 and AppKit are FFI: unsafe is denied, and allowed in those two modules
 # (`#![allow(unsafe_code)]` in src/windows.rs and src/macos.rs), as in voltip-hooks.
@@ -21,7 +21,8 @@ tracing.workspace = true
 
 # SetWindowPos, the keeper's WinEvent hooks and their message loop, what it reads of the windows
 # above the pill (stacking, rectangles, DWM cloaking), the DPI of the pill's window when it is moved
-# and sized, and the blur-behind of the pill's transparency
+# and sized, the thread hook and the active window while the pill is shown
+# (Win32_UI_Input_KeyboardAndMouse), and the blur-behind of the pill's transparency
 # (DwmEnableBlurBehindWindow and its region, behind Win32_Graphics_Gdi).
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "=0.101.0", features = [
@@ -31,6 +32,7 @@ windows-sys = { version = "=0.101.0", features = [
     "Win32_System_Threading",
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
@@ -48,7 +50,8 @@ x11rb = "=0.14.0"
 # tests/stacking_windows.rs: windows of the test's own (a pill made the way tao makes Voltip's, and
 # the windows that cover it), a message loop, clicks, the Z order and the screen's pixels.
 # tests/main_window_windows.rs: a window of the library Tauri makes Voltip's with, at the version it
-# pulls, moved by the steps of `voltip_platform::main_window`.
+# pulls, moved by the steps of `voltip_platform::main_window`; tests/active_windows.rs: that window
+# and the pill, both of that library.
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 tao = { version = "=0.37.2", default-features = false }
 voltip-platform = { path = "../voltip-platform" }

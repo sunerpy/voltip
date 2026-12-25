@@ -69,7 +69,7 @@ fn regression_the_real_pill_goes_back_above_a_topmost_window_activated_while_it_
     let cover = TestWindow::open(Spec { rect: work_area(), shown: false, ..Spec::full_screen().topmost() });
     app.take();
     app.assert_on_top("before the topmost window came to the front");
-    cover.show_like_tao();
+    cover.show_inactive();
     cover.activate("the topmost window");
     app.assert_on_top("a topmost window activated while the pill shows");
     assert_eq!(foreground(), cover.hwnd, "the pill took the window in front's place");
