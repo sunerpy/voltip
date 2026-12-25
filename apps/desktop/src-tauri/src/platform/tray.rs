@@ -50,6 +50,9 @@ pub struct TrayState {
     /// The clock of `clicks`.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     started: std::time::Instant,
+    /// The changes made while the menu is open.
+    #[cfg(target_os = "macos")]
+    held: voltip_platform::tray::HeldChanges<Box<dyn FnOnce() + Send>>,
     /// A take has left a result for 复制上一条结果 since the app started (the core keeps it until
     /// the app quits).
     has_last: AtomicBool,
@@ -164,6 +167,8 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, locale: TrayLocale, updater: bool
         menu: MenuSync::new(model),
         clicks: Mutex::new(voltip_platform::tray::ClickSeries::default()),
         started: std::time::Instant::now(),
+        #[cfg(target_os = "macos")]
+        held: voltip_platform::tray::HeldChanges::default(),
         has_last: AtomicBool::new(false),
     });
     tracing::info!(?locale, updater, "tray icon installed");
@@ -197,15 +202,8 @@ fn left_click<R: Runtime>(tray: &TrayIcon<R>) {
                         return;
                     }
                     tracing::info!(after_ms, "tray click: menu");
-                    // `show_menu` returns when the menu closes (AppKit tracks it in a modal loop):
-                    // run it on the main thread, where `with_inner_tray_icon` runs inline, so no
-                    // runtime worker waits for the user.
-                    let opened = app.run_on_main_thread(move || {
-                        if let Err(e) = tray.with_inner_tray_icon(|inner| inner.show_menu()) {
-                            tracing::warn!(error = %e, "tray menu did not open after a click");
-                        }
-                    });
-                    if let Err(e) = opened {
+                    // On the main thread, so no runtime worker waits for the user.
+                    if let Err(e) = app.run_on_main_thread(move || open_menu(&tray)) {
                         tracing::warn!(error = %e, "tray menu did not open after a click");
                     }
                 });
@@ -217,6 +215,50 @@ fn left_click<R: Runtime>(tray: &TrayIcon<R>) {
         tracing::info!("tray click: main window");
         crate::show_main_window(tray.app_handle());
     }
+}
+
+/// Open the menu and return when it closes (AppKit tracks it in a loop of its own, in which the rest
+/// of the app goes on). On the main thread, where `with_inner_tray_icon` runs inline. The changes of
+/// the tray made meanwhile come after it (`HeldChanges`).
+#[cfg(target_os = "macos")]
+fn open_menu<R: Runtime>(tray: &TrayIcon<R>) {
+    let state = tray.app_handle().try_state::<TrayState>();
+    if let Some(state) = &state {
+        state.held.opened();
+    }
+    if let Err(e) = tray.with_inner_tray_icon(|inner| inner.show_menu()) {
+        tracing::warn!(error = %e, "tray menu did not open");
+    }
+    for change in state.iter().flat_map(|state| state.held.closed()) {
+        change();
+    }
+}
+
+/// Change the tray: at once, or on macOS on the main thread and once its menu is closed (`open_menu`),
+/// where a failure is logged only.
+fn change<R: Runtime>(tray: &TrayIcon<R>, what: &'static str, apply: impl FnOnce(&TrayIcon<R>) -> tauri::Result<()> + Send + 'static) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    let changed = {
+        let tray = tray.clone();
+        let app = tray.app_handle().clone();
+        app.clone().run_on_main_thread(move || {
+            let apply: Box<dyn FnOnce() + Send> = Box::new(move || {
+                if let Err(e) = apply(&tray) {
+                    tracing::warn!(error = %e, what, "tray change failed");
+                }
+            });
+            let now = match app.try_state::<TrayState>() {
+                Some(state) => state.held.offer(apply),
+                None => Some(apply),
+            };
+            if let Some(apply) = now {
+                apply();
+            }
+        })
+    };
+    #[cfg(not(target_os = "macos"))]
+    let changed = apply(tray);
+    changed.inspect_err(|e| tracing::warn!(error = %e, what, "tray change failed"))
 }
 
 /// The user's double-click interval (System Settings › Mouse / Trackpad), in milliseconds, kept to
@@ -261,16 +303,17 @@ fn open_menu_now<R: Runtime>(app: &AppHandle<R>) {
         state.clicks.lock().cancel();
     }
     // On the main thread (the button's action), where `with_inner_tray_icon` runs inline.
-    let opened = tray.with_inner_tray_icon(|inner| {
-        let (Some(mtm), Some(item)) = (objc2::MainThreadMarker::new(), inner.ns_status_item()) else { return };
-        if press::showing(&item, mtm) {
-            return;
-        }
-        tracing::info!("tray press: menu");
-        inner.show_menu();
+    let closed = tray.with_inner_tray_icon(|inner| {
+        let (Some(mtm), Some(item)) = (objc2::MainThreadMarker::new(), inner.ns_status_item()) else { return false };
+        !press::showing(&item, mtm)
     });
-    if let Err(e) = opened {
-        tracing::warn!(error = %e, "tray menu did not open after a press");
+    match closed {
+        Ok(true) => {
+            tracing::info!("tray press: menu");
+            open_menu(&tray);
+        }
+        Ok(false) => {}
+        Err(e) => tracing::warn!(error = %e, "tray menu did not open after a press"),
     }
 }
 
@@ -408,14 +451,10 @@ fn show<R: Runtime>(app: &AppHandle<R>, next: Shown) {
     if previous.glyph != next.glyph {
         // `set_icon` alone would drop the template flag on macOS (the mark turns black on a dark
         // menu bar); the combined call keeps it and falls back to `set_icon` elsewhere.
-        if let Err(e) = tray.set_icon_with_as_template(Some(image(next.glyph)), cfg!(target_os = "macos")) {
-            tracing::warn!(error = %e, glyph = ?next.glyph, "tray icon update failed");
-        }
+        let _ = change(&tray, "icon", move |tray| tray.set_icon_with_as_template(Some(image(next.glyph)), cfg!(target_os = "macos")));
     }
-    if previous != next
-        && let Err(e) = tray.set_tooltip(Some(tray_tooltip(next.glyph, next.locale)))
-    {
-        tracing::warn!(error = %e, "tray tooltip update failed");
+    if previous != next {
+        let _ = change(&tray, "tooltip", move |tray| tray.set_tooltip(Some(tray_tooltip(next.glyph, next.locale))));
     }
 }
 
@@ -446,9 +485,12 @@ fn sync<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, force: bool) {
             let current = *tray_state.shown.lock();
             show(app, Shown { locale: next.locale, ..current });
             let menu = build_menu(app, next).inspect_err(|e| tracing::warn!(error = %e, "tray menu rebuild failed"))?;
-            tray.set_menu(Some(menu)).inspect_err(|e| tracing::warn!(error = %e, "tray menu update failed"))?;
-            tracing::info!(locale = ?next.locale, polish = next.polish.enabled, "tray menu rebuilt");
-            Ok::<(), tauri::Error>(())
+            let (locale, polish) = (next.locale, next.polish.enabled);
+            change(&tray, "menu", move |tray| {
+                tray.set_menu(Some(menu))?;
+                tracing::info!(?locale, polish, "tray menu rebuilt");
+                Ok(())
+            })
         },
     );
 }

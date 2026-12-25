@@ -8,6 +8,9 @@
 //   tray-ax <pid> submenu <title>    open the submenu of the entry <title>, print its entries
 //                                    (a checked one as "<entry><TAB>✓"), close the menu
 //   tray-ax <pid> press-sub <title> <entry>  open that submenu and choose <entry>
+//   tray-ax <pid> reopen <title> <entry> <ms>  choose <entry> in that submenu, open the item's menu
+//                                    again at once and keep it open for <ms>, then close it: the
+//                                    app rebuilds its menu for the choice while it is open
 //   tray-ax <pid> click              a real left click at the item's centre (mouse events, not an
 //                                    accessibility press); waits for a menu of the app to open,
 //                                    prints how many milliseconds after the click it did, closes it
@@ -132,7 +135,7 @@ if args.count == 3 && args[1] == "ink" {
 }
 
 guard args.count >= 3, let pid = pid_t(args[1]) else {
-    fail("usage: tray-ax <pid> frame|menu|press <title>|submenu <title>|press-sub <title> <entry>|click|doubleclick <ms>|windows|close <title>|chrome <title>|dialog <name>")
+    fail("usage: tray-ax <pid> frame|menu|press <title>|submenu <title>|press-sub <title> <entry>|reopen <title> <entry> <ms>|click|doubleclick <ms>|windows|close <title>|chrome <title>|dialog <name>")
 }
 guard AXIsProcessTrusted() else { fail("this binary has no Accessibility permission") }
 let app = AXUIElementCreateApplication(pid)
@@ -301,6 +304,23 @@ case "press-sub":
     }
     let chosen = AXUIElementPerformAction(entry, kAXPressAction as CFString)
     guard chosen == .success else { fail("choosing '\(args[4])' failed (\(chosen.rawValue))") }
+case "reopen":
+    guard args.count == 6, let hold = Double(args[5]) else { fail("reopen needs the parent entry's title, the entry's and how many ms") }
+    let item = statusItem()
+    guard let entry = openSubmenu(args[3]).first(where: { text($0, kAXTitleAttribute) == args[4] }) else { fail("no entry '\(args[4])'") }
+    let chosen = AXUIElementPerformAction(entry, kAXPressAction as CFString)
+    guard chosen == .success else { fail("choosing '\(args[4])' failed (\(chosen.rawValue))") }
+    // A press answers only when the menu it opened closes: no answer in time means it is open. While
+    // the menu before is still closing, the app takes a press for one of that menu and answers at once.
+    _ = AXUIElementSetMessagingTimeout(item, 0.3)
+    var opened = false
+    for _ in 0..<200 where !opened {
+        opened = AXUIElementPerformAction(item, kAXPressAction as CFString) == .cannotComplete
+        if !opened { usleep(5_000) }
+    }
+    guard opened else { fail("the menu did not open again") }
+    usleep(UInt32(hold * 1000))
+    cancelMenu()
 case "click":
     // Timed from just before the release the app answers, so the figure is never shorter than the
     // app's wait.

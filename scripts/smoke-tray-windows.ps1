@@ -301,6 +301,16 @@ function Wait-PolishChecked([string[]] $want, [string] $what) {
   } $StepTimeoutSec $what
 }
 
+# Whether the settings have AI Polish switched on; a profile without the entry has the default, on.
+function Polish-SwitchSaved {
+  $file = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'voltip\Voltip\data\settings.json'
+  if (-not (Test-Path -LiteralPath $file)) { return $true }
+  $engines = (Get-Content -LiteralPath $file -Raw -Encoding utf8 | ConvertFrom-Json).PSObject.Properties['engines']
+  if ($null -eq $engines) { return $true }
+  $saved = $engines.Value.PSObject.Properties['refine_enabled']
+  return ($null -eq $saved) -or [bool] $saved.Value
+}
+
 function Count-Near($bitmap, [int[]] $rgb, [int] $tolerance) {
   $n = 0
   for ($y = 0; $y -lt $bitmap.Height; $y++) {
@@ -462,7 +472,9 @@ try {
   Note "Send Feedback: window shown with the '$($dialog.Current.Name)' dialog"
 
   # 4d. AI Polish (docs/dictation.md section 21): the switch and every preset, the ones in use
-  # checked; each choice goes through the core, and the menu is rebuilt from what it saved.
+  # checked; each choice goes through the core, and the menu is rebuilt from what it saved. The
+  # switch starts as the settings have it: a new install of a build without a built-in polish
+  # service (CI's) starts with it off (docs/dictation.md section 3.19), others with it on.
   $sub = Open-PolishMenu
   (Save-Rect $sub.Left $sub.Top ($sub.Right - $sub.Left) ($sub.Bottom - $sub.Top) 'tray-polish.png').Dispose()
   $names = @($sub.Entries | ForEach-Object { $_.Name })
@@ -470,27 +482,32 @@ try {
   Note "AI Polish: $($names -join ' | ')"
   if (($names -join "`n") -ne ($want -join "`n")) { throw "smoke-tray-windows: the AI Polish submenu is '$($names -join ' | ')', expected '$($want -join ' | ')'" }
   $checked = @($sub.Entries | Where-Object { $_.Checked } | ForEach-Object { $_.Name })
-  if (($checked -join "`n") -ne (@($toggleLabel, $presetLabels[0]) -join "`n")) { throw "smoke-tray-windows: checked '$($checked -join ' | ')', expected the switch and the first preset" }
+  $start = Polish-SwitchSaved
+  # The entries checked with the switch on or off and a preset in use.
+  function Ticks([bool] $on, [string] $preset) { if ($on) { @($toggleLabel, $preset) } else { @($preset) } }
+  $state = @{ $true = 'on'; $false = 'off' }
+  if (($checked -join "`n") -ne ((Ticks $start $presetLabels[0]) -join "`n")) { throw "smoke-tray-windows: checked '$($checked -join ' | ')', expected the switch $($state[$start]) (as in the settings) and the first preset" }
+  Note "AI Polish: the switch starts $($state[$start]), as in the settings"
   Click-MenuItem $sub $presetLabels[1]
   Wait-For { (Log-Text) -match 'tray menu polish action=Preset\("prompt"\)' } $StepTimeoutSec 'the preset entry in the log' | Out-Null
-  Wait-PolishChecked @($toggleLabel, $presetLabels[1]) 'the second preset checked' | Out-Null
+  Wait-PolishChecked (Ticks $start $presetLabels[1]) 'the second preset checked' | Out-Null
   Note "AI Polish: chose '$($presetLabels[1])'"
   # The preset in use again: the OS unchecks a clicked check item; the menu must show it checked.
   $sub = Open-PolishMenu
   Click-MenuItem $sub $presetLabels[1]
-  Wait-PolishChecked @($toggleLabel, $presetLabels[1]) 'the preset in use still checked' | Out-Null
+  Wait-PolishChecked (Ticks $start $presetLabels[1]) 'the preset in use still checked' | Out-Null
   $sub = Open-PolishMenu
   Click-MenuItem $sub $toggleLabel
   Wait-For { (Log-Text) -match 'tray menu polish action=Toggle' } $StepTimeoutSec 'the switch in the log' | Out-Null
-  Wait-PolishChecked @($presetLabels[1]) 'the switch off' | Out-Null
-  Note 'AI Polish: switched off'
-  # Leave the profile as it was found: the switch on, the first preset.
+  Wait-PolishChecked (Ticks (-not $start) $presetLabels[1]) 'the switch the other way' | Out-Null
+  Note "AI Polish: switched $($state[-not $start])"
+  # Leave the profile as it was found: the switch as it was, the first preset.
   $sub = Open-PolishMenu
   Click-MenuItem $sub $toggleLabel
-  Wait-PolishChecked @($toggleLabel, $presetLabels[1]) 'the switch on again' | Out-Null
+  Wait-PolishChecked (Ticks $start $presetLabels[1]) 'the switch back' | Out-Null
   $sub = Open-PolishMenu
   Click-MenuItem $sub $presetLabels[0]
-  Wait-PolishChecked @($toggleLabel, $presetLabels[0]) 'the defaults back' | Out-Null
+  Wait-PolishChecked (Ticks $start $presetLabels[0]) 'the first preset back' | Out-Null
 
   # 4e. A double click on the tray button (user request 2026-09-30) leaves the main window shown.
   # Its first click shows the window already, and where the button sits in the overflow flyout

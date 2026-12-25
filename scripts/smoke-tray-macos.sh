@@ -16,7 +16,8 @@
 #      an answer; Send Feedback shows it with the Feedback dialog open; the AI Polish submenu
 #      lists its switch and every preset with the ones in use checked, a preset and the switch
 #      reach the core, the menu is rebuilt from what it saved, and choosing the preset in use
-#      keeps it checked (docs/dictation.md §21); a real click on
+#      keeps it checked (docs/dictation.md §21); a menu opened again while the app rebuilds it
+#      for a choice does not end the app; a real click on
 #      the item opens the menu once the double-click interval has passed, and a real double
 #      click shows the main window and opens no menu (user request 2026-09-30; releases before
 #      0.0.16 fail here by design); Quit ends the process with exit code 0.
@@ -101,10 +102,11 @@ window_hidden() { ! window_shown; }
 
 pkill -x voltip-desktop || true
 pid='' second=''
+profile="$HOME/Library/Application Support/dev.voltip.Voltip"
+settings_file=$profile/settings.json
 if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   # The settings for step 5 (see the head of this file), on top of the profile's own; a profile
   # without settings gets the fields a settings file must name at the app's defaults.
-  profile="$HOME/Library/Application Support/dev.voltip.Voltip"
   kept=$(mktemp -d)
   had_settings=0
   if [ -f "$profile/settings.json" ]; then
@@ -244,7 +246,8 @@ screencapture -x "$out/feedback.png"
 
 # 4d. AI Polish (docs/dictation.md §21): the switch and every preset (a fresh profile has no
 # custom one), the ones in use checked; each choice goes through the core and the menu is rebuilt
-# from what it saved.
+# from what it saved. The switch starts as the settings have it: a new install of a build without a
+# built-in polish service (CI's) starts with it off (docs/dictation.md §3.19), others with it on.
 polish_menu() { # <entries that must carry the ✓, in order>
   local want=("$@") entry line checked lines=()
   for entry in "$toggle" "${presets[@]}"; do
@@ -254,7 +257,11 @@ polish_menu() { # <entries that must carry the ✓, in order>
   done
   printf '%s\n' "${lines[@]}"
 }
-polish_shows() { [ "$(ax submenu "$polish_label")" = "$(polish_menu "$@")" ]; }
+polish_shows() { # <on|off> <the preset in use>
+  local want=("$2")
+  [ "$1" = off ] || want=("$toggle" "$2")
+  [ "$(ax submenu "$polish_label")" = "$(polish_menu "${want[@]}")" ]
+}
 # press_polish <entry> <the log line the app writes for it>: choose the entry and wait for that line
 # to appear once more. An accessibility press on a menu entry can report success and still never
 # reach the app (CI 2026-09-29: the switch, pressed right after a read of the submenu, left no
@@ -271,21 +278,35 @@ press_polish() {
   wait_for 30 "$entry in the log" log_count_above "$line" "$before"
 }
 note "AI Polish: $(ax submenu "$polish_label" | tr '\t\n' ' |' | sed 's/|$//; s/|/ | /g')"
-polish_shows "$toggle" "${presets[0]}" || fail "the AI Polish submenu differs from: $(polish_menu "$toggle" "${presets[0]}" | tr '\t\n' ' |')"
+start=$(jq -r 'if .engines.refine_enabled == false then "off" else "on" end' "$settings_file" 2>/dev/null || echo on)
+if [ "$start" = on ]; then other=off; else other=on; fi
+polish_shows "$start" "${presets[0]}" || fail "the AI Polish submenu differs from: the switch $start (as in the settings), ${presets[0]} in use"
+note "AI Polish: the switch starts $start, as in the settings"
 press_polish "${presets[1]}" 'tray menu polish action=Preset\("prompt"\)'
-wait_for 30 'the second preset checked' polish_shows "$toggle" "${presets[1]}"
+wait_for 30 'the second preset checked' polish_shows "$start" "${presets[1]}"
 note "AI Polish: chose ${presets[1]}"
 # The preset in use again: the menu must still show it checked.
 press_polish "${presets[1]}" 'tray menu polish action=Preset\("prompt"\)'
-wait_for 30 'the preset in use still checked' polish_shows "$toggle" "${presets[1]}"
+wait_for 30 'the preset in use still checked' polish_shows "$start" "${presets[1]}"
 press_polish "$toggle" 'tray menu polish action=Toggle'
-wait_for 30 'the switch off' polish_shows "${presets[1]}"
-note 'AI Polish: switched off'
-# Leave the profile as it was found: the switch on, the first preset.
+wait_for 30 "the switch $other" polish_shows "$other" "${presets[1]}"
+note "AI Polish: switched $other"
+# Leave the profile as it was found: the switch as it was, the first preset.
 press_polish "$toggle" 'tray menu polish action=Toggle'
-wait_for 30 'the switch on again' polish_shows "$toggle" "${presets[1]}"
+wait_for 30 "the switch $start again" polish_shows "$start" "${presets[1]}"
 press_polish "${presets[0]}" 'tray menu polish action=Preset\("proofread"\)'
-wait_for 30 'the defaults back' polish_shows "$toggle" "${presets[0]}"
+wait_for 30 'the first preset back' polish_shows "$start" "${presets[0]}"
+
+# The menu opened again right after a choice: the app rebuilds the menu for it while the menu is open,
+# and must live through that (CI 2026-12-25: "RefCell already borrowed", and the app was gone).
+reopened=0
+for preset in "${presets[1]}" "${presets[2]}" "${presets[3]}" "${presets[0]}"; do
+  if ax reopen "$polish_label" "$preset" 1500; then reopened=$((reopened + 1)); fi
+  ! gone "$pid" && ! log_has 'panicked' || fail "the app ended while its menu was open: $(log_text | grep -F panicked | head -1)"
+  wait_for 30 "$preset checked after the menu was open meanwhile" polish_shows "$start" "$preset"
+done
+[ "$reopened" -gt 0 ] || fail 'the menu never opened again after a choice'
+note "AI Polish: the menu opened again at once after $reopened of 4 choices; each choice shows afterwards"
 
 # 4e. Real clicks on the item (user request 2026-09-30), mouse events at its centre rather than
 # accessibility presses: a click opens the menu once the double-click interval has passed (the app
@@ -317,8 +338,9 @@ wait_for 30 'the window to hide' window_hidden
 # take for want of an AI polish service and shows the pill with the refusal for 2.5 s.
 if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   pill_guard="${ui_guard_ok}\"overlay\""
+  refused='take refused: no LLM is configured.*kind="edit"'
   if log_has "$pill_guard"; then reported_hidden=1; else reported_hidden=0; fi
-  before=$(log_count 'edit take refused: no LLM is configured')
+  before=$(log_count "$refused")
   "$bundle/Contents/MacOS/voltip-desktop" --edit-toggle >"$out/edit-toggle.log" 2>&1 &
   second=$!
   wait_for 30 'the second invocation to hand --edit-toggle over and exit' gone "$second"
@@ -329,7 +351,7 @@ if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   wait_for 30 'the running app to take --edit-toggle' log_has 'remote control (applied|not accepted).*remote=EditToggle'
   ! log_has 'remote control not accepted' || fail "$(log_text | grep -F 'remote control not accepted' | head -1)"
   wait_for 30 'the edit take to be refused (a build without an AI polish service)' \
-    log_count_above 'edit take refused: no LLM is configured' "$before"
+    log_count_above "$refused" "$before"
   pill_shown() { ax windows | grep -qx 'Voltip Overlay'; }
   if settles 2 pill_shown; then seen='on screen'; else seen='not listed by the accessibility API'; fi
   screencapture -x "$out/pill.png"

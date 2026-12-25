@@ -470,6 +470,59 @@ impl<M: Clone + PartialEq> MenuSync<M> {
     }
 }
 
+/// Holds changes of the tray back while its menu is open (macOS). The open menu is tracked in a loop
+/// of its own on the main thread, in which the app's other work goes on, and tray-icon keeps the tray
+/// borrowed until it closes: a change of the icon, the tooltip or the menu made in there ends the app
+/// ("RefCell already borrowed"). A change offered meanwhile waits, and they are made in their order
+/// once the menu has closed. Everything here is called on the main thread.
+#[derive(Debug)]
+pub struct HeldChanges<C> {
+    held: std::sync::Mutex<Held<C>>,
+}
+
+#[derive(Debug)]
+struct Held<C> {
+    /// How many times over the menu is being shown: an opening can come while it is open.
+    open: u32,
+    waiting: Vec<C>,
+}
+
+impl<C> Default for HeldChanges<C> {
+    fn default() -> Self {
+        Self { held: std::sync::Mutex::new(Held { open: 0, waiting: Vec::new() }) }
+    }
+}
+
+impl<C> HeldChanges<C> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Held<C>> {
+        self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// `change` back when it can be made now; none when it waits for the menu to close.
+    #[must_use]
+    pub fn offer(&self, change: C) -> Option<C> {
+        let mut held = self.lock();
+        if held.open == 0 {
+            return Some(change);
+        }
+        held.waiting.push(change);
+        None
+    }
+
+    /// The menu is about to open.
+    pub fn opened(&self) {
+        self.lock().open += 1;
+    }
+
+    /// The menu has closed: what waited for that, to be made now.
+    #[must_use]
+    pub fn closed(&self) -> Vec<C> {
+        let mut held = self.lock();
+        held.open = held.open.saturating_sub(1);
+        if held.open == 0 { std::mem::take(&mut held.waiting) } else { Vec::new() }
+    }
+}
+
 /// Tells a single left click on the menu bar item from a double click (user request 2026-09-30:
 /// a double click opens the main window). macOS reports clicks only (tray-icon's `DoubleClick` is
 /// Windows-only), so a first click waits for the system's double-click interval: a second click
@@ -533,6 +586,38 @@ mod tests {
     use super::*;
 
     const SIZES: [u32; 5] = [16, 20, 24, 32, 36];
+
+    #[test]
+    fn regression_a_change_of_the_tray_waits_until_its_menu_has_closed() {
+        // CI's Mac of 2026-12-25: a preset chosen, the menu opened again, and the menu built from the
+        // choice installed while it was open: "RefCell already borrowed", and the app ended. The tray
+        // here refuses a change the way tray-icon does.
+        use std::cell::RefCell;
+        let tray = RefCell::new(vec!["menu 1"]);
+        let held = HeldChanges::default();
+        let change = |change: &'static str| {
+            if let Some(change) = held.offer(change) {
+                tray.borrow_mut().push(change);
+            }
+        };
+        change("icon 1");
+        held.opened();
+        {
+            let _shown = tray.borrow();
+            change("menu 2");
+            // A press while it is open opens it over again.
+            held.opened();
+            change("icon 2");
+            assert!(held.closed().is_empty(), "it is still open");
+            change("menu 3");
+        }
+        assert_eq!(*tray.borrow(), ["menu 1", "icon 1"]);
+        tray.borrow_mut().extend(held.closed());
+        assert_eq!(*tray.borrow(), ["menu 1", "icon 1", "menu 2", "icon 2", "menu 3"], "in the order they came");
+        change("icon 3");
+        assert_eq!(tray.borrow().last(), Some(&"icon 3"), "at once again");
+        assert!(held.closed().is_empty(), "nothing is made twice");
+    }
 
     #[test]
     fn regression_a_rebuild_that_read_the_state_earlier_never_installs_over_a_newer_one() {
