@@ -426,7 +426,8 @@ try {
       if ($sized[2] -lt $opened[2] - 60 -and $sized[3] -lt $opened[3] - 40) { break }
     }
     if ($sized[2] -ge $opened[2] - 60 -or $sized[3] -ge $opened[3] - 40) { throw "smoke-tray-windows: dragging the settings window's corner left it at $($sized -join ','); it was at $($opened -join ',')" }
-    [VoltipTray]::Drag($sized[0] + 60, $sized[1] + 20, $sized[0] + 130, $sized[1] + 75)
+    # On the title, 23 to 66 px below the frame's top; above it is the panel's own edge.
+    [VoltipTray]::Drag($sized[0] + 60, $sized[1] + 44, $sized[0] + 130, $sized[1] + 99)
     Start-Sleep -Milliseconds 500
     $left = [VoltipTray]::Frame($settings)
     if ($left[0] -lt $sized[0] + 40 -or $left[1] -lt $sized[1] + 30) { throw "smoke-tray-windows: dragging the settings window's title row left it at $($left -join ','); it was at $($sized -join ',')" }
