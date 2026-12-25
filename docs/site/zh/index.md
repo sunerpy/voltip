@@ -123,7 +123,7 @@ home:
       - name: 书面语 · English
         desc: 「输出语言」选 English 时，整理后译成英文
         text: Thursday's release has been postponed to next Monday. Testing still has two open issues, and I will notify everyone once they have been resolved.
-    note: 示例输出，实际结果取决于所选的 AI 模型。另有「提示词优化」，把口述的需求整理成发给 AI 的提示词。
+    note: 示例输出，实际结果取决于所选的 AI 模型。另有「提示词优化」，把口述的要求或安排整理得通顺、有条理，可以直接发给 AI 或他人。
     scenes:
       title: 场景：按应用切换预设和补充要求
       note: 内置场景开启后才生效；也可以为任意应用新建场景。

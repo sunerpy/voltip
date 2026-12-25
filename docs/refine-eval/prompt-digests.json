@@ -1,6 +1,6 @@
 {
  "command": "make refine-eval",
- "evaluated_at": "2026-12-24",
+ "evaluated_at": "2026-12-25",
  "judge": "us.anthropic.claude-opus-5-5",
  "models": [
   "openai.gpt-oss-120b-1:0",
@@ -13,7 +13,7 @@
   "preset:chat": "dcdb07bbd055ba77dcf9776d6146612a4a4c6e633241192a46f9ab7e64e6b898",
   "preset:formal": "573f523c5211c4d83a2028acdf8c2015b381bacd9ca229b17bb1d883b27509d3",
   "preset:notes": "dbe4f1e7ad876f471bccc9bf76265ccd3c41ed14152326ae0c7283e4a0d75669",
-  "preset:prompt": "f87fc6c7684358064d072cb93234088c0710e4c7b15d9f9166e9d8c05f63d7ef",
+  "preset:prompt": "1e637fae90eb6c96853baa8b6ccdaea7ebdf16881b60dbe90872dd5fc2818708",
   "preset:proofread": "12229bc9835792984312f3720f561dcc1b126f39741973f9ae4166ed6327c0ac",
   "preset:punctuation": "24122ac7511b84153c849c091f1ed947fead9ec53404258b0666ca948720cddf",
   "preset:translate": "55e2a9d108393167aa222bf9637457b076ab2223b0082eb4897f9800e4e1ccfb",

@@ -1,37 +1,37 @@
 {
  "calls": {
-  "calls": 1608,
+  "calls": 808,
   "models": {
    "openai.gpt-oss-120b-1:0": {
-    "calls": 603,
+    "calls": 303,
     "failed": 0,
-    "input_tokens": 707127,
-    "output_tokens": 67196,
-    "usd": 0.1464
+    "input_tokens": 337032,
+    "output_tokens": 31042,
+    "usd": 0.0692
    },
    "openai.gpt-oss-20b-1:0": {
-    "calls": 603,
+    "calls": 303,
     "failed": 0,
-    "input_tokens": 707127,
-    "output_tokens": 58037,
-    "usd": 0.0669
+    "input_tokens": 337032,
+    "output_tokens": 26547,
+    "usd": 0.0316
    },
    "us.anthropic.claude-opus-5-5": {
-    "calls": 402,
+    "calls": 202,
     "failed": 0,
-    "input_tokens": 478100,
-    "output_tokens": 210228,
-    "usd": 6.117
+    "input_tokens": 245049,
+    "output_tokens": 101751,
+    "usd": 3.0152
    }
   },
-  "usd": 6.3303
+  "usd": 3.116
  },
- "commit": "eb289149ead07af1815828968051da5e77f3458d+dirty",
+ "commit": "4219ab8ec3c3d129e992aa31a8906c98536c43c2+dirty",
  "digests": {
   "preset:chat": "dcdb07bbd055ba77dcf9776d6146612a4a4c6e633241192a46f9ab7e64e6b898",
   "preset:formal": "573f523c5211c4d83a2028acdf8c2015b381bacd9ca229b17bb1d883b27509d3",
   "preset:notes": "dbe4f1e7ad876f471bccc9bf76265ccd3c41ed14152326ae0c7283e4a0d75669",
-  "preset:prompt": "f87fc6c7684358064d072cb93234088c0710e4c7b15d9f9166e9d8c05f63d7ef",
+  "preset:prompt": "1e637fae90eb6c96853baa8b6ccdaea7ebdf16881b60dbe90872dd5fc2818708",
   "preset:proofread": "12229bc9835792984312f3720f561dcc1b126f39741973f9ae4166ed6327c0ac",
   "preset:punctuation": "24122ac7511b84153c849c091f1ed947fead9ec53404258b0666ca948720cddf",
   "preset:translate": "55e2a9d108393167aa222bf9637457b076ab2223b0082eb4897f9800e4e1ccfb",
@@ -42,37 +42,37 @@
   "scene:medical": "342afdcf777dc31f40c7a261a7a331cab7c6691e7cac5edf839d7c3c90b94ffa",
   "scene:office": "dc5f68739599546539bd7848a8d1b1bdb85e0bc15dc742dd436bc38ffd881a43"
  },
- "generated_at": "2026-12-24",
+ "generated_at": "2026-12-25",
  "judge": {
   "effort": "medium",
   "model": "us.anthropic.claude-opus-5-5"
  },
  "ledger": {
-  "calls": 1608,
+  "calls": 808,
   "models": {
    "openai.gpt-oss-120b-1:0": {
-    "calls": 603,
+    "calls": 303,
     "failed": 0,
-    "input_tokens": 707127,
-    "output_tokens": 67196,
-    "usd": 0.1464
+    "input_tokens": 337032,
+    "output_tokens": 31042,
+    "usd": 0.0692
    },
    "openai.gpt-oss-20b-1:0": {
-    "calls": 603,
+    "calls": 303,
     "failed": 0,
-    "input_tokens": 707127,
-    "output_tokens": 58037,
-    "usd": 0.0669
+    "input_tokens": 337032,
+    "output_tokens": 26547,
+    "usd": 0.0316
    },
    "us.anthropic.claude-opus-5-5": {
-    "calls": 402,
+    "calls": 202,
     "failed": 0,
-    "input_tokens": 478100,
-    "output_tokens": 210228,
-    "usd": 6.117
+    "input_tokens": 245049,
+    "output_tokens": 101751,
+    "usd": 3.0152
    }
   },
-  "usd": 6.3303
+  "usd": 3.116
  },
  "lengths": [
   {
@@ -81,7 +81,7 @@
    "unit": "preset:proofread"
   },
   {
-   "chars": 1743,
+   "chars": 2112,
    "limit": 4000,
    "unit": "preset:prompt"
   },

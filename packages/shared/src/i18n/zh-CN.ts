@@ -4550,7 +4550,7 @@ export const zhCN = {
     },
     prompt: {
       name: "提示词优化",
-      description: "把口述的需求整理成条理清楚的 AI 提示词。",
+      description: "把口述的要求或安排整理得通顺、有条理，可以直接发给 AI 或他人。",
     },
     notes: {
       name: "要点整理",

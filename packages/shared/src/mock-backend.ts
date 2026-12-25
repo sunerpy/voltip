@@ -888,9 +888,8 @@ export const MOCK_PRESET_SAMPLES: Readonly<
     output: "明天上午十点我们开个会吧，然后把上上周的数据带过来。",
   },
   prompt: {
-    input: "帮我写个脚本就是把那个日志目录里面超过七天的文件删掉然后每天跑一次对了要能在linux上跑",
-    output:
-      "请写一个在 Linux 上运行的脚本：\n1. 删除日志目录中超过 7 天的文件；\n2. 每天自动运行一次。",
+    input: "嗯那个明天上午十点我们开个会吧然后把上周的数据带过来啊不对是上上周的",
+    output: "明天上午 10 点我们开个会，请提前准备好上上周的数据，届时带到会上。",
   },
 };
 /** A CPU-only build on an 8-thread machine: what the desktop shell reports by default. */

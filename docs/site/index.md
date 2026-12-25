@@ -123,7 +123,7 @@ home:
       - name: Formal · 中文
         desc: With 中文 as the output language, tidied and translated
         text: 周四的发布推迟至下周一。测试方面尚有两个问题待解决，解决后我会通知大家。
-    note: Example outputs; real results depend on the AI model you choose. The fourth preset, Prompt optimizer, turns a spoken request into a prompt for an AI.
+    note: Example outputs; real results depend on the AI model you choose. The fourth preset, Prompt optimizer, puts a spoken request or arrangement into clear words, ready to send to an AI or to someone else.
     scenes:
       title: "Scenes: the preset and extra instructions follow the app"
       note: Built-in scenes apply once you turn them on; you can add a scene for any app.

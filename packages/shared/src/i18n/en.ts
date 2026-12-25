@@ -4550,7 +4550,8 @@ export const en: Messages = {
     },
     prompt: {
       name: "Prompt optimizer",
-      description: "Rewrites a spoken request as a clear, well-ordered prompt for an AI.",
+      description:
+        "Puts a spoken request or arrangement into clear, well-ordered words, ready to send to an AI or to someone else.",
     },
     notes: {
       name: "Key points",

@@ -46,7 +46,7 @@ describe("Settings · AI 润色 · 预设 (docs/dictation.md section 21)", () =>
     expect(within(cards[0] as HTMLElement).getByText("使用中")).toBeInTheDocument();
     expect(within(presets).getByTestId("presets-current")).toHaveTextContent("当前：校对");
     expect(
-      within(presets).getByText("把口述的需求整理成条理清楚的 AI 提示词。"),
+      within(presets).getByText("把口述的要求或安排整理得通顺、有条理，可以直接发给 AI 或他人。"),
     ).toBeInTheDocument();
     expect(within(presets).getByTestId("presets-empty")).toBeInTheDocument();
     await user.click(cards[1] as HTMLElement);

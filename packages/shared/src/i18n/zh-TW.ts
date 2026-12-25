@@ -4492,7 +4492,7 @@ export const zhTW: Messages = {
     },
     prompt: {
       name: "提示詞最佳化",
-      description: "把口述的需求整理成條理清楚的 AI 提示詞。",
+      description: "把口述的要求或安排整理得通順、有條理，可以直接傳送給 AI 或他人。",
     },
     notes: {
       name: "重點整理",
