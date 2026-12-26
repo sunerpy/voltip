@@ -117,8 +117,6 @@ pub struct OverlaySlot {
     placed: Mutex<Option<Rect>>,
     /// The place the pill was shown at last.
     place: Mutex<PillPlace>,
-    /// Waits for the main thread, for the log.
-    waits: Mutex<Waits>,
     /// The take (`DictationStatus.session`) whose hint was shown last ([`hint_wanted`]).
     hinted: Mutex<Option<u64>>,
     /// The parts of the page that take clicks ([`take_clicks`]); `None` until the page says.
@@ -141,7 +139,6 @@ impl Default for OverlaySlot {
             extent: Mutex::new(Extent::default()),
             placed: Mutex::new(None),
             place: Mutex::new(PillPlace::default()),
-            waits: Mutex::new(Waits::default()),
             hinted: Mutex::new(None),
             clicks: Mutex::new(None),
             #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -956,30 +953,6 @@ fn put_pill<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>, pl
     true
 }
 
-/// A wait for the main thread that is worth a line in the log: it runs Voltip's windows and their
-/// webviews, and the pill stands still for as long.
-const MAIN_THREAD_BUSY: Duration = Duration::from_millis(500);
-
-/// Tells each such wait once ([`MAIN_THREAD_BUSY`]).
-#[derive(Debug, Default)]
-struct Waits {
-    /// When the last one written down was over.
-    over: Option<Instant>,
-}
-
-impl Waits {
-    /// The main thread got at `now` to what it was asked at `asked`: how long that took, when it
-    /// was too long. What piled up behind one wait is told once.
-    fn long(&mut self, asked: Instant, now: Instant) -> Option<Duration> {
-        let waited = now.saturating_duration_since(asked);
-        if waited < MAIN_THREAD_BUSY || self.over.is_some_and(|over| asked <= over) {
-            return None;
-        }
-        self.over = Some(now);
-        Some(waited)
-    }
-}
-
 /// The pill goes to `spot`: move and size its window for the height the page asked for, and tell
 /// the page when it ends up with another extent than the one it knows. The window is set on the
 /// main thread, from the newest target there is by then: a request of the page and a show that
@@ -987,13 +960,9 @@ impl Waits {
 fn settle<R: Runtime>(app: &AppHandle<R>, window: &tauri::WebviewWindow<R>, spot: &Spot) {
     let Some(slot) = app.try_state::<OverlaySlot>() else { return };
     let news = slot.extent.lock().settle(spot);
-    let (handle, target, asked) = (app.clone(), window.clone(), Instant::now());
+    let (handle, target) = (app.clone(), window.clone());
     if let Err(e) = window.run_on_main_thread(move || {
         let Some(slot) = handle.try_state::<OverlaySlot>() else { return };
-        // Every status of a take comes through here, so this sees each stall while one is under way.
-        if let Some(waited) = slot.waits.lock().long(asked, Instant::now()) {
-            tracing::warn!(waited_ms = waited.as_millis(), "overlay: the main thread was busy");
-        }
         let to = slot.extent.lock().target();
         let Some((rect, scale)) = to else { return };
         if let Err(e) = put_window(&target, rect, scale) {
@@ -1442,21 +1411,6 @@ mod tests {
         pill.hide(&slot);
         reveal(&pill, &slot, "processing", true).unwrap();
         assert_eq!(pill.restores.get(), 3, "a show after a hide applies it again, in the same state too");
-    }
-
-    /// The log names a stall of the main thread once, with the longest wait in it, however many
-    /// requests of the live preview piled up behind it, and names the next one again.
-    #[test]
-    fn a_long_wait_for_the_main_thread_is_told_once() {
-        let start = Instant::now();
-        let at = |ms: u64| start + Duration::from_millis(ms);
-        let mut waits = Waits::default();
-        assert_eq!(waits.long(at(0), at(499)), None, "short enough");
-        assert_eq!(waits.long(at(1_000), at(7_000)), Some(Duration::from_secs(6)));
-        for asked in [1_080, 3_000, 6_400, 7_000] {
-            assert_eq!(waits.long(at(asked), at(7_001)), None, "behind the same wait: {asked}");
-        }
-        assert_eq!(waits.long(at(8_000), at(8_500)), Some(MAIN_THREAD_BUSY), "the next one");
     }
 
     /// `VOLTIP_DEV_OPAQUE_OVERLAY=1` (debug builds): the window was made opaque, so it is left alone.
