@@ -7,6 +7,7 @@ import {
   MAX_ACTIVATION_MS,
   type Platform,
   type Settings,
+  type SoloCombo,
   type SoloKey,
   type TFunction,
   activationDescription,
@@ -330,6 +331,8 @@ export type ShortcutId =
   | "ask"
   | "translateSelection";
 
+const SECOND_KEYS = ["translateCombo", "askCombo", "translateSelectionCombo"] as const;
+
 /** The eight shortcuts, one recorder open at a time. Physical keys, peak set, commit on the first
  *  key-up; the shell suspends the OS registration (`hotkey_capture`) for as long as a recorder is
  *  open, so the bound chord reaches this window. 听写 is `settings.hotkey` and always set; the
@@ -340,7 +343,7 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
   const shell = useShell();
   const { backend } = useBackend();
   const { t } = useI18n();
-  const { settings, hotkey: status } = useUiState();
+  const { settings, hotkey: status, identity } = useUiState();
   const reject = useCallback(
     (reason: string) => {
       shell.toast({
@@ -393,6 +396,26 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
     },
     [backend, settings],
   );
+  /** The lone key and a second key, recorded for something that has a second key: that is what is
+   *  set, not a chord. The core refuses one that is taken and says so. */
+  const secondKey = (field: (typeof SECOND_KEYS)[number]) => {
+    const keys = modeKeysOf(settings);
+    return (key: SoloKey, combo: SoloCombo) => {
+      if (key !== settings.solo_key) return false;
+      const taken = SECOND_KEYS.some((other) => other !== field && keys[other] === combo);
+      void backend.invoke("settings_set_mode_keys", { ...keys, [field]: combo }).then(() => {
+        if (taken) return;
+        shell.toast({
+          message: t("settings.hotkey.modes.recordedSecondKey", {
+            key: soloKeyLabel(key, identity?.platform, t),
+            second: t(`settings.hotkey.modes.combo.${combo}`),
+          }),
+          duration: 5000,
+        });
+      });
+      return true;
+    };
+  };
   const saveTranslateSelection = useCallback(
     (translateSelectionHotkey: string | null) => {
       void backend.invoke("settings_set_mode_keys", {
@@ -408,9 +431,21 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
     copyLast: useChordRecorder({ onCommit: saveCopyLast, onReject: reject }),
     learn: useChordRecorder({ onCommit: saveLearn, onReject: reject }),
     home: useChordRecorder({ onCommit: saveHome, onReject: reject }),
-    translate: useChordRecorder({ onCommit: saveTranslate, onReject: reject }),
-    ask: useChordRecorder({ onCommit: saveAsk, onReject: reject }),
-    translateSelection: useChordRecorder({ onCommit: saveTranslateSelection, onReject: reject }),
+    translate: useChordRecorder({
+      onCommit: saveTranslate,
+      onReject: reject,
+      onSecondKey: secondKey("translateCombo"),
+    }),
+    ask: useChordRecorder({
+      onCommit: saveAsk,
+      onReject: reject,
+      onSecondKey: secondKey("askCombo"),
+    }),
+    translateSelection: useChordRecorder({
+      onCommit: saveTranslateSelection,
+      onReject: reject,
+      onSecondKey: secondKey("translateSelectionCombo"),
+    }),
   };
   const shortcut = (
     id: ShortcutId,

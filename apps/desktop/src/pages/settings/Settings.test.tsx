@@ -5,6 +5,7 @@ import {
   defaultEngineSettings,
   defaultOverlayStyle,
   SOLO_LOSSES,
+  type SoloCombo,
   formatDateTime,
   soloKeyLabel,
   zhT,
@@ -2010,6 +2011,56 @@ describe("Settings · 热键", () => {
       expect(backend.peek().settings).not.toHaveProperty("translate_selection_hotkey");
     });
     expect(backend.peek().settings.translate_selection_combo).toBe("period");
+  });
+
+  it("regression: the dictation key with a second key, recorded as a shortcut, becomes the second key", async () => {
+    // What the shell tells the page of the right Alt and the period (docs/dictation.md §39.9): the
+    // period itself stays with its hook, so the page hears the Alt alone.
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/settings/hotkey",
+      backend: new MockBackend({ settings: { solo_key: "right_alt", ask_combo: "slash" } }),
+    });
+    const record = async (name: string, combo: SoloCombo) => {
+      await user.click(screen.getByRole("button", { name }));
+      await waitFor(() => {
+        expect(backend.peek().hotkey.capturing).toBe(true);
+      });
+      const recording = { ...backend.peek().hotkey, capture_hook: true };
+      act(() => {
+        backend.publish({ type: "hotkey", ...recording });
+      });
+      await user.keyboard("{AltRight>}");
+      act(() => {
+        const captured = { kind: "solo_combo" as const, key: "right_alt" as const, combo };
+        backend.publish({ type: "hotkey", ...recording, captured });
+      });
+      await user.keyboard("{/AltRight}");
+    };
+    await screen.findByTestId("translate-selection-hotkey-recorder");
+    await record("录制 · 翻译选中文字", "period");
+    expect(await screen.findByText("已设为第二键：右 Alt + 句号")).toBeInTheDocument();
+    expect(screen.queryByText(/只按了修饰键/)).toBeNull();
+    expect(backend.peek().settings).toMatchObject({
+      translate_selection_combo: "period",
+      ask_combo: "slash",
+    });
+    expect(backend.peek().settings).not.toHaveProperty("translate_selection_hotkey");
+    expect(screen.getByRole("combobox", { name: "翻译选中文字的第二键" })).toHaveValue("period");
+    await record("录制 · 翻译", "space");
+    expect(await screen.findByText("已设为第二键：右 Alt + 空格")).toBeInTheDocument();
+    // The assistant's key is taken: the core says so, and nothing is said to be set.
+    await record("录制 · 翻译", "slash");
+    await waitFor(() => {
+      expect(backend.log.some((e) => e.type === "error")).toBe(true);
+    });
+    expect(screen.queryByText("已设为第二键：右 Alt + /")).toBeNull();
+    expect(backend.peek().settings.translate_combo).toBe("space");
+    // A shortcut that has no second key takes the keys as a chord.
+    await record("重新录制", "period");
+    await waitFor(() => {
+      expect(backend.peek().settings.hotkey).toBe("Alt+Period");
+    });
   });
 
   it("docs/dictation.md section 39.2: the target languages are chosen, added, ordered and removed; one always stays", async () => {

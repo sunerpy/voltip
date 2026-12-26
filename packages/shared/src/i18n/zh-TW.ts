@@ -3827,6 +3827,7 @@ export const zhTW: Messages = {
         comboOff: "關閉",
         comboUnsupported: "目前工作階段不支援第二鍵，請使用快速鍵",
         comboNeedsSolo: "需要先選擇單鍵觸發的按鍵",
+        recordedSecondKey: "已設為第二鍵：{key} + {second}",
         combo: {
           space: "空白鍵",
           left_shift: "左 Shift",

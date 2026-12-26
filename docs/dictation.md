@@ -4631,9 +4631,12 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 录制时能作主键的鼠标键不会传到前台应用，Windows 和 macOS 上按着主键时的第二键也不会；Escape 不会被录下，仍由页面用来关闭录制器。
 - 松开的那一刻才有结果，所以按着右 Alt 去够第二键的过程中不会先报告一个「右 Alt」。
 - 关闭录制器时（`active: false`）卸下录制的钩子，按设置重新注册；主键还按着也不会开始录音（§13.1）。
+- 第二键只有钩子听得到，页面只听到主键，所以页面以 `captured` 为准（`useChordRecorder`）：
+  - `solo_combo` 一到就采用。主键就是 `settings.solo_key`，录的又是翻译、AI 助手或翻译选中文字的快捷键时，设为这项功能的第二键并提示「已设为第二键」，原有的快捷键不变；第二键已被另一项功能占用时由核心拒绝。其他快捷键没有第二键，记为对应的组合键（右 Alt 加句号是 `Alt+Period`）；组不成组合键的（两个修饰键、鼠标键或 Fn）照常拒绝。
+  - 页面只听到修饰键就松开时，若 `capture_hook` 为真，先等钩子的结果，最多 0.5 秒（`HOOK_ANSWER_MS`）：钩子听到组合键就用它（页面收到的按键可能没有 `code`），听到单键或一直没有结果才提示「只按了修饰键」。页面自己录下的完整组合键不等。
 - 页面忽略没有 `code` 的按键事件：Windows 上屏蔽键 `VK 0xE8` 会传到页面，它的 `code` 是空的。
 
-测试：`crates/voltip-platform/src/key_recorder.rs`（三种结果、先后松开、鼠标键、各平台的键码表）；桌面 `hotkey.rs@the_recorder_s_keys_reach_the_page_only_while_it_records`、`@a_recorded_chord_is_one_the_core_accepts`；`crates/voltip-hooks` 不需要桌面的 `regression_the_recorder_hears_a_mouse_button_go_up`（Windows，鼠标键松开时给出结果，按下和松开都不到达页面），以及真机测试 `real_hooks_record_a_lone_key_a_second_key_and_a_chord`（Windows）、`real_tap_records_a_lone_key_a_second_key_and_a_chord`（macOS）、`real_x_server_records_a_lone_key_a_mouse_button_and_a_chord`（X11）、`real_a_trigger_held_when_the_hook_starts_starts_no_take`；`useChordRecorder.test.tsx` 的空 `code` 一条。
+测试：`crates/voltip-platform/src/key_recorder.rs`（三种结果、先后松开、鼠标键、各平台的键码表）；桌面 `hotkey.rs@the_recorder_s_keys_reach_the_page_only_while_it_records`、`@a_recorded_chord_is_one_the_core_accepts`；`crates/voltip-hooks` 不需要桌面的 `regression_the_recorder_hears_a_mouse_button_go_up`（Windows，鼠标键松开时给出结果，按下和松开都不到达页面），以及真机测试 `real_hooks_record_a_lone_key_a_second_key_and_a_chord`（Windows）、`real_tap_records_a_lone_key_a_second_key_and_a_chord`（macOS）、`real_x_server_records_a_lone_key_a_mouse_button_and_a_chord`（X11）、`real_a_trigger_held_when_the_hook_starts_starts_no_take`；`useChordRecorder.test.tsx` 的空 `code` 一条，以及主键加第二键的 `regression: the main key with a second key is what was recorded`、`regression: a shortcut that takes no second key is recorded as the chord those keys make`；`Settings.test.tsx` 的 `regression: the dictation key with a second key, recorded as a shortcut, becomes the second key`。
 
 ### 39.10 悬浮窗的尺寸
 
