@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.4.0](https://github.com/sunerpy/voltip/compare/v0.3.3...v0.4.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* 全新界面与主题，一个主键完成听写、翻译和 AI 助手 ([#322](https://github.com/sunerpy/voltip/issues/322))
+
+### Features
+
+* **desktop:** 悬浮窗分为胶囊和内容框，波形和颜色可以自选 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **desktop:** 标题栏可以切换录音来源、语音识别模型和 AI 润色 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **desktop:** 首页、历史、词典、规则、手机、AI 模型和设置向导换成新的界面 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **desktop:** 首页和历史记录显示应用的图标和名称 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **dictation:** 「提示词优化」把口述的安排和通知写成通顺、可以直接发出的话 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **dictation:** 一个主键完成听写、翻译和 AI 助手，AI 助手可以修改选中的文字，也可以直接回答 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **dictation:** 内置润色预设精简为 4 个，AI 润色按所选的输出语言写出结果 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **feedback:** 运行日志保存在本机，发送反馈时默认附上 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **i18n:** 新增繁體中文（zh-TW）介面語言 ([#301](https://github.com/sunerpy/voltip/issues/301)) ([b84d8dd](https://github.com/sunerpy/voltip/commit/b84d8dddbb9c24dc6414c69d990d21a8cf82bf4e))
+* **mobile:** 在问题反馈中按需记录并附上一次悬浮球粘贴日志 ([#319](https://github.com/sunerpy/voltip/issues/319)) ([c6d3c8a](https://github.com/sunerpy/voltip/commit/c6d3c8a9af61c92f3a784c0a629d110f29758a75))
+* **mobile:** 悬浮球新增可独立开关的直接粘贴 ([#300](https://github.com/sunerpy/voltip/issues/300)) ([7bba876](https://github.com/sunerpy/voltip/commit/7bba8762da4617f6b4ed2f156a54edbdda9c8bf3))
+* **mobile:** 手机应用换成同样的主题和版面 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **refine:** 应用里可以填写自己的 AI 服务，内置 AI 润色关闭前提醒 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **settings:** 设置分为五组并可搜索 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **ui:** 十套主题，新安装默认明亮，应用标志换成手写体 v ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* 全新界面与主题，一个主键完成听写、翻译和 AI 助手 ([#322](https://github.com/sunerpy/voltip/issues/322)) ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* 支持个人服务长文润色和语音编辑，修复 DeepSeek 截断并增加首页音源切换 ([#314](https://github.com/sunerpy/voltip/issues/314)) ([90514f0](https://github.com/sunerpy/voltip/commit/90514f0a5b585f6cbb514d168e057971a60a4850))
+* 选中文字后按快捷键直接翻译，不用说话 ([#324](https://github.com/sunerpy/voltip/issues/324)) ([2598300](https://github.com/sunerpy/voltip/commit/2598300b4503026db31221fb389c0d57dca94cb1))
+
+
+### Bug Fixes
+
+* AI 助手用提问的语言回答，「校对」删净口头禅，悬浮窗标题不再缺分隔点 ([#323](https://github.com/sunerpy/voltip/issues/323)) ([8420420](https://github.com/sunerpy/voltip/commit/8420420eb4e87b309bd84525f79cca015a0892e2))
+* **desktop:** Mac 上菜单栏菜单打开时更新托盘不再让应用退出 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **desktop:** 关闭主窗口后总能从托盘重新打开 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **desktop:** 在 Voltip 自己的窗口里听写时，悬浮窗不再抢走焦点 ([#325](https://github.com/sunerpy/voltip/issues/325)) ([a0e72ee](https://github.com/sunerpy/voltip/commit/a0e72ee95ba1cf0374981b058726b246474a068d))
+* **desktop:** 录制快捷键时认出听写按键加第二键，日志记下主线程停顿 ([#326](https://github.com/sunerpy/voltip/issues/326)) ([db2d1f6](https://github.com/sunerpy/voltip/commit/db2d1f6fed46519554e32bd666a9e8088af50b3a))
+* **desktop:** 悬浮窗出现时就在最终的位置 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **desktop:** 悬浮窗标题在「预览」出现后保留前面的分隔点 ([8420420](https://github.com/sunerpy/voltip/commit/8420420eb4e87b309bd84525f79cca015a0892e2))
+* **desktop:** 等右 Alt 选定用途再开麦，改进快捷键回显、译文卡片和设置性能 ([#327](https://github.com/sunerpy/voltip/issues/327)) ([fb711d3](https://github.com/sunerpy/voltip/commit/fb711d3fb6babdda3bc3d750d8507620856cdd29))
+* **desktop:** 设置窗口记住用户调整过的大小和移动过的位置 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **dictation:** 内置服务的实时文字更快出现，结束后换成最终文字 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **hotkey:** 远程桌面里和 Voltip 自己的窗口在前台时，单键也能开始和结束录音 ([ab9b4c9](https://github.com/sunerpy/voltip/commit/ab9b4c9f710dd72574bcb0bdadd740937c9e9ab1))
+* **mobile:** 交叉核实活动窗口的输入焦点并支持本机粘贴调试 ([#318](https://github.com/sunerpy/voltip/issues/318)) ([93d0bad](https://github.com/sunerpy/voltip/commit/93d0bad588f19e1ae2f4d74396abb468c7505314))
+* **mobile:** 在窗口列表缺失时核实原输入框并细分粘贴提示 ([#317](https://github.com/sunerpy/voltip/issues/317)) ([0c53cab](https://github.com/sunerpy/voltip/commit/0c53cab46491341a5288c77cbb644c64aeb74502))
+* **mobile:** 防止悬浮球开关相互覆盖并显示自动粘贴结果 ([#316](https://github.com/sunerpy/voltip/issues/316)) ([2c34096](https://github.com/sunerpy/voltip/commit/2c34096a3bf293404422f1872f1225a555499e23))
+* **refine:** 「校对」删净连用的口头禅，识别更多改口说法，问句保持问句 ([8420420](https://github.com/sunerpy/voltip/commit/8420420eb4e87b309bd84525f79cca015a0892e2))
+* **refine:** AI 助手用提问的语言回答 ([8420420](https://github.com/sunerpy/voltip/commit/8420420eb4e87b309bd84525f79cca015a0892e2))
+
 ## [0.3.3](https://github.com/sunerpy/voltip/compare/v0.3.2...v0.3.3) (2026-12-02)
 
 
