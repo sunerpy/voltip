@@ -3809,7 +3809,8 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 - **原因**：窗口建好之后，tao 的 `show()` 用 `ShowWindow(SW_SHOW)` 显示窗口，并且激活它。`WS_EX_NOACTIVATE` 只保证点击不激活窗口，管不到这里。前台是别的应用时没有影响；前台是 Voltip 自己时，悬浮窗取代主窗口成为活动窗口，它的网页视图随即从主窗口的网页视图拿走键盘焦点，悬浮窗隐藏后焦点也不还回去。日志里有三次这样的听写，从悬浮窗显示到页面开始读音量隔了约 6 秒，其他每次是 13–34 毫秒。焦点被拿走由测试证实；6 秒的停顿没有单独复现，下面的日志用来核对它是否还会出现。
 - **做法**：`voltip_overlay::windows::show_unactivated` 包住 tao 的显示调用，在这段时间里给主线程装一个 `WH_CBT` 钩子。Windows 激活窗口之前会问它（`HCBT_ACTIVATE`），对悬浮窗一律拒绝，显示完就卸下。悬浮窗照常出现，活动窗口和键盘焦点都留在原处。装不上钩子时照常显示，只记日志。显示要在窗口自己的线程上做，桌面壳经 `run_on_main_thread` 调用它。
 - **试过而无效的做法**：先用 `SW_SHOWNOACTIVATE` 显示，tao 随后的调用仍会激活已经可见的窗口；在 `WM_WINDOWPOSCHANGING` 里加 `SWP_NOACTIVATE` 同样拦不住。显示之后再用 `SetActiveWindow` 还回去可行，但焦点会先离开输入框一次。
-- **日志**：`overlay window on screen` 记下显示用了多久（`took_ms`）和悬浮窗是否成了活动窗口（`active`，应为 `false`）；`overlay: the main thread was busy` 记下悬浮窗的一个请求等主线程等了 500 毫秒以上，同一次停顿只记一条。页面开始读音量另有一条日志，两者的时间差就是用户等待画面的时间。
+- **日志**：`overlay window on screen` 记下显示用了多久（`took_ms`）和悬浮窗是否成了活动窗口（`active`，应为 `false`）；页面开始读音量另有一条日志，它晚到说明页面与桌面壳之间的通信晚了，但不等于文字晚了同样久。
+- **主线程停顿的日志**（`apps/desktop/src-tauri/src/main_thread.rs`，各平台相同）：Voltip 的窗口都在主线程上，页面收到的文字和发出的请求也都经过它；它停住时，悬浮窗和首页都不再出现新的文字，录音时间由页面自己计时，照常往前走。录音和处理期间，一个独立的任务每 250 毫秒问它一次，一次只问一个。500 毫秒没有回应时记 `the main thread does not answer`，恢复后记 `the main thread answers again` 和等了多久（`waited_ms`），同一次停顿只记这两条。停顿从上一次回应之后开始，所以实际比记下的最多长 250 毫秒。没有这两条日志而文字仍然晚到时，问题不在主线程。以前只在摆放悬浮窗的请求上计时，而悬浮窗的任务自己也要等主线程回答显示器的位置，停顿落在两次请求之间就没有日志。日志只有时长，没有内容。
 - **测试**：`crates/voltip-overlay/tests/active_windows.rs`（CI `hooks-windows`，`#[ignore]`）用 tao 建主窗口和悬浮窗，连续三次显示、切换点击穿透、隐藏，活动窗口和键盘焦点始终是主窗口（`regression_the_pill_leaves_voltips_own_window_active`，直接用 tao 显示时每一步都失败）；同一时刻显示的其他窗口照常激活，之后主动激活悬浮窗也不受影响（`only_the_pill_is_held_back_and_only_while_it_is_shown`）。
 
 ## 33. 窗口的状态与升级后的界面（2026-11-02）
@@ -4631,9 +4632,12 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 录制时能作主键的鼠标键不会传到前台应用，Windows 和 macOS 上按着主键时的第二键也不会；Escape 不会被录下，仍由页面用来关闭录制器。
 - 松开的那一刻才有结果，所以按着右 Alt 去够第二键的过程中不会先报告一个「右 Alt」。
 - 关闭录制器时（`active: false`）卸下录制的钩子，按设置重新注册；主键还按着也不会开始录音（§13.1）。
+- 第二键只有钩子听得到，页面只听到主键，所以页面以 `captured` 为准（`useChordRecorder`）：
+  - `solo_combo` 一到就采用。主键就是 `settings.solo_key`，录的又是翻译、AI 助手或翻译选中文字的快捷键时，设为这项功能的第二键并提示「已设为第二键」，原有的快捷键不变；第二键已被另一项功能占用时由核心拒绝。其他快捷键没有第二键，记为对应的组合键（右 Alt 加句号是 `Alt+Period`）；组不成组合键的（两个修饰键、鼠标键或 Fn）照常拒绝。
+  - 页面只听到修饰键就松开时，若 `capture_hook` 为真，先等钩子的结果，最多 0.5 秒（`HOOK_ANSWER_MS`）：钩子听到组合键就用它（页面收到的按键可能没有 `code`），听到单键或一直没有结果才提示「只按了修饰键」。页面自己录下的完整组合键不等。
 - 页面忽略没有 `code` 的按键事件：Windows 上屏蔽键 `VK 0xE8` 会传到页面，它的 `code` 是空的。
 
-测试：`crates/voltip-platform/src/key_recorder.rs`（三种结果、先后松开、鼠标键、各平台的键码表）；桌面 `hotkey.rs@the_recorder_s_keys_reach_the_page_only_while_it_records`、`@a_recorded_chord_is_one_the_core_accepts`；`crates/voltip-hooks` 不需要桌面的 `regression_the_recorder_hears_a_mouse_button_go_up`（Windows，鼠标键松开时给出结果，按下和松开都不到达页面），以及真机测试 `real_hooks_record_a_lone_key_a_second_key_and_a_chord`（Windows）、`real_tap_records_a_lone_key_a_second_key_and_a_chord`（macOS）、`real_x_server_records_a_lone_key_a_mouse_button_and_a_chord`（X11）、`real_a_trigger_held_when_the_hook_starts_starts_no_take`；`useChordRecorder.test.tsx` 的空 `code` 一条。
+测试：`crates/voltip-platform/src/key_recorder.rs`（三种结果、先后松开、鼠标键、各平台的键码表）；桌面 `hotkey.rs@the_recorder_s_keys_reach_the_page_only_while_it_records`、`@a_recorded_chord_is_one_the_core_accepts`；`crates/voltip-hooks` 不需要桌面的 `regression_the_recorder_hears_a_mouse_button_go_up`（Windows，鼠标键松开时给出结果，按下和松开都不到达页面），以及真机测试 `real_hooks_record_a_lone_key_a_second_key_and_a_chord`（Windows）、`real_tap_records_a_lone_key_a_second_key_and_a_chord`（macOS）、`real_x_server_records_a_lone_key_a_mouse_button_and_a_chord`（X11）、`real_a_trigger_held_when_the_hook_starts_starts_no_take`；`useChordRecorder.test.tsx` 的空 `code` 一条，以及主键加第二键的 `regression: the main key with a second key is what was recorded`、`regression: a shortcut that takes no second key is recorded as the chord those keys make`；`Settings.test.tsx` 的 `regression: the dictation key with a second key, recorded as a shortcut, becomes the second key`。
 
 ### 39.10 悬浮窗的尺寸
 

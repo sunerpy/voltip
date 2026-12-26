@@ -35,6 +35,7 @@ pub mod hotkey;
 #[cfg(target_os = "macos")]
 pub mod keychain_handoff;
 pub mod keychain_notice;
+pub mod main_thread;
 pub mod main_window;
 pub mod overlay;
 pub mod paste;
@@ -2129,6 +2130,7 @@ pub fn attach_bridge<R: Runtime>(
             tracing::warn!(error = %e, "overlay prewarm failed; it will be created on first use");
         }
         overlay::follow_dictation(app.clone(), bridge.clone());
+        main_thread::follow_takes(app.clone(), bridge.clone());
         hotkey::follow_settings(app.clone(), bridge.clone(), registry.clone());
         // After a wake the lone-key hook checks itself (macOS; docs/dictation.md §29).
         let woken = Arc::downgrade(&registry);

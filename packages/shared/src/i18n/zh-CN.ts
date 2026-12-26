@@ -3893,6 +3893,7 @@ export const zhCN = {
         comboOff: "关闭",
         comboUnsupported: "当前会话不支持第二键，请使用快捷键",
         comboNeedsSolo: "需要先选择单键触发的按键",
+        recordedSecondKey: "已设为第二键：{key} + {second}",
         combo: {
           space: "空格",
           left_shift: "左 Shift",

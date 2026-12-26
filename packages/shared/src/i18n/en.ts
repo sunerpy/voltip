@@ -3849,6 +3849,7 @@ export const en: Messages = {
         comboOff: "Off",
         comboUnsupported: "This session does not support a second key; use a shortcut instead",
         comboNeedsSolo: "Choose a single-key trigger first",
+        recordedSecondKey: "Set as the second key: {key} + {second}",
         combo: {
           space: "Space",
           left_shift: "Left Shift",

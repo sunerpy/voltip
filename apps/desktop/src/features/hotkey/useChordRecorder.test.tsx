@@ -1,21 +1,31 @@
+import type { CapturedKeys } from "@voltip/shared";
 import { MockBackend } from "@voltip/shared/mock";
 import { BackendProvider } from "@voltip/ui";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
+  type ChordRecorderOptions,
   chordFromCodes,
   chordPartFromCode,
   chordProblem,
+  HOOK_ANSWER_MS,
   useChordRecorder,
 } from "./useChordRecorder";
 
 function Probe({
   onCommit,
   onReject,
+  onSecondKey,
 }: {
   onCommit: (c: string) => void;
   onReject: (r: string) => void;
+  onSecondKey?: ChordRecorderOptions["onSecondKey"];
 }) {
-  const rec = useChordRecorder({ onCommit, onReject });
+  const rec = useChordRecorder({
+    onCommit,
+    onReject,
+    // Another function on every render, as the settings page has it.
+    onSecondKey: onSecondKey && ((key, combo) => onSecondKey(key, combo)),
+  });
   return (
     <button
       type="button"
@@ -28,16 +38,39 @@ function Probe({
   );
 }
 
-function mount() {
+function mount(onSecondKey?: ChordRecorderOptions["onSecondKey"]) {
   const backend = new MockBackend();
   const onCommit = vi.fn();
   const onReject = vi.fn();
   render(
     <BackendProvider backend={backend}>
-      <Probe onCommit={onCommit} onReject={onReject} />
+      <Probe onCommit={onCommit} onReject={onReject} onSecondKey={onSecondKey} />
     </BackendProvider>,
   );
   return { backend, onCommit, onReject, button: screen.getByTestId("rec") };
+}
+
+/** Opens the recorder of a shell whose input hook listens too, and returns what the hook says. */
+async function mountHooked(onSecondKey?: ChordRecorderOptions["onSecondKey"]) {
+  const mounted = mount(onSecondKey);
+  const { backend, button } = mounted;
+  const heard = (captured?: CapturedKeys) => {
+    act(() => {
+      backend.publish({
+        type: "hotkey",
+        ...backend.peek().hotkey,
+        capturing: true,
+        capture_hook: true,
+        captured,
+      });
+    });
+  };
+  fireEvent.click(button);
+  await waitFor(() => {
+    expect(backend.peek().hotkey.capturing).toBe(true);
+  });
+  heard();
+  return { ...mounted, heard };
 }
 
 const key = (type: "keydown" | "keyup", code: string, extra: KeyboardEventInit = {}) => {
@@ -120,6 +153,102 @@ describe("useChordRecorder", () => {
     await act(async () => {
       await Promise.resolve();
     });
+  });
+
+  // 0.4.0 on Windows, 2026-12-26 12:37 and 12:38: 「翻译选中文字的快捷键」 recorded with the right Alt
+  // (the dictation key) and the period of the letter keys said 「只按了修饰键，还需要一个按键」. The
+  // recorder's hook keeps a second key from the page, which hears the Alt alone.
+  it.each([
+    ["the second key goes up first", false],
+    ["the main key goes up first", true],
+  ])("regression: the main key with a second key is what was recorded (%s)", async (_, late) => {
+    const onSecondKey = vi.fn(() => true);
+    const { onCommit, onReject, button, heard } = await mountHooked(onSecondKey);
+    key("keydown", "AltRight");
+    if (late) key("keyup", "AltRight");
+    expect(button.dataset.recording).toBe("true");
+    heard({ kind: "solo_combo", key: "right_alt", combo: "period" });
+    if (!late) key("keyup", "AltRight");
+    expect(onSecondKey.mock.calls).toEqual([["right_alt", "period"]]);
+    expect(onReject).not.toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(button.dataset.recording).toBe("false");
+    // Recording again before the shell has taken its word back: that word is about the keys before.
+    heard({ kind: "solo_combo", key: "right_alt", combo: "period" });
+    fireEvent.click(button);
+    expect(button.dataset.recording).toBe("true");
+    expect(onSecondKey).toHaveBeenCalledTimes(1);
+  });
+
+  it("regression: a shortcut that takes no second key is recorded as the chord those keys make", async () => {
+    const { onCommit, onReject, button, heard } = await mountHooked();
+    key("keydown", "AltRight");
+    heard({ kind: "solo_combo", key: "right_alt", combo: "period" });
+    expect(onCommit).toHaveBeenLastCalledWith("Alt+Period");
+    expect(button.dataset.recording).toBe("false");
+    // Two modifiers make no chord, and a mouse button is no modifier.
+    fireEvent.click(button);
+    heard();
+    heard({ kind: "solo_combo", key: "right_alt", combo: "right_shift" });
+    expect(onReject).toHaveBeenLastCalledWith("只按了修饰键，还需要一个按键");
+    fireEvent.click(button);
+    heard();
+    heard({ kind: "solo_combo", key: "mouse_back", combo: "space" });
+    expect(onReject).toHaveBeenLastCalledWith("当前系统不允许单个按键作为快捷键，请加一个修饰键");
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("listens to the shell once for a whole recording: the shell registers a listener late", async () => {
+    const { backend, button, heard } = await mountHooked(() => true);
+    const on = vi.spyOn(backend, "on");
+    key("keydown", "AltRight");
+    heard();
+    expect(button.dataset.preview).toBe("Alt");
+    heard({ kind: "solo_combo", key: "right_alt", combo: "period" });
+    expect(button.dataset.recording).toBe("false");
+    expect(on).not.toHaveBeenCalled();
+  });
+
+  it("a key the page could not name is the one the shell's hook heard", async () => {
+    // An input method's key reaches the page without a `code`.
+    const { onCommit, onReject, heard } = await mountHooked();
+    key("keydown", "AltLeft");
+    key("keydown", "");
+    key("keyup", "AltLeft");
+    heard({ kind: "chord", hotkey: "Alt+Period" });
+    expect(onCommit.mock.calls).toEqual([["Alt+Period"]]);
+    expect(onReject).not.toHaveBeenCalled();
+  });
+
+  it("modifiers alone are refused: at once when the hook says so, else after a moment without its word", async () => {
+    const { onCommit, onReject, button, heard } = await mountHooked();
+    key("keydown", "AltRight");
+    key("keyup", "AltRight");
+    expect(onReject).not.toHaveBeenCalled();
+    heard({ kind: "solo", key: "right_alt" });
+    expect(onReject.mock.calls).toEqual([["只按了修饰键，还需要一个按键"]]);
+    expect(button.dataset.recording).toBe("false");
+    // The hook has no word for the left Ctrl alone.
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(button);
+      heard();
+      key("keydown", "ControlLeft");
+      key("keyup", "ControlLeft");
+      act(() => {
+        vi.advanceTimersByTime(HOOK_ANSWER_MS - 1);
+      });
+      expect(onReject).toHaveBeenCalledTimes(1);
+      expect(button.dataset.recording).toBe("true");
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(onReject).toHaveBeenCalledTimes(2);
+      expect(button.dataset.recording).toBe("false");
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(onCommit).not.toHaveBeenCalled();
   });
 
   it("regression: losing the window cancels the recording so the hotkey is never left suspended", async () => {
