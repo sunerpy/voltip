@@ -3765,14 +3765,14 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 32.1 原因
 
-- **Windows**：悬浮窗建窗时就是置顶、不激活的窗口（`always_on_top(true)`、`focusable(false)`，tao 给出 `WS_EX_TOPMOST | WS_EX_NOACTIVATE`）。置顶窗口之间按最后到前台的先后叠放；隐藏的窗口由 tao 的 `show()`（`ShowWindow(SW_SHOWNOACTIVATE)`）显示时留在原来的层级位置；tao 的 `set_always_on_top(true)` 只在置顶标志变化时才调用 `SetWindowPos`，悬浮窗早已置顶，壳每次显示后的那一句什么也不做。所以悬浮窗上次隐藏之后到过前台的置顶窗口（钉在最上面的播放器或便签、置顶的全屏程序、游戏）整次听写都压在它上面，显示期间也没有任何地方再抬起它。在托管的 windows-2025 桌面上复现：`8f2adf2d` 的测试里仿制的悬浮窗和真实的便携版都被盖住（CI 41313709532）。普通窗口和全屏的普通窗口（浏览器按 F11）在那里盖不住置顶的悬浮窗。
+- **Windows**：悬浮窗建窗时就是置顶、不激活的窗口（`always_on_top(true)`、`focusable(false)`，tao 给出 `WS_EX_TOPMOST | WS_EX_NOACTIVATE`）。置顶窗口之间按最后到前台的先后叠放；隐藏的窗口再显示而没有被激活时（显示的做法见 §32.5），留在原来的层级位置；tao 的 `set_always_on_top(true)` 只在置顶标志变化时才调用 `SetWindowPos`，悬浮窗早已置顶，壳每次显示后的那一句什么也不做。所以悬浮窗上次隐藏之后到过前台的置顶窗口（钉在最上面的播放器或便签、置顶的全屏程序、游戏）整次听写都压在它上面，显示期间也没有任何地方再抬起它。在托管的 windows-2025 桌面上复现：`8f2adf2d` 的测试里仿制的悬浮窗和真实的便携版都被盖住（CI 41313709532）。普通窗口和全屏的普通窗口（浏览器按 F11）在那里盖不住置顶的悬浮窗。
 - **macOS**：tao 的置顶是 `NSFloatingWindowLevel`，与其他应用的浮动窗口（便签、置顶的播放器）同一级。悬浮窗显示期间，另一个应用的浮动窗口到前台就盖住悬浮窗，直到这次听写结束；在两台 Mac 上复现（CI 41322859067，`regression_the_pill_stays_above_floating_windows_of_another_application_brought_to_the_front` 的对照一步）。tao 显示窗口用的 `makeKeyAndOrderFront` 会把悬浮窗排到这一级的最前面，所以先开着的浮动窗口不会盖住它。全屏的应用另占一个 Space，tao 的窗口进不去，见 §32.3。
 - **Linux（X11）**：重新映射（显示）的窗口保持原来的叠放位置。没有窗口管理器时（Xvfb、部分精简桌面）叠放顺序就是全部，悬浮窗隐藏期间映射的窗口一直在它上面。
 - **竞态**：隐藏先画空白、一帧（`HIDE_AFTER_BLANK`）之后才隐藏窗口；在这一帧里开始的下一次听写，它的悬浮窗会被这次隐藏藏掉，直到它的下一个阶段才再出现。
 
 ### 32.2 修复（`crates/voltip-overlay`、`apps/desktop/src-tauri/src/overlay.rs`）
 
-- 每次显示和每个阶段（`show_live`、`show_fixed`：录音中、处理中、结果卡片、「已复制上一条结果」）之后，`keep_on_top` 把悬浮窗放回最上层。都不激活悬浮窗、不改变前台窗口，结果卡片的「粘贴」仍粘贴到前台窗口（§28.4）。失败只记日志，悬浮窗照常显示。
+- 每次显示和每个阶段（`show_live`、`show_fixed`：录音中、处理中、结果卡片、「已复制上一条结果」）之后，`keep_on_top` 把悬浮窗放回最上层。都不激活悬浮窗、不改变前台窗口，结果卡片的「粘贴」仍粘贴到前台窗口（§28.4）；显示这一步也不激活它，见 §32.5。失败只记日志，悬浮窗照常显示。
   - **Windows**：`windows::raise`，即 `SetWindowPos(HWND_TOPMOST, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS)`：放到置顶窗口的最上面；被别的程序拿掉置顶的悬浮窗（`HWND_NOTOPMOST`，或排到普通窗口后面）也重新置顶。
   - **macOS**：`macos::raise`（主线程，经 `run_on_main_thread`）：窗口级别提到 `NSStatusWindowLevel`（浮动窗口和 Dock 之上，菜单之下），再 `orderFrontRegardless`（不激活 Voltip）。其他应用的浮动窗口不论何时到前台都在悬浮窗下面，显示期间不需要另外监视。
   - **Linux**：重发 tao 的保持在上（`set_always_on_top(true)`，`_NET_WM_STATE_ABOVE`）；X11 下再经自己的一条连接发 `ConfigureWindow(stack_mode = Above)`（`x11::Stacker`；连接出错时丢弃，下次重新连接）。没有 `$DISPLAY` 或窗口不是 X11 窗口（纯 Wayland）时什么也不做。
@@ -3795,12 +3795,22 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 32.4 门禁
 
-- `crates/voltip-overlay/tests/stacking_windows.rs`（CI `hooks-windows`，windows-2025 的真实桌面，`#[ignore]`）：仿制的悬浮窗（tao 的扩展样式 `0x08040118`，`SW_SHOWNOACTIVATE` 显示，再 `raise`）。隐藏期间到前台的置顶窗口、置顶的全屏窗口、被拿掉置顶后在上面的普通窗口（`regression_…`），以及多个普通窗口、普通全屏窗口：悬浮窗都在最上面。显示期间（有 `Keeper`）置顶窗口到前台、前台窗口被钉在最上面、同一个窗口取消置顶后立刻又被钉上（在 `AGAIN_AFTER` 之内，keeper 到时再看一次）、置顶窗口不激活地出现（`regression_…`）：悬浮窗回到最上面。每次都按 z-order 和屏幕像素检查，并检查前台窗口不变。没有 `Keeper` 时这三种都会盖住悬浮窗（`without_a_keeper_windows_activated_pinned_or_shown_cover_the_pill`）；前台窗口自己弹出的窗口留在悬浮窗上面（`a_popup_the_window_in_front_opens_over_the_pill_stays_over_it`）；`Keeper` 结束后不再抬起。
+- `crates/voltip-overlay/tests/stacking_windows.rs`（CI `hooks-windows`，windows-2025 的真实桌面，`#[ignore]`）：仿制的悬浮窗（tao 的扩展样式 `0x08040118`，不激活地显示，再 `raise`）。隐藏期间到前台的置顶窗口、置顶的全屏窗口、被拿掉置顶后在上面的普通窗口（`regression_…`），以及多个普通窗口、普通全屏窗口：悬浮窗都在最上面。显示期间（有 `Keeper`）置顶窗口到前台、前台窗口被钉在最上面、同一个窗口取消置顶后立刻又被钉上（在 `AGAIN_AFTER` 之内，keeper 到时再看一次）、置顶窗口不激活地出现（`regression_…`）：悬浮窗回到最上面。每次都按 z-order 和屏幕像素检查，并检查前台窗口不变。没有 `Keeper` 时这三种都会盖住悬浮窗（`without_a_keeper_windows_activated_pinned_or_shown_cover_the_pill`）；前台窗口自己弹出的窗口留在悬浮窗上面（`a_popup_the_window_in_front_opens_over_the_pill_stays_over_it`）；`Keeper` 结束后不再抬起。
 - `crates/voltip-overlay/tests/app_windows.rs`（CI `windows-native`，便携版 exe，`#[ignore]`）：真实应用，用 `--toggle` 开始听写：置顶窗口、置顶全屏窗口在前面，显示期间置顶窗口到前台、前台窗口被钉在最上面（取消后立刻又钉上）、置顶窗口出现，以及普通窗口和普通全屏窗口：悬浮窗都在最上面并且画了出来，前台窗口不变。
 - `crates/voltip-overlay/tests/stacking_x11.rs`（CI `smoke-desktop`，Xvfb）：悬浮窗隐藏期间映射的全屏窗口，在悬浮窗重新映射并 `Stacker::raise_on` 之后在它下面；显示期间（有 `Keeper`）映射到它上面的窗口、随即（在 `AGAIN_AFTER` 之内）又被叠到它上面的同一个窗口都回到它下面；没有 `Keeper` 时这两种都会盖住悬浮窗（对照）；override-redirect 的菜单留在悬浮窗上面。按 `QueryTree` 的叠放顺序和 `GetImage` 的像素检查。
 - `crates/voltip-overlay/tests/stacking_macos.rs`（CI 两台 Mac，自带 `main`）：悬浮窗按 tao 的方式显示后，另一个进程的浮动窗口到前台，先确认它盖住 tao 那一级的悬浮窗（对照）；`raise` 之后悬浮窗是点在它中心会落到的窗口；显示期间又一个应用的浮动窗口到前台，悬浮窗仍在最上面；另一个应用一直是活动应用（`regression_the_pill_stays_above_floating_windows_of_another_application_brought_to_the_front`）。全屏应用：tao 的窗口在两种激活策略下都不在它的 Space 上，不激活的面板在它之上（`full_screen_spaces_take_a_non_activating_panel_and_not_tao_s_window`，固定 §32.3 的结论）。
 - 单元测试：`contest.rs`（500 ms 内回到上面时到时再看一次、那时仍在上面就抬，过后同一个窗口再被置顶照常抬，到前台后重新算，每秒至多 8 次），`x11.rs`（没有显示服务器、连接不上，`Keeper` 同样），`overlay.rs` 的 `regression_a_show_after_a_hide_began_keeps_the_pill`。
 - 修复前失败：`8f2adf2d`（CI 41313709532）`hooks-windows` 与 `windows-native`，悬浮窗在置顶窗口和置顶全屏窗口下面；`742ba101`（临时分支，CI 41321219255）显示期间被激活、被钉在最上面、不激活地出现的窗口都盖住悬浮窗，真实应用同样，X11 测试在 Xvfb 上失败；macOS 浮动窗口测试在只为证明修复前失败的提交 `6d2fb225`（临时分支，CI 41322859067）上两台 Mac 都失败。这些提交的 `raise`、`Keeper`、`Stacker` 什么也不做，等于修复前的行为。显示期间的规则：同一个窗口取消置顶、过一会儿又钉上，以及 X11 显示期间映射到悬浮窗上面的窗口，在旧规则（同一窗口到下一个窗口到前台之前只抬一次）和不叠放的 X11 keeper 上失败（`0dbaf435`，临时分支，CI 41330001090）；取消置顶后立刻又钉上、X11 随即又叠上来的同一个窗口，在不再看一次的 500 ms 规则上失败（`0a96a3de`，临时分支，CI 41337186406，Windows 仿制与真实应用、Xvfb）。
+
+### 32.5 显示时不成为活动窗口（Windows）
+
+**问题**：在 Voltip 自己的窗口里开始听写，有时录音已经开始，悬浮窗却看不到实时文字；切换到别的应用再回来就正常。
+
+- **原因**：窗口建好之后，tao 的 `show()` 用 `ShowWindow(SW_SHOW)` 显示窗口，并且激活它。`WS_EX_NOACTIVATE` 只保证点击不激活窗口，管不到这里。前台是别的应用时没有影响；前台是 Voltip 自己时，悬浮窗取代主窗口成为活动窗口，它的网页视图随即从主窗口的网页视图拿走键盘焦点，悬浮窗隐藏后焦点也不还回去。日志里有三次这样的听写，从悬浮窗显示到页面开始读音量隔了约 6 秒，其他每次是 13–34 毫秒。焦点被拿走由测试证实；6 秒的停顿没有单独复现，下面的日志用来核对它是否还会出现。
+- **做法**：`voltip_overlay::windows::show_unactivated` 包住 tao 的显示调用，在这段时间里给主线程装一个 `WH_CBT` 钩子。Windows 激活窗口之前会问它（`HCBT_ACTIVATE`），对悬浮窗一律拒绝，显示完就卸下。悬浮窗照常出现，活动窗口和键盘焦点都留在原处。装不上钩子时照常显示，只记日志。显示要在窗口自己的线程上做，桌面壳经 `run_on_main_thread` 调用它。
+- **试过而无效的做法**：先用 `SW_SHOWNOACTIVATE` 显示，tao 随后的调用仍会激活已经可见的窗口；在 `WM_WINDOWPOSCHANGING` 里加 `SWP_NOACTIVATE` 同样拦不住。显示之后再用 `SetActiveWindow` 还回去可行，但焦点会先离开输入框一次。
+- **日志**：`overlay window on screen` 记下显示用了多久（`took_ms`）和悬浮窗是否成了活动窗口（`active`，应为 `false`）；`overlay: the main thread was busy` 记下悬浮窗的一个请求等主线程等了 500 毫秒以上，同一次停顿只记一条。页面开始读音量另有一条日志，两者的时间差就是用户等待画面的时间。
+- **测试**：`crates/voltip-overlay/tests/active_windows.rs`（CI `hooks-windows`，`#[ignore]`）用 tao 建主窗口和悬浮窗，连续三次显示、切换点击穿透、隐藏，活动窗口和键盘焦点始终是主窗口（`regression_the_pill_leaves_voltips_own_window_active`，直接用 tao 显示时每一步都失败）；同一时刻显示的其他窗口照常激活，之后主动激活悬浮窗也不受影响（`only_the_pill_is_held_back_and_only_while_it_is_shown`）。
 
 ## 33. 窗口的状态与升级后的界面（2026-11-02）
 

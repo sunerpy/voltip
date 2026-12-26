@@ -1,6 +1,6 @@
 //! The pill's place in the Z order on a real Windows desktop (docs/dictation.md §32). The pill is a
 //! window of the test's own made the way tao makes Voltip's (topmost, never activated, hidden),
-//! shown the way tao shows it (`ShowWindow(SW_SHOWNOACTIVATE)`) and then raised as the shell
+//! shown without being activated, as the shell shows it, and then raised as the shell
 //! raises it ([`raise`]); the windows in front of it are activated with a click, as the user
 //! would, pinned on top where they are, or shown without activation. The pill must be what the
 //! screen shows at its centre, by the Z order and by the pixels, and the window in front must stay
@@ -35,7 +35,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_NOTOPMOST, SWP_NOACTIVATE
 
 /// Show the pill as the shell does: tao's show, then the raise.
 fn show(pill: &TestWindow) {
-    pill.show_like_tao();
+    pill.show_inactive();
     assert!(raise(pill.hwnd), "SetWindowPos refused to raise the pill");
 }
 
@@ -266,7 +266,7 @@ fn a_dropped_keeper_raises_nothing_more() {
     pill.hide();
     let cover = TestWindow::open(Spec::ordinary().topmost());
     cover.activate("the topmost window");
-    pill.show_like_tao();
+    pill.show_inactive();
     let at = center(&pill.rect());
     assert!(wait_until(support::WAIT, || top_at(at) == cover.hwnd), "the topmost window should be on top while nothing raised the pill");
 }
