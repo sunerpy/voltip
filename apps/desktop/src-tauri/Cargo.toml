@@ -125,6 +125,8 @@ sherpa-onnx-sys.workspace = true
 # regression_no_tauri_table_the_tauri_cli_reads_turns_the_tray_on).
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri = { workspace = true, features = ["tray-icon"] }
+# getrusage for the feedback log, as on Linux.
+libc = "=0.2.191"
 # TCC checks / requests for the microphone and Accessibility (docs/dictation.md §15.1). Called
 # from Rust (`src/platform/macos.rs`); the plugin's own webview commands are not
 # registered, so no capability grants them.
@@ -169,12 +171,14 @@ tauri = { workspace = true, features = ["tray-icon"] }
 # Win32 features for src/platform/windows.rs: foreground window → process → token integrity
 # level, the input desktop name, the CapabilityAccessManager consent store in the registry, for
 # the tray the display language and the small-icon size at the system DPI, and for the history
-# paste the Z order below Voltip's window (DWM's cloaked flag).
+# paste the Z order below Voltip's window (DWM's cloaked flag), and for the feedback log the
+# process's peak working set.
 windows-sys = { version = "=0.101.0", features = [
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Dwm",
     "Win32_Security",
+    "Win32_System_ProcessStatus",
     "Win32_System_Registry",
     "Win32_System_StationsAndDesktops",
     "Win32_System_Threading",

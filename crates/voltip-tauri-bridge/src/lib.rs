@@ -1309,6 +1309,18 @@ impl Bridge {
         Ok(())
     }
 
+    /// Only a native hook can say the dictation edge came from the lone key, not the chord.
+    pub fn solo_key_edge(&self, key: voltip_core::SoloKey, pressed: bool) -> Result<(), BridgeError> {
+        self.handle.try_send(CoreCommand::SoloKeyEdge { key, pressed, at_ms: voltip_core::now_ms() })?;
+        Ok(())
+    }
+
+    /// The hook may no longer report the release of a press the core is waiting on.
+    pub fn forget_solo_press(&self) -> Result<(), BridgeError> {
+        self.handle.try_send(CoreCommand::ForgetSoloPress)?;
+        Ok(())
+    }
+
     /// `core_commit` (docs/dictation.md §3.19): run a command that saves what a form holds and wait
     /// at most `within` for how it ended. A refusal is this call's error and no `error` event, so
     /// the form alone says what was saved and what was not; no answer in time, the queue's wait

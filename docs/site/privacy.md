@@ -132,6 +132,8 @@ The **Feedback** dialog on the computer and the **Feedback** page on the phone l
 
 Voltip keeps a log of what it does on your device, in the `logs` folder of its data folder: when a recording started and how long it ran, which service and model answered and how fast, which application the text went to (such as `chrome.exe`) and how it was inserted, and the kind of any error. It also names the versions of Voltip and of the system and, on a phone, the phone's model. It holds at most 14 days and 8 MB; the oldest part is deleted first.
 
+On a computer, the log also records how long it takes to open the settings window. When the feedback page prepares the log, Voltip records the running time, cumulative CPU time and peak resident memory of its main process. These figures exclude separate web rendering processes and other apps.
+
 The log leaves out what you say and what is written, prompts, the dictionary, rules and scenes, the clipboard, the names you or the system give to devices, window titles, and the files you choose. Service addresses, network addresses, e-mail addresses, your user name and keys are removed before a line is saved.
 
 The log stays on your device until you send feedback. The feedback page then includes its latest part, at most 512 KB, and shows the time it covers. Select **View** to read exactly what will be sent, or turn off **Send the app log along** to leave it out. The feedback service keeps a log for about 90 days. Opening the GitHub issue page never includes the log.

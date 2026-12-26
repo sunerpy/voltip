@@ -58,7 +58,7 @@ import { SettingsWindow } from "./pages/settings/SettingsWindow";
 import { Usage } from "./pages/Usage";
 import { PageBoundary } from "./shell/PageBoundary";
 import { useScrollGutter } from "./shell/page-margins";
-import { Shell } from "./shell/Shell";
+import { PageArea, Shell } from "./shell/Shell";
 
 /** The pill spec sheet and the single sample pills run on made-up values: `pnpm dev` only.
  *  `import.meta.env.DEV` is a build-time constant, so a release build drops the import. */
@@ -119,16 +119,23 @@ function Routes() {
       if (!opened) asDialog();
     }, asDialog);
   }, [toWindow, background, navigate, backend, title]);
-  if (toWindow !== undefined) return <Page route={background} />;
   // That window's route is drawn by `Frame`, never in the main window.
   if (route.name === "settings_window") return null;
-  if (!isDialogRoute(route)) return <Page route={route} />;
+  // Keep the page under the same parent on both edges of a dialog. Wrapping it only while
+  // covered remounted it twice, losing search text and repeating its reads.
+  const covered = isDialogRoute(route) && toWindow === undefined;
+  const page = isDialogRoute(route) ? background : route;
   return (
     <>
-      <div inert aria-hidden="true" className="contents" data-testid="page-background">
-        <Page route={background} />
-      </div>
-      {route.name === "settings" ? <SettingsDialog place={route} /> : <FeedbackDialog />}
+      <PageArea covered={covered}>
+        <Page route={page} />
+      </PageArea>
+      {covered && (
+        // While the page is hidden from assistive technology, the dialog is the main content.
+        <div role="main" className="contents">
+          {route.name === "settings" ? <SettingsDialog place={route} /> : <FeedbackDialog />}
+        </div>
+      )}
     </>
   );
 }

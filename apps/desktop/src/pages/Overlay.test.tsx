@@ -1931,6 +1931,78 @@ describe("Overlay · the translation of the selected text (docs/dictation.md §3
     expect(backend.peek().dictation.phase).toEqual({ phase: "idle" });
   });
 
+  // 0.4.0, Windows 2026-12-26: the translation from 15:13 was still covering Settings after 复制.
+  it("regression: copying a selection translation confirms briefly then closes both the card and pill, only on success", async () => {
+    const { user, backend, translate } = await open();
+    await translate();
+    const { phase } = backend.peek().dictation;
+    if (phase.phase !== "replied") throw new Error(phase.phase);
+    vi.spyOn(backend, "overlayCopy").mockRejectedValueOnce(new Error("clipboard busy"));
+    const copy = () => user.click(screen.getByRole("button", { name: "复制" }));
+    await copy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByTestId("pill-feedback")).toHaveTextContent("复制失败");
+    expect(screen.getByTestId("pill-card-text")).toHaveTextContent(phase.text);
+    await copy();
+    expect(backend.overlayCopies).toEqual([phase.text]);
+    expect(screen.getByTestId("pill-feedback")).toHaveTextContent("已复制");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(backend.peek().dictation.phase).toEqual({ phase: "idle" });
+    expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+    expect(screen.queryByTestId("pill-card-text")).toBeNull();
+    expect(backend.overlayPastes).toHaveLength(0);
+  });
+
+  it("regression: a late copy from a translated selection leaves the next result open", async () => {
+    const { user, backend, translate } = await open();
+    await translate();
+    let resolve: () => void = () => undefined;
+    const promise = new Promise<void>((finish) => {
+      resolve = finish;
+    });
+    vi.spyOn(backend, "overlayCopy").mockReturnValueOnce(promise);
+    await user.click(screen.getByRole("button", { name: "复制" }));
+    await user.click(screen.getByRole("button", { name: "关闭" }));
+    backend.setSelection("明天开会");
+    await translate();
+    await act(async () => {
+      resolve();
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("明天开会");
+    expect(screen.queryByTestId("pill-feedback")).toBeNull();
+  });
+
+  // The clipboard write from a closed card may finish after a successful copy on the next card.
+  it("regression: an old clipboard response cannot cancel the next translation's dismissal", async () => {
+    const { user, backend, translate } = await open();
+    await translate();
+    let finish: () => void = () => undefined;
+    vi.spyOn(backend, "overlayCopy").mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "复制" }));
+    await user.click(screen.getByRole("button", { name: "关闭" }));
+    backend.setSelection("明天开会");
+    await translate();
+    await user.click(screen.getByRole("button", { name: "复制" }));
+    expect(screen.getByTestId("pill-feedback")).toHaveTextContent("已复制");
+    await act(async () => {
+      finish();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(backend.peek().dictation.phase).toEqual({ phase: "idle" });
+  });
+
   it("the same keys once more replace the text, and the pill says how much", async () => {
     const { press, translate } = await open();
     await translate();

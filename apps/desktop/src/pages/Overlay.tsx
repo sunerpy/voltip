@@ -53,7 +53,7 @@ import {
   useLevels,
   useUiState,
 } from "@voltip/ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { takeTarget } from "../features/dictation/take-target";
 import { useStageNow, useTickingNow } from "../features/dictation/useDictation";
 import { useOverlayWindowState } from "../features/overlay/useOverlayWindowState";
@@ -665,7 +665,27 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   });
   const look: PillLook = { look: style, theme, grows: extent.grows };
   // docs/dictation.md §28: what the card's last button did, for the take it was pressed on.
-  const [feedback, setFeedback] = useState<{ session: number; text: string } | undefined>();
+  const clipboardAction = useRef(0);
+  const [feedback, setFeedback] = useState<{
+    session: number;
+    text: string;
+    copiedTranslation?: boolean;
+  }>();
+  // Keep 已复制 just long enough to read. The session check in the core also protects a newer
+  // result if the command is already in flight. A failed copy leaves the translation available.
+  const { session: active, phase: activePhase } = uiState.dictation;
+  useEffect(() => {
+    if (
+      !feedback?.copiedTranslation ||
+      feedback.session !== active ||
+      activePhase.phase !== "replied"
+    )
+      return;
+    const timer = setTimeout(() => {
+      void backend.invoke("dictation_dismiss", { session: active });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [backend, feedback, active, activePhase.phase]);
   // The shell drives the pill window through `voltip://overlay` events; the route's `state` is only
   // the first frame. `blank` paints nothing (prewarmed window, and the frame before hiding).
   const live: OverlayView = {
@@ -783,8 +803,15 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
   const brief = view.off && phase.phase === "failed" && neededAi(phase) === undefined;
   const card = brief ? undefined : resultCardFor(dictation);
   const session = dictation.session;
-  const say = (text: string | undefined) => {
-    if (text !== undefined) setFeedback({ session, text });
+  // A clipboard operation can outlive its card. Only the last action can change the
+  // confirmation or cancel its dismissal.
+  const beginAction = () => {
+    const id = ++clipboardAction.current;
+    setFeedback(undefined);
+    return (text: string | undefined, copiedTranslation = false) => {
+      if (text !== undefined && id === clipboardAction.current)
+        setFeedback({ session, text, copiedTranslation });
+    };
   };
   // Bound to this card's take: a 粘贴 that answers after the next take has put up its own card
   // must not close that one.
@@ -803,6 +830,7 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
       ...(phase.phase === "replied" ? { tone: selected ? "translate" : "ask" } : {}),
       onClick: () => {
         // The core has the answer it shows (docs/dictation.md §39.3), so no text goes along.
+        const say = beginAction();
         const pasting =
           phase.phase === "replied" ? backend.askInsert() : backend.overlayPaste(text);
         void pasting.then(
@@ -820,9 +848,10 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
     {
       label: t("insertCheck.card.copy"),
       onClick: () => {
+        const say = beginAction();
         void backend.overlayCopy(text).then(
           () => {
-            say(t("insertCheck.card.copied"));
+            say(t("insertCheck.card.copied"), selected && phase.phase === "replied");
           },
           () => {
             say(t("insertCheck.card.copyFailed"));

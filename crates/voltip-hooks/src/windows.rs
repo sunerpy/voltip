@@ -155,7 +155,7 @@ impl Edges {
     /// The core takes a press right behind a release for the auto-repeat of a held key. When both are
     /// told at once it gets the press alone, which ends the take as well.
     fn say(&mut self, edge: SoloEdge) {
-        if edge == SoloEdge::Press && self.said.last() == Some(&SoloEdge::Release) {
+        if edge == SoloEdge::Press && matches!(self.said.last(), Some(SoloEdge::Release | SoloEdge::MissedRelease)) {
             self.said.pop();
         }
         self.said.push(edge);
@@ -246,7 +246,8 @@ impl Listener {
     }
 
     /// Before another key or a button goes down: after a missed release it is no shortcut with the
-    /// trigger, which would throw away the take that its press started. The release is reported now.
+    /// trigger, which would throw away the take that its press started. Tell a missed release apart
+    /// from a real one: it may end a hold, but this input must never start a recording.
     /// Not for a trigger that is a mouse button: a held one does not repeat, and nothing tells it
     /// from one that another program keeps to itself.
     fn before_another_key(&mut self, origin: SoloOrigin) {
@@ -254,8 +255,10 @@ impl Listener {
         if key.is_mouse() || !tracker.hears(origin) || !self.missed_its_release(repeats_since(*pressed_at)) {
             return;
         }
-        if let Self::Trigger { tracker, edges, .. } = self {
-            Self::fold(tracker, edges, true, SoloOrigin::Device, SoloInput::TriggerUp);
+        if let Self::Trigger { tracker, edges, .. } = self
+            && let Some(edge) = tracker.missed_release()
+        {
+            edges.say(edge);
         }
     }
 
@@ -2827,7 +2830,10 @@ mod tests {
             assert!(!hooked(RIGHT_ALT, true, 0, 0));
             long_ago();
             next();
-            assert_eq!(edges(), [SoloEdge::Press, SoloEdge::Release], "clicked: {clicked}");
+            // The later input can end a hold but must not ask for dictation on release.
+            assert_eq!(edges(), [SoloEdge::Press, SoloEdge::MissedRelease], "clicked: {clicked}");
+            assert!(!hooked(RIGHT_ALT, false, 0, 0));
+            assert!(edges().is_empty(), "a late key-up must not ask a second time");
             // A space after it is a space.
             assert!(!hooked(SPACE, true, 0, 0) && !hooked(SPACE, false, 0, 0));
             assert_eq!(edges(), []);

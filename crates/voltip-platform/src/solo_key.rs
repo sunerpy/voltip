@@ -333,14 +333,16 @@ pub enum SoloOrigin {
     Injected,
 }
 
-/// What a hook reports: the edges the core hears (a `HotkeyEdge`), and the hook's own health
-/// (docs/dictation.md §29), which only the shell's status hears.
+/// What a hook reports: the trigger's edges and the hook's own health (docs/dictation.md §29).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SoloEdge {
     /// The trigger went down on its own.
     Press,
-    /// It went up without anything joining it.
+    /// It went up, alone or after a second key joined.
     Release,
+    /// The hook did not see the release. It found the key up at the next input. End any
+    /// hold, but never begin a take on the strength of this later input.
+    MissedRelease,
     /// A second key joined it (docs/dictation.md §13.1): the take that press started is for what
     /// the second key says. The trigger is still held, and its release is reported as usual;
     /// another second key may join during the same hold.
@@ -521,6 +523,11 @@ impl SoloTracker {
         self.fold(input).edge
     }
 
+    /// The key had gone up before the next event and its release was lost (Windows, §29.1).
+    pub fn missed_release(&mut self) -> Option<SoloEdge> {
+        self.feed(SoloInput::TriggerUp).map(|_| SoloEdge::MissedRelease)
+    }
+
     /// Fold one input of a device: the edge to report and whether the hook keeps the event.
     pub fn fold(&mut self, input: SoloInput) -> SoloFold {
         self.fold_from(SoloOrigin::Device, input)
@@ -582,6 +589,31 @@ mod tests {
         assert_eq!(run(SoloKey::RightCtrl, &[TriggerDown, TriggerDown, TriggerDown, TriggerUp]), vec![Some(Press), None, None, Some(Release)]);
         // An up without a down (the hook started while the key was held) and a stray other key.
         assert_eq!(run(SoloKey::RightCtrl, &[TriggerUp, OtherDown, TriggerDown, TriggerUp]), vec![None, None, Some(Press), Some(Release)]);
+    }
+
+    /// Windows can miss a release over a UAC prompt and notice it only at the next click
+    /// (`regression_what_follows_a_missed_release_is_no_shortcut`). A regular release here
+    /// would start a new dictation on that unrelated click in toggle mode.
+    #[test]
+    fn regression_late_evidence_of_a_release_is_not_a_fresh_key_up() {
+        let mut tracker = SoloTracker::with_combos(SoloKey::RightAlt, &[Space]);
+        for joined in [false, true] {
+            assert_eq!(tracker.feed(TriggerDown), Some(Press));
+            if joined {
+                assert_eq!(tracker.feed(ComboDown(Space)), Some(Joined(Space)));
+            }
+            assert_eq!(tracker.missed_release(), Some(SoloEdge::MissedRelease));
+            assert!(!tracker.held());
+            assert_eq!(tracker.feed(TriggerUp), None, "a late report cannot release twice");
+            if joined {
+                assert!(tracker.fold(ComboUp(Space)).swallow);
+            }
+        }
+        assert_eq!(tracker.feed(TriggerDown), Some(Press));
+        assert_eq!(tracker.feed(OtherDown), Some(Chorded));
+        assert_eq!(tracker.missed_release(), None, "a chord has no further edge");
+        assert_eq!(tracker.feed(TriggerDown), Some(Press));
+        assert_eq!(tracker.feed(TriggerUp), Some(Release));
     }
 
     #[test]

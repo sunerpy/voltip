@@ -1285,11 +1285,11 @@ impl ActivationMachine {
 规则（`crates/voltip-core/src/dictation/activation.rs`）：
 
 - `hold`：press → Start；release 进入 50 ms 宽限（`release_grace_ms`），到点 → Stop。宽限内再来 press 视为 X11 自动重复 / 抖动，取消待决 release、继续录音。界面或命令行开始的录音没有按着的键，press → Stop，这一次的 release 不再有作用。
-- release 只结束由这个键的按下开始的录音。界面、手机或命令行开始的录音，这个键松开时不受影响（§39.4）。
-- `toggle`：press 切换 Start / Stop，release 忽略；release 后 50 ms 内的 press 同样视为自动重复而忽略（否则自动重复会把 toggle 翻回去）。
+- 松开若用来结束录音，只结束由这个键的按下开始的录音。界面、手机或命令行开始的录音，这个键松开时不受影响（§39.4）。
+- `toggle`：单键右 Alt（含 Mac 的右 Option）从空闲开始时先等松开或第二键，见 §13.1。其他键 press 切换 Start / Stop，release 忽略；release 后 50 ms 内的 press 同样视为自动重复而忽略（否则自动重复会把 toggle 翻回去）。
 - `hold_or_toggle`：press → Start；release 到点时按住时长 ≥ `hold_threshold_ms` → Stop，否则 **Lock**（继续录音，`Listening.locked = true`，胶囊显示锁标）；锁定期间 release 忽略，下一次 press → Stop。
 - 去抖：与上一次被接受的 press 间隔 < 30 ms 的 press 丢弃（`Ignore`）。**CLI 边沿豁免**去抖与宽限、不改热键的按键状态：CLI press 在任何模式下都是「切换」（运行中 → Stop，空闲 → Start），CLI release = Cancel（`voltip --cancel` 的边沿写法；`--cancel` 本身直接发 `DictationCancel`）。
-- `Processing` 期间的 press 记为 pending，phase 回到 `Idle`（含 `Done/Failed/Cancelled` 停留）后自动 Start；同键再按抵消 pending。`hold` 下若回 Idle 前键已松开则丢弃（无人按住）；`hold_or_toggle` 下键已松开则 Start + Lock（视为点按）；CLI 的 pending 不看键态。
+- `Processing` 期间的 press 记为 pending，phase 回到 `Idle`（含 `Done/Failed/Cancelled` 停留）后自动 Start，右 Alt 仍在等用途时继续等到松开或第二键（§13.1）。同键再按抵消 pending。`hold` 下若回 Idle 前键已松开则丢弃（无人按住）；`hold_or_toggle` 下键已松开则 Start + Lock（视为点按）；CLI 的 pending 不看键态。
 - 与引擎对齐：每个 `Dictation` 状态回灌 `on_phase`，UI 按钮 / 自动停止 / 失败结束的运行使机器回到非激活；Start 被拒调用 `on_start_failed()` 回滚到 Idle，随后的 release 无副作用。
 - 每个用途一台机器，配置相同。听写的键是主键：它的下一次按下结束任何一段录音，不管由哪个键、哪组组合键或哪个按钮开始，条件见 §39.4。
 - `Listening.locked` 由运行时在发出状态时盖上（引擎不知道锁），离开 `Listening` 即清零。
@@ -1320,21 +1320,22 @@ TS 侧已接（2026-09-26）：`schema.ts` `CommandArgs` 有 `hotkey_edge: { pre
 
 ### 13.1 单键触发（2026-09-28）
 
-按住一个键或鼠标键就开始听写，不用组合键。`Settings.solo_key: Option<SoloKey>`（`#[serde(default)]`，缺省为关闭；新安装和更新时给出的按键见 §39.5），与 `Settings.hotkey` 同时有效，边沿同样进激活状态机，所以 `hold` / `toggle` / `hold_or_toggle` 都适用。可选的键（`voltip_platform::solo_key::SoloKey`，wire 为 snake_case）：`right_ctrl`、`right_alt`、`right_shift`、`right_meta`（Win / Command / Super）、`fn`（只有 macOS）、`mouse_middle`、`mouse_back`、`mouse_forward`。只提供右手侧的修饰键：左侧的修饰键在日常快捷键里太常用。
+单用一个键或鼠标键即可听写。`Settings.solo_key: Option<SoloKey>`（`#[serde(default)]`，缺省为关闭；新安装和更新时给出的按键见 §39.5），与 `Settings.hotkey` 同时有效，边沿同样进激活状态机，所以 `hold` / `toggle` / `hold_or_toggle` 都适用。可选的键（`voltip_platform::solo_key::SoloKey`，wire 为 snake_case）：`right_ctrl`、`right_alt`、`right_shift`、`right_meta`（Win / Command / Super）、`fn`（只有 macOS）、`mouse_middle`、`mouse_back`、`mouse_forward`。只提供右手侧的修饰键：左侧的修饰键在日常快捷键里太常用。
 
 - **命令**：`CoreCommand::SetSoloKey(Option<SoloKey>)` / `settings_set_solo_key { key }`（`null` 关闭），持久化后回发 `Settings`；任何键都是合法数据，这台电脑能不能监听由壳层报告。
 - **状态**：`HotkeyStatus.solo_registered`（钩子正在监听的键）、`solo_error`（为什么没有监听）、`solo_loss`（钩子正在恢复的原因，§29.3）、`solo_pressed`；`HotkeyCapabilities.solo_keys` 是这个会话能监听的键（纯 Wayland 为空）。
-- **第二键**（§39.4）：按住触发键时按下设为第二键的键（右 Shift、`/`……），这一段录音改为翻译或交给 AI 助手，壳层发 `HotkeyEdge { joined }`。它不算下面的组合。`solo_key` 不能与任何一个第二键相同；会话认得哪些第二键见 `HotkeyCapabilities.solo_combos`，没有生效的原因见 `HotkeyStatus.combos_error`。只在触发键已经按住时按下才算；先按着第二键、再按触发键不算，它按住时的自动重复只报告一次。各平台：
+- **先选用途**：单键钩子的按下和松开经 `CoreCommand::SoloKeyEdge` 送到核心，独立组合键、界面和 CLI 仍走原来的入口。`toggle` 下，单键右 Alt（含 Mac 的右 Option）若要开始新一段，`ActivationMachine::right_alt` 等待这一次的真实松开或第二键，不设超时，不启动采集或识别，不显示新的悬浮窗。松开才开始听写，按语音翻译或 AI 助手的第二键才开始对应的录音，提前说的话不会录下。按翻译选中文字的第二键直接取选区，全程不开麦。普通组合、取消或钩子丢失会放弃等待。上一段仍在处理时，录音还要等上一段结束。已有录音时按下仍立即请求停止。
+- **第二键**（§39.4）：按住触发键时按下设为第二键的键（右 Shift、`/`……），直接开始对应的用途，或让已有录音改为翻译或交给 AI 助手，壳层发 `HotkeyEdge { joined }`。它不算下面的组合。`solo_key` 不能与任何一个第二键相同；会话认得哪些第二键见 `HotkeyCapabilities.solo_combos`，没有生效的原因见 `HotkeyStatus.combos_error`。只在触发键已经按住时按下才算；先按着第二键、再按触发键不算，它按住时的自动重复只报告一次。各平台：
   - **Windows**：空格、逗号、句号、斜杠从按下到松开都被钩子吞掉，前台应用收不到，Alt + 空格 也不会弹出窗口菜单；触发键先松开时，第二键的松开照样吞掉。Shift、Ctrl 照常传给前台应用，同时再点一次 `VK 0xE8`，松开后不会切换输入法。触发键是鼠标键而设了第二键时，键盘钩子也装上。
   - **macOS**：同样的键的 `keyDown`（含重复）和 `keyUp` 被丢弃，修饰键照常传递。
   - **X11 / XWayland**：原始事件只能观察，按下的空格会同时打进前台应用，所以这里不提供第二键（`solo_combos` 为空），翻译和 AI 助手用各自的组合键。
   - 第二键不看它在当前布局里打出什么字符。macOS 按键位识别：`slash` 是键码 44，美式键盘右 Shift 左边的键，任何布局都是它。Windows 按虚拟键码识别：`slash` 是 `VK_OEM_2`，美式键盘上是同一个键，其他布局由布局决定它在哪里（德语布局是 `#`，法语布局是 `:`）。
 - **组合即取消**：按住触发键时又按下其他的键或鼠标键（右 Ctrl + C、右 Ctrl + 点击），壳层发 `HotkeyEdge { chorded: true }`，不再报告它的松开。`ActivationMachine::chorded` 只取消由这一次按下开始的录音（或丢掉它留下的 pending start）；`toggle` 下按下时已经在停止上一段录音、或录音是 CLI / 界面按钮开始的，都不受影响。触发键是鼠标键时，按住期间打字不算组合。
   录音开始不到 1.5 s（`LoneKeyTimes.shortcut`）就成了组合的，这次按下本来就是别的应用的快捷键：录音丢掉，状态直接回到 `Idle`（`DictationEngine::discard`），不发 `Cancelled`，悬浮窗不提示「已取消」；之前留在屏幕上的结果卡片在录音开始时已经收起，不再恢复。更晚的，或已经用第二键选了翻译、AI 助手的，可能说了话，照常以 `Cancelled` 结束；`live_inject` 已经写入了文字的也是。
-- **用途未定时悬浮窗先不出现**：按下单键后，录音立即开始，但这一刻还不知道它是听写、翻译、AI 助手，还是别的应用的快捷键。核心在状态上标出 `DictationStatus.undecided`，壳层（`overlay.rs` 的 `shown_for`）这时不显示悬浮窗；麦克风照常录音，所以不丢开头的字。以下任何一种情况出现时去掉标记，悬浮窗直接以正确的用途出现：松开了键（听写）、按下了第二键（翻译或 AI 助手；被拒绝时仍是听写）、一直按着满 500 ms（`toggle`）或 300 ms（`hold`、`hold_or_toggle`，那里按着就是在说话）。没有设单键时不等；界面按钮、命令行，以及翻译、AI 助手等自己的组合键开始的录音也不等。听写组合键的边沿与单键分不开，所以设了单键时按组合键同样会等，松开即显示。悬浮窗的页面在标记去掉之前也不画录音，之前的卡片随窗口一起消失，不会先变成录音胶囊；原来就隐藏着的窗口保持页面要好的高度（§39.10），松开键时直接以这个高度出现；这样的录音也不计入「再按一下结束」的提示次数。2026-12-25 一台 Windows 电脑的日志里，五次按右 Alt 有四次在 208–283 ms 后按下了别的键。
+- **用途未定时悬浮窗先不出现**：除了上面「先选用途」的情况，按下单键后，录音立即开始，但这一刻还不知道它是听写、翻译、AI 助手，还是别的应用的快捷键。核心在状态上标出 `DictationStatus.undecided`，壳层（`overlay.rs` 的 `shown_for`）这时不显示悬浮窗；麦克风照常录音，所以不丢开头的字。以下任何一种情况出现时去掉标记，悬浮窗直接以正确的用途出现：松开了键（听写）、按下了第二键（翻译或 AI 助手；被拒绝时仍是听写）、一直按着满 500 ms（`toggle`）或 300 ms（`hold`、`hold_or_toggle`，那里按着就是在说话）。没有设单键时不等；界面按钮、命令行，以及翻译、AI 助手等自己的组合键开始的录音也不等。设了单键时，听写组合键仍沿用原有的显示延迟，松开即显示。悬浮窗的页面在标记去掉之前也不画录音，之前的卡片随窗口一起消失，不会先变成录音胶囊；原来就隐藏着的窗口保持页面要好的高度（§39.10），松开键时直接以这个高度出现；这样的录音也不计入「再按一下结束」的提示次数。2026-12-25 一台 Windows 电脑的日志里，五次按右 Alt 有四次在 208–283 ms 后按下了别的键。
 - **自己发出的按键不算**：Voltip 的粘贴、复制组合键带着自己的标记（`OWN_INPUT`：Windows 的 `dwExtraInfo`，macOS 的 `EVENT_SOURCE_USER_DATA`），钩子只跳过它们，所以粘贴永远不会被当成组合。不用 enigo 的默认标记 100：有的远程桌面软件也用 enigo 发按键。X11 认不出是谁发的，来自 XTEST 设备的输入一律不算。
-- **其他程序发出的按键**：远程桌面、改键工具和屏幕键盘替手指按键，Windows 把它们都标成注入（`LLKHF_INJECTED` / `LLMHF_INJECTED`；用 Amazon DCV 远程操作时，每一次按键、点击和鼠标移动都带这个标记）。这样按下的触发键照常开始录音，按住期间的第二键、组合和松开也照常算。触发键由键盘上的手指按着时，别的程序注入的按键什么都不算：不是第二键，不是组合，也不是松开（`SoloTracker::hears`）；macOS 不区分两者，都算。
-- **漏掉的松开**（Windows，`missed_its_release`）：松开可能被管理员权限的窗口或 UAC 提示收走，钩子以为键还按着，下一次按下就成了自动重复，没有作用。所以触发键再次按下、系统却读到它是抬起的时，算新的一次按下。手指按着而别的程序又按下它时立即这样判断；同一来源再次按下时，距上一次按下不到 1.5 s 的一律是自动重复（系统设置里最长 1 s 开始，之后最多隔 0.5 s）。改键工具在 Voltip 之后收走按键时，系统一直读到抬起，键其实按着，它的自动重复和它发出的其他键都不会让这次按住提前结束。漏掉松开之后按下的是别的键或鼠标键时用同样的判断，先补报松开，再处理这个键：它不是组合，不会取消正在进行的录音。触发键是鼠标键时不判断：按住的鼠标键不会自动重复，分不清是漏掉了松开，还是别的程序收走了它。
+- **其他程序发出的按键**：远程桌面、改键工具和屏幕键盘替手指按键，Windows 把它们都标成注入（`LLKHF_INJECTED` / `LLMHF_INJECTED`；用 Amazon DCV 远程操作时，每一次按键、点击和鼠标移动都带这个标记）。这样按下的触发键遵循同样的启动时机，按住期间的第二键、组合和松开也照常算。触发键由键盘上的手指按着时，别的程序注入的按键什么都不算：不是第二键，不是组合，也不是松开（`SoloTracker::hears`）；macOS 不区分两者，都算。
+- **漏掉的松开**（Windows，`missed_its_release`）：松开可能被管理员权限的窗口或 UAC 提示收走，钩子以为键还按着，下一次按下就成了自动重复，没有作用。所以触发键再次按下、系统却读到它是抬起的时，算新的一次按下。手指按着而别的程序又按下它时立即这样判断；同一来源再次按下时，距上一次按下不到 1.5 s 的一律是自动重复（系统设置里最长 1 s 开始，之后最多隔 0.5 s）。改键工具在 Voltip 之后收走按键时，系统一直读到抬起，键其实按着，它的自动重复和它发出的其他键都不会让这次按住提前结束。漏掉松开之后按下的是别的键或鼠标键时用同样的判断，先补报推断的松开（`MissedRelease`），再处理这个键。它不是组合，不会取消正在进行的录音，也不会触发右 Alt 的松开启动。触发键是鼠标键时不判断：按住的鼠标键不会自动重复，分不清是漏掉了松开，还是别的程序收走了它。
 - **取消键**：`hold` 下按着右侧修饰键时 Esc 带着这个修饰键，`cancel_shortcuts` 因此也注册「修饰键 + Escape」（右 Shift → `Shift+Escape`）；按 Esc 本身也是组合，同样会取消。这时 Esc 会送达两次：先是钩子报告的组合，再是「修饰键 + Escape」的取消。录音开始不到 1.5 s 时，前一次已经丢掉录音，后一次什么都不做，不报「当前没有进行中的听写」；更晚时前一次以 `Cancelled` 结束，后一次收起「已取消」的提示。
   第二键是 Shift 或 Ctrl 时，再注册一组「触发键 + 第二键 + Escape」。
 - **AltGr**：键盘布局用右 Alt 输入字符时（`HotkeyCapabilities.altgr`），右 Alt 不适合作触发键，推荐按键改用右 Ctrl（§39.5）。Windows 查前台窗口正在用的布局和系统里安装的每一种布局，看有没有要 Ctrl + Alt 才能打出的字符（`VkKeyScanExW`），任何一种有就算；X11 看键码 108 是不是 `ISO_Level3_Shift`，macOS 总是否。每次启动读一次，添加或更换键盘布局后重启 Voltip 才更新。Windows 在 AltGr 前面补的那个左 Ctrl 不算组合。
@@ -3390,6 +3391,8 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 ### 29.4 漏掉的松开（`apps/desktop/src-tauri/src/held.rs`）
 
+Windows 的钩子在下一个按键或鼠标事件到达时推断上次主键已经松开，报告 `MissedRelease`。这条边沿可以结束已经启动的按住式录音，但不会把尚在等用途的右 Alt 当作一次听写。钩子丢失或被替换也清除等待，避免用户后续一次无关操作启动麦克风。
+
 按住式录音靠松开边沿结束，这个边沿可能丢：按住时电脑刚好睡眠或锁屏、UAC 提示或管理员权限的窗口在前台、窗口系统把松开留给了别的程序。Windows 的钩子在按住期间被摘掉时，松开由 Raw Input 补上（§29.1）。
 
 - 壳记下转发过的每个按下（全局快捷键的按下、单键钩子的按下边沿），归到它开始的那次录音：按下后 2 s（`START_GRACE_MS`）内开始的第一个同用途录音（`DictationStatus.session`）。核心开始录音前读到的状态还是空闲，所以按下要等它；这次录音结束、换成了另一次录音、2 s 内没有开始录音，或转发了松开，就忘掉这个按下（`regression_a_press_read_before_its_take_started_still_ends_that_take`：满载 200 次里有 1 次，按下在核心开始录音前被一次读数清掉，漏掉的松开没有补上）。
@@ -4465,12 +4468,12 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 ### 39.4 第二键、独立快捷键与切换用途
 
-**第二键**：按住主键（§13.1 的单键）时再按一下第二键，这一段录音就变成翻译或交给 AI 助手。
+**第二键**：按住主键（§13.1 的单键）时再按一下第二键，可以翻译或使用 AI 助手。
 
 - `Settings.translate_combo`、`Settings.ask_combo`、`Settings.translate_selection_combo`（翻译选中文字，§39.11）：`Option<SoloCombo>`，`SoloCombo`（`voltip_platform::solo_key`）为 `space`、`left_shift`、`right_shift`、`right_ctrl`、`comma`、`period`、`slash`。没有时不写出。
 - 壳层发 `HotkeyEdge { purpose: 主键的用途, joined: 目标用途 }`，此时不看 `pressed`；主键照旧报告自己的松开。同一次按住里再按另一个第二键，再切换一次。
 - 第二键不算 §13.1 的「组合即取消」。按过第二键之后又按下别的键，仍然是组合，照旧取消。
-- `ActivationMachine::joined` 只切换由这一次按下开始的录音。按下时上一段还在处理，则把等待中的开始改成新用途；这次按下是用来停止上一段的，不受影响。
+- `ActivationMachine::joined` 在 §13.1 的右 Alt 等待期间返回 `Joined::Start`，直接开始选定的用途。缺少 AI 服务时提示原因，不启动听写。已经在录音时只切换由这一次按下开始的录音。按下时上一段还在处理，则把等待中的开始改成新用途；这次按下是用来停止上一段的，不受影响。
 - 能否看到第二键由会话决定：`HotkeyCapabilities.solo_combos` 是这个会话认得的第二键，为空表示不支持。
 
 **独立快捷键**：`Settings.translate_hotkey`、`Settings.ask_hotkey`、`Settings.translate_selection_hotkey`，默认没有。八个组合键（听写、语音编辑、复制上一条结果、从选中文字学习、家居、翻译、AI 助手、翻译选中文字）两两不同（`voltip_core::mode_keys::Chord`）。
@@ -4491,7 +4494,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 按新用途重新匹配场景。设备打开之后再切换时，识别方式改为整段；切回听写也保持整段，不会从中途开始边说边输入。
 - 切换到 AI 助手时读取选中的文字；切走时丢掉它，晚到的复制结果也不用。第二键把录音或等待中的开始变成 AI 助手时，主键和第二键都还按着，复制前先松开它们的修饰键（§19.2）。
 - 有这些情况时不能切换，录音照旧（`SwitchRefusal`，括号里是 wire 名）：没有在录音（`not_listening`）、语音编辑和家居指令（`other_kind`）、来自手机的听写（`phone`）、录音超过 2 分钟（`long`，长录音开始写入磁盘，§22.3）、边说边输入已经写入了文字（`typed`）、没有 AI 服务（`translate_unavailable`、`ask_unavailable`）。
-- 被拒绝时，已经录下的声音不丢，这一段仍是原来的用途；等待中的开始也仍是听写。第二键和 `take_switch_kind` 说明原因的方式相同：发一次 `error { message, switch_refused }`，`switch_refused` 是上面的代码，`message` 是写进日志的中文。界面按代码用三种语言显示：主窗口是一条提示（`errorEventText`），悬浮窗是录音那一行上方的一行短提示（`switchRefusedText`，5 秒后消失），所以主窗口隐藏时也看得到。悬浮窗的提示只属于被拒绝的那一段：那一段停止录音后就没有了，不会出现在下一段上；等待中的开始被拒绝时，提示在它开始录音后显示，它没有开始就不显示。连续按多次时，主窗口只保留最新的一条，悬浮窗从最后一次起重新计 5 秒。
+- 被拒绝时，已经录下的声音不丢，这一段仍是原来的用途；等待中的听写也仍是听写。但 §13.1 中右 Alt 还在等待首次选择用途时，选定的用途被拒绝就放弃这次开始，不能自行退回听写。第二键和 `take_switch_kind` 说明原因的方式相同：发一次 `error { message, switch_refused }`，`switch_refused` 是上面的代码，`message` 是写进日志的中文。界面按代码用三种语言显示：主窗口是一条提示（`errorEventText`），悬浮窗是录音那一行上方的一行短提示（`switchRefusedText`，5 秒后消失），所以主窗口隐藏时也看得到。悬浮窗的提示只属于被拒绝的那一段：那一段停止录音后就没有了，不会出现在下一段上；等待中的开始被拒绝时，提示在它开始录音后显示，它没有开始就不显示。连续按多次时，主窗口只保留最新的一条，悬浮窗从最后一次起重新计 5 秒。
 - 不是由这一次按下开始的录音不受第二键影响；它继续录音而又不能切换时（`hold` 下按住主键，正在录的是手机发来的听写），同样说明原因。
 - 用翻译或 AI 助手自己的快捷键开始时还没有录音，不打开麦克风，直接以 `translate_unavailable` 或 `ask_unavailable` 结束（§39.2、§39.3）。
 
@@ -4633,7 +4636,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 松开的那一刻才有结果，所以按着右 Alt 去够第二键的过程中不会先报告一个「右 Alt」。
 - 关闭录制器时（`active: false`）卸下录制的钩子，按设置重新注册；主键还按着也不会开始录音（§13.1）。
 - 第二键只有钩子听得到，页面只听到主键，所以页面以 `captured` 为准（`useChordRecorder`）：
-  - `solo_combo` 一到就采用。主键就是 `settings.solo_key`，录的又是翻译、AI 助手或翻译选中文字的快捷键时，设为这项功能的第二键并提示「已设为第二键」，原有的快捷键不变；第二键已被另一项功能占用时由核心拒绝。其他快捷键没有第二键，记为对应的组合键（右 Alt 加句号是 `Alt+Period`）；组不成组合键的（两个修饰键、鼠标键或 Fn）照常拒绝。
+  - `solo_combo` 一到就采用。主键就是 `settings.solo_key`，录的又是翻译、AI 助手或翻译选中文字的快捷键时，收到设置写回后提示「已设为第二键」，录制框显示主键、第二键及生效状态，保留并列显示已有的独立快捷键，清除按钮只移除独立快捷键；第二键已被另一项功能占用时由核心拒绝。其他快捷键没有第二键，记为对应的组合键（右 Alt 加句号是 `Alt+Period`）；组不成组合键的（两个修饰键、鼠标键或 Fn）照常拒绝。
   - 页面只听到修饰键就松开时，若 `capture_hook` 为真，先等钩子的结果，最多 0.5 秒（`HOOK_ANSWER_MS`）：钩子听到组合键就用它（页面收到的按键可能没有 `code`），听到单键或一直没有结果才提示「只按了修饰键」。页面自己录下的完整组合键不等。
 - 页面忽略没有 `code` 的按键事件：Windows 上屏蔽键 `VK 0xE8` 会传到页面，它的 `code` 是空的。
 
@@ -4675,7 +4678,8 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 **按键**（§39.4、§39.5）：第二键 `Settings.translate_selection_combo`、独立快捷键 `Settings.translate_selection_hotkey`，或命令行 `voltip --translate-selection`。
 
-- 主键按下时录音已经开始，按下第二键时这段录音还没有内容：开始不到 1.5 秒的听写按误触的快捷键丢弃（`drop_shortcut`，不提示「已取消」），改为翻译选中的文字。判断的时间与 §13.1 的「组合即取消」相同（`lone_key_times.shortcut`）。
+- 默认点按模式下，单键右 Alt 或右 Option 等待第二键期间没有录音，翻译选中文字不受 1.5 秒限制（§13.1）。
+- 其他主键或按住类模式下，主键按下时录音已经开始。开始不到 1.5 秒的听写按误触的快捷键丢弃（`drop_shortcut`，不提示「已取消」），改为翻译选中的文字。判断的时间与 §13.1 的「组合即取消」相同（`lone_key_times.shortcut`）。
 - 超过这个时间的听写里可能已经有话，第二键不起作用，录音继续。已经变成翻译或 AI 助手的录音也不受影响。
 - 主键的这一次按下到此用完（`ActivationMachine::spend`），之后松开它不再结束什么。上一段还在处理时，等待中的开始改成翻译选中的文字。
 - 没有识别这一步，译文可能在手指离开按键之前就准备好；替换原文时等按键松开再粘贴，规则与结束录音的键相同（§14.3）。
@@ -4707,7 +4711,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 选中了别的文字时翻译新的这一段。
 - 卡片上的「替换原文」走 `ask_insert`（§39.3），只写进选中文字时所在的应用。
 
-**悬浮窗**：与 AI 助手的回答用同一种卡片，用翻译的颜色，关闭前一直显示；悬浮窗位置设为「关闭」时也显示。上面一行是原文和译成的语言，下面是译文，按原样显示，不当作 Markdown 排版。处理期间写「正在翻译…」。卡片写明再按哪几个键替换原文，截断的译文没有这一句和「替换原文」按钮。
+**悬浮窗**：与 AI 助手的回答用同一种卡片，用翻译的颜色。未操作时留在屏幕上，悬浮窗位置设为「关闭」时也显示。主动复制成功后显示「已复制」600 ms，再用这张卡片的会话号发 `dictation_dismiss`，连同胶囊一起收起。复制失败保留卡片，旧卡片的回执不会关掉新卡片。上面一行是原文和译成的语言，下面是译文，按原样显示，不当作 Markdown 排版。处理期间写「正在翻译…」。卡片写明再按哪几个键替换原文，截断的译文没有这一句和「替换原文」按钮。
 
 **历史**：显示译文时记一条：`kind: translate_selection`、`raw_text` 是原文、`text` 是译文、`outcome: answered`、`output_language` 是实际译成的语言。没有录音和识别，所以时长为 0、`asr_model` 为空、没有 `asr_provider`，电脑和手机都不显示这几项。替换原文不再记一条，失败时没有记录。「翻译」的筛选同时列出说话翻译和翻译选中文字。不计入统计，不用于词典学习，不能重新识别或重新润色。原文和译文都不写进日志，日志只有字数和结果。
 

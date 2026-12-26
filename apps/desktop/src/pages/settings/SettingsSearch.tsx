@@ -56,10 +56,12 @@ export function useSettingsSearch(): SettingsSearch {
  *  one; Esc is the panel's (it clears the search first, then closes). */
 export function SettingsSearchField({
   search,
+  disabled,
   onOpen,
   onLeave,
 }: {
   search: SettingsSearch;
+  disabled?: boolean;
   onOpen: (hit: SettingHit) => void;
   /** ↓ with nothing typed: to the groups below. */
   onLeave: () => void;
@@ -84,6 +86,7 @@ export function SettingsSearchField({
   return (
     <Input
       id={FIELD_ID}
+      disabled={disabled}
       size="sm"
       icon="search"
       role="combobox"

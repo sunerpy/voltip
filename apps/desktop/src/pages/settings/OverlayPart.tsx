@@ -40,7 +40,8 @@ import {
   waveAccent,
   waveColorOf,
 } from "@voltip/ui";
-import { type CSSProperties, type FormEvent, useState } from "react";
+import { type CSSProperties, type FormEvent, useCallback, useState } from "react";
+import { flushSync } from "react-dom";
 import { useAppearance } from "../../app/appearance";
 import { useRouter } from "../../app/router";
 import { OverlayPreview, type PreviewKind } from "../../features/overlay/OverlayPreview";
@@ -92,12 +93,14 @@ function LayoutPicture({ layout }: { layout: OverlayLayout }) {
 
 /** A waveform on the pill's own ground, moving while it is looked at. */
 function WavePicture({
+  ready,
   wave,
   look,
   mode,
   theme,
   history,
 }: {
+  ready: boolean;
   wave: OverlayWave;
   look: OverlayStyle;
   mode: WaveMode;
@@ -109,16 +112,18 @@ function WavePicture({
     <span aria-hidden data-theme={theme} className="flex w-full">
       <span
         className={`flex h-[64px] w-full items-center justify-center bg-float ${look.surface === "ink" ? "pill-ink-tokens" : ""}`}>
-        <LevelWave
-          wave={wave}
-          mode={mode}
-          color={waveColorOf(look.color)}
-          theme={theme}
-          width={92}
-          height={30}
-          label={null}
-          {...(history === undefined ? STILL : { history })}
-        />
+        {ready && (
+          <LevelWave
+            wave={wave}
+            mode={mode}
+            color={waveColorOf(look.color)}
+            theme={theme}
+            width={92}
+            height={30}
+            label={null}
+            {...(history === undefined ? STILL : { history })}
+          />
+        )}
       </span>
     </span>
   );
@@ -280,6 +285,46 @@ function ColorSwatches({
   );
 }
 
+/** The pictures reserve their full space and the radios always work. Draw once the preview
+ *  approaches the scroll area, or right away when tabbing or jumping to a setting. Keep the
+ *  pictures on the way back and stop feeding the example while it is out of sight. */
+function usePreviews() {
+  const [phase, setPhase] = useState<"cold" | "playing" | "paused">(
+    typeof IntersectionObserver === "undefined" ? "playing" : "cold",
+  );
+  const box = useCallback((target: HTMLDivElement | null) => {
+    if (target === null || typeof IntersectionObserver === "undefined") return undefined;
+    const root = target.closest('[role="tabpanel"]');
+    // The observer runs after paint. A tall viewport or jumping by a whole screen can
+    // bypass its lead-in. Stop checking on scroll as soon as the pictures are prepared.
+    const visible = () => {
+      const { top, bottom } = target.getBoundingClientRect();
+      return bottom > 0 && top < window.innerHeight;
+    };
+    const jump = () => {
+      if (!visible()) return;
+      root?.removeEventListener("scroll", jump);
+      flushSync(() => setPhase("playing"));
+    };
+    if (visible()) setPhase("playing");
+    else root?.addEventListener("scroll", jump, { passive: true });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const near = entries.at(-1)?.isIntersecting;
+        if (near) root?.removeEventListener("scroll", jump);
+        setPhase((current) => (near ? "playing" : current === "cold" ? "cold" : "paused"));
+      },
+      { root, rootMargin: "240px 0px" },
+    );
+    observer.observe(target);
+    return () => {
+      root?.removeEventListener("scroll", jump);
+      observer.disconnect();
+    };
+  }, []);
+  return { box, phase, show: () => setPhase("playing") };
+}
+
 /** 悬浮窗: what the pill looks like, over a preview that is the pill itself, and where it shows, or
  *  that it does not. The placement is a core setting: the desktop shell places (or hides) the
  *  window. Choosing one also clears the place the pill was dragged to (docs/dictation.md §38). */
@@ -293,7 +338,8 @@ export function OverlayPart() {
   const { resolvedTheme } = useAppearance();
   const movable = useOverlayMovable(backend);
   const still = useReducedMotion();
-  const voice = useExampleLevels(true);
+  const previews = usePreviews();
+  const voice = useExampleLevels(previews.phase === "playing");
   const [kind, setKind] = useState<PreviewKind>("dictation");
   const dragged = settings.overlay !== "off" && settings.overlay_position !== undefined;
   const style = settings.overlay_style ?? defaultOverlayStyle();
@@ -312,68 +358,73 @@ export function OverlayPart() {
   const color = rows.find((row) => row.field === "color");
   return (
     <SettingsPart id="overlay" title={t("settings.part.overlay")}>
-      <OverlayPreview
-        look={style}
-        theme={theme}
-        placement={settings.overlay}
-        kind={kind}
-        onKind={setKind}
-        history={voice}
-      />
-      <SettingsSection title={t("settings.appearance.overlayStyle.layout")} anchor="overlay_layout">
-        <PreviewTiles<OverlayLayout>
-          label={t("settings.appearance.overlayStyle.layout")}
-          min={170}
-          value={style.layout}
-          onChange={(layout) => {
-            setStyle("layout", layout);
-          }}
-          options={(["split", "panel", "minimal"] as const).map((value) => ({
-            value,
-            name: t(`settings.appearance.overlayStyle.layouts.${value}`),
-            description: t(`settings.appearance.overlayStyle.layoutHelp.${value}`),
-            caption:
-              value === defaultOverlayStyle().layout
-                ? t("settings.appearance.defaultCaption")
-                : undefined,
-          }))}
-          preview={(layout) => <LayoutPicture layout={layout} />}
+      <div ref={previews.box} onFocusCapture={previews.show} className="flex flex-col gap-4">
+        <OverlayPreview
+          look={style}
+          theme={theme}
+          placement={settings.overlay}
+          kind={kind}
+          onKind={setKind}
+          history={voice}
         />
-      </SettingsSection>
-      <SettingsSection
-        title={t("settings.appearance.overlayStyle.wave")}
-        description={t("settings.appearance.overlayStyle.waveHelp")}
-        anchor="overlay_wave">
-        <PreviewTiles<OverlayWave>
-          label={t("settings.appearance.overlayStyle.wave")}
-          // Seven to a group: one row of them, or four and three.
-          columns="grid-cols-4 @min-[56rem]:grid-cols-7"
-          value={style.wave}
-          onChange={(wave) => {
-            setStyle("wave", wave);
-          }}
-          options={OVERLAY_WAVES.map((value) => ({
-            value,
-            name: t(`settings.appearance.overlayStyle.waves.${value}`),
-            caption:
-              value === defaultOverlayStyle().wave
-                ? t("settings.appearance.defaultCaption")
-                : undefined,
-            group: t(
-              `settings.appearance.overlayStyle.waveGroups.${OVERLAY_FIXED_WAVES.includes(value) ? "own" : "color"}`,
-            ),
-          }))}
-          preview={(wave, playing) => (
-            <WavePicture
-              wave={wave}
-              look={style}
-              mode={mode}
-              theme={theme}
-              history={playing && !still ? voice : undefined}
-            />
-          )}
-        />
-      </SettingsSection>
+        <SettingsSection
+          title={t("settings.appearance.overlayStyle.layout")}
+          anchor="overlay_layout">
+          <PreviewTiles<OverlayLayout>
+            label={t("settings.appearance.overlayStyle.layout")}
+            min={170}
+            value={style.layout}
+            onChange={(layout) => {
+              setStyle("layout", layout);
+            }}
+            options={(["split", "panel", "minimal"] as const).map((value) => ({
+              value,
+              name: t(`settings.appearance.overlayStyle.layouts.${value}`),
+              description: t(`settings.appearance.overlayStyle.layoutHelp.${value}`),
+              caption:
+                value === defaultOverlayStyle().layout
+                  ? t("settings.appearance.defaultCaption")
+                  : undefined,
+            }))}
+            preview={(layout) => <LayoutPicture layout={layout} />}
+          />
+        </SettingsSection>
+        <SettingsSection
+          title={t("settings.appearance.overlayStyle.wave")}
+          description={t("settings.appearance.overlayStyle.waveHelp")}
+          anchor="overlay_wave">
+          <PreviewTiles<OverlayWave>
+            label={t("settings.appearance.overlayStyle.wave")}
+            // Seven to a group: one row of them, or four and three.
+            columns="grid-cols-4 @min-[56rem]:grid-cols-7"
+            value={style.wave}
+            onChange={(wave) => {
+              setStyle("wave", wave);
+            }}
+            options={OVERLAY_WAVES.map((value) => ({
+              value,
+              name: t(`settings.appearance.overlayStyle.waves.${value}`),
+              caption:
+                value === defaultOverlayStyle().wave
+                  ? t("settings.appearance.defaultCaption")
+                  : undefined,
+              group: t(
+                `settings.appearance.overlayStyle.waveGroups.${OVERLAY_FIXED_WAVES.includes(value) ? "own" : "color"}`,
+              ),
+            }))}
+            preview={(wave, playing) => (
+              <WavePicture
+                ready={previews.phase !== "cold"}
+                wave={wave}
+                look={style}
+                mode={mode}
+                theme={theme}
+                history={playing && !still ? voice : undefined}
+              />
+            )}
+          />
+        </SettingsSection>
+      </div>
       {color !== undefined && (
         <SettingsSection
           title={t(color.label)}

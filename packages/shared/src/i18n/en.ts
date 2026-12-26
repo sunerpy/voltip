@@ -729,6 +729,8 @@ export const en: Messages = {
     },
   },
   activation: {
+    waitForSecond:
+      "Release {key} to start dictation or press a second key to choose an action. Translating a selection keeps the microphone off.",
     name: {
       hold: "Hold to talk",
       toggle: "Press to start, again to stop",
@@ -3835,7 +3837,7 @@ export const en: Messages = {
         "Enter Home Assistant's address and token in Settings › Connections › Smart home first",
       modes: {
         title: "Translation and assistant",
-        lede: "While you hold the single-key trigger, press a second key to turn the recording into a translation or hand it to the assistant. Each can also have a shortcut of its own.",
+        lede: "Hold the single-key trigger and press a second key to translate or ask the assistant. Each action can also have its own shortcut.",
         ledeSelected:
           "With text selected, the assistant can change it as you ask or answer a question about it.",
         needsAi:
@@ -3849,6 +3851,10 @@ export const en: Messages = {
         comboOff: "Off",
         comboUnsupported: "This session does not support a second key; use a shortcut instead",
         comboNeedsSolo: "Choose a single-key trigger first",
+        second: "Second key",
+        independent: "Shortcut",
+        comboHelp: "Change the second key above or record a separate shortcut.",
+        bothHelp: "Both are set. Clear removes only the separate shortcut.",
         recordedSecondKey: "Set as the second key: {key} + {second}",
         combo: {
           space: "Space",

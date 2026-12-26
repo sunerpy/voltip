@@ -2812,6 +2812,54 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--mic-pulse) 18%, transparent);
 }
+/* The resting home microphone. Its light reaches 1.32 × 1.055 of the button at most,
+   clear of the caption. Only the light breathes. The face and the hit area stay still. */
+@utility mic-breath {
+  inset: -16%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    transparent 48%,
+    color-mix(in srgb, var(--mic-pulse) 21%, transparent) 53%,
+    color-mix(in srgb, var(--mic-pulse) 9%, transparent) 61%,
+    transparent 71%
+  );
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 6.82%;
+    border: 1px solid color-mix(in srgb, var(--mic-pulse) 30%, transparent);
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--mic-pulse) 7%, transparent);
+  }
+}
+@utility mic-soft-ball {
+  border-radius: 50%;
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--surface) 96%, white),
+    color-mix(in srgb, var(--surface) 89%, var(--mic-pulse))
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--mic-pulse) 23%, transparent),
+    inset 0 calc(var(--mic) * 0.02) calc(var(--mic) * 0.04) rgb(255 255 255 / 28%),
+    0 calc(var(--mic) * 0.05) calc(var(--mic) * 0.13) calc(var(--mic) * -0.055)
+      color-mix(in srgb, var(--mic-pulse) 34%, transparent);
+}
+@utility mic-soft-glyph {
+  color: var(--accent-text);
+  [data-accent="default"] & {
+    color: var(--fn-talk-text);
+  }
+}
+@utility mic-wash {
+  border-radius: 50%;
+  background: var(--mic-hue);
+}
+@utility mic-wave {
+  border-radius: 50%;
+  border: 1.35px solid var(--mic-hue);
+}
 @utility mic-ring {
   border-radius: 50%;
   border: 1.5px solid var(--mic-hue);
@@ -2903,6 +2951,20 @@
    Only what the compositor draws by itself, for it goes on as long as the window is seen. */
 :root[data-unseen] :is(.mic-halo, .mic-ripple) {
   animation-play-state: paused;
+}
+:root[data-unseen] .mic-breath {
+  animation-play-state: paused;
+}
+@keyframes vt-breathe {
+  0%,
+  100% {
+    transform: scale(0.98);
+    opacity: 0.59;
+  }
+  53% {
+    transform: scale(1.055);
+    opacity: 1;
+  }
 }
 @keyframes vt-ripple {
   0% {

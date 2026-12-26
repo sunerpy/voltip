@@ -194,6 +194,97 @@ describe("Settings · 悬浮窗", () => {
     });
   });
 
+  // 2026-12-26: on opening 通用与外观, all 14 waveforms were drawn over a screen away
+  // and the example clock went on ticking at 30 Hz even after scrolling away.
+  it("regression: prepare the waveforms just ahead of scrolling and stop the voice when away", async () => {
+    const set = vi.spyOn(window, "setInterval");
+    const clear = vi.spyOn(window, "clearInterval");
+    let notice: ((near: boolean) => void) | undefined;
+    const stop = vi.fn();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(
+          report: (entries: { isIntersecting: boolean }[]) => void,
+          readonly options?: IntersectionObserverInit,
+        ) {
+          if (options?.root) notice = (near) => report([{ isIntersecting: near }]);
+        }
+        observe = () => undefined;
+        disconnect = () => {
+          if (this.options?.root) stop();
+        };
+      },
+    );
+    try {
+      const { unmount } = open();
+      const waves = await group("波形");
+      const pictures = () => within(waves).queryAllByTestId("level-wave");
+      const timer = () => set.mock.calls.findIndex(([, ms]) => ms === 1000 / 30);
+      expect(pictures()).toHaveLength(0);
+      expect(timer()).toBe(-1);
+      act(() => notice?.(true));
+      expect(pictures()).toHaveLength(OVERLAY_WAVES.length);
+      expect(timer()).toBeGreaterThanOrEqual(0);
+      act(() => notice?.(false));
+      expect(clear).toHaveBeenCalledWith(set.mock.results[timer()]?.value);
+      expect(pictures()).toHaveLength(OVERLAY_WAVES.length);
+      unmount();
+      expect(stop).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // Frame samples on a tall display and after a jump with the scroll bar showed the tile
+  // boxes one frame before their pictures, while IntersectionObserver was still waiting.
+  it.each(["tall", "jump"])("regression: ready at the first visible frame (%s)", async (mode) => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+    try {
+      const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+      const visible = new DOMRect(0, 100, 750, 900);
+      rect.mockReturnValue(mode === "tall" ? visible : new DOMRect(0, 2000, 750, 900));
+      open();
+      const waves = await group("波形");
+      expect(within(waves).queryAllByTestId("level-wave")).toHaveLength(
+        mode === "tall" ? OVERLAY_WAVES.length : 0,
+      );
+      if (mode === "jump") {
+        rect.mockReturnValue(visible);
+        fireEvent.scroll(screen.getByTestId("settings-content"));
+      }
+      expect(within(waves).queryAllByTestId("level-wave")).toHaveLength(OVERLAY_WAVES.length);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("a keyboard jump paints all the tiles even before the observer reports scrolling", async () => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+    try {
+      renderApp({ path: "/settings-window/general?focus=overlay_wave" });
+      const waves = await group("波形");
+      expect(within(waves).getAllByTestId("level-wave")).toHaveLength(OVERLAY_WAVES.length);
+      expect(waves).toContainElement(document.activeElement as HTMLElement);
+      await userEvent.setup().keyboard("{ArrowRight}");
+      expect(within(waves).getByRole("radio", { checked: true })).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("only the chosen waveform and the one pointed at move", async () => {
     const drawn = new Map<Element, number>();
     const nothing = () => undefined;

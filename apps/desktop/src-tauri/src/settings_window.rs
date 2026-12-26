@@ -17,7 +17,7 @@
 //! shell drops the level meters its page started and ends a chord recording it started
 //! (`window_gone` in lib.rs).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tauri::{AppHandle, Emitter as _, Manager as _, PhysicalSize, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -161,6 +161,8 @@ pub struct SettingsWindowSlot {
 
 #[derive(Default)]
 struct PageState {
+    /// First open of this window, before creating its WebView. Take it only on its first ready.
+    requested: Option<Instant>,
     /// The window's page has painted its state (`settings_window_ready`).
     ready: bool,
     /// The group asked for while the page had not painted: handed to it when it has.
@@ -189,6 +191,7 @@ pub enum Opened<W> {
 /// page has not painted yet is not shown early; its page is handed the group when it has
 /// ([`ready_with`]).
 pub fn open_with<H: Host>(host: &H, slot: &SettingsWindowSlot, section: &str, title: &str) -> Result<Opened<H::Window>, String> {
+    let requested = Instant::now();
     let _opening = slot.opening.lock();
     if let Some(window) = host.find() {
         let (painted, shown) = {
@@ -211,26 +214,39 @@ pub fn open_with<H: Host>(host: &H, slot: &SettingsWindowSlot, section: &str, ti
     }
     let made = {
         let mut state = slot.state.lock();
+        state.requested = Some(requested);
         state.ready = false;
         state.pending = None;
         state.shown = false;
         state.made += 1;
         state.made
     };
+    let build = Instant::now();
     let window = host.make(section, title)?;
+    tracing::info!(window = made, build_ms = build.elapsed().as_millis(), "settings window opened");
     Ok(Opened::Made { window, made })
 }
 
 /// The settings page has painted its state: its window shows. The group asked for while it had not
 /// painted, for the page to show.
 pub fn ready_with<H: Host>(host: &H, slot: &SettingsWindowSlot) -> Option<String> {
-    let pending = {
+    let ready = Instant::now();
+    let (pending, requested, made, fallback) = {
         let mut state = slot.state.lock();
         state.ready = true;
-        state.pending.take()
+        (state.pending.take(), state.requested.take(), state.made, state.shown)
     };
     if let Some(window) = host.find() {
         host.reveal(&window);
+        if let Some(start) = requested {
+            tracing::info!(
+                window = made,
+                ready_ms = ready.duration_since(start).as_millis(),
+                reveal_ms = ready.elapsed().as_millis(),
+                fallback,
+                "settings window ready"
+            );
+        }
     }
     pending
 }
@@ -256,6 +272,7 @@ pub fn fallback_with<H: Host>(host: &H, slot: &SettingsWindowSlot, window: &H::W
 /// The settings window is gone: nothing waits for its page any more.
 pub fn closed(slot: &SettingsWindowSlot) {
     let mut state = slot.state.lock();
+    state.requested = None;
     state.ready = false;
     state.pending = None;
     state.shown = false;
@@ -335,7 +352,6 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, section: &str, title: &str, owned: b
     };
     let host = AppHost { app, owned };
     if let Opened::Made { window, made } = open_with(&host, &slot, section, title)? {
-        tracing::info!(section, "settings window opened");
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(SHOW_AFTER).await;
@@ -537,6 +553,25 @@ mod tests {
         fn visible(&self, window: &u32) -> bool {
             self.revealed.lock().contains(window)
         }
+    }
+
+    /// 2026-12-26, Windows: 311–458 ms between opening the settings and the interface check.
+    /// That interval missed both WebView creation and the wait until the page was ready.
+    #[test]
+    fn regression_settings_timing_belongs_to_the_first_open_until_ready_or_close() {
+        let host = FakeHost::new(Duration::ZERO);
+        let slot = SettingsWindowSlot::default();
+        open_with(&host, &slot, "general", "t").unwrap();
+        let first = slot.state.lock().requested.expect("first request");
+        open_with(&host, &slot, "speak", "t").unwrap();
+        assert_eq!(slot.state.lock().requested, Some(first));
+        assert_eq!(ready_with(&host, &slot).as_deref(), Some("speak"));
+        assert!(slot.state.lock().requested.is_none());
+        host.close(&slot);
+        open_with(&host, &slot, "general", "t").unwrap();
+        assert!(slot.state.lock().requested.is_some());
+        host.close(&slot);
+        assert!(slot.state.lock().requested.is_none());
     }
 
     /// Review of 2026-12-03: a double click on 设置 (or Ctrl+, held down) opened twice while

@@ -792,6 +792,7 @@ export const zhCN = {
   /** Activation (docs/dictation.md §13): name, description, the home chip, the footer shortcut and
    *  the one-sentence hint with the hotkey. */
   activation: {
+    waitForSecond: "松开 {key} 才开始听写。按第二键直接使用对应功能，翻译选中文字不开麦。",
     name: {
       hold: "按住说话",
       toggle: "按一下开始，再按一下结束",
@@ -3881,7 +3882,7 @@ export const zhCN = {
        *  edit, and the languages translated into. */
       modes: {
         title: "翻译与 AI 助手",
-        lede: "按住单键时再按第二键，录音改为翻译或交给 AI 助手；也可以各设快捷键。",
+        lede: "按住单键再按第二键，可翻译或使用 AI 助手，也可以各设快捷键。",
         /** After `lede`: what the assistant can do with selected text. */
         ledeSelected: "选中文字后使用 AI 助手，可以要求修改，也可以就这段文字提问。",
         needsAi:
@@ -3893,6 +3894,10 @@ export const zhCN = {
         comboOff: "关闭",
         comboUnsupported: "当前会话不支持第二键，请使用快捷键",
         comboNeedsSolo: "需要先选择单键触发的按键",
+        second: "第二键",
+        independent: "独立快捷键",
+        comboHelp: "可在上方更换第二键，也可录制独立快捷键。",
+        bothHelp: "两种按法都已设置，清除只移除独立快捷键。",
         recordedSecondKey: "已设为第二键：{key} + {second}",
         combo: {
           space: "空格",

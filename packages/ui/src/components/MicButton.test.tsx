@@ -186,6 +186,31 @@ describe("MicButton", () => {
     }
   });
 
+  it("the home light fades in place on a quiet desktop and the live ripples stay within the card", () => {
+    withSystemMotion((change) => {
+      const { rerender, unmount } = render(<MicButton pulse="soft" state="idle" />);
+      const halo = () => document.querySelector(".mic-breath");
+      expect(halo()).toHaveAttribute("data-fades");
+      expect(halo()?.className).toContain("vt-dim");
+      change(false);
+      expect(halo()?.className).toContain("vt-breathe");
+      expect(halo()).not.toHaveAttribute("data-fades");
+      rerender(<MicButton pulse="soft" state="idle" disabled />);
+      expect(halo()?.className).not.toContain("animation:");
+      rerender(<MicButton pulse="soft" state="recording" level={1} />);
+      expect(halo()).toBeNull();
+      expect(scales()).toEqual([1.12, 1.25, 1.4]);
+      change(true);
+      const still = ringSizes();
+      rerender(<MicButton pulse="soft" state="recording" level={0} />);
+      expect(ringSizes()).toEqual(still);
+      document.documentElement.dataset["reduceMotion"] = "true";
+      rerender(<MicButton pulse="soft" state="idle" />);
+      expect(halo()?.className).not.toContain("animation:");
+      unmount();
+    });
+  });
+
   it("an arc turns while recognising and a band of colour while polishing", () => {
     const { rerender } = render(<MicButton state="transcribing" />);
     expect(turning()).toHaveLength(1);

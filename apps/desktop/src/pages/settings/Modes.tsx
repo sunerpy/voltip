@@ -9,11 +9,13 @@ import {
   modeKeysOf,
   moveEntry,
   outputLanguageShortName,
+  soloKeyLabel,
   withoutTarget,
 } from "@voltip/shared";
 import {
   Button,
   IconButton,
+  Keycaps,
   LampText,
   Select,
   SettingsRows,
@@ -198,13 +200,52 @@ function ModeShortcutRow({
 }) {
   const { t } = useI18n();
   const words = SHORTCUT_WORDS[mode];
+  const { settings, hotkey, identity } = useUiState();
+  const combo = modeKeysOf(settings)[`${mode}Combo`];
+  const solo = settings.solo_key;
+  const failed =
+    solo === null ||
+    hotkey.solo_error !== undefined ||
+    hotkey.solo_loss !== undefined ||
+    hotkey.combos_error !== undefined ||
+    (combo !== null &&
+      hotkey.capabilities !== undefined &&
+      !hotkey.capabilities.solo_combos.includes(combo));
+  const watching = !failed && hotkey.solo_registered === solo;
+  const caps = solo === null ? [] : [soloKeyLabel(solo, identity?.platform, t)];
+  if (combo !== null) caps.push(t(`settings.hotkey.modes.combo.${combo}`));
+  const both = combo !== null && shortcut.chord !== null;
   return (
     <ShortcutRow
       shortcut={shortcut}
       anchor={`${words.anchor}_hotkey`}
       testId={`${words.anchor.replaceAll("_", "-")}-hotkey`}
       label={t(words.label)}
-      help={t(words.help)}
+      help={
+        both
+          ? t("settings.hotkey.modes.bothHelp")
+          : combo !== null
+            ? t("settings.hotkey.modes.comboHelp")
+            : t(words.help)
+      }
+      combination={
+        combo === null ? undefined : (
+          <span
+            className={`inline-flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1.5 ${both ? "w-full" : ""}`}>
+            <span className="text-aux text-fg-muted">{t("settings.hotkey.modes.second")}</span>
+            <Keycaps keys={caps} plus className="flex-wrap" />
+            <LampText size="sm" tone={failed ? "danger" : watching ? "ok" : "idle"}>
+              {t(
+                failed
+                  ? "settings.hotkey.savedFailed"
+                  : watching
+                    ? "settings.hotkey.savedOk"
+                    : "settings.hotkey.savedWaiting",
+              )}
+            </LampText>
+          </span>
+        )
+      }
       none={t("settings.hotkey.modes.none")}
       record={
         shortcut.chord === null

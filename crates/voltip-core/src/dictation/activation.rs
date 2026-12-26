@@ -156,6 +156,8 @@ pub enum Intent {
 /// What a second key that joined the held key is about ([`ActivationMachine::joined`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Joined {
+    /// A toggle press was waiting for its meaning: start directly as the second key's kind.
+    Start,
     /// The recording this press started: the runtime turns it into the second key's kind.
     Run,
     /// The start this press left waiting: it became one of the second key's kind.
@@ -203,6 +205,8 @@ pub struct ActivationMachine {
     pending_release: Option<PendingRelease>,
     /// A press during `Processing`, to start when the phase returns to `Idle`.
     pending_start: Option<PendingStart>,
+    /// A toggle press of the lone Right Alt. Nothing starts until the release or a second key.
+    waiting_for_key: bool,
 }
 
 impl Default for ActivationMachine {
@@ -224,6 +228,7 @@ impl ActivationMachine {
             last_release_ms: None,
             pending_release: None,
             pending_start: None,
+            waiting_for_key: false,
         }
     }
 
@@ -235,6 +240,7 @@ impl ActivationMachine {
     /// Replace the configuration. A run in progress keeps running; a pending release or a pending
     /// start is dropped (its meaning depends on the mode that saw the press).
     pub fn set_config(&mut self, config: ActivationConfig) {
+        self.forget_solo_press();
         self.config = config;
         self.pending_release = None;
         self.pending_start = None;
@@ -258,7 +264,19 @@ impl ActivationMachine {
 
     /// Forget the press that waits: another key's press, made later, is the one that starts.
     pub fn drop_pending_start(&mut self) {
+        self.forget_solo_press();
         self.pending_start = None;
+    }
+
+    /// A key whose hook went away, a change of keys or a cancel cannot leave a release
+    /// waiting to start a dictation. Do not disturb a take that already started.
+    pub(crate) fn forget_solo_press(&mut self) -> bool {
+        if !std::mem::take(&mut self.waiting_for_key) {
+            return false;
+        }
+        self.key_down = false;
+        self.pending_start = None;
+        true
     }
 
     /// The key is down, or was let go too recently to tell from an auto-repeat.
@@ -273,12 +291,24 @@ impl ActivationMachine {
 
     /// Fold an edge; `phase` is the engine's phase right now.
     pub fn feed(&mut self, edge: Edge, phase: PhaseHint) -> Vec<Intent> {
+        self.forget_solo_press();
+        self.feed_key(edge, phase, false)
+    }
+
+    /// The lone Right Alt in toggle mode (docs/dictation.md §13.1). A press that stops a take
+    /// still stops at once. A press that would start one waits without a timer or a recording:
+    /// a release asks to dictate, a second key names the take, another key asks for nothing.
+    pub(crate) fn right_alt(&mut self, edge: Edge, phase: PhaseHint) -> Vec<Intent> {
+        self.feed_key(edge, phase, self.config.mode == Activation::Toggle)
+    }
+
+    fn feed_key(&mut self, edge: Edge, phase: PhaseHint, wait_for_key: bool) -> Vec<Intent> {
         let Edge { pressed, at_ms, source } = edge;
         self.sync(phase);
         if source == EdgeSource::Cli {
             return self.cli_edge(pressed, at_ms, phase);
         }
-        if pressed { self.press(at_ms, phase) } else { self.release(at_ms, phase) }
+        if pressed { self.press(at_ms, phase, wait_for_key) } else { self.release(at_ms, phase) }
     }
 
     /// Another key or button joined the held key (the lone-key trigger, docs/dictation.md §13.1):
@@ -287,6 +317,7 @@ impl ActivationMachine {
     /// earlier press in `toggle`, the UI button, the CLI) goes on. The key counts as up from here:
     /// the shell does not report its physical release.
     pub fn chorded(&mut self, phase: PhaseHint) -> Vec<Intent> {
+        self.waiting_for_key = false;
         self.sync(phase);
         let own = if self.key_down { self.last_press_ms } else { None };
         self.key_down = false;
@@ -318,6 +349,10 @@ impl ActivationMachine {
     pub fn joined(&mut self, kind: TakeKind, phase: PhaseHint) -> Joined {
         self.sync(phase);
         let Some(own) = self.last_press_ms.filter(|_| self.key_down) else { return Joined::Ignored };
+        if std::mem::take(&mut self.waiting_for_key) && phase == PhaseHint::Idle {
+            self.begin(Some(own));
+            return Joined::Start;
+        }
         if phase == PhaseHint::Processing {
             return match &mut self.pending_start {
                 Some(pending) if !pending.cli && pending.at_ms == own => {
@@ -375,9 +410,16 @@ impl ActivationMachine {
     pub fn on_phase(&mut self, phase: PhaseHint) -> Vec<Intent> {
         self.sync(phase);
         if phase != PhaseHint::Idle {
+            if self.pending_start.is_none() {
+                self.forget_solo_press();
+            }
             return Vec::new();
         }
         let Some(PendingStart { at_ms, cli, kind }) = self.pending_start.take() else { return Vec::new() };
+        if self.waiting_for_key {
+            // The previous take ended first. The held press still has no meaning.
+            return Vec::new();
+        }
         let start = kind.map_or(Intent::Start, Intent::StartAs);
         match self.config.mode {
             Activation::Hold if !cli && !self.key_down => Vec::new(),
@@ -433,7 +475,7 @@ impl ActivationMachine {
         self.pending_release = None;
     }
 
-    fn press(&mut self, at_ms: u64, phase: PhaseHint) -> Vec<Intent> {
+    fn press(&mut self, at_ms: u64, phase: PhaseHint, wait_for_key: bool) -> Vec<Intent> {
         // X11 auto-repeat (release + press with the same time stamp) and contact bounce on the
         // way down: the press continues the hold that the release would have ended.
         if let Some(release) = self.last_release_ms
@@ -453,6 +495,7 @@ impl ActivationMachine {
         if phase == PhaseHint::Processing {
             // Remembered for when the phase returns to Idle; the same key again cancels it.
             self.toggle_pending(at_ms, false);
+            self.waiting_for_key = wait_for_key && self.pending_start.is_some();
             return vec![Intent::Ignore];
         }
         match self.config.mode {
@@ -462,6 +505,10 @@ impl ActivationMachine {
             Activation::Hold | Activation::Toggle | Activation::HoldOrToggle if self.active => {
                 self.end();
                 vec![Intent::Stop]
+            }
+            Activation::Toggle if wait_for_key => {
+                self.waiting_for_key = true;
+                vec![Intent::Ignore]
             }
             Activation::Hold | Activation::Toggle | Activation::HoldOrToggle => {
                 self.begin(Some(at_ms));
@@ -473,6 +520,10 @@ impl ActivationMachine {
     fn release(&mut self, at_ms: u64, phase: PhaseHint) -> Vec<Intent> {
         self.last_release_ms = Some(at_ms);
         self.key_down = false;
+        if std::mem::take(&mut self.waiting_for_key) && phase == PhaseHint::Idle {
+            self.begin(None);
+            return vec![Intent::Start];
+        }
         if phase == PhaseHint::Processing {
             if self.config.mode == Activation::Hold && self.pending_start.is_some_and(|p| !p.cli) {
                 // The key went up before the run could start: nothing to hold.
@@ -583,6 +634,29 @@ mod tests {
 
     fn join(kind: TakeKind, phase: PhaseHint, expect: Joined) -> Step {
         Step::Join(kind, phase, expect)
+    }
+
+    #[test]
+    fn right_alt_still_waits_if_the_previous_take_ends_before_the_release() {
+        let config = ActivationConfig { mode: Toggle, ..ActivationConfig::default() };
+        let down = Edge { pressed: true, at_ms: 1_000, source: EdgeSource::Hotkey };
+        let up = Edge { pressed: false, at_ms: 6_000, ..down };
+        let mut held = ActivationMachine::new(config);
+        assert_eq!(held.right_alt(down, Processing), [Ignore]);
+        assert!(held.on_phase(Processing).is_empty());
+        assert!(held.on_phase(Idle).is_empty());
+        assert!(held.is_held() && !held.is_active());
+        assert_eq!(held.clone().right_alt(up, Idle), [Start]);
+        assert_eq!(held.clone().joined(TakeKind::Ask, Idle), Joined::Start);
+        // A recovered hook, a new mode or a different take must not inherit that choice.
+        let mut lost = held.clone();
+        assert!(lost.forget_solo_press());
+        assert_eq!(lost.right_alt(up, Idle), [Ignore]);
+        let mut changed = held.clone();
+        changed.set_config(ActivationConfig::default());
+        assert_eq!(changed.right_alt(up, Idle), [Ignore]);
+        assert!(held.on_phase(Listening).is_empty());
+        assert_eq!(held.right_alt(up, Listening), [Ignore]);
     }
 
     /// docs/dictation.md §39.4: a second key is about the recording its press started, in every

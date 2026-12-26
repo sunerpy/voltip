@@ -33,7 +33,7 @@
 //! The lone-key trigger (`Settings.solo_key`, docs/dictation.md §13.1) is watched by
 //! [`crate::solo_key`] next to the chords, with the same lifecycle: installed by [`apply`],
 //! suspended while the recorder is open, reported as `solo_registered` / `solo_error` /
-//! `solo_pressed`. Its edges are dictation `HotkeyEdge`s; a second key that joins it
+//! `solo_pressed`. Its presses and releases reach the core as `SoloKeyEdge`s; a second key that joins it
 //! (`Settings.translate_combo` and the two beside it) goes to the core as `joined`, which says what
 //! the take is for; any other key makes a chord with it (Right Ctrl + C), which goes to the core
 //! as `chorded` and cancels the take that press started. `combos_error` says why the second keys
@@ -674,7 +674,10 @@ pub fn set_capture<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, registry: &A
             tracing::warn!(error = %e, "unregister_all failed");
         }
         // The recorder types chords, Right Ctrl + K among them: no lone-key edges meanwhile.
-        drop(registry.solo.lock().take());
+        if let Some(hook) = registry.solo.lock().take() {
+            drop(hook);
+            forget_solo_press(bridge);
+        }
         registry.cancel.lock().dropped();
         registry.cancel_registered.lock().clear();
         let status = HotkeyStatus { backend: backend_name(), capabilities: capabilities(), capturing: true, ..HotkeyStatus::default() };
@@ -823,7 +826,10 @@ fn sync_solo(bridge: &Bridge, registry: &Arc<HotkeyRegistry>, chords: &Chords, s
         if slot.as_ref().is_some_and(|hook| !hook.is_alive()) {
             tracing::warn!(?key, "the lone-key hook had stopped; installing it again");
         }
-        drop(slot.take());
+        if let Some(hook) = slot.take() {
+            drop(hook);
+            forget_solo_press(bridge);
+        }
         if let Some(key) = key {
             match solo_key::watch(key, combos, session, false, solo_sink(bridge.clone(), Arc::downgrade(registry), key, combos)) {
                 Ok(hook) => {
@@ -863,7 +869,7 @@ pub fn refresh_solo(registry: &HotkeyRegistry) {
 pub fn solo_health(status: &mut HotkeyStatus, edge: SoloEdge, key: SoloKey, now_ms: u64) -> bool {
     match edge {
         SoloEdge::Joined(_) => return false,
-        SoloEdge::Press | SoloEdge::Release | SoloEdge::Chorded => status.solo_pressed = edge == SoloEdge::Press,
+        SoloEdge::Press | SoloEdge::Release | SoloEdge::MissedRelease | SoloEdge::Chorded => status.solo_pressed = edge == SoloEdge::Press,
         SoloEdge::Recovered => {
             status.solo_recovered_at = Some(now_ms);
             status.solo_loss = None;
@@ -904,9 +910,15 @@ pub fn after_permission_read(bridge: &Bridge, registry: &Arc<HotkeyRegistry>, ac
     registry.store_applied(&|event| bridge.publish(event), status, kept);
 }
 
-/// Where the hook's edges go: the settings page's `solo_pressed` (and the hook's health), then the
-/// core as dictation `HotkeyEdge`s (a second key as `joined`, a chord as `chorded`). Holds the
-/// registry weakly: the hook lives inside it.
+fn forget_solo_press(bridge: &Bridge) {
+    if let Err(e) = bridge.forget_solo_press() {
+        tracing::warn!(error = %e, "the core could not be told the lone-key hook stopped");
+    }
+}
+
+/// The hook reports to the settings page and to the core. A press of the lone key and one of
+/// the dictation chord can mean different things in toggle mode. Holds the registry weakly:
+/// the hook lives inside it.
 fn solo_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>, key: SoloKey, combos: ModeCombos) -> impl Fn(SoloEdge) + Send + 'static {
     move |edge| {
         let Some(registry) = registry.upgrade() else { return };
@@ -916,29 +928,35 @@ fn solo_sink(bridge: Bridge, registry: Weak<HotkeyRegistry>, key: SoloKey, combo
         // The kind alone: which other key went down is nobody's business but the user's.
         tracing::info!(edge = solo_edge_name(edge), "trigger key");
         registry.solo_edge(&|event| bridge.publish(event), edge, key, now_ms());
-        let command = match edge {
+        let sent = match edge {
             SoloEdge::Press => {
                 registry.held_pressed(held::Source::Solo, voltip_hooks::HeldKey::Solo(key), TakeKind::Dictation);
-                edge_command(true, EdgeSource::Hotkey, TakeKind::Dictation)
+                bridge.solo_key_edge(key, true)
             }
             SoloEdge::Release => {
                 registry.held_released(held::Source::Solo);
-                edge_command(false, EdgeSource::Hotkey, TakeKind::Dictation)
+                bridge.solo_key_edge(key, false)
+            }
+            SoloEdge::MissedRelease => {
+                // A later key or click showed that this one went up long ago. End a hold,
+                // but only an actual release can ask to start a dictation in toggle mode.
+                registry.held_released(held::Source::Solo);
+                bridge.dispatch(edge_command(false, EdgeSource::Hotkey, TakeKind::Dictation))
             }
             // The key is still held: its release, or the reading that it is up, ends the take.
             SoloEdge::Joined(combo) => match combos.kind(combo) {
-                Some(kind) => joined_command(kind),
+                Some(kind) => bridge.dispatch(joined_command(kind)),
                 None => return,
             },
             SoloEdge::Chorded => {
                 registry.held_released(held::Source::Solo);
-                chorded_command()
+                bridge.dispatch(chorded_command())
             }
-            // The hook's health is the status's alone; a take held across the gap ends with the
-            // release that Raw Input reported on Windows, or when the key reads as up (crate::held).
-            SoloEdge::Recovered | SoloEdge::Lost(_) => return,
+            // A take already recording still gets the release from Raw Input or crate::held.
+            // A press alone must never begin recording across the gap.
+            SoloEdge::Recovered | SoloEdge::Lost(_) => bridge.forget_solo_press(),
         };
-        if let Err(e) = bridge.dispatch(command) {
+        if let Err(e) = sent {
             tracing::warn!(error = %e, ?edge, "lone-key edge not accepted");
         }
     }
@@ -949,6 +967,7 @@ const fn solo_edge_name(edge: SoloEdge) -> &'static str {
     match edge {
         SoloEdge::Press => "press",
         SoloEdge::Release => "release",
+        SoloEdge::MissedRelease => "missed_release",
         SoloEdge::Joined(_) => "second_key",
         SoloEdge::Chorded => "other_key",
         SoloEdge::Recovered => "watching_again",
@@ -1585,6 +1604,72 @@ mod tests {
         }
         let none = Chords { hotkey: "Ctrl+Alt+Space".into(), ..Chords::default() };
         assert_eq!((translate_conflict(&none), ask_conflict(&none), translate_selection_conflict(&none)), (None, None, None), "none assigned");
+    }
+
+    /// Windows, 2026-12-26: holding Right Alt to reach the period showed a dictation before
+    /// the selection's translation. In toggle mode even a long wait must start no recording.
+    #[tokio::test]
+    async fn regression_right_alt_waits_for_the_period_without_opening_the_microphone() {
+        use voltip_core::dictation::fakes;
+        let dir = tempfile::tempdir().unwrap();
+        let settings = Settings {
+            relay_enabled: false,
+            activation: voltip_core::Activation::Toggle,
+            solo_key: Some(SoloKey::RightAlt),
+            translate_selection_combo: Some(SoloCombo::Period),
+            ..Settings::default()
+        };
+        voltip_core::SettingsStore::new(dir.path()).save(&settings).unwrap();
+        let audio = Arc::new(fakes::FakeAudio::speech());
+        let asr = Arc::new(fakes::FakeTranscriber::ok(fakes::FAKE_TRANSCRIPT));
+        let injector = Arc::new(fakes::FakeInjector::paste().with_selection("Hello, world."));
+        let ports = fakes::ports_with(audio.clone(), asr.clone(), Some(Arc::new(fakes::FakeRefiner::ok("你好，世界。"))), injector.clone());
+        // The built-in preview would connect at the very start, even before audio arrives.
+        let mut config = voltip_core::CoreConfig::new(dir.path().to_path_buf());
+        config.test_hooks.built_in = Some(voltip_core::BuiltIn { asr_url: Some("https://<asr-host>"), asr_live_preview: true, ..voltip_core::BuiltIn::EMPTY });
+        let (bridge, mut events) = Bridge::start_subscribed(config, Arc::new(voltip_identity::MemorySecretStore::new()), ports).unwrap();
+        let registry = Arc::new(HotkeyRegistry::default());
+        let sink = solo_sink(bridge.clone(), Arc::downgrade(&registry), SoloKey::RightAlt, Chords::from(&settings).combos);
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while !matches!(events.recv().await.unwrap(), UiEvent::Imports(_)) {}
+            assert_eq!(bridge.state().engines.live_source, Some(voltip_core::LiveSource::Cloud));
+            // A hook interruption or a release inferred from a later click cannot start a take.
+            for interrupted in [SoloEdge::Lost(SoloLoss::Hook), SoloEdge::Recovered, SoloEdge::MissedRelease] {
+                sink(SoloEdge::Press);
+                sink(interrupted);
+                if interrupted != SoloEdge::MissedRelease {
+                    sink(SoloEdge::Release);
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+            }
+            sink(SoloEdge::Press);
+            bridge.dispatch(UiCommand::DevicesRefresh).unwrap();
+            loop {
+                match events.recv().await.unwrap() {
+                    UiEvent::Dictation(status) => panic!("nothing has asked to record: {status:?}"),
+                    UiEvent::Devices { .. } => break,
+                    _ => {}
+                }
+            }
+            tokio::time::sleep(voltip_core::LoneKeyTimes::default().shortcut).await;
+            sink(SoloEdge::Joined(SoloCombo::Period));
+            sink(SoloEdge::Release);
+            loop {
+                if let UiEvent::Dictation(status) = events.recv().await.unwrap() {
+                    assert_eq!(status.kind, TakeKind::TranslateSelection);
+                    if status.phase.is_terminal() {
+                        assert!(matches!(status.phase, DictationPhase::Replied { .. }), "{status:?}");
+                        break;
+                    }
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(injector.copies(), [vec![Modifier::Alt]]);
+        assert_eq!((audio.starts(), asr.connects(), asr.calls()), (0, 0, 0));
+        assert!(!registry.status().solo_pressed && registry.held_is_empty());
+        bridge.shutdown();
     }
 
     /// docs/dictation.md §39.4: a second key turns the take the lone key started, and the lone key
