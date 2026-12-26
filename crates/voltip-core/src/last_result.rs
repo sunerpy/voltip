@@ -74,7 +74,8 @@ mod tests {
         assert_eq!(result_text(&failed(None)), None);
         assert_eq!(result_text(&failed(Some("  "))), None, "nothing to copy");
         assert_eq!(result_text(&DictationPhase::Idle), None);
-        let answer = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
+        let answer =
+            DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false, language: None };
         assert_eq!(result_text(&answer), Some("十点。"), "a question's answer, not the question");
         assert_eq!(result_text(&DictationPhase::CANCELLED), None);
         // docs/dictation.md §36: a home take's answer is not a result to copy.

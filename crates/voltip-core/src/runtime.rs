@@ -36,7 +36,7 @@ use crate::engines::{
 };
 use crate::history::{HistoryEntry, HistoryStore};
 use crate::logged;
-use crate::mode_keys::{Chord, ModeKeys, RecommendedKeys, ask_combo_for, check_combos, checked_chord, combo_modifier, keys_for_existing, solo_modifier};
+use crate::mode_keys::{Chord, ModeKeys, RecommendedKeys, check_combos, checked_chord, combo_modifier, keys_for_existing, solo_modifier, with_solo_key};
 use crate::models::{CancelToken, DEFAULT_LOCAL_MODEL_ID, ModelInstallState, ModelManager, ModelState};
 use crate::peer::{Incoming, LinkId, ParkedChannel, PeerPath, PeerPhase, PeerState};
 use crate::presets::{CustomPreset, PresetDraft, PresetStore, PresetTrial, PresetTryOutcome};
@@ -1300,6 +1300,7 @@ impl AppCore {
         dictation.set_context_sharing(settings.context_sharing);
         dictation.set_pinned_scene(settings.pinned_scene);
         dictation.set_translate_target(settings.translate_target.clone());
+        dictation.set_translate_other(crate::translation::other_target(&settings));
         dictation.set_microphone(settings.microphone.clone());
         dictation.set_recording(settings.recording.clone());
         // docs/dictation.md §22, §26.3: a recording file left behind means the last run ended
@@ -1702,6 +1703,8 @@ struct ActivationState {
     translate: ActivationMachine,
     /// The question hotkey's machine.
     ask: ActivationMachine,
+    /// The machine of the hotkey that translates the selected text (docs/dictation.md §39.11).
+    translate_selection: ActivationMachine,
     /// The key whose machine drives the take that runs: the one that started it, which stays the
     /// driver when the take turns into another kind (docs/dictation.md §39.4). `None` for a take no
     /// key started (the interface, a phone, a recognition again): the key of its kind drives it.
@@ -1729,6 +1732,7 @@ impl ActivationState {
             home: ActivationMachine::new(config),
             translate: ActivationMachine::new(config),
             ask: ActivationMachine::new(config),
+            translate_selection: ActivationMachine::new(config),
             driver: None,
             locked: false,
             grace: None,
@@ -1747,6 +1751,7 @@ impl ActivationState {
             TakeKind::Home => &mut self.home,
             TakeKind::Translate => &mut self.translate,
             TakeKind::Ask => &mut self.ask,
+            TakeKind::TranslateSelection => &mut self.translate_selection,
         }
     }
 
@@ -1758,6 +1763,7 @@ impl ActivationState {
             TakeKind::Home => &self.home,
             TakeKind::Translate => &self.translate,
             TakeKind::Ask => &self.ask,
+            TakeKind::TranslateSelection => &self.translate_selection,
         }
     }
 
@@ -2234,6 +2240,7 @@ impl Runtime {
             }
             CoreCommand::SetLocale(locale) => {
                 self.settings.locale = locale;
+                self.dictation.set_translate_other(crate::translation::other_target(&self.settings));
                 self.save_settings()
             }
             CoreCommand::SetAutoUpdate(enabled) => {
@@ -2689,20 +2696,33 @@ impl Runtime {
         }
     }
 
-    /// A voice edit (docs/dictation.md §19) or a question (§39.3) started by `driver`'s key or from
-    /// the command line: the microphone opens for the instruction and the selection is copied — at
-    /// once where the platform allows it, for a keyless (CLI) edge and when the key is up again (the
-    /// press waited for the last take), otherwise after the key is up
-    /// ([`Runtime::selection_key_edge`]). A key edge passes the modifiers of the press along: the
-    /// user may still hold them when the copy chord goes out.
+    /// A voice edit (docs/dictation.md §19), a question (§39.3) or the translation of a selection
+    /// (§39.11) started by `driver`'s key or from the command line: the microphone opens for the
+    /// instruction, unless nothing is said, and the selection is copied — at once where the platform
+    /// allows it, for a keyless (CLI) edge and when the key is up again (the press waited for the last
+    /// take), otherwise after the key is up ([`Runtime::selection_key_edge`]). A key edge passes the
+    /// modifiers of the press along: the user may still hold them when the copy chord goes out.
     fn selection_take_start(&mut self, kind: TakeKind, driver: TakeKind, source: EdgeSource) -> Result<(), CoreError> {
-        self.check_recogniser()?;
+        if kind.records() {
+            self.check_recogniser()?;
+        }
+        let key_down = source == EdgeSource::Hotkey && self.activation.machine_ref(driver).is_held();
         let held = match source {
             EdgeSource::Cli => Vec::new(),
             EdgeSource::Hotkey | EdgeSource::Ui if kind != driver => self.second_key_modifiers(kind),
             EdgeSource::Hotkey | EdgeSource::Ui => self.chord_modifiers(kind),
         };
-        let fx = if kind == TakeKind::Edit { self.dictation.start_edit(held)? } else { self.dictation.start_ask(held)? };
+        let fx = match kind {
+            TakeKind::Edit => self.dictation.start_edit(held)?,
+            TakeKind::TranslateSelection => self.dictation.start_translate_selection(held)?,
+            _ => self.dictation.start_ask(held)?,
+        };
+        if key_down && !kind.records() {
+            // §39.11: nothing is said, so the text may be ready while the key is still down: a paste
+            // waits for it, as for the key that ends a take (§14.3).
+            self.activation.end_key = Some(driver);
+            self.dictation.set_end_key_down(true);
+        }
         self.apply_dictation(fx);
         if source == EdgeSource::Cli || self.dictation.selection_timing() == SelectionTiming::AtPress || !self.activation.machine_ref(driver).is_held() {
             self.dictation.capture_selection();
@@ -2987,6 +3007,9 @@ impl Runtime {
     /// why, as [`Self::switch_take_kind`] tells it: what was said is kept, and the user, who is
     /// looking at another application, does not go on believing it is a translation.
     fn key_joined(&mut self, purpose: TakeKind, kind: TakeKind) -> Result<(), CoreError> {
+        if kind == TakeKind::TranslateSelection {
+            return self.translate_selection_joined(purpose);
+        }
         if !kind.is_switchable() {
             tracing::warn!(kind = kind.as_str(), "a second key cannot ask for this kind of take");
             return Ok(());
@@ -3001,6 +3024,32 @@ impl Runtime {
             Joined::Ignored => Ok(()),
             Joined::Pending => service.map_err(CoreError::from),
             Joined::Run => self.retarget(kind, self.second_key_modifiers(kind)).map_err(CoreError::from),
+        }
+    }
+
+    /// The second key of the translation of a selection joined `purpose`'s held key (docs/dictation.md
+    /// §39.11). Nothing is said for it: the dictation this press has just started is dropped as the
+    /// beginning of a shortcut is ([`Self::drop_shortcut`]), and the selection is translated instead.
+    /// Someone who held the key for longer may be speaking: their dictation goes on, and so does a
+    /// take that is a translation or a question by now.
+    fn translate_selection_joined(&mut self, purpose: TakeKind) -> Result<(), CoreError> {
+        let phase = self.phase_seen_by(purpose);
+        let joined = self.activation.machine(purpose).joined(TakeKind::TranslateSelection, phase);
+        let status = self.dictation.status();
+        let just_started = status.kind == TakeKind::Dictation
+            && matches!(status.phase, DictationPhase::Listening { started_at, .. }
+                if Duration::from_millis(now_ms().saturating_sub(started_at)) < self.config.lone_key_times.shortcut);
+        tracing::info!(purpose = purpose.as_str(), ?joined, just_started, "the second key of a selection's translation joined the trigger key");
+        match joined {
+            Joined::Ignored => Ok(()),
+            Joined::Pending => self.dictation.check_ai(TakeKind::TranslateSelection).map_err(CoreError::from),
+            Joined::Run if just_started => {
+                self.activation.decide();
+                self.activation.machine(purpose).spend();
+                self.drop_shortcut(EdgeSource::Hotkey.as_str())?;
+                self.start_take(TakeKind::TranslateSelection, purpose, EdgeSource::Hotkey)
+            }
+            Joined::Run => Ok(()),
         }
     }
 
@@ -3043,6 +3092,7 @@ impl Runtime {
             TakeKind::Home => self.settings.home_hotkey.as_deref(),
             TakeKind::Translate => self.settings.translate_hotkey.as_deref(),
             TakeKind::Ask => self.settings.ask_hotkey.as_deref(),
+            TakeKind::TranslateSelection => self.settings.translate_selection_hotkey.as_deref(),
         };
         chord.and_then(|text| crate::Hotkey::parse(text).ok()).map(|chord| chord.modifiers).unwrap_or_default()
     }
@@ -3066,6 +3116,7 @@ impl Runtime {
         let combo = match kind {
             TakeKind::Translate => self.settings.translate_combo,
             TakeKind::Ask => self.settings.ask_combo,
+            TakeKind::TranslateSelection => self.settings.translate_selection_combo,
             TakeKind::Dictation | TakeKind::Edit | TakeKind::Home => None,
         };
         self.settings.solo_key.and_then(solo_modifier).into_iter().chain(combo.and_then(combo_modifier)).collect()
@@ -3159,7 +3210,7 @@ impl Runtime {
         }
         let started = match kind {
             TakeKind::Dictation => self.dictation_start(),
-            TakeKind::Edit | TakeKind::Ask => self.selection_take_start(kind, driver, source),
+            TakeKind::Edit | TakeKind::Ask | TakeKind::TranslateSelection => self.selection_take_start(kind, driver, source),
             TakeKind::Home => self.home_start(),
             TakeKind::Translate => self.translate_start(),
         };
@@ -4295,11 +4346,11 @@ impl Runtime {
     }
 
     /// `SetSoloKey` (docs/dictation.md §13.1): every key is valid data; whether this machine can
-    /// watch it is the shell's report (`HotkeyStatus.solo_error`). A key that is the second key of
-    /// a translation or a question is refused: it cannot join itself. The assistant's second key
-    /// follows while it is the recommended one (§39.5).
+    /// watch it is the shell's report (`HotkeyStatus.solo_error`). A key that is one of the second
+    /// keys is refused: it cannot join itself. The second keys of the assistant and of the
+    /// translation of a selection follow while they are the recommended ones (§39.5).
     fn set_solo_key(&mut self, key: Option<crate::SoloKey>) -> Result<(), CoreError> {
-        let next = Settings { solo_key: key, ask_combo: ask_combo_for(&self.settings, key), ..self.settings.clone() };
+        let next = with_solo_key(&self.settings, key);
         check_combos(&next, "solo_key")?;
         self.settings = next;
         self.save_settings()
@@ -4341,6 +4392,7 @@ impl Runtime {
     fn use_translate_target(&mut self, target: String) -> Result<(), CoreError> {
         self.dictation.set_translate_target(target.clone());
         self.settings.translate_target = target;
+        self.dictation.set_translate_other(crate::translation::other_target(&self.settings));
         self.save_settings()
     }
 

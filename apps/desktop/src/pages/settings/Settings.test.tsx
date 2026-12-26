@@ -1156,6 +1156,8 @@ describe("Settings · 热键", () => {
       "translate_combo",
       "translate_hotkey",
       "translate_targets",
+      "translate_selection_combo",
+      "translate_selection_hotkey",
       "ask_combo",
       "ask_hotkey",
       "edit_hotkey",
@@ -1388,6 +1390,7 @@ describe("Settings · 热键", () => {
           home_toggle_command: "/usr/bin/voltip-desktop --home-toggle",
           translate_toggle_command: "/usr/bin/voltip-desktop --translate-toggle",
           ask_toggle_command: "/usr/bin/voltip-desktop --ask-toggle",
+          translate_selection_command: "/usr/bin/voltip-desktop --translate-selection",
           solo_keys: [],
           solo_combos: [],
           altgr: false,
@@ -1972,6 +1975,43 @@ describe("Settings · 热键", () => {
     expect(backend.peek().settings.translate_hotkey).toBe("Ctrl+Alt+Y");
   });
 
+  it("docs/dictation.md section 39.11: 翻译选中文字 has a second key and a recorder of its own, and names the command for a session without shortcuts", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/settings/hotkey",
+      backend: new MockBackend({ settings: { solo_key: "right_alt", ask_combo: "slash" } }),
+    });
+    const combo = await screen.findByRole("combobox", { name: "翻译选中文字的第二键" });
+    expect(combo).toHaveValue("off");
+    await user.selectOptions(combo, "句号");
+    await waitFor(() => {
+      expect(backend.peek().settings).toMatchObject({
+        translate_selection_combo: "period",
+        ask_combo: "slash",
+      });
+    });
+    // The assistant's key is taken.
+    await user.selectOptions(combo, "/");
+    await waitFor(() => {
+      expect(backend.log.some((e) => e.type === "error")).toBe(true);
+    });
+    expect(backend.peek().settings.translate_selection_combo).toBe("period");
+    await user.click(screen.getByRole("button", { name: "录制 · 翻译选中文字" }));
+    await user.keyboard("{Control>}{Alt>}{u>}{/u}{/Alt}{/Control}");
+    await waitFor(() => {
+      expect(backend.peek().settings).toMatchObject({
+        translate_selection_hotkey: "Ctrl+Alt+U",
+        translate_selection_combo: "period",
+      });
+    });
+    expect(screen.getByTestId("translate-selection-hotkey-status")).toHaveTextContent("已生效");
+    await user.click(screen.getByRole("button", { name: "清除 · 翻译选中文字" }));
+    await waitFor(() => {
+      expect(backend.peek().settings).not.toHaveProperty("translate_selection_hotkey");
+    });
+    expect(backend.peek().settings.translate_selection_combo).toBe("period");
+  });
+
   it("docs/dictation.md section 39.2: the target languages are chosen, added, ordered and removed; one always stays", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/settings/hotkey" });
@@ -2035,12 +2075,14 @@ describe("Settings · 热键", () => {
     await waitFor(() => {
       expect(backend.peek().recommended_keys).toBe(true);
     });
-    const { activation, solo_key, translate_combo, ask_combo, ...rest } = backend.peek().settings;
-    expect([activation, solo_key, translate_combo, ask_combo]).toEqual([
+    const { activation, solo_key, translate_combo, ask_combo, translate_selection_combo, ...rest } =
+      backend.peek().settings;
+    expect([activation, solo_key, translate_combo, ask_combo, translate_selection_combo]).toEqual([
       "toggle",
       "right_alt",
       "right_shift",
       "slash",
+      "period",
     ]);
     expect({ ...rest, activation: before.activation, solo_key: before.solo_key }).toEqual(before);
     expect(screen.queryByRole("button", { name: "使用推荐按键" })).toBeNull();

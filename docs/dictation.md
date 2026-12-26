@@ -93,7 +93,7 @@ Idle ──DictationStart──▶ Listening{started_at, ready, live} ──Dict
 - `Processing` 中的 `DictationCancel` 与送出文字由这次的 `InsertGate` 决定（§14.3）：取消先到，什么都不送出，`Cancelled`；送出已经开始，取消不起作用，这次照常以同样的 `Done` 和历史结束。
 - 每次到达 `Done` 或带文本的 `Failed` 都追加一条 `HistoryEntry`。
 - 家居 take（§36）以 `Answered` 结束，停留 6 s，不追加 `HistoryEntry`；Home Assistant 没有执行的答复和请求失败是结果卡片（§36.7）。
-- AI 助手（§39.3）以 `Replied` 结束，一直停留到用户关闭或开始下一次；改写并替换了选中的文字时以 `Done` 结束。翻译（§39.2）没有得到译文时以 `Failed{code: translate}` 结束，识别文字在 `text` 里，不写入应用。
+- AI 助手（§39.3）和翻译选中文字（§39.11）以 `Replied` 结束，一直停留到用户关闭或开始下一次；改写并替换了选中的文字时以 `Done` 结束。翻译（§39.2）没有得到译文时以 `Failed{code: translate}` 结束，识别文字在 `text` 里，不写入应用。
 - `Listening` 期间可以在听写、翻译、AI 助手之间切换（§39.4）：会话和录音不变，只有 `DictationStatus.kind` 和之后的处理改变。
 - `Listening.ready` 在设备送来第一批样本时变真（`CaptureReady`）。标记从音频线程经一个 oneshot 送出（`DictationEngine::open_capture`）：发送从不阻塞，也不会遇到满的队列。打开设备的任务在上报 `CaptureStarted` 之前转交已经到达的标记，否则由一个等待的任务稍后转交，转交用 `send().await`，从不 `try_send`。此前音频线程直接对核心的有界内部队列 `try_send`，队列满时标记丢失：这一次一直不就绪，悬浮窗的计时把设备的启动也算了进去（`regression_capture_ready_survives_a_full_queue`，2026-11-01，§30）。
 
@@ -107,7 +107,7 @@ pub enum DictationPhase {
            mode: OutputMode /* whole_take | streaming_final | live_inject，§12 */, segments: Option<Vec<Segment>>, live_error: Option<String>,
            clipboard_code: Option<ClipboardCode> /* 文字留在剪贴板的原因，§4.2；target_changed 见 §14.3 */ },
     Answered { text: String, raw_text: String, duration_ms: u64, asr_ms: u64, answer: Box<HomeAnswer>, timing: Option<Box<TakeTiming>> }, // §36：家居 take 的终态，Home Assistant 的答复
-    Replied { question: String, text: String, truncated: bool, replacement: bool },                        // §39.3：AI 助手的终态，结果等用户关闭
+    Replied { question: String, text: String, truncated: bool, replacement: bool, language: Option<String> }, // §39.3、§39.11：AI 助手和翻译选中文字的终态，结果等用户关闭
     Failed { code: FailureCode /* no_speech | audio | asr | refine | inject | unknown */, message: String, text: Option<String> },
     Cancelled { injected_chars: usize },                                                                   // §12：live_inject 已注入字符数，其他模式 0
 }
@@ -818,7 +818,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 | `history_star` | `HistoryStar { id, starred }` | |
 | `settings_set_locale` | `SettingsSetLocale { locale }` | `locale: "system" \| "zh-cn" \| "zh-tw" \| "en"`（`Settings.locale`，默认 `system`） |
 | `settings_set_auto_update` | `SettingsSetAutoUpdate { enabled }` | `Settings.auto_update`，默认 `false` |
-| `hotkey_edge` | `HotkeyEdge { pressed, at_ms, source, purpose, chorded, joined }` | `pressed: bool`，`atMs: number`（`voltip_core::now_ms()`，Unix 毫秒），`source: "hotkey" \| "cli" \| "ui"`；`purpose: "dictation" \| "edit" \| "home" \| "translate" \| "ask"`（`TakeKind`，`#[serde(default)]` = `dictation`）说明是哪个键：听写键、语音编辑键（§19）、家居键（§36）、翻译键或 AI 助手键（§39），各进自己的激活机；`chorded: bool`（缺省 `false`，§13.1）；`joined?: TakeKind`（按住 `purpose` 的键时按下的第二键要改成的用途，此时不看 `pressed`，§39.4）；进激活状态机（§13）。桌面命令层 `atMs` / `source` / `purpose` / `chorded` / `joined` 可省（默认 now / `ui` / `dictation` / `false` / 无），bridge 的 `UiCommand` 前三者必填 |
+| `hotkey_edge` | `HotkeyEdge { pressed, at_ms, source, purpose, chorded, joined }` | `pressed: bool`，`atMs: number`（`voltip_core::now_ms()`，Unix 毫秒），`source: "hotkey" \| "cli" \| "ui"`；`purpose: "dictation" \| "edit" \| "home" \| "translate" \| "ask" \| "translate_selection"`（`TakeKind`，`#[serde(default)]` = `dictation`）说明是哪个键：听写键、语音编辑键（§19）、家居键（§36）、翻译键、AI 助手键或翻译选中文字的键（§39），各进自己的激活机；`chorded: bool`（缺省 `false`，§13.1）；`joined?: TakeKind`（按住 `purpose` 的键时按下的第二键要改成的用途，此时不看 `pressed`，§39.4）；进激活状态机（§13）。桌面命令层 `atMs` / `source` / `purpose` / `chorded` / `joined` 可省（默认 now / `ui` / `dictation` / `false` / 无），bridge 的 `UiCommand` 前三者必填 |
 | `settings_set_activation` | `SettingsSetActivation { activation, hold_threshold_ms, extra_recording_ms }` | `activation: "hold" \| "toggle" \| "hold_or_toggle"`，`holdThresholdMs` / `extraRecordingMs: number`（≤ `MAX_ACTIVATION_MS = 5000`，超出核心以 `error` 事件拒绝，设置不变）；持久化并回发 `settings` |
 | `update_check` / `update_install` | —（桌面 shell 自己处理，见 §9） | 无参数 |
 | `update_status` | —（查询，返回 `UpdateStatus`） | 无参数 |
@@ -859,7 +859,8 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 | `Settings` | `refine_retired_seen: bool`（缺省 `false`，为假时不写出） | 用户关闭过上面的提示（§3.19） |
 | `Settings` | `setup_guide_pending: bool`（缺省 `false`，为假时不写出） | 全新安装的设置向导还没有离开过，启动时自动打开（§15.1） |
 | `Settings` | `keys_notice: bool`（缺省 `false`，为假时不写出） | 更新补上了按键，首页的「按键已更新」还没有关闭（§39.5） |
-| `DictationPhase::replied` | `replacement: bool`（缺省 `false`，为假时不写出） | 结果是选中文字的改写，没有替换原文（§39.3） |
+| `DictationPhase::replied` | `replacement: bool`（缺省 `false`，为假时不写出） | 结果是选中文字的改写或译文，没有替换原文（§39.3、§39.11） |
+| 同上 | `language?: string`（没有时不写出） | 选中的文字译成的语言（§39.11） |
 | `UsageView` | `builtin_refine: bool`（缺省 `false`） | 有没有内置润色：构建带着，并且没有关闭（§3.19、§27.6） |
 
 桌面 shell：热键的每个 press / release 都作为 `HotkeyEdge { source: "hotkey" }` 送核心（§13；UI 按钮仍走 `dictation_start/stop/cancel`）；悬浮胶囊状态映射 `Listening→listening`（用途未定时隐藏，§13.1）、`Processing→processing`、`Done→inserted`、`Failed→error`、`Cancelled→cancelled`，`Idle` → 隐藏。录音的波形经 `audio_meter_start { takesOnly: true }`（`Backend.takeLevels`）订阅，每种录音来源都由录音机送出电平帧，不第二次打开设备；没有 `takesOnly` 的订阅是麦克风测试，两次听写之间也会打开麦克风。`settings_set_microphone { device: string | null }` 选择录音设备（§6「麦克风」）。
@@ -1304,6 +1305,7 @@ CLI（桌面 `apps/desktop/src-tauri/src/cli.rs`，`clap` 4.6.6；手机端无 C
 | `--cancel` | 同上 → `DictationCancel` | 同上 |
 | `--home-toggle` | 同 `--toggle`，转发为 `HotkeyEdge { pressed: true, source: cli, purpose: home }`：开始一次家居 take，或结束它并把指令交给 Home Assistant（§36）；与 `--toggle`、`--edit-toggle`、`--cancel`、`--quit`、`--copy-last`、`--learn-selection` 以及 `--list-devices`、`--list-models`、`--transcribe-file` 互斥。纯 Wayland 上给它绑定合成器快捷键 | 同 `--toggle` |
 | `--translate-toggle` / `--ask-toggle` | 同 `--toggle`，转发为 `HotkeyEdge { pressed: true, source: cli, purpose: translate \| ask }`：开始一次翻译或 AI 助手（§39），或结束它并处理；与 `--home-toggle` 有相同的互斥关系，两者也互斥。纯 Wayland 上给它们绑定合成器快捷键 | 同 `--toggle` |
+| `--translate-selection` | 同 `--toggle`，转发为 `HotkeyEdge { pressed: true, source: cli, purpose: translate_selection }`：翻译选中的文字并显示译文，译文还显示着时再运行一次，替换原文（§39.11）；与 `--translate-toggle` 有相同的互斥关系，两者也互斥。纯 Wayland 上给它绑定合成器快捷键，尽量绑在松开时：按键还按着时，复制和粘贴的组合键会混进它的修饰键 | 同 `--toggle` |
 | `--start-hidden` | 启动但不显示主窗口（`tauri.conf.json` 的 `main` 声明 `visible: false`，setup 钩子在核心就绪后才 `show()`，无此参数时亦如此，避免闪窗）；无参数的第二次启动把主窗口带到前台 | — |
 | `--quit` | 让运行实例退出（与托盘的「退出 Voltip」相同），与其他参数互斥；应用照常构建，好让插件把参数转给运行实例，构建完仍在说明没有运行实例，直接退出，不起 GUI | 0（运行实例收不下参数时同 `--toggle`） |
 | `--list-devices` | `voltip_audio::list_input_devices()`，每行 `id<TAB>name[<TAB>(default)]` | 0 / 1（枚举失败） |
@@ -3927,7 +3929,7 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 ### 35.2 触发
 
 - 设置：`Settings.learn_hotkey: Option<String>`，默认没有；命令 `settings_set_learn_hotkey { hotkey }`，`null` 清除。设置 › 说话 有一行「从选中文字学习」，录制器的做法与「复制上一条结果」相同，五个录制器同一时间只开一个（家居见 §36.9）。
-- 七个组合键互不相同：听写、语音编辑、复制上一条结果、从选中文字学习、家居（§36.9）、翻译和 AI 助手（§39.4）。核心的各个 setter 都用 `Hotkey::same_chord` 检查其余六个，冲突时报错（如「已用作「从选中文字学习」的快捷键」），设置不变。桌面的 `hotkey::apply` 遇到手改设置文件造成的重复组合同样不注册，原因写进 `HotkeyStatus.learn_error`（另有 `learn_registered`）。
+- 八个组合键互不相同：听写、语音编辑、复制上一条结果、从选中文字学习、家居（§36.9）、翻译、AI 助手（§39.4）和翻译选中文字（§39.11）。核心的各个 setter 都用 `Hotkey::same_chord` 检查其余七个，冲突时报错（如「已用作「从选中文字学习」的快捷键」），设置不变。桌面的 `hotkey::apply` 遇到手改设置文件造成的重复组合同样不注册，原因写进 `HotkeyStatus.learn_error`（另有 `learn_registered`）。
 - 触发时机：`selection_timing_for(session)` 为 `AtPress` 时按下即触发；为 `AfterKeyUp` 时（X11 / XWayland：键盘抓取期间复制键到不了焦点窗口，§19）松开时触发（`hotkey::learn_fires_on`）。纯 Wayland 没有全局快捷键，设置页显示要在系统快捷键里绑定的命令 `voltip-desktop --learn-selection`。
 - 命令行 `--learn-selection`（`cli.rs`）经单实例插件交给正在运行的 Voltip，做法与 `--copy-last` 相同。
 - 核心命令 `CoreCommand::LearnSelection { source }`。复制前要松开的修饰键（`held`，§19.2）在快捷键触发时是 `learn_hotkey` 的修饰键，命令行触发时为空。
@@ -4349,11 +4351,11 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 ## 39. 翻译与 AI 助手（2026-12-22）
 
-说完话之后，文字可以去三个地方：写进当前应用（听写）、译成另一种语言再写进去（翻译）、交给 AI 助手，由 AI 服务回答问题或修改选中的文字。三种用途共用同一个主键；录音过程中改变主意，可以把正在录的这一段改成另一种用途，已经录下的声音不会丢。
+说完话之后，文字可以去三个地方：写进当前应用（听写）、译成另一种语言再写进去（翻译）、交给 AI 助手，由 AI 服务回答问题或修改选中的文字。三种用途共用同一个主键；录音过程中改变主意，可以把正在录的这一段改成另一种用途，已经录下的声音不会丢。选中的文字还可以不说话直接翻译（§39.11）。
 
 ### 39.1 概览
 
-`TakeKind` 是一次录音的用途，wire 名依次为 `dictation`、`edit`、`home`、`translate`、`ask`（`TakeKind::ALL`）。热键边沿的 `purpose`、状态、历史、日志、统计、同步、导出和 MCP 用的是同一个类型。
+`TakeKind` 是一次录音的用途，wire 名依次为 `dictation`、`edit`、`home`、`translate`、`ask`、`translate_selection`（`TakeKind::ALL`）。最后一种不录音（`TakeKind::records` 为假），规则见 §39.11，下表是另外两种。热键边沿的 `purpose`、状态、历史、日志、统计、同步、导出和 MCP 用的是同一个类型。
 
 | | 翻译（`translate`） | AI 助手（`ask`） |
 |---|---|---|
@@ -4373,9 +4375,9 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 没有 AI 服务时，两种用途在按下时就被拒绝，麦克风不打开：`Failed { code: translate_unavailable | ask_unavailable }`；已经在录的听写不受影响（§39.4）。核心只在 `DictationEngine::check_ai` 一处判断，界面用 `packages/shared/src/polish.ts` 的 `aiServiceMissing`。
 
-手机没有翻译和 AI 助手，只显示电脑同步来的记录：名称、问题与回答、原文与译文、输出语言。
+手机没有这三种用途，只显示电脑同步来的记录：名称、问题与回答、原文与译文、输出语言。
 
-命令行：`voltip --translate-toggle` 与 `voltip --ask-toggle`（§13 的表），给没有全局快捷键的会话绑定。
+命令行：`voltip --translate-toggle`、`voltip --ask-toggle` 与 `voltip --translate-selection`（§13 的表），给没有全局快捷键的会话绑定。
 
 ### 39.2 翻译
 
@@ -4436,10 +4438,10 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - `REPLACE`，但 `reads_as_question` 为真：不写入，剪贴板不变，以 `Replied { replacement: true }` 结束。卡片标题是「已改写，未替换原文」，主要按钮是「替换原文」。
 - `ANSWER`、其他写法或没有这一行：只显示。第一行单独是 `REPLACE` 才替换，所以模型忘了写去向时不会覆盖用户的文字。
 
-**`DictationPhase::Replied { question, text, truncated, replacement }`** 是 AI 助手的终态。回答没有写进任何应用，剪贴板不变。它不像其他终态那样自己消失，一直显示到用户关闭（`dictation_dismiss`）或开始下一次录音。`truncated` 表示回答在输出上限处停下，只有前一部分。`replacement` 表示 `text` 是选中文字的改写，等用户决定是否替换。
+**`DictationPhase::Replied { question, text, truncated, replacement, language }`** 是 AI 助手的终态（`language` 只用于 §39.11）。回答没有写进任何应用，剪贴板不变。它不像其他终态那样自己消失，一直显示到用户关闭（`dictation_dismiss`）或开始下一次录音。`truncated` 表示回答在输出上限处停下，只有前一部分。`replacement` 表示 `text` 是选中文字的改写，等用户决定是否替换。
 
 - 「悬浮窗位置」设为「关闭」（`Settings.overlay` 为 `off`）时，回答仍显示在悬浮窗里：它不写进任何应用，没有卡片就只能去历史里找。规则在壳层（`overlay.rs` 的 `shown_at`）：`off` 时显示悬浮窗的只有 `Replied` 和下一条的失败提示，位置是底部居中，或用户拖到的地方；关闭卡片、写入成功或开始下一次录音后恢复隐藏。录音、处理中、写入结果和取消在 `off` 时都不显示，听写、语音编辑和家居指令的失败、已复制上一条结果与学习通知也一样。页面按同一条规则绘制（`Overlay.tsx` 的 `takePill`）：窗口为回答出现和随后隐藏时，里面都不会有前一步或下一次录音的胶囊。回答显示期间改动设置（包括拖动后保存位置）不会关掉它。
-- `off` 时，AI 助手和翻译失败显示一条短提示（`hint_wanted`）：这两种用途什么都没有写进应用，不提示就看不出已经结束。提示只有一行原因，没有按钮，`HINT_FOR`（4 秒）后自己消失；因为没有 AI 服务而失败时是带「去配置」的卡片（§28.4），停留 6 秒；一次录音只提示一次，识别出的文字在历史里。显示着失败卡片时把悬浮窗关掉，卡片直接消失，不再补一条提示。
+- `off` 时，AI 助手、翻译和翻译选中文字失败显示一条短提示（`hint_wanted`）：这几种用途什么都没有写进应用，不提示就看不出已经结束。提示只有一行原因，没有按钮，`HINT_FOR`（4 秒）后自己消失；因为没有 AI 服务而失败时是带「去配置」的卡片（§28.4），停留 6 秒；一次录音只提示一次，识别出的文字在历史里。显示着失败卡片时把悬浮窗关掉，卡片直接消失，不再补一条提示。
 - 排版：悬浮窗的卡片和历史详情把回答里的几种格式画出来（`packages/ui` 的 `RichText`，解析在 `packages/shared` 的 `rich-text.ts`；首页展开的最近记录同样）：粗体、有序和无序列表（可以嵌套）、行内代码、代码块（放不下时左右滚动）、标题（与正文同样大小，加粗）和链接。其余写法原样显示。文字解析成元素，不经过 HTML。替换选区的文字（带 `edit` 的条目）按写入的样子显示。历史列表、最近记录、命令面板和手机上电脑记录的列表只有一两行，回答去掉这些符号，只留文字（`entryPreview`）。「粘贴」和「复制」用的都是原文。
 - 链接：只有 `http` 和 `https` 的地址是链接，其他地址照原样显示。点击时才由系统浏览器打开（`link_open`，壳再检查一次地址，不合格的拒绝），悬浮窗和主窗口自己不跳转；鼠标停在链接上时显示完整地址。
 - 写入：`ask_insert`（返回 `PasteOutcome`）把屏幕上的回答写进悬浮窗后面的窗口，走 `overlay_paste` 的路径和安全检查（§4.1、§28）。「粘贴」和「替换原文」都用它；原文还选中着时，粘贴的文字替换它。「替换原文」只写进选中文字时所在的应用：前台换成了别的应用时只复制到剪贴板（`copied { reason: "target_changed" }`），卡片留着。文字取自核心的状态，界面不传。没有回答时返回 `failed { reason: "invalid" }`。
@@ -4454,15 +4456,15 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 **第二键**：按住主键（§13.1 的单键）时再按一下第二键，这一段录音就变成翻译或交给 AI 助手。
 
-- `Settings.translate_combo`、`Settings.ask_combo`：`Option<SoloCombo>`，`SoloCombo`（`voltip_platform::solo_key`）为 `space`、`left_shift`、`right_shift`、`right_ctrl`、`comma`、`period`、`slash`。没有时不写出。
+- `Settings.translate_combo`、`Settings.ask_combo`、`Settings.translate_selection_combo`（翻译选中文字，§39.11）：`Option<SoloCombo>`，`SoloCombo`（`voltip_platform::solo_key`）为 `space`、`left_shift`、`right_shift`、`right_ctrl`、`comma`、`period`、`slash`。没有时不写出。
 - 壳层发 `HotkeyEdge { purpose: 主键的用途, joined: 目标用途 }`，此时不看 `pressed`；主键照旧报告自己的松开。同一次按住里再按另一个第二键，再切换一次。
 - 第二键不算 §13.1 的「组合即取消」。按过第二键之后又按下别的键，仍然是组合，照旧取消。
 - `ActivationMachine::joined` 只切换由这一次按下开始的录音。按下时上一段还在处理，则把等待中的开始改成新用途；这次按下是用来停止上一段的，不受影响。
 - 能否看到第二键由会话决定：`HotkeyCapabilities.solo_combos` 是这个会话认得的第二键，为空表示不支持。
 
-**独立快捷键**：`Settings.translate_hotkey`、`Settings.ask_hotkey`，默认没有。七个组合键（听写、语音编辑、复制上一条结果、从选中文字学习、家居、翻译、AI 助手）两两不同（`voltip_core::mode_keys::Chord`）。
+**独立快捷键**：`Settings.translate_hotkey`、`Settings.ask_hotkey`、`Settings.translate_selection_hotkey`，默认没有。八个组合键（听写、语音编辑、复制上一条结果、从选中文字学习、家居、翻译、AI 助手、翻译选中文字）两两不同（`voltip_core::mode_keys::Chord`）。
 
-`settings_set_mode_keys { translateCombo, askCombo, translateHotkey, askHotkey }` 一次保存这四项，整体检查：两个第二键不同、都不是主键、组合键不与其他功能重复；有一项不合格就全部不变。`settings_set_solo_key` 同样拒绝已经用作第二键的键。
+`settings_set_mode_keys { translateCombo, askCombo, translateSelectionCombo, translateHotkey, askHotkey, translateSelectionHotkey }` 一次保存这六项，整体检查：三个第二键两两不同、都不是主键、组合键不与其他功能重复；有一项不合格就全部不变。`settings_set_solo_key` 同样拒绝已经用作第二键的键。
 
 **主键结束任何一段录音**：`HotkeyStatus` 的主键是听写的组合键和单键。
 
@@ -4482,52 +4484,54 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 不是由这一次按下开始的录音不受第二键影响；它继续录音而又不能切换时（`hold` 下按住主键，正在录的是手机发来的听写），同样说明原因。
 - 用翻译或 AI 助手自己的快捷键开始时还没有录音，不打开麦克风，直接以 `translate_unavailable` 或 `ask_unavailable` 结束（§39.2、§39.3）。
 
-`HotkeyStatus` 另有 `translate_registered` / `translate_error`、`ask_registered` / `ask_error`、`combos_error`；`HotkeyCapabilities` 另有 `translate_toggle_command`、`ask_toggle_command`、`solo_combos` 与 `altgr`（键盘布局用右 Alt 输入字符）。壳没有报告的为空或假。
+`HotkeyStatus` 另有 `translate_registered` / `translate_error`、`ask_registered` / `ask_error`、`translate_selection_registered` / `translate_selection_error`、`combos_error`；`HotkeyCapabilities` 另有 `translate_toggle_command`、`ask_toggle_command`、`translate_selection_command`、`solo_combos` 与 `altgr`（键盘布局用右 Alt 输入字符）。壳没有报告的为空或假。
 
-**注册**（`apps/desktop/src-tauri/src/hotkey.rs`）：翻译和 AI 助手的组合键排在听写、语音编辑、复制上一条结果、从选中文字学习之后，家居之前；与前面任何一个相同就不注册，原因写进 `*_error`。`combos_error` 说明第二键为什么没有生效：会话不支持、没有设置主键，或主键没有生效。录音中的取消键（§13）也包括这两个组合键的修饰键。
+**注册**（`apps/desktop/src-tauri/src/hotkey.rs`）：翻译、AI 助手和翻译选中文字的组合键依次排在听写、语音编辑、复制上一条结果、从选中文字学习之后，家居之前；与前面任何一个相同就不注册，原因写进 `*_error`。`combos_error` 说明第二键为什么没有生效：会话不支持、没有设置主键，或主键没有生效。录音中的取消键（§13）也包括这三个组合键的修饰键。
 
-**设置页**：设置 › 说话 › 按键的「翻译与 AI 助手」一节：翻译和 AI 助手的第二键和快捷键、翻译目标语言（§39.2）、语音编辑的快捷键（§19，可以不设，紧跟在 AI 助手的两行之后）、「使用推荐按键」（§39.5，不改语音编辑的）。没有可用的 AI 服务时，这一节写明需要配置。「本机的快捷键支持」列出 `translate_toggle_command` 与 `ask_toggle_command`，供纯 Wayland 的合成器绑定。
+**设置页**：设置 › 说话 › 按键的「翻译与 AI 助手」一节：翻译、翻译选中文字和 AI 助手的第二键和快捷键、翻译目标语言（§39.2）、语音编辑的快捷键（§19，可以不设，紧跟在 AI 助手的两行之后）、「使用推荐按键」（§39.5，不改语音编辑的）。没有可用的 AI 服务时，这一节写明需要配置。「本机的快捷键支持」列出 `translate_toggle_command`、`translate_selection_command` 与 `ask_toggle_command`，供纯 Wayland 的合成器绑定。
 
 ### 39.5 推荐按键与新安装的默认值
 
 `voltip_core::mode_keys::RecommendedKeys` 按壳层报告的键盘（`CoreConfig.host_keys`）给出一组按键。激活方式都是 `toggle`：按一下开始，再按一下结束。
 
-| 会话 | 主键 | 翻译 | AI 助手 |
-|---|---|---|---|
-| Windows | 右 Alt | 主键 + 右 Shift | 主键 + `/` |
-| Windows，布局用 AltGr | 右 Ctrl | 主键 + 右 Shift | 主键 + 空格 |
-| macOS | 右 Option | 主键 + 右 Shift | 主键 + `/` |
-| Linux X11（含 XWayland） | 右 Alt（用 AltGr 时右 Ctrl） | `Ctrl+Alt+Y` | `Ctrl+Alt+Q` |
-| 纯 Wayland | 没有 | 没有 | 没有 |
+| 会话 | 主键 | 翻译 | 翻译选中文字 | AI 助手 |
+|---|---|---|---|---|
+| Windows | 右 Alt | 主键 + 右 Shift | 主键 + 句号 | 主键 + `/` |
+| Windows，布局用 AltGr | 右 Ctrl | 主键 + 右 Shift | 主键 + 左 Shift | 主键 + 空格 |
+| macOS | 右 Option | 主键 + 右 Shift | 主键 + 句号 | 主键 + `/` |
+| Linux X11（含 XWayland） | 右 Alt（用 AltGr 时右 Ctrl） | `Ctrl+Alt+Y` | `Ctrl+Alt+U` | `Ctrl+Alt+Q` |
+| 纯 Wayland | 没有 | 没有 | 没有 | 没有 |
 
-- AI 助手的第二键（`recommended_ask_combo`）：主键是右 Alt、右 Win / Command、Fn 或鼠标键时用 `/`，它紧挨着右侧的修饰键，系统没有用它与 Alt / Option 组成快捷键；少数应用有（在线文档的菜单搜索、部分编辑器的单词补全），用左侧的 Alt 照常可用。Option + 空格 是许多启动器的默认快捷键，Alt + 空格 在 Windows 上是窗口菜单。主键是右 Ctrl 或右 Shift 时用空格：Ctrl + / 在编辑器里是注释，Shift + / 是问号。更换主键（`settings_set_solo_key`）时，第二键仍是原主键的推荐键的，随新主键换成它的推荐键；用户另选的键、没有设置的，以及推荐键已被翻译用着的，保持不变；关闭主键时，以及从关闭改为某个键时，也不变。
+- AI 助手的第二键（`recommended_ask_combo`）：主键是右 Alt、右 Win / Command、Fn 或鼠标键时用 `/`，它紧挨着右侧的修饰键，系统没有用它与 Alt / Option 组成快捷键；少数应用有（在线文档的菜单搜索、部分编辑器的单词补全），用左侧的 Alt 照常可用。Option + 空格 是许多启动器的默认快捷键，Alt + 空格 在 Windows 上是窗口菜单。主键是右 Ctrl 或右 Shift 时用空格：Ctrl + / 在编辑器里是注释，Shift + / 是问号。
+- 翻译选中文字的第二键（`recommended_selection_combo`）：主键是右 Alt、右 Win / Command、Fn 或鼠标键时用句号，它在 `/` 旁边。主键是右 Ctrl 时用左 Shift（Ctrl + 句号 在编辑器里是快速修复），翻译已经用着左 Shift 时用右 Shift；主键是右 Shift 时用右 Ctrl，因为 Shift 加句号会打出字符。
+- 更换主键（`settings_set_solo_key`）时，AI 助手和翻译选中文字的第二键仍是原主键的推荐键的，随新主键换成它的推荐键；用户另选的键、没有设置的，以及推荐键已被其他用途用着的，保持不变；关闭主键时，以及从关闭改为某个键时，也不变。
 - 听写的组合键 `Ctrl+Alt+Space` 在 macOS 上与系统的「选择“输入法”菜单中的下一个输入法」相同；系统启用了那个快捷键时，请用主键听写，或更换组合键。
 - **新安装**从这组按键开始，并立即写进文件，第二次启动不会再算新安装。没有 `settings.json`、没有历史记录、也没有用量记录（`usage.json`，每次识别都写，清空历史不清它）才算新安装，与 AI 润色开关的判断是同一处；从没改过设置又清空过历史的人仍是已有的安装。听写的组合键仍是默认值；语音编辑没有按键（`edit_hotkey` 写成 `null`），AI 助手已经能修改选中的文字。
 - 新安装的设置即使全是默认值也写进文件（手机、`voltip-server` 同样）。没有 `settings.json` 却用过的，是早于这条规则的安装，从没改过设置：主题仍是它一直用的澄空，跟随系统的一对仍是澄空与夜空，不换成现在的默认主题；它不因此写文件。
-- **已有的安装**保留已有的按键，语音编辑的也在内；缺少的主键以及翻译和 AI 助手的按键会补上一次，激活方式同时从 `hold` 改成 `toggle`，规则见下。`UiState.recommended_keys` 为假时界面可以提供「使用推荐按键」。
-- `settings_apply_recommended_keys` 只改激活方式、单键和 39.4 的四项。推荐的组合键已经被别的功能用着时拒绝，设置不变。
+- **已有的安装**保留已有的按键，语音编辑的也在内；缺少的主键以及翻译、翻译选中文字和 AI 助手的按键会补上一次，激活方式同时从 `hold` 改成 `toggle`，规则见下。`UiState.recommended_keys` 为假时界面可以提供「使用推荐按键」。
+- `settings_apply_recommended_keys` 只改激活方式、单键和 39.4 的六项。推荐的组合键已经被别的功能用着时拒绝，设置不变。
 - `UiState.recommended_keys` 表示设置里就是这组按键；变化时发 `recommended_keys { in_force }`。手机、`voltip-server` 和没有报告键盘的壳没有推荐按键，这一项总是真，命令被拒绝。
 
-**更新后补上的按键**（`voltip_core::mode_keys::keys_for_existing`）：设置文件早于这两种用途时，39.4 的四项都是空的。核心启动时补上与新安装相同的按键，立即写进文件，只补一次；已有的快捷键都不变。
+**更新后补上的按键**（`voltip_core::mode_keys::keys_for_existing`）：设置文件早于这些用途时，39.4 的六项都是空的。核心启动时补上与新安装相同的按键，立即写进文件，只补一次；已有的快捷键都不变。
 
 激活方式也在这一次改成与新安装相同：`hold` 是之前版本的默认值，改成 `toggle`；`hold_or_toggle` 只可能是用户选的，按一下同样能开始和结束，保持不变。设置文件分不出 `hold` 是默认还是用户选的，所以提示里写明在哪里改回；改回之后不再改动。
 
-| 会话 | 主键 | 翻译 | AI 助手 |
-|---|---|---|---|
-| 认得第二键（Windows、macOS） | 已有单键时不变，没有时用推荐的主键 | 主键 + 右 Shift；主键就是右 Shift 时用左 Shift | 主键 + `/`；主键是右 Ctrl 或右 Shift 时用空格 |
-| 认不得第二键（Linux X11） | 同上 | `Ctrl+Alt+Y` | `Ctrl+Alt+Q` |
-| 纯 Wayland | 不补 | 不补 | 不补 |
+| 会话 | 主键 | 翻译 | 翻译选中文字 | AI 助手 |
+|---|---|---|---|---|
+| 认得第二键（Windows、macOS） | 已有单键时不变，没有时用推荐的主键 | 主键 + 右 Shift；主键就是右 Shift 时用左 Shift | 主键 + 句号；主键是右 Ctrl 时用左 Shift，是右 Shift 时用右 Ctrl | 主键 + `/`；主键是右 Ctrl 或右 Shift 时用空格 |
+| 认不得第二键（Linux X11） | 同上 | `Ctrl+Alt+Y` | `Ctrl+Alt+U` | `Ctrl+Alt+Q` |
+| 纯 Wayland | 不补 | 不补 | 不补 | 不补 |
 
-- X11 上，这两个组合键中有一个已经被其他功能用着时，只跳过那一个。
-- 四项里已有任何一项，或者 `Settings.mode_keys_given` 为真时不补。`mode_keys_given: bool`（缺省 `false`，为假时不写出）表示翻译和 AI 助手有过按键：新安装写入推荐按键、这里补上、`settings_apply_recommended_keys` 和 `settings_set_mode_keys` 都会记下，所以用户之后更改或清除的按键（包括主键）以用户的为准，下次启动不会再补。
+- X11 上，这三个组合键中有一个已经被其他功能用着时，只跳过那一个。
+- 六项里已有任何一项，或者 `Settings.mode_keys_given` 为真时不补。`mode_keys_given: bool`（缺省 `false`，为假时不写出）表示这些用途有过按键：新安装写入推荐按键、这里补上、`settings_apply_recommended_keys` 和 `settings_set_mode_keys` 都会记下，所以用户之后更改或清除的按键（包括主键）以用户的为准，下次启动不会再补。
 - 纯 Wayland、手机、`voltip-server` 和没有报告键盘的壳不补，激活方式也不变。一项也没有补上、激活方式也没有改时不写文件，也不记下；以后启动时条件允许了（例如换到 X11 会话）仍会补。
 - 写文件失败时只记一条警告，这次运行照常使用补上的按键，下次启动再写。
-- 备份文件里没有设置（§4.6），恢复备份不改变这四项和这个标记。用户自己放回的 `settings.json` 与其他设置文件一样，在下次启动时按上面的规则处理。
+- 备份文件里没有设置（§4.6），恢复备份不改变这六项和这个标记。用户自己放回的 `settings.json` 与其他设置文件一样，在下次启动时按上面的规则处理。
 
 **「按键已更新」**（`apps/desktop/src/features/home/KeysNotice.tsx`）：主键原来没有作用，更新后按一下就会录音，松开也不再结束录音，所以首页用一条提示写明现在的按键和用法。
 
 - 补上按键时同时把 `Settings.keys_notice` 设为真；新安装和用户自己更改按键时都不设。
-- 正文列出现在有效的按键（「右 Alt 说话」「右 Alt + 右 Shift 翻译」「右 Alt + / 使用 AI 助手」），没有生效的不列。激活方式是 `toggle` 时接着写「按一下开始，无论哪种用途，再按一下 右 Alt 就结束；需要按住说话时，可在设置中更改。原有快捷键保持不变。」，其余方式写「原有快捷键和录音方式保持不变。」。单键没有生效（macOS 还没有授权）或已被关闭，翻译和 AI 助手也没有可用的按键时，剩下的只是原有的快捷键：激活方式是 `toggle` 时照样显示，写这个快捷键，因为松开它也不再结束录音；其余方式下它没有变化，不显示。听写的按键一个都没有生效时也不显示。没有显示的提示仍然保留，按键生效后再显示。
+- 正文列出现在有效的按键（「右 Alt 说话」「右 Alt + 右 Shift 翻译」「右 Alt + 句号 翻译选中文字」「右 Alt + / 使用 AI 助手」），没有生效的不列。激活方式是 `toggle` 时接着写「按一下开始，无论哪种用途，再按一下 右 Alt 就结束；需要按住说话时，可在设置中更改。原有快捷键保持不变。」，其余方式写「原有快捷键和录音方式保持不变。」。单键没有生效（macOS 还没有授权）或已被关闭，其他用途也没有可用的按键时，剩下的只是原有的快捷键：激活方式是 `toggle` 时照样显示，写这个快捷键，因为松开它也不再结束录音；其余方式下它没有变化，不显示。听写的按键一个都没有生效时也不显示。没有显示的提示仍然保留，按键生效后再显示。
 - 「更改按键」打开 设置 › 说话 › 按键的单键一行，并关闭提示；× 只关闭提示。两者都发 `keys_notice_dismiss`，核心清除 `keys_notice`、保存并回发 `settings`，之后不再出现。没有提示时这个命令什么都不做。
 
 ### 39.6 悬浮窗的样子
@@ -4544,7 +4548,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 | `text` | `full`、`line`、`off` |
 
 - `wave` 是波形样式的 id，样式本身在 `packages/ui/src/wave/styles.ts`（每种一条数据加一个取样函数；条内有渐变和高光的三种在 `tinted.ts`）；列表与默认值由 `styles.test.ts` 和这里的取值核对。设置页按上面的两组排列，每组七种，默认的 `heat` 在最前。
-- `color` 的 `mode` 是跟随用途：听写、翻译、AI 助手各用当前主题给它的功能色（`--fn-*`，docs/frontend.md §1），语音编辑用 AI 助手的；明亮、暗黑、澄空、夜空和石墨里是蓝、紫、绿。声音越响颜色越暖：这五套主题里一直到玫红或黄绿；其余主题里由浅到深、越来越浓，色相只变一点，不会变成另一种用途的颜色，也不会变成出错的红色。画布读不到 CSS 变量，所以 `packages/ui/src/wave/palette.ts` 的 `THEME_HUES` 另存一份，`theme.test.ts` 与 `tokens.css` 逐个比较。`aurora`、`bold`、`sunset`、`mint`、`liuli`（琉璃）、`plumgold`（紫金）、`prism`（棱光）用自己的配色，不受 `color` 影响，设置页这时不显示颜色一项（`overlayStyleUses`）；`layout` 为 `minimal` 时不显示文字，`text` 一项同样不显示。
+- `color` 的 `mode` 是跟随用途：听写、翻译、AI 助手各用当前主题给它的功能色（`--fn-*`，docs/frontend.md §1），语音编辑用 AI 助手的，翻译选中文字用翻译的；明亮、暗黑、澄空、夜空和石墨里是蓝、紫、绿。声音越响颜色越暖：这五套主题里一直到玫红或黄绿；其余主题里由浅到深、越来越浓，色相只变一点，不会变成另一种用途的颜色，也不会变成出错的红色。画布读不到 CSS 变量，所以 `packages/ui/src/wave/palette.ts` 的 `THEME_HUES` 另存一份，`theme.test.ts` 与 `tokens.css` 逐个比较。`aurora`、`bold`、`sunset`、`mint`、`liuli`（琉璃）、`plumgold`（紫金）、`prism`（棱光）用自己的配色，不受 `color` 影响，设置页这时不显示颜色一项（`overlayStyleUses`）；`layout` 为 `minimal` 时不显示文字，`text` 一项同样不显示。
 - `surface` 的 `auto` 跟随主题，`light` 和 `dark` 是主题那一对里的浅色或深色。`ink`（墨色）在每种主题下都一样：接近纯黑、带一点蓝的底，文字和功能色用夜空的，胶囊、文字框和一体式面板一起变，每种波形都能用。边缘是一条很淡的描边，两角带用途的颜色；波形是 `prism` 时，胶囊和面板的描边换成它的光谱色，文字框的不变。取值在 `packages/ui/src/tokens.css` 的 `pill-ink*`。
 - 固定的颜色里没有橙色，声音再响也不会经过橙色：橙色只用于警告。晨曦、暮霞和暖纸的说话色本身是珊瑚或陶土色，比警告的橙色偏红。
 
@@ -4567,7 +4571,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 松开后的文字：识别期间文字框里仍是预览，用次要的颜色；识别完成后换成识别出的文字，写入时是最终文字，都用正文的颜色（`Processing.preview`，§11）。预览与识别出的文字往往只差几个字，位置和字号又相同，只换颜色时看不出已经换过，所以第一行同时标「✓ 识别结果」，写入时和写入后标「✓ 最终文字」，换上的文字有约 0.9 秒的淡底色（减少动态效果时没有；文字相同时不再出现）。写入完成后，最终文字和「已写入 N 字」一起留到悬浮窗消失，第一行只剩「✓ 最终文字」，文字的位置和文字框的宽度不变。首页引导卡里的文字用同样的颜色，写入后最终文字留到这次听写的提示消失；没有写进去、由悬浮窗的结果卡片显示文字时，首页照旧写原因，不盖住引导卡。这次录音没有开着实时文字，或 `layout` 为 `minimal`、`text` 为 `off` 时，没有这个框；没有写进去等结果卡片有自己的文字，代替它。整个悬浮窗是读屏软件的播报区域，每次变化都从头读：文字随处理的步骤读出，结果出现时框里的文字对读屏软件隐藏，只读结果。
 - 去向由首页和悬浮窗共用的 `takeTarget` 决定：写入时是「写入 <应用>」（没有名称时用应用的标识）；写入方式为「仅复制到剪贴板」和重新识别时是「复制到剪贴板」；AI 助手有选中的文字时是「可修改或询问选中的文字」，没有时不写；家居指令不写。
 - 识别和润色期间，第一行只写正在做的一步和用时；润色时另写预设的名称，翻译时另写目标语言。润色时图标和细线用润色的颜色；语音编辑改写时不变，图标仍是铅笔，颜色仍是 AI 助手的。
-- 图标、波形和「完成」跟随用途的颜色；完成用绿色，边框、两侧的细线和对勾是同一种绿色，与波形的样式和颜色无关；AI 助手和语音编辑写入文字后也是这种绿色，AI 助手的回答卡片用 AI 助手的颜色；失败用琥珀色，拒绝和取消用红色。结果卡片的主要按钮（「粘贴」「再次粘贴」等）用当前主题的强调色，AI 助手的结果里用 AI 助手的颜色。
+- 图标、波形和「完成」跟随用途的颜色；完成用绿色，边框、两侧的细线和对勾是同一种绿色，与波形的样式和颜色无关；AI 助手和语音编辑写入文字后也是这种绿色，AI 助手的回答卡片用 AI 助手的颜色，选中文字的译文卡片用翻译的颜色；失败用琥珀色，拒绝和取消用红色。结果卡片的主要按钮（「粘贴」「再次粘贴」等）用当前主题的强调色，AI 助手的结果里用 AI 助手的颜色。
 - 录音来源只写正在用的一种：「麦克风」「系统音频」或「麦克风 + 系统音频」。
 - 松开按键后仍在继续的录音（`toggle`，或 `hold_or_toggle` 锁定之后），前 5 次在文字框里写明怎样结束和取消（「再按 … 结束」「Esc 取消」，`usePressHint`）。次数记在这台电脑的界面存储里，只算提示真的显示出来的录音，悬浮窗关闭时不算；按住说话的录音不提示。
 - 波形由响度的历史算出（约 30 次每秒，保留最近约 3 秒），直接画在画布上，不经过 React。不在录音、窗口看不见或画面已经静止时不再逐帧绘制；系统或设置要求减少动态效果时，每根条只显示当前的响度。`heat` 的颜色随音量从用途的颜色变暖，变到哪里见上文 `color` 一项。`liuli`、`plumgold`、`prism` 的条内有自己的光，亮度跟随最近一秒左右的声音，停止说话后约一秒消失；减少动态效果时，光停在一处。
@@ -4586,7 +4590,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 ### 39.7 旧版本
 
-- 旧的设置文件、状态和历史缺省都能解析，新字段都有缺省值。设置文件里没有翻译和 AI 助手的按键时，启动时补上，缺少的主键一起补（§39.5）。
+- 旧的设置文件、状态和历史缺省都能解析，新字段都有缺省值。设置文件里没有翻译、翻译选中文字和 AI 助手的按键时，启动时补上，缺少的主键一起补（§39.5）。
 - 同步给手机时（`sync::wire`），发布得早的手机不认识新的 `kind` 和 `outcome`，一个不认识的值会让整批历史读不出来。所以这些条目在 `MirrorBatch.upserts` 里写成听写，真正的用途放在另外的 `kinds` 列表里，认得的手机据此还原，不认得的手机显示为听写。
 - 录音缓存的索引多了 `kind`，没有时是听写。
 
@@ -4594,6 +4598,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 - 同一段录音切换用途：`crates/voltip-core/src/dictation/engine/tests/modes.rs@a_take_that_turns_into_another_kind_keeps_every_sample_of_its_one_recording`（假麦克风的样本逐个核对，设备只打开一次，没有 `Cancelled`）、`@turning_a_take_keeps_its_clock_and_the_same_kind_again_says_nothing`、`@only_a_recording_dictation_translation_or_question_turns`、`@a_take_that_typed_a_sentence_stays_a_dictation`、`@the_selection_is_copied_for_a_question_and_forgotten_after_it`、`@a_copy_that_comes_back_after_the_turn_is_dropped`。
 - 翻译：同一文件的 `@regression_a_translation_that_failed_never_types_the_original`、`@the_target_language_can_change_while_the_take_records`、`@a_kept_translation_is_translated_again`。
+- 翻译选中文字：见 §39.11 末尾。
 - 历史里的翻译与 AI 助手：`crates/voltip-core/src/history/tests.rs@the_history_lists_one_kind_of_take`，桌面 `HistoryKinds.test.tsx`（包括每种失败的翻译的说明），`packages/shared/src/history-stats.test.ts@regression: translations and questions can be listed on their own`，两个手机应用的 `Mirror.test.tsx`。
 - 悬浮窗关闭时的回答与失败提示：`apps/desktop/src-tauri/src/overlay.rs@regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else`、`@regression_a_pill_that_is_off_says_that_a_question_or_a_translation_failed`，真实窗口见 `apps/desktop/src-tauri/tests/pill_window.rs`；页面见桌面 `Overlay.test.tsx` 的「with the pill off the page paints the answer alone」和「with the pill off a translation or a question that failed says so in one line」。
 - 悬浮窗的样子（§39.6）：`packages/ui/src/wave/{styles,history,paint}.test.ts` 与 `LevelWave.test.tsx`（同样的输入得到同样的画面、安静时不动、四档音量依次升高、浅色、深色和墨色上的对比度、什么时候停止绘制），`values.test.ts`（每种样式和收成细线的过程与 `values.txt` 里记录的数值一致；手机的波形与 `heat` 一致），`settle.test.ts` 与 `packages/ui/src/components/Pill.settle.test.tsx`（落下、亮光往返、对勾、淡出、减少动态效果，波形和细线在同一张画布上，胶囊不变、按钮照常可用），`packages/ui/src/theme.test.ts` 的「the ink pill」（墨色上文字和图标的对比度），`packages/ui/src/components/{Pill,Pill.look}.test.tsx`；桌面 `Overlay.test.tsx` 的「draws the take in the chosen form, size and colours」和按键提示两条，`OverlayPart.test.tsx`；不认识的取值见 `crates/voltip-core/src/overlay_style.rs@a_command_is_strict_and_a_file_is_read_field_by_field`、`crates/voltip-core/src/settings.rs@an_unknown_second_key_look_or_language_never_sets_the_file_aside`。
@@ -4649,3 +4654,53 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 **画不出来时**：悬浮窗的内容各有一层错误边界（`ErrorBoundary`）。文字框画不出来时只去掉文字框，胶囊照常；整个悬浮窗画不出来时换成一个写着「悬浮窗显示出错」的胶囊，× 取消正在进行的录音或关闭结果。原因经 `page_error` 写进日志，下一次录音重新画。
 
 测试：`pill_extent.rs` 的单元测试（方向、放不下时换侧、工作区限制、150 % 缩放、位置未知、高度范围、何时通知页面）；桌面 `tests/ipc.rs@overlay_resize_answers_with_a_height_inside_the_limits`；真窗口 `tests/pill_window.rs@the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place`（X11，`#[ignore]`，CI 的 `smoke-desktop` 在 Xvfb 下运行，包括输入区域和指针落在哪个窗口）；点击 `pill_clicks.rs` 的单元测试与 `crates/voltip-overlay/tests/app_windows.rs@a_click_beside_the_real_pill_goes_to_the_window_behind`（`#[ignore]`，CI 的 Windows）；隐藏的窗口先有高度再显示，由 `pill_window.rs` 的同一个测试（X11）和 `crates/voltip-overlay/tests/app_windows.rs@regression_the_real_pill_has_its_height_before_it_shows`（`#[ignore]`，CI 的 Windows）检查；页面 `usePillExtent.test.tsx`，包括视口达到高度之前不画、最多等多久、显示期间不再藏起来；`crates/voltip-overlay/tests/stacking_windows.rs@the_pills_window_changes_size_without_taking_the_focus_or_another_place_in_the_order`、`crates/voltip-overlay/tests/stacking_macos.rs@the_pills_window_changes_size_over_the_pill_without_activating_anything`（`#[ignore]`，CI 的 Windows 与 macOS）；`crates/voltip-overlay/src/macos.rs@a_frame_counts_from_the_bottom_of_the_primary_screen`；`mock-backend.test.ts`、`tauri-backend.test.ts` 的 §39.10 两条。
+
+### 39.11 翻译选中文字
+
+选中一段文字，按一下快捷键就得到译文，不用说话（`TakeKind::TranslateSelection`，wire 名 `translate_selection`）。译文先显示在悬浮窗里，原文不动；译文还显示着时再按一次同样的键，译文替换原文。看外文时按一次就够，要改写自己的文字时按两次。
+
+**按键**（§39.4、§39.5）：第二键 `Settings.translate_selection_combo`、独立快捷键 `Settings.translate_selection_hotkey`，或命令行 `voltip --translate-selection`。
+
+- 主键按下时录音已经开始，按下第二键时这段录音还没有内容：开始不到 1.5 秒的听写按误触的快捷键丢弃（`drop_shortcut`，不提示「已取消」），改为翻译选中的文字。判断的时间与 §13.1 的「组合即取消」相同（`lone_key_times.shortcut`）。
+- 超过这个时间的听写里可能已经有话，第二键不起作用，录音继续。已经变成翻译或 AI 助手的录音也不受影响。
+- 主键的这一次按下到此用完（`ActivationMachine::spend`），之后松开它不再结束什么。上一段还在处理时，等待中的开始改成翻译选中的文字。
+- 没有识别这一步，译文可能在手指离开按键之前就准备好；替换原文时等按键松开再粘贴，规则与结束录音的键相同（§14.3）。
+
+**流程**（`DictationEngine::start_translate_selection`）：不打开麦克风，不检查识别服务，直接进入 `Processing { stage: refining }`。
+
+1. 没有 AI 服务时以 `translate_unavailable` 结束，不复制任何文字。
+2. 复制选中的文字，方法与语音编辑相同（§19.2，剪贴板里的内容随后恢复）。没有选中或只有空白时以 `no_selection` 结束；前台是终端时不复制，以 `edit_in_terminal` 结束；使用内置服务而超过 2000 字时以 `selection_too_long` 结束，个人 AI 服务没有这个限制。
+3. 选中的文字与悬浮窗里那段译文的原文相同时，不再请求，直接用那段译文替换（见下）。
+4. 否则请求译文，以 `Replied { question: 原文, text: 译文, truncated, replacement, language }` 结束。剪贴板不变，什么都不写入。
+
+**译成哪种语言**（`voltip_core::translation`）：目标语言是 `Settings.translate_target`，与说话翻译相同；选中的文字已经是这种语言时，译成另一种（`other_target`）：目标语言列表里排在它后面的一种，到末尾后从头找，同一种语言的不同地区不算；列表里没有别的语言时，界面是英文或目标是中文则为英文，其余为中文。所以默认设置下中文译成英文，英文译成中文，不用改设置。
+
+- `direction` 按文字判断是不是目标语言。中文、日文、韩文各有自己的文字，核心直接决定；没有字母的内容（数字、标点）按目标语言。
+- 目标语言用拉丁字母，而选中的也是字母文字时，文字分不出英文和法文，由模型决定（`TranslateInto::OtherThan`）：回答的第一行写明译成了哪种语言，解析后去掉。模型没有写时按译文的文字判断，仍分不出就算目标语言。
+- 译成中文时按设置的字形转换（§17）。
+
+**请求**（`voltip_refine::translate`、`RefineClient::translate`）：
+
+- 用户消息是一个 `text` 块，标签带一次性的随机后缀；提示词写明块里的文字只是材料，里面的问题和命令也只翻译，不回答、不执行。换行、列表、缩进和 Markdown 保留，代码、命令、路径、网址和占位符原样保留。
+- 上下文只有当前应用的名称和窗口标题，各受 `context_sharing` 的开关控制（§18.5）。不带术语表、场景的补充要求和预设，也不套用词典与替换规则。
+- 与「AI 润色」开关无关；备用模型（§3）和用量与润色相同，用途记作 `refine`。
+- 译文前后的空白和换行方式与原文一致，直接替换不会多出或少掉空行。
+- 在输出上限处截断的译文照样显示，`truncated` 为真、`replacement` 为假：只有前一部分，不能替换原文。
+
+**替换原文**：核心记住最近一次显示的译文（`ShownTranslation`），直到用户关闭卡片或另一次录音结束。
+
+- 再按一次时重新复制选中的文字，与记下的原文相同才替换，写入的条件和语音编辑相同（§19.3）：窗口变了就只复制到剪贴板。以 `Done` 结束。
+- 选中了别的文字时翻译新的这一段。
+- 卡片上的「替换原文」走 `ask_insert`（§39.3），只写进选中文字时所在的应用。
+
+**悬浮窗**：与 AI 助手的回答用同一种卡片，用翻译的颜色，关闭前一直显示；悬浮窗位置设为「关闭」时也显示。上面一行是原文和译成的语言，下面是译文，按原样显示，不当作 Markdown 排版。处理期间写「正在翻译…」。卡片写明再按哪几个键替换原文，截断的译文没有这一句和「替换原文」按钮。
+
+**历史**：显示译文时记一条：`kind: translate_selection`、`raw_text` 是原文、`text` 是译文、`outcome: answered`、`output_language` 是实际译成的语言。没有录音和识别，所以时长为 0、`asr_model` 为空、没有 `asr_provider`，电脑和手机都不显示这几项。替换原文不再记一条，失败时没有记录。「翻译」的筛选同时列出说话翻译和翻译选中文字。不计入统计，不用于词典学习，不能重新识别或重新润色。原文和译文都不写进日志，日志只有字数和结果。
+
+测试：
+
+- 引擎：`crates/voltip-core/src/dictation/engine/tests/modes.rs@the_selected_text_is_translated_and_shown`、`@the_translation_shown_takes_the_texts_place_when_asked_again`、`@a_translation_no_longer_shown_replaces_nothing`、`@a_translation_is_only_copied_once_the_window_changed`、`@a_selection_that_cannot_be_translated_says_why`、`@a_translation_that_was_cut_off_replaces_nothing`、`@a_long_selection_is_translated_by_the_users_own_service`、`@the_language_of_the_text_decides_the_direction`、`@a_translated_selection_tells_the_application_as_the_privacy_switches_allow`、`@a_cancelled_translation_shows_nothing`。
+- 真实核心：`crates/voltip-core/tests/modes.rs@the_main_key_and_a_second_key_translate_the_selected_text`、`@the_translation_goes_out_once_the_key_is_up`、`@the_second_key_of_a_selections_translation_never_drops_spoken_words`、`@a_selection_is_not_translated_without_an_ai_service`、`@a_text_in_the_target_language_is_translated_into_the_other`、`@the_key_of_a_selections_translation_is_no_other_function_s`、`@the_key_of_a_selections_translation_follows_the_lone_key_too`。
+- 方向：`crates/voltip-core/src/translation.rs@a_text_in_the_language_in_use_goes_into_the_next_one`、`@the_characters_tell_the_direction_where_they_can`、`@the_language_of_a_translation_is_the_named_one_or_what_its_characters_say`。
+- 请求：`crates/voltip-refine/src/client.rs@translate_sends_the_text_in_its_block_and_reads_the_language`、`@a_cut_off_translation_is_marked_and_an_empty_one_refused`、`@an_echoed_block_is_not_part_of_the_translation`、`@a_metered_translation_is_counted_as_a_clean_up`，以及 `translate.rs`。
+- 界面：桌面 `Overlay.test.tsx` 的「the translation of the selected text」、`HistoryKinds.test.tsx`、`GuideCard.test.tsx`、`Settings.test.tsx` 与 `Onboarding.test.tsx`；两个手机应用的 `Mirror.test.tsx`；`packages/shared/src/ipc-contract.test.ts` 的 §39.11 用例。

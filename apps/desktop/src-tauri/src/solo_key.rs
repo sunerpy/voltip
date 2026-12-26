@@ -88,17 +88,20 @@ pub fn combos_available(os: &str) -> Vec<SoloCombo> {
     }
 }
 
-/// The second keys the settings assign (`Settings.translate_combo`, `Settings.ask_combo`).
+/// The second keys the settings assign (`Settings.translate_combo`, `Settings.ask_combo`,
+/// `Settings.translate_selection_combo`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ModeCombos {
     /// Makes the take a translation.
     pub translate: Option<SoloCombo>,
     /// Makes it a question.
     pub ask: Option<SoloCombo>,
+    /// Translates the selected text instead (docs/dictation.md §39.11).
+    pub translate_selection: Option<SoloCombo>,
 }
 
 impl ModeCombos {
-    /// Neither is set.
+    /// None is set.
     pub fn is_empty(self) -> bool {
         self == Self::default()
     }
@@ -106,7 +109,7 @@ impl ModeCombos {
     /// The keys a hook on `os` watches for: any other key stays part of a shortcut.
     pub fn watched(self, os: &str) -> Vec<SoloCombo> {
         let available = combos_available(os);
-        self.translate.into_iter().chain(self.ask).filter(|combo| available.contains(combo)).collect()
+        self.translate.into_iter().chain(self.ask).chain(self.translate_selection).filter(|combo| available.contains(combo)).collect()
     }
 
     /// What a take is for once `combo` has joined.
@@ -115,6 +118,8 @@ impl ModeCombos {
             Some(TakeKind::Translate)
         } else if self.ask == Some(combo) {
             Some(TakeKind::Ask)
+        } else if self.translate_selection == Some(combo) {
+            Some(TakeKind::TranslateSelection)
         } else {
             None
         }
@@ -129,8 +134,8 @@ pub fn combos_error(combos: ModeCombos, os: &str, session: Option<SessionKind>, 
     }
     let why = if combos_available(os).is_empty() {
         match (os, session.map(SessionKind::x11_grab)) {
-            ("linux", Some(X11Grab::Unavailable)) => "纯 Wayland 会话不允许应用监听全局按键。请在系统设置的自定义快捷键里绑定翻译和 AI 助手的命令",
-            ("linux", _) => "Linux 上无法拦住和主键一起按下的键，前台应用也会收到它。请为翻译和 AI 助手设置组合键",
+            ("linux", Some(X11Grab::Unavailable)) => "纯 Wayland 会话不允许应用监听全局按键。请在系统设置的自定义快捷键里绑定翻译、AI 助手和翻译选中文字的命令",
+            ("linux", _) => "Linux 上无法拦住和主键一起按下的键，前台应用也会收到它。请为翻译、AI 助手和翻译选中文字设置组合键",
             _ => "这个平台没有全局输入钩子",
         }
     } else if key.is_none() {
@@ -321,18 +326,19 @@ mod tests {
         assert_eq!(combos_available("windows"), SoloCombo::ALL);
         assert_eq!(combos_available("macos"), SoloCombo::ALL);
         assert!(combos_available("linux").is_empty() && combos_available("android").is_empty());
-        let combos = ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space) };
-        assert_eq!(combos.watched("windows"), [SoloCombo::RightShift, SoloCombo::Space]);
+        let combos = ModeCombos { translate: Some(SoloCombo::RightShift), ask: Some(SoloCombo::Space), translate_selection: Some(SoloCombo::Period) };
+        assert_eq!(combos.watched("windows"), [SoloCombo::RightShift, SoloCombo::Space, SoloCombo::Period]);
         assert!(combos.watched("linux").is_empty(), "the space stays part of a shortcut");
         assert_eq!(combos.kind(SoloCombo::RightShift), Some(TakeKind::Translate));
         assert_eq!(combos.kind(SoloCombo::Space), Some(TakeKind::Ask));
+        assert_eq!(combos.kind(SoloCombo::Period), Some(TakeKind::TranslateSelection));
         assert_eq!(combos.kind(SoloCombo::Comma), None);
         assert_eq!(ModeCombos::default().kind(SoloCombo::Space), None);
     }
 
     #[test]
     fn the_status_says_why_a_second_key_does_not_work() {
-        let combos = ModeCombos { translate: None, ask: Some(SoloCombo::Space) };
+        let combos = ModeCombos { ask: Some(SoloCombo::Space), ..ModeCombos::default() };
         let key = Some(SoloKey::RightAlt);
         assert_eq!(combos_error(combos, "windows", None, key, true), None);
         assert_eq!(combos_error(combos, "windows", None, key, false).as_deref(), Some("第二键未生效：主键没有生效"));

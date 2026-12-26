@@ -17,6 +17,7 @@ import {
   textChars,
   llmWork,
   refineModelText,
+  wasSpoken,
 } from "@voltip/shared";
 import {
   Button,
@@ -121,6 +122,7 @@ export function MirrorEntry() {
   };
   // docs/dictation.md §39: a question and its answer, a translation and its original.
   const labels = historyTextLabels(entry, locale);
+  const spoken = wasSpoken(entry);
   const views: { value: View; label: string }[] = [
     {
       value: "polished",
@@ -207,15 +209,19 @@ export function MirrorEntry() {
             </span>
           </Fact>
         )}
-        <Fact label={t("history.detail.duration")}>
-          {formatDuration(entry.duration_ms, locale)}
-        </Fact>
+        {spoken && (
+          <Fact label={t("history.detail.duration")}>
+            {formatDuration(entry.duration_ms, locale)}
+          </Fact>
+        )}
         <Fact label={t("history.detail.chars")}>
           <span className="mono">{textChars(entry.text)}</span>
         </Fact>
-        <Fact label={t("history.detail.asrModel")}>
-          <span className="mono">{entry.asr_model}</span>
-        </Fact>
+        {spoken && (
+          <Fact label={t("history.detail.asrModel")}>
+            <span className="mono">{entry.asr_model}</span>
+          </Fact>
+        )}
         <Fact label={t(`history.llm.${llmWork(entry.kind)}.model`)}>
           {entry.refine_model === undefined ? (
             refineModelText(entry, locale)

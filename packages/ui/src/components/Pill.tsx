@@ -145,9 +145,11 @@ export interface PillProps {
   /** `listening` / `locked`: how far a long take's recognition got (`已识别 12 段`,
    *  docs/dictation.md §22), after the timer. */
   progress?: string;
-  /** Where the text goes (`写入 Word`), or what a question is about. */
+  /** Where the text goes (`写入 Word`), or what a question is about; on a card with a question, what
+   *  there is to know beside its buttons. */
   target?: string;
-  /** `listening` only: the language a translation goes into; a press takes the next one. */
+  /** `listening`: the language a translation goes into; a press takes the next one. On a card with a
+   *  question: the language the text is in. */
   language?: { label: string; hint?: string; onNext?: () => void };
   /** The hotkey shown by the resting and blocked pills (`Ctrl Alt Space`). */
   keys?: string;
@@ -167,7 +169,8 @@ export interface PillProps {
   title?: string;
   /** The text the card is about, over its sentence. */
   body?: string;
-  /** The question an answer belongs to (docs/dictation.md §39.3): the label is the answer. */
+  /** The question an answer belongs to (docs/dictation.md §39.3), or the text a translation was made
+   *  from (§39.11): the label is the answer, which may be formatted, or the translation as it is. */
   question?: string;
   /** §28: what the card's last button did (`已复制`), said in place of `note`. */
   feedback?: string;
@@ -543,6 +546,7 @@ function CardBox({
   body,
   question,
   target,
+  language,
   answer,
   note,
   feedback,
@@ -607,9 +611,14 @@ function CardBox({
             data-testid="pill-question">
             {question}
           </span>
+          {language !== undefined && (
+            <span className="ml-auto flex shrink-0">
+              <LanguageChip {...language} />
+            </span>
+          )}
         </span>
         <ScrollText size={size} testId="pill-card-text">
-          <RichText text={text} onLink={onLink} />
+          {kind === "translate_selection" ? text : <RichText text={text} onLink={onLink} />}
         </ScrollText>
         <span className="mt-1 border-t border-line pt-2">
           {foot(

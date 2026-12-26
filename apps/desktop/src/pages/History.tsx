@@ -19,6 +19,7 @@ import {
   splitDrop,
   syncsToPhones,
   takeKeys,
+  wasSpoken,
 } from "@voltip/shared";
 import {
   Badge,
@@ -515,16 +516,19 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
                     const active = e.id === selected?.id;
                     const outcome = entryOutcome(e, t, locale);
                     // The model and its times, or an imported file's length (§31); a phone's text
-                    // has neither.
+                    // has neither, and a selection's translation (§39.11) no speech model.
                     const facts = sentAsText(e)
                       ? undefined
-                      : [
-                          shortModel(e.asr_model),
-                          e.file !== undefined
-                            ? formatTakeLength(e.file.duration_ms, locale)
-                            : formatMs(e.asr_ms + (e.refine_ms ?? 0)),
-                        ];
-                    const meta = [...(facts ?? []), outcome.text].join(" · ");
+                      : {
+                          model: wasSpoken(e) ? shortModel(e.asr_model) : undefined,
+                          took:
+                            e.file !== undefined
+                              ? formatTakeLength(e.file.duration_ms, locale)
+                              : formatMs(e.asr_ms + (e.refine_ms ?? 0)),
+                        };
+                    const meta = [facts?.model, facts?.took, outcome.text]
+                      .filter((part) => part !== undefined)
+                      .join(" · ");
                     // The buttons sit at the end of the first line: on the chosen row, and on the
                     // others while hovered or focused; the text has the whole width until then.
                     const reveal = active
@@ -550,9 +554,11 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
                             {clockLabel(e.at_ms).slice(0, 5)}
                           </span>
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            {e.kind === "ask" || (e.kind === "edit" && e.edit !== undefined) ? (
-                              // docs/dictation.md §19.5, §39.3: instruction → result, question →
-                              // answer.
+                            {e.kind === "ask" ||
+                            e.kind === "translate_selection" ||
+                            (e.kind === "edit" && e.edit !== undefined) ? (
+                              // docs/dictation.md §19.5, §39.3, §39.11: instruction → result,
+                              // question → answer, selected text → translation.
                               <span
                                 className={`block truncate text-body text-fg ${room}`}
                                 data-testid={`history-${e.kind}-row`}>
@@ -637,8 +643,14 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
                                 data-testid="history-row-meta">
                                 {facts !== undefined && (
                                   <>
-                                    <span className="min-w-0 shrink-[99] truncate">{facts[0]}</span>
-                                    <span className="shrink-0">{` · ${facts[1]} · `}</span>
+                                    {facts.model !== undefined && (
+                                      <span className="min-w-0 shrink-[99] truncate">
+                                        {facts.model}
+                                      </span>
+                                    )}
+                                    <span className="shrink-0">
+                                      {`${facts.model === undefined ? "" : " · "}${facts.took} · `}
+                                    </span>
                                   </>
                                 )}
                                 <span

@@ -18,6 +18,7 @@ import {
   shortClockLabel,
   shortModel,
   textChars,
+  wasSpoken,
 } from "@voltip/shared";
 import {
   Button,
@@ -62,10 +63,11 @@ function textTone(entry: HistoryEntry): BoxTone {
   if (isAnswer(entry)) return "ask";
   if (!entry.refined) return "plain";
   if (entry.kind === "ask" || entry.kind === "edit") return "ask";
-  return entry.kind === "translate" ? "translate" : "polish";
+  return llmWork(entry.kind) === "translate" ? "translate" : "polish";
 }
 
-/** What was said, as it was sent on: an edit's instruction and a question as the service got them. */
+/** What the text was made from, as it was sent on: an edit's instruction and a question as the service
+ *  got them, and the selected text of a translation. */
 function spokenText(entry: HistoryEntry): string {
   return entry.edit?.instruction ?? entry.raw_text;
 }
@@ -225,8 +227,12 @@ function EntryDetail({
     ...(entry.app === undefined
       ? []
       : [{ label: t("home.recent.app"), value: entry.app.name, user: true }]),
-    { label: t("home.recent.length"), value: formatTakeLength(entry.duration_ms, locale) },
-    { label: t("home.recent.asr"), value: `${formatCount(Math.round(entry.asr_ms))} ms` },
+    ...(wasSpoken(entry)
+      ? [
+          { label: t("home.recent.length"), value: formatTakeLength(entry.duration_ms, locale) },
+          { label: t("home.recent.asr"), value: `${formatCount(Math.round(entry.asr_ms))} ms` },
+        ]
+      : []),
     ...(entry.refine_ms === undefined
       ? []
       : [
@@ -235,7 +241,9 @@ function EntryDetail({
             value: `${formatCount(Math.round(entry.refine_ms))} ms`,
           },
         ]),
-    { label: t("home.recent.asrModel"), value: shortModel(entry.asr_model) },
+    ...(wasSpoken(entry)
+      ? [{ label: t("home.recent.asrModel"), value: shortModel(entry.asr_model) }]
+      : []),
     ...(entry.refine_model === undefined
       ? []
       : [{ label: t(`history.llm.${work}.model`), value: shortModel(entry.refine_model) }]),

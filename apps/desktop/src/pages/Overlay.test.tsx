@@ -1870,6 +1870,123 @@ describe("Overlay translation and question (docs/dictation.md §39)", () => {
   });
 });
 
+describe("Overlay · the translation of the selected text (docs/dictation.md §39.11)", () => {
+  const SETTINGS = { solo_key: "right_alt", translate_selection_combo: "period" } as const;
+  async function open(options: ConstructorParameters<typeof MockBackend>[0] = {}) {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const backend = new MockBackend({ now: () => Date.now(), settings: SETTINGS, ...options });
+    backend.setSelection("会议改到周四十点");
+    renderApp({ path: "/overlay?state=live", backend });
+    await screen.findByTestId("overlay-window");
+    const press = async (ms: number) => {
+      await act(async () => {
+        await backend.invoke("hotkey_edge", {
+          pressed: true,
+          source: "cli",
+          purpose: "translate_selection",
+        });
+      });
+      const during = screen.queryByRole("status")?.getAttribute("data-state");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+      return during;
+    };
+    return { user, backend, press, translate: () => press(MOCK_COPY_MS + MOCK_REFINE_MS) };
+  }
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows the text, its translation and the language, and waits there: 替换原文 puts it in, 复制 copies it, × leaves the text as it is", async () => {
+    const { user, backend, translate } = await open();
+    expect(await translate()).toBe("processing");
+    const card = screen.getByRole("status");
+    expect(card).toHaveAttribute("data-state", "inserted");
+    expect(card).toHaveTextContent("已翻译，未替换原文");
+    expect(card).not.toHaveTextContent(/已回答|已改写/);
+    expect(card).toHaveTextContent("会议改到周四十点");
+    expect(card).toHaveTextContent("译为 English");
+    const { phase } = backend.peek().dictation;
+    if (phase.phase !== "replied") throw new Error(phase.phase);
+    expect(screen.getByTestId("pill-card-text")).toHaveTextContent(phase.text);
+    // The keys that made it replace the text as well.
+    expect(card).toHaveTextContent("再按 右 Alt + 句号 替换原文");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+    });
+    await user.click(screen.getByRole("button", { name: "复制" }));
+    expect(await screen.findByTestId("pill-feedback")).toHaveTextContent("已复制");
+    await user.click(screen.getByRole("button", { name: "替换原文" }));
+    expect(backend.overlayPastes).toEqual([phase.text]);
+    await waitFor(() => {
+      expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+    });
+    await translate();
+    await user.click(screen.getByRole("button", { name: "关闭" }));
+    expect(backend.overlayPastes).toHaveLength(1);
+    expect(backend.peek().dictation.phase).toEqual({ phase: "idle" });
+  });
+
+  it("the same keys once more replace the text, and the pill says how much", async () => {
+    const { press, translate } = await open();
+    await translate();
+    await press(MOCK_COPY_MS + MOCK_FINALIZE_MS);
+    expect(screen.getByRole("status")).toHaveTextContent(/已替换 \d+ 字/);
+  });
+
+  it("a translation shows as it was written, without reading marks into it; one cut short says so and cannot replace the text", async () => {
+    const { backend } = await open();
+    const replied = (truncated: boolean) => {
+      act(() => {
+        backend.publish({
+          type: "dictation",
+          session: 7,
+          kind: "translate_selection",
+          phase: {
+            phase: "replied",
+            question: "**重要**：见 [文档](https://example.com)",
+            text: "**Important**: see [the docs](https://example.com)",
+            truncated,
+            replacement: !truncated,
+            language: "en",
+          },
+        });
+      });
+      return screen.getByRole("status");
+    };
+    replied(false);
+    const text = screen.getByTestId("pill-card-text");
+    expect(text).toHaveTextContent("**Important**: see [the docs](https://example.com)");
+    expect(within(text).queryByRole("link")).toBeNull();
+    const cut = replied(true);
+    expect(cut).toHaveTextContent("译文超出长度上限，未完整显示");
+    expect(cut).not.toHaveTextContent("再按");
+    expect(screen.queryByRole("button", { name: "替换原文" })).toBeNull();
+    expect(screen.getByRole("button", { name: "复制" })).toBeInTheDocument();
+  });
+
+  it("with the pill off the translation is shown all the same, and why there is none in one line", async () => {
+    const { backend, press, translate } = await open({
+      settings: { ...SETTINGS, overlay: "off" },
+    });
+    expect(await translate()).toBeUndefined();
+    expect(screen.getByTestId("pill-card-text")).toBeInTheDocument();
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
+    backend.setSelection(null);
+    await press(MOCK_COPY_MS);
+    const line = screen.getByRole("status");
+    expect(line).toHaveAttribute("data-state", "error");
+    expect(screen.getByTestId("pill-error-text")).toHaveTextContent("没有选中文本");
+    expect(within(line).queryAllByRole("button")).toEqual([]);
+  });
+});
+
 describe("Overlay · the pill's look (docs/dictation.md §39.6)", () => {
   const live = async (options: ConstructorParameters<typeof MockBackend>[0] = {}) => {
     const backend = new MockBackend({ now: () => Date.now(), ...options });
@@ -2095,7 +2212,7 @@ describe("Overlay · what the pill says is what happens", () => {
   };
   const press = async (
     backend: MockBackend,
-    purpose: "dictation" | "edit" | "translate" | "ask" = "dictation",
+    purpose: "dictation" | "edit" | "translate" | "ask" | "translate_selection" = "dictation",
   ) => {
     await act(async () => {
       await backend.invoke("hotkey_edge", { pressed: true, source: "cli", purpose });
@@ -2227,6 +2344,7 @@ describe("Overlay · what the pill says is what happens", () => {
   it.each([
     ["edit", "语音编辑需要 AI 服务"],
     ["translate", "翻译需要 AI 服务"],
+    ["translate_selection", "翻译需要 AI 服务"],
     ["ask", "AI 助手需要 AI 服务"],
   ] as const)(
     "regression: without an AI service %s says so on a card whose button opens the page to set one up",

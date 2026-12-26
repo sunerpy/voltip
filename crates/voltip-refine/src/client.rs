@@ -11,7 +11,8 @@ use crate::chat::{ChatPolicy, ChatThinking, Route, policy};
 use crate::config::{PURPOSE_HEADER, QUOTA_HEADER, RefineApi, RefineConfig, normalize_base_url, report_reset_ms};
 use crate::error::{CLOSED_CODE, RefineError, error_fields, is_quota_exhausted, summary};
 use crate::presets::{BUILTIN_OUTPUT_CAP, output_token_budget};
-use crate::prompt::{PromptHints, TEMPERATURE, edit_nonce, edit_system_prompt, edit_user_message, system_prompt};
+use crate::prompt::{PromptContext, PromptHints, TEMPERATURE, edit_nonce, edit_system_prompt, edit_user_message, system_prompt};
+use crate::translate::{TranslateInto, parse_translation, translate_system_prompt, translate_user_message};
 use voltip_reply::reason::{Reason, connection_cause};
 
 /// What this client asks for, behind the address of the service, by interface.
@@ -507,6 +508,26 @@ pub struct Asked {
     pub output_chars: usize,
 }
 
+/// A selected text in another language ([`RefineClient::translate`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Translated {
+    /// The translation, with the whitespace the selected text had around it. Never empty.
+    pub text: String,
+    /// The language the model says it wrote, when it was the one to choose
+    /// ([`TranslateInto::OtherThan`]); `None` when it did not say.
+    pub language: Option<String>,
+    /// The translation stopped at the output limit.
+    pub truncated: bool,
+    /// Wall time from sending the request to having the body parsed.
+    pub latency_ms: u64,
+    /// Model that answered (from the response when present, else the configured one).
+    pub model: String,
+    /// Characters of the text that were sent.
+    pub input_chars: usize,
+    /// Characters in `text`.
+    pub output_chars: usize,
+}
+
 /// What a request is for, as a metered request tells the built-in service ([`PURPOSE_HEADER`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Purpose {
@@ -682,6 +703,43 @@ impl RefineClient {
         let output_chars = text.chars().count();
         tracing::debug!(latency_ms = answer.latency_ms, model = %answer.model, ?route, truncated = answer.truncated, output_chars, "asked");
         Ok(Asked { route, text, truncated: answer.truncated, latency_ms: answer.latency_ms, model: answer.model, input_chars, output_chars })
+    }
+
+    /// Translate the selected `text` (docs/dictation.md §39.11): the translation prompt with the app
+    /// block of `context` ([`crate::translate_system_prompt`]) and the text in a nonce-tagged block
+    /// ([`crate::translate_user_message`]). Where `into` leaves the model the choice, the first line
+    /// of the answer names the language ([`crate::parse_translation`]). The translation is cleaned
+    /// like a voice edit's ([`clean_edit_answer`]). One cut off at the limit is returned as far as it
+    /// goes, with [`Translated::truncated`]: it is shown, and the caller never pastes it. An empty
+    /// answer is [`RefineError::EmptyAnswer`], and so is a blank text, without a request.
+    pub async fn translate(&self, text: &str, into: TranslateInto<'_>, context: &PromptContext<'_>) -> Result<Translated, RefineError> {
+        let core = text.trim();
+        if core.is_empty() {
+            return Err(RefineError::EmptyAnswer);
+        }
+        let nonce = edit_nonce(&[core]);
+        let user = translate_user_message(core, into, &nonce).ok_or_else(|| RefineError::InvalidConfig("no language to translate into".into()))?;
+        let input_chars = core.chars().count();
+        tracing::debug!(path = log_path(&self.endpoint), model = %self.config.model, text_chars = input_chars, context = ?context, "translating");
+        let budget = edit_budget(&self.config, input_chars);
+        // The built-in service counts it with the clean-up: it knows the purposes it was built with.
+        let answer = self.request(Purpose::Refine, &translate_system_prompt(context), &user, budget, input_chars).await?;
+        let (language, body) = parse_translation(unwrap_block(&typed(&answer.content), "text", &nonce), into);
+        let translation = clean_edit_answer(unwrap_block(&body, "text", &nonce), text, &nonce);
+        if translation.is_empty() {
+            return Err(if answer.truncated { RefineError::Truncated } else { RefineError::EmptyAnswer });
+        }
+        let output_chars = translation.chars().count();
+        tracing::debug!(latency_ms = answer.latency_ms, model = %answer.model, truncated = answer.truncated, output_chars, "translated");
+        Ok(Translated {
+            text: translation,
+            language,
+            truncated: answer.truncated,
+            latency_ms: answer.latency_ms,
+            model: answer.model,
+            input_chars,
+            output_chars,
+        })
     }
 
     /// [`RefineClient::request`] for an answer that is written over the user's text: a partial one
@@ -980,11 +1038,16 @@ pub async fn list_models(
 /// no-break spaces and hyphens a model typesets with become the ones a keyboard types: a command
 /// with U+2011 in it does not run.
 pub fn clean_answer(raw: &str) -> String {
-    let normalised = raw.replace("\r\n", "\n").replace('\r', "\n").replace(['\u{202f}', '\u{a0}'], " ").replace('\u{2011}', "-");
+    let normalised = typed(&raw.replace("\r\n", "\n").replace('\r', "\n"));
     let mut text = normalised.trim();
     text = strip_fence(text).trim();
     text = strip_wrapping_quotes(text).trim();
     without_empty_list(&text.lines().map(str::trim_end).collect::<Vec<_>>())
+}
+
+/// `text` with the no-break spaces and hyphens a model typesets with as a keyboard types them.
+fn typed(text: &str) -> String {
+    text.replace(['\u{202f}', '\u{a0}'], " ").replace('\u{2011}', "-")
 }
 
 /// `lines` as one text, without a numbered list at its end that has nothing but its numbers ("1.",
@@ -1040,14 +1103,7 @@ fn strip_fence(text: &str) -> &str {
 /// selection).
 pub fn clean_edit_answer(raw: &str, selection: &str, nonce: &str) -> String {
     let normalised = raw.replace("\r\n", "\n").replace('\r', "\n");
-    let mut text = normalised.trim();
-    let (open, close) = (format!("<selection-{nonce}>"), format!("</selection-{nonce}>"));
-    if let Some(inner) = text.strip_prefix(open.as_str()) {
-        text = inner.trim();
-    }
-    if let Some(inner) = text.strip_suffix(close.as_str()) {
-        text = inner.trim();
-    }
+    let mut text = unwrap_block(&normalised, "selection", nonce).trim();
     let core = selection.trim();
     if strip_fence(core) == core {
         text = strip_fence(text).trim();
@@ -1062,6 +1118,19 @@ pub fn clean_edit_answer(raw: &str, selection: &str, nonce: &str) -> String {
     let lead = &selection[..selection.len() - selection.trim_start().len()];
     let trail = &selection[selection.trim_end().len()..];
     format!("{lead}{body}{trail}")
+}
+
+/// An answer without the tags of the block it was asked about (`<name-{nonce}>`), which a model
+/// sometimes repeats around it.
+fn unwrap_block<'a>(raw: &'a str, name: &str, nonce: &str) -> &'a str {
+    let mut text = raw;
+    if let Some(inner) = text.trim_start().strip_prefix(format!("<{name}-{nonce}>").as_str()) {
+        text = inner;
+    }
+    if let Some(inner) = text.trim_end().strip_suffix(format!("</{name}-{nonce}>").as_str()) {
+        text = inner;
+    }
+    text
 }
 
 /// Matching opening/closing quote pairs that models like to wrap answers in.
@@ -2731,5 +2800,90 @@ mod tests {
         let metered = RefineClient::new(RefineConfig::new(server.uri(), "m").with_metering(Some(metering(&reports)))).unwrap();
         metered.ask("问", None, &PromptHints::default()).await.unwrap();
         assert_eq!(server.received_requests().await.unwrap()[0].headers.get(PURPOSE_HEADER).unwrap(), "ask");
+    }
+
+    /// docs/dictation.md §39.11 on the wire: the translation prompt with the app block, the text in a
+    /// block of its own; the language line is not part of the translation, which keeps the text's
+    /// surroundings and line endings.
+    #[tokio::test]
+    async fn translate_sends_the_text_in_its_block_and_reads_the_language() {
+        let server = MockServer::start().await;
+        mount(&server, answer("zh\n“把\u{a0}CI\u{a0}测试修好，\n再用 docker\u{2011}compose 发布。”")).await;
+        let context = PromptContext { app_name: Some("Slack"), window_title: Some("general"), instruction: Some("场景附加指令") };
+        let either = TranslateInto::OtherThan { target: "en", other: "zh" };
+        let translated = client(&server, Some("gsk_key")).translate("  Fix the test,\r\nthen ship.\r\n", either, &context).await.unwrap();
+        assert_eq!(translated.text, "  把 CI 测试修好，\r\n再用 docker-compose 发布。\r\n");
+        assert_eq!((translated.language.as_deref(), translated.truncated), (Some("zh"), false));
+        assert_eq!(translated.model, "llama-3.3-70b-versatile-2025");
+        assert_eq!((translated.input_chars, translated.output_chars), (25, translated.text.chars().count()));
+        let body: Value = serde_json::from_slice(&server.received_requests().await.unwrap()[0].body).unwrap();
+        assert_eq!(body["max_tokens"], edit_token_budget(25));
+        let system = body["messages"][0]["content"].as_str().unwrap();
+        assert_eq!(system, format!("{}{}\n当前应用：Slack\n窗口标题：general", crate::TRANSLATE_SYSTEM_PROMPT, crate::TRANSLATE_CONTEXT_CLAUSE));
+        let user = body["messages"][1]["content"].as_str().unwrap();
+        let nonce = user.strip_prefix("<text-").and_then(|rest| rest.split_once('>')).map(|(n, _)| n.to_owned()).unwrap();
+        assert_eq!(nonce.len(), 16);
+        assert_eq!(user, translate_user_message("Fix the test,\r\nthen ship.", either, &nonce).unwrap());
+        // Into one language there is no line to read: a first line that looks like one is the text's.
+        let server = MockServer::start().await;
+        mount(&server, answer("en\nzh")).await;
+        let translated = client(&server, None).translate("英\n中", TranslateInto::Language("en"), &PromptContext::default()).await.unwrap();
+        assert_eq!((translated.text.as_str(), translated.language), ("en\nzh", None));
+    }
+
+    /// A translation is shown before it takes the text's place, so one cut off at the limit comes back
+    /// as far as it goes and says so; both interfaces.
+    #[tokio::test]
+    async fn a_cut_off_translation_is_marked_and_an_empty_one_refused() {
+        let into = TranslateInto::OtherThan { target: "en", other: "zh" };
+        for (reason, status, content, expected) in [
+            ("length", "incomplete", "en\nThe meeting", Ok(("The meeting".to_owned(), true))),
+            ("length", "incomplete", "en\n", Err(RefineError::Truncated)),
+            ("length", "incomplete", "", Err(RefineError::Truncated)),
+            ("stop", "completed", "en\n \n", Err(RefineError::EmptyAnswer)),
+            ("stop", "completed", "", Err(RefineError::EmptyAnswer)),
+            ("stop", "completed", "en\nThe meeting is over.", Ok(("The meeting is over.".to_owned(), false))),
+        ] {
+            let server = MockServer::start().await;
+            let chat = json!({ "choices": [{ "message": { "content": content }, "finish_reason": reason }] });
+            mount(&server, ResponseTemplate::new(200).set_body_json(chat)).await;
+            Mock::given(method("POST")).and(path("/v1/responses")).respond_with(responses_answer(status, content)).mount(&server).await;
+            for client in [client(&server, None), responses_client(&server, None)] {
+                let translated = client.translate("会议结束了。", into, &PromptContext::default()).await;
+                assert_eq!(translated.map(|t| (t.text, t.truncated)), expected, "{reason} {content:?}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn translate_refuses_a_blank_text_and_no_language_without_a_request() {
+        let server = MockServer::start().await;
+        let client = client(&server, None);
+        let blank = client.translate(" \n ", TranslateInto::Language("en"), &PromptContext::default()).await;
+        assert_eq!(blank.unwrap_err(), RefineError::EmptyAnswer);
+        let nowhere = client.translate("好", TranslateInto::Language("不是语言"), &PromptContext::default()).await;
+        assert!(matches!(nowhere, Err(RefineError::InvalidConfig(_))));
+        assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    /// The block's tags, echoed around the translation or around the language line, are not text.
+    #[test]
+    fn an_echoed_block_is_not_part_of_the_translation() {
+        let nonce = "0123456789abcdef";
+        let echoed = format!("<text-{nonce}>\nGood night.\n</text-{nonce}>\n");
+        assert_eq!(unwrap_block(&echoed, "text", nonce).trim(), "Good night.");
+        assert_eq!(unwrap_block(&echoed, "text", "ffffffffffffffff"), echoed, "the text's own tag stays");
+        assert_eq!(unwrap_block("Good night.", "text", nonce), "Good night.");
+    }
+
+    /// The built-in service counts a translation with the clean-up.
+    #[tokio::test]
+    async fn a_metered_translation_is_counted_as_a_clean_up() {
+        let server = MockServer::start().await;
+        mount(&server, answer("Good night.")).await;
+        let reports = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let metered = RefineClient::new(RefineConfig::new(server.uri(), "m").with_metering(Some(metering(&reports)))).unwrap();
+        metered.translate("晚安", TranslateInto::Language("en"), &PromptContext::default()).await.unwrap();
+        assert_eq!(server.received_requests().await.unwrap()[0].headers.get(PURPOSE_HEADER).unwrap(), "refine");
     }
 }

@@ -26,6 +26,7 @@ With a local model, the only network use is downloading the model file, which is
 When AI polish is on, the recognised text is sent to the AI service in use: the built-in service [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027), or the one you set up; with fallback models turned on, it can also go to the providers in your list. Audio is never sent to it. The other features that use the AI service send it only what they need, when you start them:
 
 - a [translation](/dictation/shortcuts#three-ways-to-speak): the recognised text;
+- [Translate selection](/dictation/shortcuts#translate-selected-text): the text you have selected;
 - the [assistant](/dictation/voice-edit): your question or instruction, and the text you have selected, if any;
 - the [voice edit shortcut](/dictation/voice-edit#a-separate-voice-edit-shortcut): the selected text and your instruction.
 
@@ -34,7 +35,7 @@ The request can also include:
 - the name of the app you are dictating into — on by default, can be turned off;
 - the window title — off by default;
 - the extra instructions of the scene that applies, for AI polish and translations only;
-- your dictionary's correct spellings, except with the assistant.
+- your dictionary's correct spellings, except with the assistant and **Translate selection**.
 
 The switches are under **Settings → Privacy and data**, in **Context sent to AI**. With AI polish off, or in the **Type as you speak** output mode, no text is sent for polishing; translations, voice edits and what you ask the assistant are sent when you start one.
 
@@ -102,7 +103,7 @@ With [smart home](/dictation/smart-home) set up, the smart home shortcut records
 
 ## What stays on your computer
 
-- **History**: every dictation, translation, use of the assistant and voice edit, and the corrected text noted with **Learn from selection** or **Track your edits in the input field**, stored in Voltip's data folder. It can be limited, turned off or cleared under **Settings → Privacy and data**.
+- **History**: every dictation, translation (for selected text, the text and its translation), use of the assistant and voice edit, and the corrected text noted with **Learn from selection** or **Track your edits in the input field**, stored in Voltip's data folder. It can be limited, turned off or cleared under **Settings → Privacy and data**.
 - **Recordings**: with **Keep recordings on this computer** on, the recordings of your latest dictations and translations, in the same folder; see [The microphone and system audio](#the-microphone-and-system-audio).
 - **Dictionary, rules, scenes and settings**: in the same folder.
 - **Backup files**: a backup exported under **Settings → Privacy and data** is saved where you choose. It holds the history, the dictionary, the rules, the scenes and your own polish presets, but no settings or keys, and it is not encrypted; see [Backup and moving to another computer](/dictation/history#backup-and-moving-to-another-computer). The automatic backups, made every week, before an update and before an import replaces data, hold the same and are saved in the `backups` folder of Voltip's data folder or in the folder you choose, each computer keeping its own latest 5; in a synced folder they are uploaded with it, and Voltip does not sync data between computers, see [Automatic backups](/dictation/history#automatic-backups).

@@ -218,6 +218,22 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     value: values.translateTarget,
   },
   {
+    id: "translate_selection_combo",
+    part: "keys",
+    anchor: "translate_selection_combo",
+    label: "settings.hotkey.modes.translateSelectionCombo",
+    platforms: DESKTOP,
+    value: values.soloCombo((s) => s.settings.translate_selection_combo),
+  },
+  {
+    id: "translate_selection_hotkey",
+    part: "keys",
+    anchor: "translate_selection_hotkey",
+    label: "settings.hotkey.modes.translateSelectionShortcut",
+    platforms: DESKTOP,
+    value: values.shortcut((s) => s.settings.translate_selection_hotkey),
+  },
+  {
     id: "ask_combo",
     part: "keys",
     anchor: "ask_combo",

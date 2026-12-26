@@ -1167,6 +1167,10 @@ export const settingsSchema = z.object({
    *  §39.4); absent = none. */
   translate_combo: soloComboSchema.nullable().optional(),
   ask_combo: soloComboSchema.nullable().optional(),
+  /** The chord and the second key that translate the selected text (docs/dictation.md §39.11), or
+   *  none (absent). */
+  translate_selection_hotkey: z.string().nullable().optional(),
+  translate_selection_combo: soloComboSchema.nullable().optional(),
   /** The translation and the assistant had keys before, so the core gives them none by itself again
    *  (§39.5); it leaves this out while false. */
   mode_keys_given: z.boolean().optional(),
@@ -1590,17 +1594,20 @@ export const dictationPhaseSchema = z.discriminatedUnion("phase", [
     timing: takeTimingSchema.optional(),
   }),
   /** A question's answer (§39.3): the question as it was sent and the answer in the Markdown the
-   *  prompt allows, on screen until the user closes it or starts the next take. Nothing was typed
-   *  or copied. */
+   *  prompt allows; or the translation of a selection (§39.11), as it is, with the text it was made
+   *  from. On screen until the user closes it or starts the next take. Nothing was typed or
+   *  copied. */
   z.object({
     phase: z.literal("replied"),
     question: z.string(),
     text: z.string(),
     /** The answer stopped at the model's output limit; absent otherwise. */
     truncated: z.boolean().default(false),
-    /** The text is the selection rewritten, which the words did not ask for: it takes the
-     *  selection's place once the user says so. Absent otherwise. */
+    /** The text is the selection rewritten, which the words did not ask for, or translated: it
+     *  takes the selection's place once the user says so. Absent otherwise. */
     replacement: z.boolean().default(false),
+    /** The language a selection was translated into; absent for an answer. */
+    language: z.string().optional(),
   }),
   z.object({
     phase: z.literal("failed"),
@@ -1620,9 +1627,16 @@ export type DictationPhaseName = DictationPhase["phase"];
 
 /** What a take is for (`voltip_core::TakeKind`, docs/dictation.md §19, §36, §39): dictating text,
  *  rewriting the text selected in the foreground application by a spoken instruction, a spoken
- *  command for the user's Home Assistant, dictating in one language and inserting another, or
- *  asking a question. */
-export const TAKE_KINDS = ["dictation", "edit", "home", "translate", "ask"] as const;
+ *  command for the user's Home Assistant, dictating in one language and inserting another, asking a
+ *  question, or translating the selected text with nothing said (§39.11). */
+export const TAKE_KINDS = [
+  "dictation",
+  "edit",
+  "home",
+  "translate",
+  "ask",
+  "translate_selection",
+] as const;
 /** The kinds a take can turn into while it records (`TakeKind::SWITCHABLE`, §39.4), in the order
  *  the interface lists them. */
 export const SWITCHABLE_TAKE_KINDS = [
@@ -3505,6 +3519,9 @@ export const hotkeyCapabilitiesSchema = z.object({
   /** The same for the translation and the question (docs/dictation.md §39.4). */
   translate_toggle_command: z.string().default(""),
   ask_toggle_command: z.string().default(""),
+  /** What translates the selected text (docs/dictation.md §39.11); empty from a shell that did not
+   *  say. */
+  translate_selection_command: z.string().default(""),
   /** The lone keys the shell can watch here (§13.1); empty without an input hook (pure Wayland). */
   solo_keys: z.array(soloKeySchema).default(() => []),
   /** The second keys that can join the lone key here (§13.1); empty where the shell cannot keep
@@ -3570,6 +3587,9 @@ export const hotkeyStatusSchema = z.object({
   translate_error: z.string().optional(),
   ask_registered: z.string().optional(),
   ask_error: z.string().optional(),
+  /** The same for the chord that translates the selected text (docs/dictation.md §39.11). */
+  translate_selection_registered: z.string().optional(),
+  translate_selection_error: z.string().optional(),
   /** Why the second keys of the translation and the question do not work (§13.1): this platform
    *  cannot watch them, or no lone key is watched. */
   combos_error: z.string().optional(),
@@ -4250,13 +4270,16 @@ export type HotkeyEdgeArgs = {
 };
 
 /** `settings_set_mode_keys` arguments (docs/dictation.md §39.4): the second key next to the lone
- *  key and a chord of its own, for the translation and for the question; `null` for none. The core
- *  checks all four together: a clash changes none of them and comes back as an `error` event. */
+ *  key and a chord of its own, for the translation, for the question and for the translation of the
+ *  selected text; `null` for none. The core checks all of them together: a clash changes none and
+ *  comes back as an `error` event. */
 export type SetModeKeysArgs = {
   translateCombo: SoloCombo | null;
   askCombo: SoloCombo | null;
+  translateSelectionCombo: SoloCombo | null;
   translateHotkey: string | null;
   askHotkey: string | null;
+  translateSelectionHotkey: string | null;
 };
 
 /** `settings_set_activation` arguments (docs/dictation.md §13). */

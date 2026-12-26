@@ -562,6 +562,15 @@ impl Refiner for Switchable {
     ) -> Result<voltip_core::dictation::Asked, voltip_core::DictationError> {
         unreachable!("a dictation never asks")
     }
+
+    async fn translate(
+        &self,
+        _text: &str,
+        _into: &voltip_core::dictation::TranslateInto,
+        _hints: &voltip_core::dictation::RefineHints,
+    ) -> Result<voltip_core::dictation::Translated, voltip_core::DictationError> {
+        unreachable!("a dictation translates no selection")
+    }
 }
 
 /// One take start to finish, and every event on the way.

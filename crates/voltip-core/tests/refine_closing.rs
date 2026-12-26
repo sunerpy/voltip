@@ -14,7 +14,7 @@ use parking_lot::Mutex;
 use tokio::sync::mpsc;
 use voltip_core::closing::{CLOSED_FILE_NAME, CLOSED_FOR_MS, OPEN_FOR_MS, REFINE_CLOSES_ON};
 use voltip_core::dictation::fakes::{FAKE_TRANSCRIPT, FakeAudio, FakeInjector, FakeTranscriber};
-use voltip_core::dictation::{Asked, DictationPorts, Outage, RefineHints, Refined, Refiner, Transcriber};
+use voltip_core::dictation::{Asked, DictationPorts, Outage, RefineHints, Refined, Refiner, Transcriber, TranslateInto, Translated};
 use voltip_core::sync::SyncRole;
 use voltip_core::ui::{ClosingReminder, RefineClosing, RefineNotice, RefineRetired};
 use voltip_core::usage::{Metering, QuotaReport, UsageProbe, UsageView};
@@ -79,6 +79,9 @@ impl Refiner for Client {
     }
     async fn ask(&self, _: &str, _: Option<&str>, _: &RefineHints) -> Result<Asked, DictationError> {
         self.answer().map(|answer| Asked { route: voltip_core::dictation::AskRoute::Answer, truncated: false, answer })
+    }
+    async fn translate(&self, _: &str, _: &TranslateInto, _: &RefineHints) -> Result<Translated, DictationError> {
+        self.answer().map(|answer| Translated { language: None, truncated: false, answer })
     }
 }
 

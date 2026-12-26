@@ -330,6 +330,12 @@ impl ActivationMachine {
         if self.active && self.pressed_at == Some(own) { Joined::Run } else { Joined::Ignored }
     }
 
+    /// The run this press started became something no key ends (docs/dictation.md §39.11): the machine
+    /// is done with it, while the key stays down and its release is still told.
+    pub fn spend(&mut self) {
+        self.end();
+    }
+
     /// Resolve a release whose grace window has passed (`now_ms >= deadline_ms`). Nothing happens
     /// before the deadline or when no release is pending.
     pub fn poll(&mut self, now_ms: u64, phase: PhaseHint) -> Vec<Intent> {

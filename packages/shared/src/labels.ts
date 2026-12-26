@@ -287,7 +287,8 @@ export function compactCount(n: number, locale: Locale = DEFAULT_LOCALE): string
 export type LlmWork = "polish" | "translate" | "answer";
 
 export function llmWork(kind: HistoryEntry["kind"] | undefined): LlmWork {
-  return kind === "ask" ? "answer" : kind === "translate" ? "translate" : "polish";
+  if (kind === "ask") return "answer";
+  return kind === "translate" || kind === "translate_selection" ? "translate" : "polish";
 }
 
 /** 「未润色 · 服务繁忙」: why a requested clean-up's text was not used (docs/dictation.md §3.6), as
@@ -437,6 +438,10 @@ function failureText(
     });
   if (kind === "ask" && code === "selection_too_long")
     return translate(locale, "dictation.ask.selectionTooLong");
+  if (kind === "translate_selection" && code === "selection_too_long")
+    return translate(locale, "dictation.translateSelection.selectionTooLong");
+  if (kind === "translate_selection" && code === "edit_in_terminal")
+    return translate(locale, "dictation.translateSelection.terminal");
   if (code === "translate")
     return translate(locale, "dictation.failureCode.translate", {
       reason: modeFailureReason(message, locale),
@@ -670,8 +675,9 @@ function phaseLabel(
   segments?: SegmentProgress,
   source?: RecordingSource,
 ): Labelled {
-  // A question whose answer took the selection's place ends as a voice edit does.
-  const edit = kind === "edit" || kind === "ask";
+  // A question whose answer took the selection's place ends as a voice edit does, and so does the
+  // translation of a selection.
+  const edit = kind === "edit" || kind === "ask" || kind === "translate_selection";
   switch (phase.phase) {
     case "idle":
       return { text: translate(locale, "dictation.idle"), tone: "idle" };
@@ -682,7 +688,8 @@ function phaseLabel(
           ? "dictation.homeTake.listening"
           : kind === "dictation"
             ? "dictation.listening"
-            : `dictation.${kind}.listening`,
+            : // Nothing is said for a selection's translation, so it never listens.
+              `dictation.${kind === "translate_selection" ? "translate" : kind}.listening`,
         { elapsed: formatElapsed(now - phase.started_at) },
       );
       return {
@@ -694,7 +701,10 @@ function phaseLabel(
       return {
         text:
           kind !== "dictation" && kind !== "home" && phase.stage === "refining"
-            ? translate(locale, `dictation.${kind}.refining`)
+            ? translate(
+                locale,
+                `dictation.${kind === "translate_selection" ? "translate" : kind}.refining`,
+              )
             : phase.stage === "transcribing" && segments !== undefined
               ? translate(locale, "dictation.segments.processing", {
                   done: segments.done,
@@ -744,7 +754,11 @@ function phaseLabel(
       return {
         text: translate(
           locale,
-          phase.replacement ? "dictation.ask.rewritten" : "dictation.ask.replied",
+          kind === "translate_selection"
+            ? "dictation.translateSelection.replied"
+            : phase.replacement
+              ? "dictation.ask.rewritten"
+              : "dictation.ask.replied",
         ),
         tone: "ok",
       };
@@ -1200,9 +1214,9 @@ export function replacedSelection(entry: Pick<HistoryEntry, "kind" | "edit" | "o
   );
 }
 
-/** What an entry's two texts are called: a question and its answer, what was recognised and its
- *  translation with the language it is in, the instruction and the text of a rewrite, or what was
- *  recognised and what became of it (docs/dictation.md §39.2, §39.3). */
+/** What an entry's two texts are called: a question and its answer, what was recognised or selected
+ *  and its translation with the language it is in, the instruction and the text of a rewrite, or
+ *  what was recognised and what became of it (docs/dictation.md §39.2, §39.3, §39.11). */
 export function historyTextLabels(
   entry: Pick<HistoryEntry, "kind" | "refined" | "raw_text" | "text" | "output_language">,
   locale: Locale = DEFAULT_LOCALE,
@@ -1212,8 +1226,10 @@ export function historyTextLabels(
     return { raw: t("history.edit.instruction"), text: t("history.edit.result") };
   if (entry.kind === "ask")
     return { raw: t("history.ask.question"), text: t("history.ask.answer") };
-  if (entry.kind === "translate") {
-    const raw = t("history.view.recognised");
+  if (entry.kind === "translate" || entry.kind === "translate_selection") {
+    const raw = t(
+      entry.kind === "translate" ? "history.view.recognised" : "history.translateSelection.source",
+    );
     // Without a translation the text is what was recognised, corrected by the dictionary.
     if (!entry.refined) return { raw, text: raw };
     if (entry.output_language === undefined) return { raw, text: t("history.view.translated") };

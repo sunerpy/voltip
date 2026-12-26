@@ -412,7 +412,7 @@ mod tests {
 
     use super::*;
     use crate::dictation::fakes::{FakeMediaDecoder, FakeTranscriber, FixedSegmenterFactory};
-    use crate::dictation::{Asked, DictationError, RefineHints, Refined, Refiner, Transcriber, Via};
+    use crate::dictation::{Asked, DictationError, RefineHints, Refined, Refiner, Transcriber, TranslateInto, Translated, Via};
     use crate::history::{ImportedFile, Outcome as Delivered};
     use crate::import::{ImportFailure, MediaError};
     use crate::presets::TakePreset;
@@ -459,6 +459,10 @@ mod tests {
 
         async fn ask(&self, _question: &str, _selection: Option<&str>, _hints: &RefineHints) -> Result<Asked, DictationError> {
             unreachable!("an import never asks")
+        }
+
+        async fn translate(&self, _text: &str, _into: &TranslateInto, _hints: &RefineHints) -> Result<Translated, DictationError> {
+            unreachable!("an import translates no selection")
         }
     }
 

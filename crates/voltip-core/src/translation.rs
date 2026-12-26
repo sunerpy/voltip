@@ -1,10 +1,12 @@
-//! The languages a translation take is written in (docs/dictation.md §39.2): the list the user
-//! keeps and the one in use.
+//! The languages a translation is written in (docs/dictation.md §39.2, §39.11): the list the user
+//! keeps, the one in use, and the one a text already in that language goes into.
 
 use serde::Deserialize;
 
+use crate::dictation::TranslateInto;
 use crate::scenes::{OUTPUT_LANGUAGE_SOURCE, clean_output_language};
-use crate::settings::Settings;
+use crate::script::{Writing, writing_of_code, writing_of_text};
+use crate::settings::{Locale, Settings};
 
 /// Most languages `Settings.translate_targets` holds.
 pub const MAX_TRANSLATE_TARGETS: usize = 8;
@@ -53,6 +55,45 @@ pub fn checked_targets(targets: &[String], current: &str) -> Result<(Vec<String>
         return Err(format!("「{current}」不在翻译的目标语言中"));
     }
     Ok((list, current))
+}
+
+/// What a selected text that is in the language in use already is translated into (docs/dictation.md
+/// §39.11): the next language of the user's list, and with no other one in it the interface's, or
+/// Chinese and English for each other.
+pub(crate) fn other_target(settings: &Settings) -> String {
+    let primary = |code: &str| code.split('-').next().unwrap_or_default().to_ascii_lowercase();
+    let target = primary(&settings.translate_target);
+    let at = settings.translate_targets.iter().position(|code| *code == settings.translate_target).map_or(0, |at| at + 1);
+    let (before, after) = settings.translate_targets.split_at(at);
+    if let Some(code) = after.iter().chain(before).find(|code| primary(code) != target) {
+        return code.clone();
+    }
+    let english = target != "en" && (settings.locale == Locale::En || target == "zh");
+    if english { "en".to_owned() } else { "zh".to_owned() }
+}
+
+/// What the selected `text` is translated into (docs/dictation.md §39.11): `target`, or `other` when
+/// it is in `target` already. The characters settle that where one of the two languages has a writing of
+/// its own; between two languages of an alphabet the model does.
+pub(crate) fn direction(text: &str, target: &str, other: &str) -> TranslateInto {
+    let same = writing_of_text(text).is_some_and(|writing| writing == writing_of_code(target));
+    match same {
+        false => TranslateInto::Language(target.to_owned()),
+        true if writing_of_code(target) == Writing::Latin => TranslateInto::OtherThan { target: target.to_owned(), other: other.to_owned() },
+        true => TranslateInto::Language(other.to_owned()),
+    }
+}
+
+/// The language `translation` is in, asked for as `into`, when the model `named` that one, or none.
+pub(crate) fn written_in(into: &TranslateInto, named: Option<String>, translation: &str) -> String {
+    match into {
+        TranslateInto::Language(language) => language.clone(),
+        TranslateInto::OtherThan { target, other } => named.unwrap_or_else(|| {
+            let writing = writing_of_text(translation);
+            let is = |code: &str| writing == Some(writing_of_code(code));
+            if is(other) && !is(target) { other.clone() } else { target.clone() }
+        }),
+    }
 }
 
 /// The languages of a settings file made usable: what is no language is left out, an empty list is
@@ -108,6 +149,51 @@ mod tests {
         assert_eq!(checked_targets(&list(&nine[..8]), "it").unwrap().0.len(), 8);
         let repeated = ["en", "zh", "ja", "ko", "fr", "de", "es", "it", "EN"];
         assert_eq!(checked_targets(&list(&repeated), "en").unwrap().0.len(), 8, "a repeated one is dropped before they are counted");
+    }
+
+    #[test]
+    fn a_text_in_the_language_in_use_goes_into_the_next_one() {
+        let other = |targets: &[&str], current: &str, locale: Locale| {
+            other_target(&Settings { translate_targets: list(targets), translate_target: current.to_owned(), locale, ..Settings::default() })
+        };
+        assert_eq!(other(&["en", "zh"], "en", Locale::System), "zh");
+        assert_eq!(other(&["en", "zh"], "zh", Locale::System), "en");
+        assert_eq!(other(&["en", "ja", "zh"], "ja", Locale::System), "zh", "the one after it");
+        assert_eq!(other(&["en", "ja", "zh"], "zh", Locale::System), "en", "and round again");
+        assert_eq!(other(&["en-us", "en-gb", "fr"], "en-us", Locale::System), "fr", "a variant of the same language is no other language");
+        // With no other language in the list.
+        assert_eq!(other(&["en"], "en", Locale::En), "zh");
+        assert_eq!(other(&["ja"], "ja", Locale::En), "en");
+        assert_eq!(other(&["ja"], "ja", Locale::ZhCn), "zh");
+        assert_eq!(other(&["zh-tw"], "zh-tw", Locale::ZhTw), "en");
+    }
+
+    #[test]
+    fn the_characters_tell_the_direction_where_they_can() {
+        let into = |code: &str| TranslateInto::Language(code.to_owned());
+        assert_eq!(direction("这个需求先别 merge，等 e2e 跑完", "en", "zh"), into("en"));
+        assert_eq!(direction("Ship it once the test is fixed.", "zh", "en"), into("zh"));
+        assert_eq!(direction("修好测试再发布", "zh", "en"), into("en"), "Chinese already");
+        assert_eq!(direction("来週の会議は延期です", "zh", "en"), into("zh"));
+        assert_eq!(direction("来週の会議は延期です", "ja", "zh"), into("zh"));
+        assert_eq!(direction("회의가 연기되었습니다", "ko", "en"), into("en"));
+        assert_eq!(direction("12:30 — 14:00", "zh", "en"), into("zh"), "no letters: as asked");
+        // English, French and Russian: an alphabet does not say which.
+        let either = TranslateInto::OtherThan { target: "en".to_owned(), other: "zh".to_owned() };
+        for text in ["Ship it once the test is fixed.", "La réunion est reportée.", "Встреча перенесена."] {
+            assert_eq!(direction(text, "en", "zh"), either, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_language_of_a_translation_is_the_named_one_or_what_its_characters_say() {
+        let either = TranslateInto::OtherThan { target: "en".to_owned(), other: "zh".to_owned() };
+        assert_eq!(written_in(&TranslateInto::Language("ja".to_owned()), None, "会議"), "ja");
+        assert_eq!(written_in(&either, Some("zh".to_owned()), "API"), "zh");
+        assert_eq!(written_in(&either, None, "修好测试再发布。"), "zh");
+        assert_eq!(written_in(&either, None, "The meeting is postponed."), "en");
+        let latin = TranslateInto::OtherThan { target: "en".to_owned(), other: "fr".to_owned() };
+        assert_eq!(written_in(&latin, None, "La réunion est reportée."), "en", "nothing tells: the language in use");
     }
 
     #[test]

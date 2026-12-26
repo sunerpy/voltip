@@ -179,17 +179,24 @@ pub enum UiCommand {
         /// Key or `null`.
         key: Option<voltip_core::SoloKey>,
     },
-    /// The keys of the translation and the question (docs/dictation.md §39.4), all four at once:
+    /// The keys of the translation, the question and a selection's translation (docs/dictation.md
+    /// §39.4, §39.11), all at once:
     /// checked as a whole, so a clash changes none of them.
     SettingsSetModeKeys {
         /// The second key of the translation, or `null`.
         translate_combo: Option<voltip_core::SoloCombo>,
         /// The second key of the question, or `null`.
         ask_combo: Option<voltip_core::SoloCombo>,
+        /// The second key that translates the selected text, or `null`.
+        #[serde(default)]
+        translate_selection_combo: Option<voltip_core::SoloCombo>,
         /// The translation's own chord, or `null`.
         translate_hotkey: Option<String>,
         /// The question's own chord, or `null`.
         ask_hotkey: Option<String>,
+        /// The chord that translates the selected text, or `null`.
+        #[serde(default)]
+        translate_selection_hotkey: Option<String>,
     },
     /// Put the keys recommended for this computer in force (docs/dictation.md §39.5).
     SettingsApplyRecommendedKeys,
@@ -816,8 +823,15 @@ impl UiCommand {
             Self::SettingsSetLearnHotkey { hotkey } => CoreCommand::SetLearnHotkey(hotkey),
             Self::SettingsSetHomeHotkey { hotkey } => CoreCommand::SetHomeHotkey(hotkey),
             Self::SettingsSetSoloKey { key } => CoreCommand::SetSoloKey(key),
-            Self::SettingsSetModeKeys { translate_combo, ask_combo, translate_hotkey, ask_hotkey } => {
-                CoreCommand::SetModeKeys(voltip_core::ModeKeys { translate_combo, ask_combo, translate_hotkey, ask_hotkey })
+            Self::SettingsSetModeKeys { translate_combo, ask_combo, translate_selection_combo, translate_hotkey, ask_hotkey, translate_selection_hotkey } => {
+                CoreCommand::SetModeKeys(voltip_core::ModeKeys {
+                    translate_combo,
+                    ask_combo,
+                    translate_selection_combo,
+                    translate_hotkey,
+                    ask_hotkey,
+                    translate_selection_hotkey,
+                })
             }
             Self::SettingsApplyRecommendedKeys => CoreCommand::ApplyRecommendedKeys,
             Self::SettingsSetTranslateTargets { targets, current } => CoreCommand::SetTranslateTargets { targets, current },

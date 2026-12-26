@@ -220,6 +220,7 @@ export const en: Messages = {
       aboutSelection: "Edit the selection or ask about it",
       translateTo: "Into {language}",
       translateToNext: "Click for {language}",
+      replaceAgain: "{keys} again to replace",
       finished: "Done",
       unfinished: "Not done",
       replied: "Answered",
@@ -412,6 +413,13 @@ export const en: Messages = {
       empty: "the service returned no translation",
       tooLong: "the text is too long for the built-in service",
     },
+    translateSelection: {
+      replied: "Translated; the text is unchanged",
+      truncated: "The translation is over the length limit and not complete",
+      selectionTooLong:
+        "The selected text is over 2,000 characters, too long for the built-in service to translate. You can switch to an AI service of your own",
+      terminal: "Translate selection is off in terminals",
+    },
     ask: {
       listening: "Listening for a question or request… {elapsed}",
       refining: "Writing the result…",
@@ -466,7 +474,7 @@ export const en: Messages = {
     insertedVia: "Inserted · {via}",
     clipboard: "Copied to clipboard",
     failed: "Not inserted · {reason}",
-    answered: "Answer shown",
+    answered: "Result shown",
   },
   takeKind: {
     dictation: "Dictation",
@@ -474,6 +482,7 @@ export const en: Messages = {
     home: "Smart home",
     translate: "Translation",
     ask: "Assistant",
+    translate_selection: "Translate selection",
   },
   refineNotice: {
     title: {
@@ -909,7 +918,13 @@ export const en: Messages = {
         chord: "Shortcut",
         noLoneKey: "Not available here",
       },
-      translate: { name: "Translate", note: "Written in another language", into: "Into" },
+      translate: {
+        name: "Translate",
+        note: "Written in another language",
+        into: "Into",
+        speech: "By voice",
+        selection: "Selected text",
+      },
       ask: {
         name: "Assistant",
         note: "Ask by voice, or change selected text by voice",
@@ -936,6 +951,7 @@ export const en: Messages = {
       talk: "{keys} to dictate",
       translate: "{keys} to translate",
       ask: "{keys} for the assistant",
+      translateSelection: "{keys} to translate the selection",
       join: ", ",
       change: "Change keys",
     },
@@ -1355,6 +1371,7 @@ export const en: Messages = {
       /** The answer was written over the text the question was about. */
       replaced: "Replaced the selected text",
     },
+    translateSelection: { source: "Selected text" },
     context: {
       label: "App and scene",
       app: "App",
@@ -1576,6 +1593,8 @@ export const en: Messages = {
       title: "Timing · from the end of recording to insertion",
       /** An imported audio or video file (docs/dictation.md §31): recognising and polishing it. */
       titleImport: "Timing · importing this file",
+      /** A selection's translation (docs/dictation.md §39.11): nothing was recorded. */
+      titleNoRecording: "Timing",
       label: "Timing breakdown",
       asr: "Transcription {n} ms",
       total: "Total {n} ms",
@@ -3044,6 +3063,7 @@ export const en: Messages = {
       keys: "Keys",
       triggerModes: "Recording mode",
       uses: "Three uses",
+      useSelection: "Or translate selected text without speaking",
       usesNeedService:
         "Translating and asking need an AI service, which you can set up in the next step.",
       edgeTitle: "Test the shortcut",
@@ -3756,6 +3776,8 @@ export const en: Messages = {
         copyTranslate: "Copy the translation command",
         askCommand: "Assistant",
         copyAsk: "Copy the assistant command",
+        translateSelectionCommand: "Translate selection",
+        copyTranslateSelection: "Copy the command that translates the selection",
         copied: "Command copied",
       },
       platform: "Platform",
@@ -3833,7 +3855,7 @@ export const en: Messages = {
           right_shift: "Right Shift",
           right_ctrl: "Right Ctrl",
           comma: "Comma",
-          period: "Full stop",
+          period: "Period",
           slash: "/",
         },
         translateShortcut: "Translation shortcut",
@@ -3842,6 +3864,15 @@ export const en: Messages = {
         translateRerecordLabel: "Record again · Translation",
         translateCancelLabel: "Cancel recording · Translation",
         translateClearLabel: "Clear · Translation",
+        translateSelectionCombo: "Second key for Translate selection",
+        translateSelectionComboHelp:
+          "Shows a translation of the selected text in the overlay, with nothing to say; press again to replace the text.",
+        translateSelectionShortcut: "Translate selection shortcut",
+        translateSelectionShortcutHelp: "Translates the selected text directly.",
+        translateSelectionRecordLabel: "Record · Translate selection",
+        translateSelectionRerecordLabel: "Record again · Translate selection",
+        translateSelectionCancelLabel: "Cancel recording · Translate selection",
+        translateSelectionClearLabel: "Clear · Translate selection",
         askShortcut: "Assistant shortcut",
         askShortcutHelp: "Starts the assistant directly.",
         askRecordLabel: "Record · Assistant",
@@ -3862,7 +3893,7 @@ export const en: Messages = {
         targetAddPlaceholder: "Add a language…",
         recommended: "Recommended keys",
         recommendedHelp:
-          "Sets the recording mode, the single-key trigger and the keys for translations and the assistant to the ones recommended for this computer. Other settings stay as they are.",
+          "Sets the recording mode, the single-key trigger and the second keys to the recommended ones; other settings stay as they are.",
         recommendedApply: "Use the recommended keys",
         recommendedInUse: "In use",
         recommendedNotInUse: "Not in use",
@@ -5534,6 +5565,10 @@ export const en: Messages = {
       translate_combo: "second key translate translation switch combination hold",
       translate_hotkey: "shortcut hotkey translate",
       translate_targets: "translate translation into language english japanese",
+      translate_selection_combo:
+        "translate translation selected text selection silent second key combination",
+      translate_selection_hotkey:
+        "shortcut hotkey translate translation selected text selection silent",
       ask_combo: "second key assistant edit question ask answer ai switch combination hold",
       ask_hotkey: "shortcut hotkey assistant edit question ask answer ai",
       recommended_keys: "default keys restore shortcut second key trigger",

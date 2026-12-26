@@ -19,6 +19,9 @@
 //! * [`RefineClient::ask`] — the spoken question (docs/dictation.md §39.3): [`ASK_SYSTEM_PROMPT`]
 //!   plus the question and an optional selection; the answer's first line says whether it replaces
 //!   the selection or is shown ([`parse_ask_answer`]).
+//! * [`RefineClient::translate`] — a selected text in another language (docs/dictation.md §39.11):
+//!   [`TRANSLATE_SYSTEM_PROMPT`] plus the text; where the model chooses the language, the answer's
+//!   first line names it ([`parse_translation`]).
 //! * [`clean_answer`] — the post-processing (quotes, code fences, line endings), hardware-free.
 //! * [`refine_request`] — the body [`RefineClient::refine_with`] posts, as JSON, without sending it:
 //!   what the prompt evaluation sends (docs/refine-eval.md).
@@ -38,13 +41,16 @@ mod config;
 mod error;
 mod presets;
 mod prompt;
+mod translate;
 
 pub use ask::{
     ASK_CONTEXT_CLAUSE, ASK_LANGUAGE_REMINDER, ASK_QUESTION_REMINDER, ASK_REMINDER, ASK_SYSTEM_PROMPT, AskRoute, ask_system_prompt, ask_user_message,
     parse_ask_answer,
 };
 pub use chat::ChatThinking;
-pub use client::{Asked, RefineClient, Refined, chat_thinking_options, clean_answer, clean_edit_answer, edit_token_budget, list_models, refine_request};
+pub use client::{
+    Asked, RefineClient, Refined, Translated, chat_thinking_options, clean_answer, clean_edit_answer, edit_token_budget, list_models, refine_request,
+};
 pub use config::{DEFAULT_TIMEOUT, MAX_ERROR_BODY_CHARS, Metering, PURPOSE_HEADER, QUOTA_HEADER, ReasoningEffort, RefineApi, RefineConfig, normalize_base_url};
 pub use error::{CLOSED_CODE, RefineError, is_quota_exhausted};
 pub use presets::{BUILTIN_OUTPUT_CAP, MIN_OUTPUT_TOKENS, OUTPUT_CONTRACT, Preset, USER_OUTPUT_CAP, output_token_budget};
@@ -53,4 +59,5 @@ pub use prompt::{
     MAX_CONTEXT_TITLE_CHARS, MAX_INSTRUCTION_CHARS, MAX_OUTPUT_LANGUAGE_CHARS, OUTPUT_LANGUAGE_HEAD, PromptContext, PromptHints, TEMPERATURE,
     clean_context_line, edit_nonce, edit_system_prompt, edit_user_message, output_language_block, output_language_name, system_prompt,
 };
+pub use translate::{TRANSLATE_CONTEXT_CLAUSE, TRANSLATE_SYSTEM_PROMPT, TranslateInto, parse_translation, translate_system_prompt, translate_user_message};
 pub use voltip_reply::reason::Reason;

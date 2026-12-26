@@ -15,7 +15,7 @@ use super::ports::{
     AskRoute, Asked, AsrNote, AudioSource, Capture, CaptureOptions, DictationError, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe,
     InjectNote, Injection, Injector, InsertCheck, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LevelFrame, LivePcm, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE,
     PcmStream, Recording, RefineHints, Refined, Refiner, Segment, SelectionTiming, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber,
-    Transcriber, Transcript, UnconfirmedWhy, Via,
+    Transcriber, Transcript, TranslateInto, Translated, UnconfirmedWhy, Via,
 };
 use super::wav;
 use crate::app_icons::{AppIcon, AppIconSource, IconFormat};
@@ -765,6 +765,9 @@ pub struct FakeRefiner {
     inputs: Mutex<Vec<(String, RefineHints)>>,
     edits: Mutex<Vec<(String, String, RefineHints)>>,
     asks: Mutex<Vec<(String, Option<String>, RefineHints)>>,
+    translations: Mutex<Vec<(String, TranslateInto, RefineHints)>>,
+    /// The language its translations say they are in ([`FakeRefiner::naming`]).
+    names_language: Option<String>,
     /// An answer about a selection replaces it ([`FakeRefiner::replacing`]).
     replaces: bool,
     /// Its answers to questions stop at the output limit ([`FakeRefiner::cutting_answers`]).
@@ -822,6 +825,8 @@ impl FakeRefiner {
             inputs: Mutex::new(Vec::new()),
             edits: Mutex::new(Vec::new()),
             asks: Mutex::new(Vec::new()),
+            translations: Mutex::new(Vec::new()),
+            names_language: None,
             replaces: false,
             cut_answers: false,
             model: FAKE_REFINE_MODEL.to_owned(),
@@ -937,9 +942,20 @@ impl FakeRefiner {
         Self { replaces: true, ..self }
     }
 
-    /// Its answers to questions stop at the output limit (docs/dictation.md §39.3).
+    /// Its answers to questions and its translations stop at the output limit (docs/dictation.md
+    /// §39.3, §39.11).
     pub fn cutting_answers(self) -> Self {
         Self { cut_answers: true, ..self }
+    }
+
+    /// It says its translations are in `language` (docs/dictation.md §39.11).
+    pub fn naming(self, language: &str) -> Self {
+        Self { names_language: Some(language.to_owned()), ..self }
+    }
+
+    /// Every `(text, language, hints)` it was given to translate, in order.
+    pub fn translations(&self) -> Vec<(String, TranslateInto, RefineHints)> {
+        self.translations.lock().clone()
     }
 
     /// Every `(question, selection, hints)` it was asked, in order.
@@ -1000,6 +1016,15 @@ impl Refiner for FakeRefiner {
         let answer = self.answer().await?;
         let route = if self.replaces && selection.is_some() { AskRoute::Replace } else { AskRoute::Answer };
         Ok(Asked { route, truncated: self.cut_answers, answer })
+    }
+
+    async fn translate(&self, text: &str, into: &TranslateInto, hints: &RefineHints) -> Result<Translated, DictationError> {
+        self.translations.lock().push((text.to_owned(), into.clone(), hints.clone()));
+        if let Some(gate) = &self.gate {
+            gate.pass().await;
+        }
+        let answer = self.answer().await?;
+        Ok(Translated { language: self.names_language.clone(), truncated: self.cut_answers, answer })
     }
 }
 
@@ -1298,7 +1323,7 @@ pub struct FakeInjector {
     first: Mutex<std::collections::VecDeque<InjectReply>>,
     injected: Mutex<Vec<String>>,
     gate: Option<Arc<Gate>>,
-    selection: Result<Option<String>, DictationError>,
+    selection: Mutex<Result<Option<String>, DictationError>>,
     timing: SelectionTiming,
     copies: Mutex<Vec<Vec<Modifier>>>,
     copy_gate: Option<Arc<Gate>>,
@@ -1344,7 +1369,7 @@ impl FakeInjector {
             first: Mutex::new(Default::default()),
             injected: Mutex::new(Vec::new()),
             gate: None,
-            selection: Ok(None),
+            selection: Mutex::new(Ok(None)),
             timing: SelectionTiming::AtPress,
             copies: Mutex::new(Vec::new()),
             copy_gate: None,
@@ -1364,12 +1389,17 @@ impl FakeInjector {
 
     /// The foreground application has `text` selected: every copy answers it.
     pub fn with_selection(self, text: &str) -> Self {
-        Self { selection: Ok(Some(text.to_owned())), ..self }
+        Self { selection: Mutex::new(Ok(Some(text.to_owned()))), ..self }
+    }
+
+    /// The user selects `text` now.
+    pub fn select(&self, text: &str) {
+        *self.selection.lock() = Ok(Some(text.to_owned()));
     }
 
     /// Every copy fails with `error` (no copy tool, clipboard unusable).
     pub fn with_selection_error(self, error: DictationError) -> Self {
-        Self { selection: Err(error), ..self }
+        Self { selection: Mutex::new(Err(error)), ..self }
     }
 
     /// The applications `terminals` says yes to are terminals (a host's table, docs/dictation.md
@@ -1566,7 +1596,7 @@ impl Injector for FakeInjector {
             gate.pass();
         }
         self.copies.lock().push(held.to_vec());
-        self.selection.clone()
+        self.selection.lock().clone()
     }
 
     fn selection_timing(&self) -> SelectionTiming {

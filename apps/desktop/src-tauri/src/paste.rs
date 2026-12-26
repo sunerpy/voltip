@@ -309,7 +309,8 @@ mod tests {
     /// docs/dictation.md §39.3: only an answer on screen can be inserted, and it is no running take.
     #[test]
     fn the_answer_on_screen_is_what_is_inserted() {
-        let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
+        let replied =
+            DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false, language: None };
         assert_eq!(shown_answer(&replied), Some("十点。"));
         assert!(!take_running(&replied), "the card's own paste is not refused as busy");
         assert_eq!(shown_answer(&DictationPhase::Idle), None);

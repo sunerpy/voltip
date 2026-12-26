@@ -12,6 +12,7 @@ export const TAKE_FUNCTIONS: Readonly<Record<TakeKind, FunctionKind>> = {
   ask: "ask",
   edit: "edit",
   home: "home",
+  translate_selection: "translate",
 };
 
 /** A voice edit is a part of asking: a question's colour, its own name and icon. */
@@ -21,6 +22,7 @@ const TINT: Readonly<Record<TakeKind, string>> = {
   ask: "bg-fn-ask-soft! text-fn-ask-text!",
   edit: "bg-fn-ask-soft! text-fn-ask-text!",
   home: "bg-fn-warn-soft! text-fn-warn-text!",
+  translate_selection: "bg-fn-translate-soft! text-fn-translate-text!",
 };
 
 /** What an entry's take was for (docs/dictation.md §19.5, §39): a voice edit, a translation or a

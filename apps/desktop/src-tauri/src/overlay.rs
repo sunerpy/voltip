@@ -594,7 +594,9 @@ pub fn shown_for(status: &DictationStatus, place: &PillPlace) -> Option<PillPlac
 /// Whether the pill, which is off, says in one line that a question or a translation failed
 /// (docs/dictation.md §39.3), and goes by itself after [`HINT_FOR`].
 pub fn hint_wanted(phase: &DictationPhase, kind: TakeKind, placement: OverlayPlacement) -> bool {
-    placement == OverlayPlacement::Off && matches!(phase, DictationPhase::Failed { .. }) && matches!(kind, TakeKind::Translate | TakeKind::Ask)
+    placement == OverlayPlacement::Off
+        && matches!(phase, DictationPhase::Failed { .. })
+        && matches!(kind, TakeKind::Translate | TakeKind::Ask | TakeKind::TranslateSelection)
 }
 
 /// Apply one dictation phase to the pill window: the webview (route `state=live`) renders the phase
@@ -1515,7 +1517,8 @@ mod tests {
     #[test]
     fn regression_a_pill_that_is_off_shows_a_questions_answer_and_nothing_else() {
         use voltip_core::dictation::ProcessingStage;
-        let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
+        let replied =
+            DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false, language: None };
         let phases = [
             DictationPhase::Idle,
             DictationPhase::Listening { started_at: 1, ready: true, live: None, locked: false },
@@ -1545,7 +1548,8 @@ mod tests {
     /// one at the top at the wrong end: the first answer was drawn there and then jumped.
     #[test]
     fn regression_a_pill_that_is_off_waits_where_an_answer_comes_up() {
-        let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
+        let replied =
+            DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false, language: None };
         for position in [None, Some(OverlayPosition { monitor: None, x: 3, y: 4 })] {
             let at = |placement| PillPlace { placement, position: position.clone() };
             assert_eq!(at(OverlayPlacement::Off).in_force(), at(OverlayPlacement::Bottom));
@@ -1578,7 +1582,7 @@ mod tests {
         let off = PillPlace { placement: OverlayPlacement::Off, position: Some(OverlayPosition { monitor: None, x: 3, y: 4 }) };
         let at = PillPlace { placement: OverlayPlacement::Bottom, position: off.position.clone() };
         for kind in TakeKind::ALL {
-            let told = matches!(kind, TakeKind::Translate | TakeKind::Ask);
+            let told = matches!(kind, TakeKind::Translate | TakeKind::Ask | TakeKind::TranslateSelection);
             assert_eq!(hint_wanted(&failed, kind, OverlayPlacement::Off), told, "{kind:?}");
             assert_eq!(shown_at(&failed, kind, &off), told.then(|| at.clone()), "{kind:?}");
             assert_eq!(shown_at(&DictationPhase::CANCELLED, kind, &off), None, "{kind:?}: the user cancelled it");

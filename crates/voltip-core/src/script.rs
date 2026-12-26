@@ -75,14 +75,15 @@ pub fn has_kana(text: &str) -> bool {
 
 /// The writing a language comes out in, as far as the characters tell (docs/dictation.md §21.7).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Writing {
+pub(crate) enum Writing {
     Chinese,
     Japanese,
     Korean,
+    /// Every alphabet: which language of one it is, the letters do not tell.
     Latin,
 }
 
-fn writing_of_code(code: &str) -> Writing {
+pub(crate) fn writing_of_code(code: &str) -> Writing {
     match code.trim().to_ascii_lowercase().split('-').next().unwrap_or_default() {
         "zh" | "cmn" | "yue" => Writing::Chinese,
         "ja" => Writing::Japanese,
@@ -93,7 +94,7 @@ fn writing_of_code(code: &str) -> Writing {
 
 /// The writing most of `text` is in; `None` without a letter. Han, kana and Hangul count by the
 /// character, other letters by the word: 「讨论 API 的 design」 is Chinese with two English words.
-fn writing_of_text(text: &str) -> Option<Writing> {
+pub(crate) fn writing_of_text(text: &str) -> Option<Writing> {
     let (mut han, mut hangul, mut latin) = (0usize, 0usize, 0usize);
     let mut in_word = false;
     for c in text.chars() {

@@ -233,7 +233,7 @@ fn check(app: AppHandle<Wry>, loads: Loads) {
 
     // Switched off (§39.3): no phase of a take shows, but a question's answer does, until it is closed.
     let off = PillPlace { placement: OverlayPlacement::Off, position: None };
-    let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
+    let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false, language: None };
     let apply = |phase: &DictationPhase, session: u64| {
         overlay::apply_phase(&pill.app, &DictationStatus { phase: phase.clone(), kind: TakeKind::Ask, session, ..DictationStatus::default() }, &off);
     };

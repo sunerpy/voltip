@@ -36,7 +36,7 @@ pub use ports::{
     LocalFailure, MAX_DONE_DWELL_MS, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MAX_RECORDING_STREAMING, MIN_DONE_DWELL_MS, MIN_RECORDING, Outage,
     PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE, PcmStream, Receipt, Recording, RefineContext, RefineHints, Refined, Refiner, Segment, SegmentBounds,
     Segmenter, SegmenterFactory, SelectionTiming, ServiceProbe, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason,
-    Transcriber, Transcript, UnconfirmedWhy, Via, done_dwell, max_recording,
+    Transcriber, Transcript, TranslateInto, Translated, UnconfirmedWhy, Via, done_dwell, max_recording,
 };
 
 /// What a take is for (docs/dictation.md §19, §36, §39): dictating text, rewriting the text selected
@@ -62,18 +62,21 @@ pub enum TakeKind {
     /// A spoken question, about the selected text when there is one (docs/dictation.md §39.3): the
     /// answer is shown, or takes the selection's place when the user asked to change it.
     Ask,
+    /// The selected text translated without a word being said (docs/dictation.md §39.11): nothing is
+    /// recorded, the translation is shown, and the same keys once more put it in the text's place.
+    TranslateSelection,
 }
 
 impl TakeKind {
     /// Every kind, in declaration order: the runtime keeps an activation machine for each and
     /// loops over them.
-    pub const ALL: [Self; 5] = [Self::Dictation, Self::Edit, Self::Home, Self::Translate, Self::Ask];
+    pub const ALL: [Self; 6] = [Self::Dictation, Self::Edit, Self::Home, Self::Translate, Self::Ask, Self::TranslateSelection];
 
     /// The kinds a take can turn into while it records (docs/dictation.md §39.4), in the order the
     /// interface lists them.
     pub const SWITCHABLE: [Self; 3] = [Self::Dictation, Self::Translate, Self::Ask];
 
-    /// Wire name (`dictation` | `edit` | `home` | `translate` | `ask`).
+    /// Wire name (`dictation` | `edit` | `home` | `translate` | `ask` | `translate_selection`).
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Dictation => "dictation",
@@ -81,6 +84,7 @@ impl TakeKind {
             Self::Home => "home",
             Self::Translate => "translate",
             Self::Ask => "ask",
+            Self::TranslateSelection => "translate_selection",
         }
     }
 
@@ -102,9 +106,14 @@ impl TakeKind {
     }
 
     /// The take works on the text selected in the foreground application: the selection is copied
-    /// while the take starts (docs/dictation.md §19.2, §39.3).
+    /// while the take starts (docs/dictation.md §19.2, §39.3, §39.11).
     pub fn reads_selection(self) -> bool {
-        matches!(self, Self::Edit | Self::Ask)
+        matches!(self, Self::Edit | Self::Ask | Self::TranslateSelection)
+    }
+
+    /// The take opens the microphone: every kind but the translation of a selection (§39.11).
+    pub const fn records(self) -> bool {
+        !matches!(self, Self::TranslateSelection)
     }
 }
 
@@ -558,20 +567,26 @@ pub enum DictationPhase {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timing: Option<Box<TakeTiming>>,
     },
-    /// A question's answer (docs/dictation.md §39.3), shown until the user closes it or starts the
-    /// next take: nothing was typed and the clipboard is as it was.
+    /// A question's answer (docs/dictation.md §39.3) or the translation of a selection (§39.11), shown
+    /// until the user closes it or starts the next take: nothing was typed and the clipboard is as it
+    /// was.
     Replied {
-        /// The question as it was sent (the dictionary's corrections applied).
+        /// The question as it was sent (the dictionary's corrections applied); the text that was
+        /// translated.
         question: String,
-        /// The answer, in the Markdown the prompt allows.
+        /// The answer, in the Markdown the prompt allows; the translation, as it is.
         text: String,
         /// The answer stopped at the model's output limit: the text is its beginning.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         truncated: bool,
-        /// The answer is the selected text rewritten, which nobody clearly asked for: it replaces
-        /// the selection once the user says so.
+        /// The answer is the selected text rewritten, which nobody clearly asked for, or its
+        /// translation: it replaces the selection once the user says so.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         replacement: bool,
+        /// The language a selection was translated into (docs/dictation.md §39.11); absent for a
+        /// question's answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<String>,
     },
     /// The pipeline stopped short.
     Failed {
@@ -754,8 +769,8 @@ mod tests {
         assert!(serde_json::to_string(&home).unwrap().ends_with(r#""session":3,"kind":"home"}"#));
         assert_eq!(serde_json::from_str::<TakeKind>(r#""home""#).unwrap(), TakeKind::Home);
         let names: Vec<String> = TakeKind::ALL.iter().map(|kind| serde_json::to_string(kind).unwrap()).collect();
-        assert_eq!(names, [r#""dictation""#, r#""edit""#, r#""home""#, r#""translate""#, r#""ask""#]);
-        assert_eq!(TakeKind::ALL.map(TakeKind::as_str), ["dictation", "edit", "home", "translate", "ask"]);
+        assert_eq!(names, [r#""dictation""#, r#""edit""#, r#""home""#, r#""translate""#, r#""ask""#, r#""translate_selection""#]);
+        assert_eq!(TakeKind::ALL.map(TakeKind::as_str), ["dictation", "edit", "home", "translate", "ask", "translate_selection"]);
         // A `listening` written before §11 (no `ready`, no `live`) or before §13 (no `locked`) still parses.
         let legacy: DictationStatus = serde_json::from_str(r#"{"phase":{"phase":"listening","started_at":5},"session":3}"#).unwrap();
         assert_eq!(legacy, st);
@@ -916,12 +931,12 @@ mod tests {
     /// itself; the flags that are not set stay off the wire.
     #[test]
     fn a_question_ends_replied_and_the_status_says_when_it_is_about_a_selection() {
-        let replied = DictationPhase::Replied { question: "首都".into(), text: "巴黎。".into(), truncated: false, replacement: false };
+        let replied = DictationPhase::Replied { question: "首都".into(), text: "巴黎。".into(), truncated: false, replacement: false, language: None };
         assert!(replied.is_terminal());
         let json = serde_json::to_string(&replied).unwrap();
         assert_eq!(json, r#"{"phase":"replied","question":"首都","text":"巴黎。"}"#);
         assert_eq!(serde_json::from_str::<DictationPhase>(&json).unwrap(), replied);
-        let cut = DictationPhase::Replied { question: "q".into(), text: "a".into(), truncated: true, replacement: false };
+        let cut = DictationPhase::Replied { question: "q".into(), text: "a".into(), truncated: true, replacement: false, language: None };
         assert!(serde_json::to_string(&cut).unwrap().ends_with(r#""truncated":true}"#));
         assert_eq!(serde_json::from_str::<DictationPhase>(&serde_json::to_string(&cut).unwrap()).unwrap(), cut);
         let status = DictationStatus { kind: TakeKind::Ask, has_selection: true, ..DictationStatus::dictation(replied, 4) };
@@ -956,7 +971,8 @@ mod tests {
         let having = |f: fn(TakeKind) -> bool| TakeKind::ALL.into_iter().filter(|k| f(*k)).collect::<Vec<_>>();
         assert_eq!(having(TakeKind::is_dictated), [TakeKind::Dictation, TakeKind::Translate]);
         assert_eq!(having(TakeKind::is_switchable), [TakeKind::Dictation, TakeKind::Translate, TakeKind::Ask]);
-        assert_eq!(having(TakeKind::reads_selection), [TakeKind::Edit, TakeKind::Ask]);
+        assert_eq!(having(TakeKind::reads_selection), [TakeKind::Edit, TakeKind::Ask, TakeKind::TranslateSelection]);
+        assert_eq!(having(|kind| !kind.records()), [TakeKind::TranslateSelection]);
     }
 
     /// docs/dictation.md §36: a home take ends in `answered` — the command, the transcript, Home

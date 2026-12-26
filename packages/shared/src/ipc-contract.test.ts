@@ -416,8 +416,10 @@ const argSchemas = {
     .object({
       translateCombo: soloComboSchema.nullable(),
       askCombo: soloComboSchema.nullable(),
+      translateSelectionCombo: soloComboSchema.nullable(),
       translateHotkey: z.string().nullable(),
       askHotkey: z.string().nullable(),
+      translateSelectionHotkey: z.string().nullable(),
     })
     .strict(),
   settings_set_translate_targets: z
@@ -849,13 +851,16 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       backup: { weekly: false, folder: "D:\\同步盘\\Voltip 备份" },
       // docs/dictation.md §36: a Home Assistant on the local network and its pipeline; no token.
       home: { url: "http://192.168.1.20:8123", pipeline: "01jdg7xw5q2m9v4k8t3r6n1c0z" },
-      // docs/dictation.md §39.2, §39.4: the target languages with the one in use, a second key for
-      // the translation and for the question, and a chord of the question's own.
+      // docs/dictation.md §39.2, §39.4, §39.11: the target languages with the one in use, a second
+      // key for the translation, for the question and for the selected text's translation, and a
+      // chord of the last two's own.
       translate_targets: ["en", "zh", "ja"],
       translate_target: "ja",
       translate_combo: "right_shift",
       ask_combo: "space",
       ask_hotkey: "Ctrl+Alt+Q",
+      translate_selection_combo: "period",
+      translate_selection_hotkey: "Ctrl+Alt+U",
       // docs/dictation.md §39.6: the pill the way the user likes it.
       overlay_style: {
         layout: "minimal",
@@ -1525,6 +1530,26 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       ["ask", "inserted"],
     ]);
     expect(rows[0]?.output_language).toBe("en");
+    // docs/dictation.md §39.11: the translation of the selected text: what it was made from, the
+    // language it is in, and a record without a recording or a speech model.
+    const selected = parsed.flatMap((e) =>
+      e.type === "dictation" && e.kind === "translate_selection" ? [e.phase] : [],
+    );
+    expect(
+      selected.flatMap((phase) =>
+        phase.phase === "replied" ? [[phase.question, phase.language, phase.replacement]] : [],
+      ),
+    ).toEqual([["Ship it once the test is fixed.", "zh", true]]);
+    const [record] = parsed
+      .flatMap((e) => (e.type === "history" ? e.recent : []))
+      .filter((r) => r.kind === "translate_selection");
+    expect(record).toMatchObject({
+      raw_text: "Ship it once the test is fixed.",
+      output_language: "zh",
+      outcome: { kind: "answered" },
+      asr_model: "",
+      duration_ms: 0,
+    });
     // The commands, and what a page must not send.
     const args = (name: string) => commands.find((c) => c.name === name)?.args;
     expect(argSchemas.settings_set_mode_keys.parse(args("settings_set_mode_keys"))).toEqual({
@@ -1532,6 +1557,8 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       askCombo: "space",
       translateHotkey: null,
       askHotkey: "Ctrl+Alt+Q",
+      translateSelectionCombo: "period",
+      translateSelectionHotkey: "Ctrl+Alt+U",
     });
     expect(argSchemas.take_switch_kind.parse(args("take_switch_kind"))).toEqual({ kind: "ask" });
     expect(argSchemas.hotkey_edge.parse({ pressed: true, joined: "translate" }).joined).toBe(
@@ -1613,7 +1640,9 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     // of docs/dictation.md §36 joined dictation and edit, the translation and the question of §39
     // after it).
     const kinds = parsed.flatMap((e) => (e.type === "dictation" ? [e.kind] : []));
-    expect(new Set(kinds)).toEqual(new Set(["dictation", "edit", "home", "translate", "ask"]));
+    expect(new Set(kinds)).toEqual(
+      new Set(["dictation", "edit", "home", "translate", "ask", "translate_selection"]),
+    );
     const rawDictation = events.filter(
       (raw) => uiEventSchema.safeParse(raw).data?.type === "dictation",
     );

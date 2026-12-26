@@ -153,7 +153,7 @@ fn readable_everywhere(entries: &mut [HistoryEntry]) -> Vec<EntryKind> {
         failure_readable_everywhere(entry);
         let kind = match entry.kind {
             TakeKind::Dictation | TakeKind::Edit | TakeKind::Home => continue,
-            kind @ (TakeKind::Translate | TakeKind::Ask) => kind,
+            kind @ (TakeKind::Translate | TakeKind::Ask | TakeKind::TranslateSelection) => kind,
         };
         let answered = entry.outcome == Outcome::Answered;
         entry.kind = TakeKind::Dictation;
@@ -529,6 +529,7 @@ mod tests {
             of(TakeKind::Translate, Outcome::Failed { reason: "没有得到译文".into() }),
             of(TakeKind::Ask, Outcome::Answered),
             of(TakeKind::Ask, pasted()),
+            of(TakeKind::TranslateSelection, Outcome::Answered),
         ];
         let sent = BulkBody::batch(1, 0, ChangeBatch { upserts: entries.clone(), ..empty_batch() });
         let bytes = sent.encode().unwrap();

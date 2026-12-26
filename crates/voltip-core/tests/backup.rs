@@ -483,7 +483,7 @@ async fn a_backup_neither_carries_nor_changes_the_keys_of_translation_and_questi
     SettingsStore::new(old.path()).save(&theirs).unwrap();
     old_computer(old.path(), &file);
     let said = std::fs::read_to_string(&file).unwrap();
-    for name in ["translate_combo", "ask_combo", "translate_hotkey", "ask_hotkey", "mode_keys_given"] {
+    for name in ["translate_combo", "ask_combo", "translate_selection", "translate_hotkey", "ask_hotkey", "mode_keys_given"] {
         assert!(said.contains("\"dictionary\":[") && !said.contains(name), "{name}: {said}");
     }
     let backup = Arc::new(backup::read(&file).unwrap());
@@ -494,7 +494,12 @@ async fn a_backup_neither_carries_nor_changes_the_keys_of_translation_and_questi
         let settings = Settings { relay_enabled: false, engines, solo_key: Some(SoloKey::RightAlt), ..Settings::default() };
         SettingsStore::new(new.path()).save(&settings).unwrap();
         let mut node = start_over(new.path(), windows);
-        let given = ModeKeys { translate_combo: Some(SoloCombo::RightShift), ask_combo: Some(SoloCombo::Slash), ..ModeKeys::default() };
+        let given = ModeKeys {
+            translate_combo: Some(SoloCombo::RightShift),
+            ask_combo: Some(SoloCombo::Slash),
+            translate_selection_combo: Some(SoloCombo::Period),
+            ..ModeKeys::default()
+        };
         assert_eq!(ModeKeys::of(&here(new.path())), given);
         if clear {
             node.handle.send(CoreCommand::SetModeKeys(ModeKeys::default())).await.unwrap();

@@ -56,7 +56,8 @@ function KeysPart() {
   const state = useUiState();
   const status = state.hotkey;
   const capabilities = status.capabilities;
-  const { dictation, edit, copyLast, learn, home, translate, ask } = useShortcuts();
+  const { dictation, edit, copyLast, learn, home, translate, translateSelection, ask } =
+    useShortcuts();
   return (
     <SettingsPart id="keys" title={t("settings.part.keys")}>
       <SettingsRows>
@@ -81,7 +82,12 @@ function KeysPart() {
         />
       </SettingsRows>
       <ActivationCards />
-      <ModesSection translate={translate} ask={ask} edit={edit} />
+      <ModesSection
+        translate={translate}
+        translateSelection={translateSelection}
+        ask={ask}
+        edit={edit}
+      />
       <SettingsAdvanced
         summary={
           <SettingsSummary

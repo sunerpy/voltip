@@ -95,6 +95,11 @@ export function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapa
       name: t("settings.hotkey.capabilities.askCommand"),
       copyLabel: t("settings.hotkey.capabilities.copyAsk"),
     },
+    {
+      command: capabilities.translate_selection_command,
+      name: t("settings.hotkey.capabilities.translateSelectionCommand"),
+      copyLabel: t("settings.hotkey.capabilities.copyTranslateSelection"),
+    },
   ].filter(({ command }) => command.length > 0);
   return (
     <SettingsSection
@@ -157,8 +162,8 @@ export function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapa
               }}
             />
           </div>
-          {/* The home key's (docs/dictation.md §36), the translation's and the question's (§39.4),
-              from a shell that names them. */}
+          {/* The home key's (docs/dictation.md §36), the translation's and the question's (§39.4) and
+              the one that translates the selected text (§39.11), from a shell that names them. */}
           {others.map(({ command, name, copyLabel }) => (
             <div key={command} className="flex max-w-full min-w-0 items-center gap-2">
               <span className="shrink-0 text-caption text-fg-subtle">{name}</span>
@@ -315,14 +320,22 @@ export interface Shortcut {
   save: (chord: string | null) => void;
 }
 
-export type ShortcutId = "dictation" | "edit" | "copyLast" | "learn" | "home" | "translate" | "ask";
+export type ShortcutId =
+  | "dictation"
+  | "edit"
+  | "copyLast"
+  | "learn"
+  | "home"
+  | "translate"
+  | "ask"
+  | "translateSelection";
 
-/** The seven shortcuts, one recorder open at a time. Physical keys, peak set, commit on the first
+/** The eight shortcuts, one recorder open at a time. Physical keys, peak set, commit on the first
  *  key-up; the shell suspends the OS registration (`hotkey_capture`) for as long as a recorder is
  *  open, so the bound chord reaches this window. 听写 is `settings.hotkey` and always set; the
  *  others may be off (`null`): 语音编辑 (docs/dictation.md §19), 复制上一条结果 (§28),
- *  从选中文字学习 (§35), 家居 (§36), 翻译 and AI 助手 (§39.4), whose two are saved with their second
- *  keys. */
+ *  从选中文字学习 (§35), 家居 (§36), and 翻译, AI 助手 and 翻译选中文字 (§39.4, §39.11), whose three
+ *  are saved with their second keys. */
 export function useShortcuts(): Record<ShortcutId, Shortcut> {
   const shell = useShell();
   const { backend } = useBackend();
@@ -380,6 +393,15 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
     },
     [backend, settings],
   );
+  const saveTranslateSelection = useCallback(
+    (translateSelectionHotkey: string | null) => {
+      void backend.invoke("settings_set_mode_keys", {
+        ...modeKeysOf(settings),
+        translateSelectionHotkey,
+      });
+    },
+    [backend, settings],
+  );
   const recorders: Record<ShortcutId, ChordRecorder> = {
     dictation: useChordRecorder({ onCommit: saveDictation, onReject: reject }),
     edit: useChordRecorder({ onCommit: saveEdit, onReject: reject }),
@@ -388,6 +410,7 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
     home: useChordRecorder({ onCommit: saveHome, onReject: reject }),
     translate: useChordRecorder({ onCommit: saveTranslate, onReject: reject }),
     ask: useChordRecorder({ onCommit: saveAsk, onReject: reject }),
+    translateSelection: useChordRecorder({ onCommit: saveTranslateSelection, onReject: reject }),
   };
   const shortcut = (
     id: ShortcutId,
@@ -463,6 +486,13 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
       status.ask_registered,
       status.ask_error,
       saveAsk,
+    ),
+    translateSelection: shortcut(
+      "translateSelection",
+      settings.translate_selection_hotkey ?? null,
+      status.translate_selection_registered,
+      status.translate_selection_error,
+      saveTranslateSelection,
     ),
   };
 }

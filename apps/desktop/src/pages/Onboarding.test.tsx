@@ -1896,7 +1896,7 @@ describe("what each step of the guide shows", () => {
       path: "/onboarding?step=2",
       backend: new MockBackend({
         ...mockOptionsFromQuery(new URLSearchParams("refine=retired&polish=off")),
-        settings: { translate_hotkey: "Ctrl+Alt+T" },
+        settings: { translate_hotkey: "Ctrl+Alt+T", translate_selection_hotkey: "Ctrl+Alt+U" },
       }),
     });
     const uses = await screen.findByTestId("onboarding-uses");
@@ -1909,11 +1909,16 @@ describe("what each step of the guide shows", () => {
     expect(uses).toHaveTextContent("说完后写成另一种语言");
     expect(uses).toHaveTextContent("语音提问，或用语音修改选中的文字");
     expect(within(uses).getByText("T")).toBeInTheDocument();
+    // A selection is translated without speaking, on a key of its own (docs/dictation.md §39.11).
+    const selection = within(uses).getByTestId("onboarding-use-selection");
+    expect(selection).toHaveTextContent("选中文字后直接翻译，不用说话");
+    expect(within(selection).getByText("U")).toBeInTheDocument();
     expect(uses).toHaveTextContent("翻译和 AI 助手需要 AI 服务，可以在下一步配置。");
     unmount();
-    // With one there is nothing to say.
+    // With one there is nothing to say; without a key of its own neither is the selection.
     renderApp({ path: "/onboarding?step=2" });
     expect(await screen.findByTestId("onboarding-uses")).not.toHaveTextContent("需要 AI 服务");
+    expect(screen.queryByTestId("onboarding-use-selection")).toBeNull();
   });
 
   it("step 3 says that polishing, translating and asking need the user's own service, and that they can wait", async () => {

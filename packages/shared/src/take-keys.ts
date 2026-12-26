@@ -16,6 +16,8 @@ export interface TakeKeys {
   /** The lone key with the second key pressed while it is held, else the function's own chord. */
   translate?: KeyCaps;
   ask?: KeyCaps;
+  /** The same for the translation of the selected text (docs/dictation.md §39.11). */
+  translateSelection?: KeyCaps;
 }
 
 function chordCaps(chord: string): KeyCaps {
@@ -25,7 +27,14 @@ function chordCaps(chord: string): KeyCaps {
 type KeyState = Pick<UiState, "hotkey" | "identity"> & {
   settings: Pick<
     Settings,
-    "hotkey" | "solo_key" | "translate_combo" | "ask_combo" | "translate_hotkey" | "ask_hotkey"
+    | "hotkey"
+    | "solo_key"
+    | "translate_combo"
+    | "ask_combo"
+    | "translate_selection_combo"
+    | "translate_hotkey"
+    | "ask_hotkey"
+    | "translate_selection_hotkey"
   >;
 };
 
@@ -62,10 +71,16 @@ export function takeKeys(state: KeyState, t: TFunction): TakeKeys {
     status.translate_error,
   );
   const ask = other(settings.ask_combo, settings.ask_hotkey, status.ask_error);
+  const translateSelection = other(
+    settings.translate_selection_combo,
+    settings.translate_selection_hotkey,
+    status.translate_selection_error,
+  );
   return {
     ...(talk.length === 0 ? {} : { talk }),
     ...(translate === undefined ? {} : { translate }),
     ...(ask === undefined ? {} : { ask }),
+    ...(translateSelection === undefined ? {} : { translateSelection }),
   };
 }
 
@@ -78,6 +93,7 @@ export interface SilentKeys {
   /** Only where nothing else starts it. */
   translate?: KeyCaps;
   ask?: KeyCaps;
+  translateSelection?: KeyCaps;
 }
 
 export function silentKeys(state: KeyState, t: TFunction): SilentKeys {
@@ -97,11 +113,17 @@ export function silentKeys(state: KeyState, t: TFunction): SilentKeys {
   };
   const translate = other(works.translate, settings.translate_combo, settings.translate_hotkey);
   const ask = other(works.ask, settings.ask_combo, settings.ask_hotkey);
+  const translateSelection = other(
+    works.translateSelection,
+    settings.translate_selection_combo,
+    settings.translate_selection_hotkey,
+  );
   return {
     ...(lone === undefined || loneTalkKey(state, t) !== undefined ? {} : { lone: [lone] }),
     ...(status.error === undefined ? {} : { chord: chordCaps(settings.hotkey) }),
     ...(translate === undefined ? {} : { translate }),
     ...(ask === undefined ? {} : { ask }),
+    ...(translateSelection === undefined ? {} : { translateSelection }),
   };
 }
 

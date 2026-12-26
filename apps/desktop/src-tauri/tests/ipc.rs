@@ -2001,7 +2001,7 @@ fn overlay_pill_and_hotkey_edges_follow_the_dictation_contract() {
     // docs/dictation.md §36: a home take's answer is a card of its own, nothing inserted.
     assert_eq!(pill_for(&voltip_core::dictation::fakes::answered(voltip_core::home::HomeAnswerKind::ActionDone)), Some("answered"));
     // docs/dictation.md §39.3: a question's answer, likewise.
-    let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false };
+    let replied = DictationPhase::Replied { question: "几点开会".into(), text: "十点。".into(), truncated: false, replacement: false, language: None };
     assert_eq!(pill_for(&replied), Some("replied"));
     let before = voltip_core::now_ms();
     for (pressed, purpose) in [(true, TakeKind::Dictation), (false, TakeKind::Edit)] {

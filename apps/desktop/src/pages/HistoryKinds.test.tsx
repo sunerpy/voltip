@@ -133,6 +133,103 @@ const views = () =>
     .getAllByRole("radio")
     .map((r) => r.textContent);
 
+describe("the translation of selected text in the history (docs/dictation.md §39.11)", () => {
+  const SELECTED = "Ship it once the test is fixed.\nTell the team.";
+  const MADE = "修好测试后就发布。\n通知团队。";
+  const selection = (now: number): HistoryEntry => ({
+    id: "selection",
+    at_ms: now - 500,
+    raw_text: SELECTED,
+    text: MADE,
+    refined: true,
+    asr_model: "",
+    refine_model: "llama-3.3-70b-versatile",
+    refine_provider: "groq",
+    duration_ms: 0,
+    asr_ms: 0,
+    refine_ms: 900,
+    outcome: { kind: "answered" },
+    starred: false,
+    mode: "whole_take",
+    kind: "translate_selection",
+    output_language: "zh",
+    timing: {
+      pressed_at: now - 1500,
+      tail_ms: 0,
+      asr_ms: 0,
+      refine_ms: 900,
+      insert_ms: 0,
+      done_ms: 1000,
+    },
+  });
+  const all = () => [selection(Date.now()), ...rows(Date.now())];
+
+  it("is listed with the translations: its name, the text selected, then the translation", async () => {
+    const { log, row, user } = await openHistory({}, all());
+    expect(within(row("selection")).getByTestId("history-kind")).toHaveTextContent("翻译选中文字");
+    expect(row("selection").textContent).toContain(`${SELECTED}→${MADE}`);
+    // No speech model, and no gap where one would be.
+    expect(row("selection").textContent).toMatch(/翻译选中文字900 ms · 已显示结果$/);
+    await user.click(screen.getByRole("radio", { name: "翻译" }));
+    await waitFor(() => {
+      expect(
+        within(log)
+          .queryAllByTestId("history-row")
+          .map((el) => el.dataset.entryId),
+      ).toEqual(["selection", "translation", "untranslated"]);
+    });
+  });
+
+  it("shows both texts at once, and nothing about a recording or a speech model", async () => {
+    const { open, user, writes } = await openHistory({}, all());
+    await open("selection");
+    expect(screen.getByTestId("history-detail-kind")).toHaveTextContent("翻译选中文字");
+    const detail = within(screen.getByTestId("history-translate_selection"));
+    expect(detail.getByText("选中的原文")).toBeInTheDocument();
+    expect(detail.getByText("译文（中文）")).toBeInTheDocument();
+    expect(screen.getByTestId("history-edit-instruction").textContent).toBe(SELECTED);
+    expect(screen.getByTestId("entry-text").textContent).toBe(MADE);
+    expect(screen.queryByRole("radiogroup", { name: "文本视图" })).toBeNull();
+    const facts = screen.getByTestId("history-facts");
+    expect(facts).toHaveTextContent("翻译模型");
+    expect(facts).toHaveTextContent("已显示结果");
+    expect(facts).not.toHaveTextContent(/识别模型|时长/);
+    const timeline = within(screen.getByTestId("history-timeline"));
+    expect(timeline.getByText("翻译 900 ms")).toBeVisible();
+    expect(timeline.queryByText(/识别/)).toBeNull();
+    expect(timeline.queryByText(/写入/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "复制" }));
+    await waitFor(() => {
+      expect(writes).toEqual([MADE]);
+    });
+    // One without the times of its steps has the translation's alone.
+    const { timing: _, ...plain } = selection(Date.now());
+    renderApp({ path: "/history", backend: backendWith({}, [plain]) });
+    await waitFor(() => {
+      expect(screen.getAllByText("翻译 900 ms").length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText("识别 0 ms")).toBeNull();
+    expect(screen.getAllByText("耗时")).toHaveLength(1);
+    expect(screen.queryByText(/结束录音/)).toBeNull();
+  });
+
+  it("opens on the home page with the same two texts", async () => {
+    const user = userEvent.setup();
+    renderApp({ backend: backendWith({}, [selection(Date.now())]) });
+    const open = await screen.findByTestId("home-row-open");
+    expect(screen.getByTestId("home-kind")).toHaveAttribute("data-kind", "translate_selection");
+    await user.click(open);
+    expect(screen.getByTestId("home-row-raw").textContent).toBe(SELECTED);
+    expect(screen.getByTestId("home-row-text").textContent).toBe(MADE);
+    expect(screen.getByTestId("home-row-detail")).toHaveTextContent("选中的原文");
+    const meta = screen.getByTestId("home-row-meta");
+    expect(meta).toHaveTextContent("翻译模型");
+    expect(meta).not.toHaveTextContent(/识别|时长/);
+    // It is a translation: there is nothing of the user's words to polish.
+    expect(screen.queryByTestId("home-row-polish")).toBeNull();
+  });
+});
+
 describe("translations and questions in the history", () => {
   it("regression: their rows are named and a question reads question then answer; a dictation stays quiet", async () => {
     const { row } = await openHistory();

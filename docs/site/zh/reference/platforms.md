@@ -36,7 +36,7 @@ Voltip 在各个桌面系统上是同一个应用。本页列出各平台之间�
 
 - **安装包**：`.deb` 和 AppImage，x64。在 Ubuntu 22.04 上构建，需要 glibc 2.34 或更高版本。
 - **会话**：支持 X11 和 Wayland。Linux 上没有托盘图标，因此关闭窗口即退出 Voltip。
-- **翻译与 AI 助手**各有快捷键，在 X11 上是 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd> 和 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd>；不支持按住听写按键再按第二键。见[三种说话方式](/zh/dictation/shortcuts#三种说话方式)。
+- **翻译、翻译选中文字和 AI 助手**各有快捷键，在 X11 上依次是 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd>、<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>U</kbd> 和 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd>；不支持按住听写按键再按第二键。见[三种说话方式](/zh/dictation/shortcuts#三种说话方式)。
 - **GPU**：Vulkan，需要支持 Vulkan 的驱动（`libvulkan1`）。
 - **系统音频**：通过 PulseAudio 录制默认输出设备的监听源；PipeWire 的 PulseAudio 服务（`pipewire-pulse`）同样可用。没有音频服务时这个选项置灰。麦克风的录制方式不受音频服务影响。
 
@@ -74,7 +74,7 @@ GNOME 不允许应用直接模拟按键。在 GNOME 上（包括通过 XWayland 
 
 不支持 X11 的 Wayland 会话对所有应用都有以下限制：
 
-- 没有全局快捷键，也不能用单个按键触发。请改为给 `voltip-desktop --toggle`、`--translate-toggle`、`--ask-toggle`、`--edit-toggle` 和 `--cancel` 绑定系统快捷键，见[快捷键与录音方式](/zh/dictation/shortcuts#linux-与-wayland)。
+- 没有全局快捷键，也不能用单个按键触发。请改为给 `voltip-desktop --toggle`、`--translate-toggle`、`--translate-selection`、`--ask-toggle`、`--edit-toggle` 和 `--cancel` 绑定系统快捷键，见[快捷键与录音方式](/zh/dictation/shortcuts#linux-与-wayland)。
 - 按 Esc 不能取消，请使用绑定到 `--cancel` 的快捷键。
 - 无法检测前台应用，因此[场景](/zh/recognition/scenes)不生效。
 - 悬浮窗不能拖动，显示位置由桌面环境决定。

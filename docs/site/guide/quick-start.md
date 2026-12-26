@@ -16,7 +16,7 @@ These steps take you from a fresh install to text at your cursor, and then to re
    - **Try it**: say a sentence and see the result.
 3. **Put the cursor in any text field**, press the dictation key, speak, and press it again. The key is also shown at the top of the home page.
 
-The text appears at the cursor, and the result is listed under **Recent** on the home page. With the same key you can also [translate what you say or use the assistant](/dictation/shortcuts#three-ways-to-speak).
+The text appears at the cursor, and the result is listed under **Recent** on the home page. With the same key you can also [translate what you say or use the assistant](/dictation/shortcuts#three-ways-to-speak), and [translate the text you have selected](/dictation/shortcuts#translate-selected-text).
 
 If no text appears, check the **Source** at the top of the home page: to record your voice, choose **Mic**. Then open the **Mic** row in the **In use** card, click **Test microphone** and say a few words; the strength bar should follow your voice. You can switch to another microphone in the same place. For other causes, see [Questions and troubleshooting](/reference/faq).
 
@@ -42,7 +42,7 @@ From then on, no audio leaves the computer. To switch between the downloaded mod
 
 ## On Linux with Wayland
 
-A pure Wayland session does not let apps register global shortcuts. Bind a shortcut in your desktop's keyboard settings to the command `voltip-desktop --toggle`, and to `--translate-toggle` and `--ask-toggle` for translations and the assistant. **Settings → Speaking → Keys → More options** shows the exact commands for your installation, including the path of an AppImage.
+A pure Wayland session does not let apps register global shortcuts. Bind a shortcut in your desktop's keyboard settings to the command `voltip-desktop --toggle`, to `--translate-toggle` and `--ask-toggle` for translations and the assistant, and to `--translate-selection` to translate selected text. **Settings → Speaking → Keys → More options** shows the exact commands for your installation, including the path of an AppImage.
 
 ## Next steps
 

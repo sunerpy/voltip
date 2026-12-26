@@ -74,6 +74,7 @@ impl Rig {
         let mut all = match kind {
             TakeKind::Translate => self.engine.start_translate().unwrap(),
             TakeKind::Ask => self.engine.start_ask(Vec::new()).unwrap(),
+            TakeKind::TranslateSelection => self.engine.start_translate_selection(Vec::new()).unwrap(),
             _ => self.engine.start().unwrap(),
         };
         self.engine.capture_selection();
@@ -490,7 +491,10 @@ async fn a_question_about_nothing_selected_is_answered_and_the_answer_stays() {
         let mut all = r.open(ASK).await;
         assert!(all_statuses(&all).all(|s| !s.has_selection), "{all:?}");
         all.extend(r.finish().await);
-        assert_eq!(phase(&all), &DictationPhase::Replied { question: FAKE_TRANSCRIPT.into(), text: ANSWER.into(), truncated: false, replacement: false });
+        assert_eq!(
+            phase(&all),
+            &DictationPhase::Replied { question: FAKE_TRANSCRIPT.into(), text: ANSWER.into(), truncated: false, replacement: false, language: None }
+        );
         assert_eq!(r.llm().asks().iter().map(|a| (a.0.clone(), a.1.clone())).collect::<Vec<_>>(), [(FAKE_TRANSCRIPT.to_owned(), None)]);
         assert!(r.injector.injected().is_empty() && r.injector.clipboard_copies().is_empty());
         let entry = record(&all).unwrap();
@@ -531,7 +535,10 @@ async fn an_answer_that_replaces_the_selection_is_pasted_over_it() {
     let mut r = ai_rig(FakeRefiner::ok(ANSWER).cutting_answers(), FakeInjector::paste().with_selection(SELECTION));
     r.open(ASK).await;
     let fx = r.finish().await;
-    assert_eq!(phase(&fx), &DictationPhase::Replied { question: FAKE_TRANSCRIPT.into(), text: ANSWER.into(), truncated: true, replacement: false });
+    assert_eq!(
+        phase(&fx),
+        &DictationPhase::Replied { question: FAKE_TRANSCRIPT.into(), text: ANSWER.into(), truncated: true, replacement: false, language: None }
+    );
     assert!(r.injector.injected().is_empty());
     assert!(record(&fx).unwrap().edit.is_none(), "the text it was about is not kept");
 }
@@ -703,5 +710,230 @@ async fn a_cancelled_question_shows_nothing() {
     r.phases_until(|p| matches!(p, DictationPhase::Processing { stage: ProcessingStage::Refining, .. })).await;
     let fx = r.engine.cancel().unwrap();
     assert!(matches!(phase(&fx), DictationPhase::Cancelled { .. }));
+    assert!(record(&fx).is_none() && r.injector.injected().is_empty());
+}
+
+// ---------------- the selected text, translated (§39.11) ----------------
+
+const SELECTED: TakeKind = TakeKind::TranslateSelection;
+
+impl Rig {
+    /// The selected text is translated as the runtime asks for it; every effect to the end.
+    async fn translate_selected(&mut self) -> Vec<Effect> {
+        let mut all = self.open(SELECTED).await;
+        if !phase(&all).is_terminal() {
+            all.extend(self.run_to_terminal().await);
+        }
+        all
+    }
+}
+
+/// The translation is read, not written: no microphone, nothing recognised, nothing typed, the
+/// clipboard as it was. The entry keeps both texts and the language, names no recogniser, and says
+/// that it was shown.
+#[tokio::test(start_paused = true)]
+async fn the_selected_text_is_translated_and_shown() {
+    let mut r = ai_rig(FakeRefiner::ok(TRANSLATION), FakeInjector::paste().with_selection(SELECTION));
+    let all = r.translate_selected().await;
+    let stages: Vec<_> = all_statuses(&all).map(|s| (s.kind, s.phase.clone())).collect();
+    assert!(matches!(stages[0], (SELECTED, DictationPhase::Processing { stage: ProcessingStage::Refining, .. })), "{stages:?}");
+    let shown =
+        DictationPhase::Replied { question: SELECTION.into(), text: TRANSLATION.into(), truncated: false, replacement: true, language: Some("en".into()) };
+    assert_eq!(phase(&all), &shown);
+    assert_eq!((r.audio.starts(), r.transcriber.calls()), (0, 0));
+    assert!(r.injector.injected().is_empty() && r.injector.clipboard_copies().is_empty());
+    let sent = r.llm().translations();
+    assert_eq!(sent.iter().map(|(text, into, _)| (text.as_str(), into.clone())).collect::<Vec<_>>(), [(SELECTION, TranslateInto::Language("en".into()))]);
+    let entry = record(&all).unwrap();
+    assert_eq!((entry.kind, entry.raw_text.as_str(), entry.text.as_str()), (SELECTED, SELECTION, TRANSLATION));
+    assert_eq!((entry.outcome.clone(), entry.output_language.as_deref(), entry.edit.clone()), (Outcome::Answered, Some("en"), None));
+    assert_eq!((entry.asr_model.as_str(), entry.asr_provider, entry.duration_ms, entry.asr_ms), ("", None, 0, 0), "nothing was said");
+    assert!(entry.refined && entry.refine_model.is_some() && entry.refine_ms.is_some());
+}
+
+/// The same text selected again is replaced by the translation that is shown, without another request
+/// or another entry. A recording that was dropped in between (the main key of the keys that ask for
+/// it) changes nothing.
+#[tokio::test(start_paused = true)]
+async fn the_translation_shown_takes_the_texts_place_when_asked_again() {
+    for dropped in [false, true] {
+        let mut r = ai_rig(FakeRefiner::ok(TRANSLATION), FakeInjector::paste().with_selection(SELECTION));
+        r.translate_selected().await;
+        if dropped {
+            r.open(DICTATE).await;
+            assert_eq!(phase(&r.engine.discard().unwrap()), &DictationPhase::Idle);
+        }
+        let all = r.translate_selected().await;
+        assert!(matches!(phase(&all), DictationPhase::Done { text, raw_text, via: Via::Paste, .. } if text == TRANSLATION && raw_text == SELECTION), "{all:?}");
+        assert_eq!(r.injector.injected(), [TRANSLATION]);
+        assert!(record(&all).is_none(), "in the history since it was shown");
+        assert_eq!(r.llm().translations().len(), 1);
+
+        // Once: the next time it is a text like any other.
+        let again = r.translate_selected().await;
+        assert!(matches!(phase(&again), DictationPhase::Replied { .. }), "{again:?}");
+        assert_eq!((r.llm().translations().len(), r.injector.injected().len()), (2, 1));
+    }
+}
+
+/// Only what the user is looking at takes a text's place: not once the card was closed, not after
+/// another take, and not for another text.
+#[tokio::test(start_paused = true)]
+async fn a_translation_no_longer_shown_replaces_nothing() {
+    for what in ["closed", "cancelled", "another take", "another text"] {
+        let mut r = ai_rig(FakeRefiner::ok(TRANSLATION), FakeInjector::paste().with_selection(SELECTION));
+        r.translate_selected().await;
+        match what {
+            "closed" => {
+                let session = r.engine.status().session;
+                r.engine.dismiss(session);
+            }
+            "cancelled" => {
+                r.engine.cancel().unwrap();
+            }
+            "another take" => {
+                r.open(DICTATE).await;
+                r.finish().await;
+            }
+            _ => r.injector.select("另一段文字"),
+        }
+        let before = r.injector.injected().len();
+        let all = r.translate_selected().await;
+        assert!(matches!(phase(&all), DictationPhase::Replied { .. }), "{what}: {all:?}");
+        assert_eq!((r.llm().translations().len(), r.injector.injected().len()), (2, before), "{what}");
+    }
+}
+
+/// A window the user switched to gets no paste, as with a voice edit.
+#[tokio::test(start_paused = true)]
+async fn a_translation_is_only_copied_once_the_window_changed() {
+    let probe = Arc::new(FakeProbe::app("notepad", "记事本", None));
+    let injector = FakeInjector::paste().with_selection(SELECTION).copy_gated();
+    let mut r = rig_probed_with(probe.clone(), FakeTranscriber::ok("never"), Some(FakeRefiner::ok(TRANSLATION)), None, &resolved(true, None), injector);
+    r.injector.release_copies(1);
+    let shown = r.translate_selected().await;
+    assert_eq!(record(&shown).unwrap().app.as_ref().map(|app| app.id.as_str()), Some("notepad"));
+    let mut all = r.open(SELECTED).await;
+    while r.engine.take.probe.is_some() {
+        all.extend(r.next().await);
+    }
+    probe.set_app("slack", "Slack", None);
+    r.injector.release_copies(1);
+    all.extend(r.run_to_terminal().await);
+    assert!(matches!(phase(&all), DictationPhase::Done { via: Via::Clipboard, clipboard_code: Some(ClipboardCode::TargetChanged), .. }), "{all:?}");
+    assert!(r.injector.injected().is_empty());
+    assert_eq!(r.injector.clipboard_copies(), [TRANSLATION]);
+}
+
+/// What ends it: nothing selected, a terminal in front, no AI service, a service that fails or
+/// answers nothing. Nothing is typed, copied or kept, and the user's text stays.
+#[tokio::test(start_paused = true)]
+async fn a_selection_that_cannot_be_translated_says_why() {
+    let selected = || FakeInjector::paste().with_selection(SELECTION);
+    for (refiner, injector, code) in [
+        (FakeRefiner::ok(TRANSLATION), FakeInjector::paste(), FailureCode::NoSelection),
+        (FakeRefiner::ok(TRANSLATION), FakeInjector::paste().with_selection("  \n "), FailureCode::NoSelection),
+        (FakeRefiner::err("the service is down"), selected(), FailureCode::Translate),
+        (FakeRefiner::ok(" \n"), selected(), FailureCode::Translate),
+    ] {
+        let mut r = ai_rig(refiner, injector);
+        let all = r.translate_selected().await;
+        assert!(matches!(phase(&all), DictationPhase::Failed { code: failed, text: None, .. } if *failed == code), "{code:?}: {all:?}");
+        assert!(r.injector.injected().is_empty() && r.injector.clipboard_copies().is_empty(), "{code:?}");
+        assert!(record(&all).is_none(), "{code:?}");
+    }
+
+    let terminal = Arc::new(FakeProbe::app("windowsterminal", "Terminal", None));
+    let injector = selected().with_terminals(|app| app == "windowsterminal");
+    let mut r = rig_probed_with(terminal, FakeTranscriber::ok("never"), Some(FakeRefiner::ok(TRANSLATION)), None, &resolved(true, None), injector);
+    let all = r.translate_selected().await;
+    assert!(matches!(phase(&all), DictationPhase::Failed { code: FailureCode::EditInTerminal, .. }), "{all:?}");
+    assert!(r.injector.copies().is_empty(), "the copy chord would interrupt the program");
+
+    let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("never"), None, selected(), false);
+    let all = r.engine.start_translate_selection(Vec::new()).unwrap();
+    assert!(matches!(phase(&all), DictationPhase::Failed { code: FailureCode::TranslateUnavailable, .. }), "{all:?}");
+    assert!(r.injector.copies().is_empty());
+}
+
+/// Half a translation is shown as such; it never takes the whole text's place, by the card or by the
+/// keys.
+#[tokio::test(start_paused = true)]
+async fn a_translation_that_was_cut_off_replaces_nothing() {
+    let mut r = ai_rig(FakeRefiner::ok(TRANSLATION).cutting_answers(), FakeInjector::paste().with_selection(SELECTION));
+    for round in 1..=2 {
+        let all = r.translate_selected().await;
+        assert!(matches!(phase(&all), DictationPhase::Replied { truncated: true, replacement: false, .. }), "{all:?}");
+        assert_eq!((r.llm().translations().len(), r.injector.injected().len()), (round, 0));
+    }
+}
+
+/// Over the limit of the built-in service nothing is sent; with the user's own it is translated.
+#[tokio::test(start_paused = true)]
+async fn a_long_selection_is_translated_by_the_users_own_service() {
+    let long = "字".repeat(MAX_EDIT_SELECTION_CHARS + 1);
+    let shared = BuiltIn { refine_url: Some("https://llm.test/v1"), ..TEST_BUILT_IN };
+    let mut r = ai_rig(FakeRefiner::ok(TRANSLATION), FakeInjector::paste().with_selection(&long));
+    r.engine.configure(&ResolvedEngines::resolve(&EngineSettings::default(), &UserSecrets::default(), &shared));
+    let all = r.translate_selected().await;
+    assert!(matches!(phase(&all), DictationPhase::Failed { code: FailureCode::SelectionTooLong, .. }), "{all:?}");
+    assert!(r.llm().translations().is_empty(), "nothing is sent");
+
+    r.engine.configure(&personal_llm());
+    assert!(matches!(phase(&r.translate_selected().await), DictationPhase::Replied { .. }));
+    let all = r.translate_selected().await;
+    assert!(matches!(phase(&all), DictationPhase::Done { .. }), "{all:?}");
+    assert_eq!(r.injector.injected(), [TRANSLATION]);
+}
+
+/// English into Chinese and Chinese into English without a setting being touched; the Chinese comes
+/// in the script the user reads.
+#[tokio::test(start_paused = true)]
+async fn the_language_of_the_text_decides_the_direction() {
+    let english = "Ship it once the test is fixed.";
+    let mut r = ai_rig(FakeRefiner::ok("測試修好後再發布。").naming("zh"), FakeInjector::paste().with_selection(english));
+    let all = r.translate_selected().await;
+    assert_eq!(r.llm().translations()[0].1, TranslateInto::OtherThan { target: "en".into(), other: "zh".into() });
+    assert!(
+        matches!(phase(&all), DictationPhase::Replied { text, language: Some(language), .. } if text == "测试修好后再发布。" && language == "zh"),
+        "{all:?}"
+    );
+    assert_eq!(record(&all).unwrap().output_language.as_deref(), Some("zh"));
+
+    r.engine.set_translate_target("ja".into());
+    r.injector.select(SELECTION);
+    r.translate_selected().await;
+    assert_eq!(r.llm().translations()[1].1, TranslateInto::Language("ja".into()));
+}
+
+/// Of what surrounds the text only the application goes out, as the privacy switches allow.
+#[tokio::test(start_paused = true)]
+async fn a_translated_selection_tells_the_application_as_the_privacy_switches_allow() {
+    for (sharing, app) in
+        [(ContextSharing { app_name: true, window_title: false }, Some("Slack")), (ContextSharing { app_name: false, window_title: false }, None)]
+    {
+        let probe = Arc::new(FakeProbe::app("slack", "Slack", Some("#general")));
+        let injector = FakeInjector::paste().with_selection(SELECTION);
+        let mut r = rig_probed_with(probe, FakeTranscriber::ok("never"), Some(FakeRefiner::ok(TRANSLATION)), None, &resolved(true, None), injector);
+        r.engine.set_context_sharing(sharing);
+        r.engine.set_scenes(Arc::new(vec![scene_with("聊天", &["slack"], &[], SceneOverrides { prompt: Some("口语化".into()), ..Default::default() })]));
+        r.translate_selected().await;
+        let hints = r.llm().translations()[0].2.clone();
+        assert_eq!(hints.context, RefineContext { app_name: app.map(str::to_owned), window_title: None, instruction: None });
+    }
+}
+
+/// A cancel while it is translated ends it: nothing is shown, typed or recorded, and the answer that
+/// comes later changes nothing.
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_translation_shows_nothing() {
+    let mut r = ai_rig(FakeRefiner::never(), FakeInjector::paste().with_selection(SELECTION));
+    r.open(SELECTED).await;
+    while r.engine.take.edit.is_some() {
+        r.next().await;
+    }
+    wait_until(|| !r.llm().translations().is_empty()).await;
+    let fx = r.engine.cancel().unwrap();
+    assert!(matches!(phase(&fx), DictationPhase::Cancelled { .. }), "{fx:?}");
     assert!(record(&fx).is_none() && r.injector.injected().is_empty());
 }

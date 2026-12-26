@@ -4,15 +4,25 @@
 import { OUTPUT_LANGUAGE_CODES } from "./engine-drafts";
 import { MAX_TRANSLATE_TARGETS, type SetModeKeysArgs, type Settings } from "./schema";
 
-/** The four keys in force, as `settings_set_mode_keys` takes them. */
+/** The keys in force, as `settings_set_mode_keys` takes them. */
 export function modeKeysOf(
-  settings: Pick<Settings, "translate_combo" | "ask_combo" | "translate_hotkey" | "ask_hotkey">,
+  settings: Pick<
+    Settings,
+    | "translate_combo"
+    | "ask_combo"
+    | "translate_selection_combo"
+    | "translate_hotkey"
+    | "ask_hotkey"
+    | "translate_selection_hotkey"
+  >,
 ): SetModeKeysArgs {
   return {
     translateCombo: settings.translate_combo ?? null,
     askCombo: settings.ask_combo ?? null,
+    translateSelectionCombo: settings.translate_selection_combo ?? null,
     translateHotkey: settings.translate_hotkey ?? null,
     askHotkey: settings.ask_hotkey ?? null,
+    translateSelectionHotkey: settings.translate_selection_hotkey ?? null,
   };
 }
 
