@@ -24,6 +24,8 @@ export interface MicButtonProps extends Omit<
   state: MicButtonState;
   /** What the take is for: the ball, its rings and its arc take that colour. */
   mode?: WaveMode;
+  /** The home page's soft breathing light at rest, two fine ripples over a wash while recording. */
+  pulse?: "classic" | "soft";
   /** How loud the microphone is, 0 to 1; read while recording. */
   level?: number;
   /** The ball's diameter in px. What is around it reaches up to a fifth of that further on each
@@ -59,9 +61,17 @@ function hue(state: MicButtonState, mode: WaveMode): string {
 /** How much wider than the ball the three rings of a recording one are at full loudness, and how
  *  strongly each is drawn. */
 const RINGS = [
-  { reach: 0.14, opacity: 0.46 },
-  { reach: 0.27, opacity: 0.28 },
-  { reach: 0.4, opacity: 0.16 },
+  { reach: 0.14, opacity: 0.46, shape: "mic-ring", duration: "duration-100" },
+  { reach: 0.27, opacity: 0.28, shape: "mic-ring", duration: "duration-100" },
+  { reach: 0.4, opacity: 0.16, shape: "mic-ring", duration: "duration-100" },
+] as const;
+
+/** An inner wash and two outlines. The same live level drives all three, with the outer
+ *  outline following the inner one a little more slowly. */
+const WAVES = [
+  { reach: 0.12, opacity: 0.09, shape: "mic-wash", duration: "duration-100" },
+  { reach: 0.25, opacity: 0.54, shape: "mic-wave", duration: "duration-150" },
+  { reach: 0.4, opacity: 0.32, shape: "mic-wave", duration: "duration-200" },
 ] as const;
 
 /** When each ring of the resting ball sets out, in ms: a negative delay, so that the page opens with
@@ -89,6 +99,7 @@ function spread(level: number): number {
 export function MicButton({
   state,
   mode = "talk",
+  pulse = "classic",
   level = 0,
   size = 120,
   label,
@@ -104,6 +115,8 @@ export function MicButton({
   const busy = state === "transcribing" || state === "polishing";
   const breath = state === "idle" && disabled !== true ? motion : "none";
   const layer = "pointer-events-none absolute";
+  const soft = pulse === "soft";
+  const resting = soft && state === "idle";
   return (
     <button
       type={type}
@@ -122,15 +135,32 @@ export function MicButton({
       style={{ ...style, width: size, height: size, "--mic": `${size}px` } as CSSProperties}
       {...rest}>
       {state === "recording" ? (
-        RINGS.map(({ reach, opacity }) => (
+        (soft ? WAVES : RINGS).map(({ reach, opacity, shape, duration }) => (
           <span
             key={reach}
             aria-hidden
             data-ring
-            className={cx(layer, "mic-ring inset-0", !still && "transition-transform duration-100")}
+            className={cx(
+              layer,
+              shape,
+              "inset-0",
+              !still && "transition-transform",
+              !still && duration,
+            )}
             style={{ opacity, transform: `scale(${1 + reach * spread(still ? 0.5 : level)})` }}
           />
         ))
+      ) : resting ? (
+        <span
+          aria-hidden
+          data-fades={breath === "fades" ? "" : undefined}
+          className={cx(
+            layer,
+            "mic-breath",
+            breath === "full" && "[animation:vt-breathe_3.8s_ease-in-out_infinite]",
+            breath === "fades" && "[animation:vt-dim_3.8s_ease-in-out_infinite]",
+          )}
+        />
       ) : (
         <span
           aria-hidden
@@ -143,7 +173,8 @@ export function MicButton({
           )}
         />
       )}
-      {breath === "full" &&
+      {!soft &&
+        breath === "full" &&
         RIPPLES.map((delay) => (
           <span
             key={delay}
@@ -155,7 +186,8 @@ export function MicButton({
             style={{ animationDelay: `${delay}ms` }}
           />
         ))}
-      {breath === "fades" &&
+      {!soft &&
+        breath === "fades" &&
         GLOWS.map(({ reach, glow, delay }) => (
           <span
             key={reach}
@@ -208,13 +240,20 @@ export function MicButton({
       )}
       <span
         aria-hidden
-        className={cx(layer, "inset-0", state === "recording" ? "mic-ball-live" : "mic-ball")}
+        className={cx(
+          layer,
+          "inset-0",
+          state === "recording" ? "mic-ball-live" : resting ? "mic-soft-ball" : "mic-ball",
+        )}
       />
       <Icon
         name={GLYPH[state]}
-        size={Math.round(size * 0.368)}
+        size={Math.round(size * (soft ? 0.386 : 0.368))}
         strokeWidth={state === "done" ? 2.4 : 1.9}
-        className={cx("relative", state === "recording" ? "mic-glyph-live" : "mic-glyph")}
+        className={cx(
+          "relative",
+          state === "recording" ? "mic-glyph-live" : resting ? "mic-soft-glyph" : "mic-glyph",
+        )}
       />
     </button>
   );

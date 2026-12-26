@@ -36,6 +36,26 @@ import { RevealSidebarButton, ShellSidebar } from "./ShellSidebar";
 import { narrowWindowWidth, useNarrowWindow, useSidebarLayout } from "./sidebar-layout";
 import { PAGE_SCROLL } from "./page-margins";
 
+/** Keep the page a direct child of its scroll area, even under a dialog. History measures
+ *  its two columns against this area, and the home page fits as many rows as it holds. */
+export function PageArea({
+  children,
+  covered = false,
+}: {
+  children: ReactNode;
+  covered?: boolean;
+}) {
+  return (
+    <main
+      className={`min-h-0 flex-1 ${PAGE_SCROLL}`}
+      inert={covered}
+      aria-hidden={covered || undefined}
+      data-testid={covered ? "page-background" : undefined}>
+      {children}
+    </main>
+  );
+}
+
 /** What the window says while it waits for the core: nothing at first, since the answer is there a
  *  moment later as a rule. */
 function Starting() {
@@ -366,7 +386,13 @@ export function Shell({
             }
           />
         )}
-        <main className={`min-h-0 flex-1 ${PAGE_SCROLL}`}>{opening ? <Starting /> : children}</main>
+        {opening ? (
+          <PageArea>
+            <Starting />
+          </PageArea>
+        ) : (
+          children
+        )}
       </div>
       <CommandPalette
         open={shell.paletteOpen}

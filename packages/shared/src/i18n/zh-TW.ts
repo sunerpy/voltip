@@ -779,6 +779,7 @@ export const zhTW: Messages = {
   /** Activation (docs/dictation.md §13): name, description, the home chip, the footer shortcut and
    *  the one-sentence hint with the hotkey. */
   activation: {
+    waitForSecond: "鬆開 {key} 才開始聽寫。按第二鍵直接使用對應功能，翻譯選取文字不開啟麥克風。",
     name: {
       hold: "按住說話",
       toggle: "按一下開始，再按一下結束",
@@ -3816,7 +3817,7 @@ export const zhTW: Messages = {
        *  edit, and the languages translated into. */
       modes: {
         title: "翻譯與 AI 助理",
-        lede: "按住單鍵時再按第二鍵，錄音改為翻譯或交給 AI 助理；也可以各設快速鍵。",
+        lede: "按住單鍵再按第二鍵，可翻譯或使用 AI 助理，也可以各設快速鍵。",
         ledeSelected: "選取文字後使用 AI 助理，可以要求修改，也可以就這段文字提問。",
         needsAi:
           "翻譯和 AI 助理需要 AI 服務：請在「AI 與模型」的「潤飾與問答模型」頁新增並設為目前",
@@ -3827,6 +3828,10 @@ export const zhTW: Messages = {
         comboOff: "關閉",
         comboUnsupported: "目前工作階段不支援第二鍵，請使用快速鍵",
         comboNeedsSolo: "需要先選擇單鍵觸發的按鍵",
+        second: "第二鍵",
+        independent: "獨立快速鍵",
+        comboHelp: "可在上方更換第二鍵，也可錄製獨立快速鍵。",
+        bothHelp: "兩種按法都已設定，清除只會移除獨立快速鍵。",
         recordedSecondKey: "已設為第二鍵：{key} + {second}",
         combo: {
           space: "空白鍵",

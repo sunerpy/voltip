@@ -9,9 +9,9 @@
 // preflight and the microphone consent store), `solo_key/windows.rs` (the low-level input hooks of
 // the lone-key trigger), `exit.rs` (`_exit` on Linux), `platform/graphics.rs` (`set_var` on Linux,
 // only while the process runs one thread), `keychain_handoff.rs` (Security.framework calls on
-// macOS) and `platform/tray.rs`'s `press` (the target of the menu bar item's button on macOS): on
-// those platforms the crate-level lint is `deny`, which each of those modules relaxes with
-// `#![allow(unsafe_code)]` and a SAFETY comment on every block.
+// macOS), `process_usage.rs` (this process's resource counters) and `platform/tray.rs`'s `press`
+// (the target of the menu bar item's button on macOS). On those platforms the crate-level lint
+// is `deny`, relaxed only where needed with `allow(unsafe_code)` and a SAFETY comment on every block.
 #![cfg_attr(not(any(target_os = "windows", target_os = "linux", target_os = "macos")), forbid(unsafe_code))]
 #![cfg_attr(any(target_os = "windows", target_os = "linux", target_os = "macos"), deny(unsafe_code))]
 #![warn(missing_docs)]
@@ -43,6 +43,7 @@ pub mod pill_clicks;
 pub mod pill_drag;
 pub mod pill_extent;
 pub mod platform;
+mod process_usage;
 pub mod restart;
 pub mod settings_place;
 pub mod settings_window;
@@ -826,7 +827,7 @@ fn feedback_diagnostics(bridge: tauri::State<'_, Bridge>, locale: String) -> fee
 /// while nothing was logged. Off the main thread: it reads the files.
 #[tauri::command(async)]
 fn feedback_log(staged: tauri::State<'_, feedback::Attachments>) -> Option<feedback::FeedbackLog> {
-    staged.show_log(voltip_logs::logs())
+    process_usage::preview(&staged, voltip_logs::logs())
 }
 
 /// Open the folder the app keeps its log in.
@@ -2433,6 +2434,7 @@ fn open_logs() {
 /// Linux the graphics environment comes before all of that, while the process still runs one
 /// thread (`platform::graphics`, docs/dictation.md §14.8).
 pub fn run() {
+    process_usage::mark_start();
     // First, before any thread starts: GTK and WebKitGTK read these variables when they open the
     // first window, and they can only be set safely while this is the only thread (#228).
     #[cfg(target_os = "linux")]

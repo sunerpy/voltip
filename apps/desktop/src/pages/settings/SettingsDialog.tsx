@@ -1,4 +1,4 @@
-import { Icon, IconButton, type IconName, Lamp, useI18n, useUiState } from "@voltip/ui";
+import { Icon, IconButton, type IconName, Lamp, useBackend, useI18n, useUiState } from "@voltip/ui";
 import {
   SETTINGS_GROUP_IDS,
   SETTINGS_PAGES,
@@ -166,6 +166,11 @@ export function SettingsPanel({
   const { section, page, anchor } = place;
   const { navigate } = useRouter();
   const { t } = useI18n();
+  // A new settings webview starts before the first core_state read. Keep its frame (drag,
+  // Esc, close) usable if the shell shows it on timeout, without building a whole form for
+  // empty settings or starting its device queries ahead of the read.
+  const { state, error } = useBackend();
+  const waiting = frame === "window" && state === undefined;
   const search = useSettingsSearch();
   const { searching, clear } = search;
   // While rendering, so that the page is there when the anchor below looks for its row.
@@ -175,6 +180,21 @@ export function SettingsPanel({
     clear();
   }
   const drag = frame === "window" ? { "data-tauri-drag-region": "deep" } : {};
+
+  // The page a modal covers stays mounted. Give back its focus when closing, unless something
+  // else (another dialog or a page we navigated to) took over.
+  useEffect(() => {
+    if (frame !== "dialog") return undefined;
+    const from = document.activeElement;
+    return () => {
+      if (
+        from instanceof HTMLElement &&
+        from.isConnected &&
+        document.activeElement === document.body
+      )
+        from.focus({ preventScroll: true });
+    };
+  }, [frame]);
 
   // Opening the dialog (and moving between groups) lands focus on the active tab, or on 关于与更新;
   // on a second-level page, on the way back. The ring shows only to who uses the keyboard.
@@ -277,6 +297,7 @@ export function SettingsPanel({
         <div className="px-1 pb-2">
           <SettingsSearchField
             search={search}
+            disabled={waiting}
             onOpen={openHit}
             onLeave={() => {
               document.getElementById(tabId(tab))?.focus();
@@ -371,11 +392,18 @@ export function SettingsPanel({
             key={`${section}/${page ?? ""}`}
             role="tabpanel"
             aria-labelledby={tabId(section)}
+            aria-busy={waiting || undefined}
             className={`min-h-0 flex-1 ${PAGE_SCROLL} ${PAGE_MARGINS} pt-3`}
             data-testid="settings-content"
             data-section={section}
             data-page={page}>
-            <Page section={section} page={page} />
+            {waiting ? (
+              <p role="status" className="text-body text-fg-muted">
+                {error === undefined ? t("shell.readout.waitingCore") : t("shell.broken.title")}
+              </p>
+            ) : (
+              <Page section={section} page={page} />
+            )}
           </div>
         )}
       </div>

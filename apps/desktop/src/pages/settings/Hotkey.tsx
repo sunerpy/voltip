@@ -25,6 +25,7 @@ import {
   Banner,
   Button,
   CardGrid,
+  cx,
   IconButton,
   type IconName,
   Input,
@@ -37,7 +38,14 @@ import {
   StatusRow,
 } from "@voltip/ui";
 import { useBackend, useI18n, useUiState } from "@voltip/ui";
-import { type KeyboardEvent, useCallback, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { copyWithToast, useShell } from "../../app/shell-context";
 import { type ChordRecorder, useChordRecorder } from "../../features/hotkey/useChordRecorder";
 
@@ -220,6 +228,7 @@ export function SoloKeyRow({
 }) {
   const { backend } = useBackend();
   const { t, locale } = useI18n();
+  const { activation } = useUiState().settings;
   const offered = status.capabilities?.solo_keys ?? [];
   // A key the session cannot watch (Fn on Windows) stays visible while it is the setting.
   const keys = soloKey !== null && !offered.includes(soloKey) ? [...offered, soloKey] : offered;
@@ -248,7 +257,13 @@ export function SoloKeyRow({
             : { tone: "ok" as const, text: t("settings.hotkey.solo.watching") }
           : { tone: "idle" as const, text: t("settings.hotkey.solo.waiting") };
   const notes = [
-    ...(soloKey === null ? [] : [t("settings.hotkey.solo.otherKeys")]),
+    ...(soloKey === null
+      ? []
+      : [
+          soloKey === "right_alt" && activation === "toggle"
+            ? t("activation.waitForSecond", { key: soloKeyLabel(soloKey, platform, t) })
+            : t("settings.hotkey.solo.otherKeys"),
+        ]),
     ...soloKeyNotes(soloKey, platform, status.capabilities?.everywhere ?? true, t),
   ];
   const recovered =
@@ -331,7 +346,7 @@ export type ShortcutId =
   | "ask"
   | "translateSelection";
 
-const SECOND_KEYS = ["translateCombo", "askCombo", "translateSelectionCombo"] as const;
+type SecondField = "translateCombo" | "askCombo" | "translateSelectionCombo";
 
 /** The eight shortcuts, one recorder open at a time. Physical keys, peak set, commit on the first
  *  key-up; the shell suspends the OS registration (`hotkey_capture`) for as long as a recorder is
@@ -341,7 +356,7 @@ const SECOND_KEYS = ["translateCombo", "askCombo", "translateSelectionCombo"] as
  *  are saved with their second keys. */
 export function useShortcuts(): Record<ShortcutId, Shortcut> {
   const shell = useShell();
-  const { backend } = useBackend();
+  const { backend, lastEvent } = useBackend();
   const { t } = useI18n();
   const { settings, hotkey: status, identity } = useUiState();
   const reject = useCallback(
@@ -396,25 +411,45 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
     },
     [backend, settings],
   );
-  /** The lone key and a second key, recorded for something that has a second key: that is what is
-   *  set, not a chord. The core refuses one that is taken and says so. */
-  const secondKey = (field: (typeof SECOND_KEYS)[number]) => {
-    const keys = modeKeysOf(settings);
-    return (key: SoloKey, combo: SoloCombo) => {
-      if (key !== settings.solo_key) return false;
-      const taken = SECOND_KEYS.some((other) => other !== field && keys[other] === combo);
-      void backend.invoke("settings_set_mode_keys", { ...keys, [field]: combo }).then(() => {
-        if (taken) return;
-        shell.toast({
-          message: t("settings.hotkey.modes.recordedSecondKey", {
-            key: soloKeyLabel(key, identity?.platform, t),
-            second: t(`settings.hotkey.modes.combo.${combo}`),
-          }),
-          duration: 5000,
-        });
+  // An invoke acknowledges only the queue. Wait for the core's saved settings. In particular,
+  // neither a conflicting key nor a failed write sends them (docs/dictation.md §39.9).
+  const pending = useRef<
+    | {
+        field: SecondField;
+        key: SoloKey;
+        combo: SoloCombo;
+        before: Settings;
+      }
+    | undefined
+  >(undefined);
+  useEffect(() => {
+    const wanted = pending.current;
+    if (!wanted) return;
+    if (settings === wanted.before) {
+      if (lastEvent?.type === "error") pending.current = undefined;
+      return;
+    }
+    pending.current = undefined;
+    if (settings.solo_key === wanted.key && modeKeysOf(settings)[wanted.field] === wanted.combo) {
+      shell.toast({
+        message: t("settings.hotkey.modes.recordedSecondKey", {
+          key: soloKeyLabel(wanted.key, identity?.platform, t),
+          second: t(`settings.hotkey.modes.combo.${wanted.combo}`),
+        }),
+        duration: 5000,
       });
-      return true;
-    };
+    }
+  }, [settings, lastEvent, shell, t, identity?.platform]);
+  const secondKey = (field: SecondField) => (key: SoloKey, combo: SoloCombo) => {
+    if (key !== settings.solo_key) return false;
+    const wanted = { field, key, combo, before: settings };
+    pending.current = wanted;
+    void backend
+      .invoke("settings_set_mode_keys", { ...modeKeysOf(settings), [field]: combo })
+      .catch(() => {
+        if (pending.current === wanted) pending.current = undefined;
+      });
+    return true;
   };
   const saveTranslateSelection = useCallback(
     (translateSelectionHotkey: string | null) => {
@@ -462,6 +497,7 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
       recording: recorder.recording,
       preview: recorder.preview,
       start: () => {
+        pending.current = undefined;
         for (const [other, open] of Object.entries(recorders)) if (other !== id) open.cancel();
         recorder.start();
       },
@@ -541,7 +577,9 @@ export interface ShortcutRowProps {
   note?: string;
   /** `edit-hotkey` marks `edit-hotkey-recorder` and `edit-hotkey-status`. */
   testId: string;
-  /** Shown while no chord is set. */
+  /** The dictation key plus a second key, alongside any independent shortcut. */
+  combination?: ReactNode;
+  /** Shown while neither way is set. */
   none?: string;
   /** The record button: its words, and its name where those are another row's too. */
   record: { text: string; label?: string };
@@ -559,6 +597,7 @@ export function ShortcutRow({
   help,
   note,
   testId,
+  combination,
   none,
   record,
   cancelLabel,
@@ -573,11 +612,16 @@ export function ShortcutRow({
         help={help}
         note={note}
         anchor={anchor}
-        className={shortcut.error === undefined ? undefined : "border-b-0"}>
+        className={cx(
+          shortcut.error !== undefined && "border-b-0",
+          combination !== undefined &&
+            "max-[1000px]:flex-col max-[1000px]:items-start max-[1000px]:gap-2 max-[1000px]:[&>div:last-child]:max-w-full",
+        )}>
         <div
           className={`flex min-h-11 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1.5 rounded-inner bg-surface px-3 py-1.5 ${recording ? "border-2 border-primary" : "hairline"}`}
           data-testid={`${testId}-recorder`}
           data-recording={recording ? "true" : "false"}>
+          {!recording && combination}
           {recording ? (
             shortcut.preview ? (
               <Keycaps keys={shortcut.preview} />
@@ -587,18 +631,31 @@ export function ShortcutRow({
               </LampText>
             )
           ) : chord === null ? (
-            <span className="text-aux text-fg-subtle" data-testid={`${testId}-status`}>
-              {none}
-            </span>
+            combination === undefined && (
+              <span className="text-aux text-fg-subtle" data-testid={`${testId}-status`}>
+                {none}
+              </span>
+            )
           ) : (
             <>
-              <Keycaps keys={chord} />
+              {combination !== undefined && (
+                <span className="text-aux text-fg-muted">
+                  {t("settings.hotkey.modes.independent")}
+                </span>
+              )}
+              <Keycaps keys={chord} className="flex-wrap" />
               <span className="text-aux text-fg-subtle" data-testid={`${testId}-status`}>
-                {shortcut.error !== undefined
-                  ? t("settings.hotkey.savedFailed")
-                  : shortcut.registered
-                    ? t("settings.hotkey.savedOk")
-                    : t("settings.hotkey.savedWaiting")}
+                <LampText
+                  size="sm"
+                  tone={
+                    shortcut.error !== undefined ? "danger" : shortcut.registered ? "ok" : "idle"
+                  }>
+                  {shortcut.error !== undefined
+                    ? t("settings.hotkey.savedFailed")
+                    : shortcut.registered
+                      ? t("settings.hotkey.savedOk")
+                      : t("settings.hotkey.savedWaiting")}
+                </LampText>
               </span>
             </>
           )}

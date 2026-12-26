@@ -577,6 +577,18 @@ pub enum CoreCommand {
     },
     /// Forget the user's correction of a history entry (its detail's 移除, docs/dictation.md §35).
     HistoryClearCorrected(Uuid),
+    /// A physical edge from the lone-key hook, distinct from the registered dictation chord.
+    /// Only the former can be waiting for a second key (docs/dictation.md §13.1).
+    SoloKeyEdge {
+        /// The key the hook watches.
+        key: crate::SoloKey,
+        /// Whether it went down.
+        pressed: bool,
+        /// The shell's timestamp in [`now_ms`] milliseconds.
+        at_ms: u64,
+    },
+    /// The lone-key hook stopped or was put back. Forget a press still waiting for its meaning.
+    ForgetSoloPress,
     /// A hotkey / CLI key transition (docs/dictation.md §13): the activation machine turns it into
     /// start / stop / cancel / lock according to `Settings.activation`.
     HotkeyEdge {
@@ -1687,6 +1699,13 @@ struct DeferredStop {
     task: tokio::task::JoinHandle<()>,
 }
 
+/// The physical key holding a paste back (§14.3). The lone key and the registered dictation
+/// chord drive the same machine, but losing the hook only releases the former.
+struct EndKey {
+    purpose: TakeKind,
+    solo: bool,
+}
+
 /// The activation machines — one per hotkey: the dictation key, the voice-edit key (docs/
 /// dictation.md §19), the home key (§36), the translation's and the question's (§39.4) — sharing
 /// one configuration, and the timers they need, owned by the runtime.
@@ -1717,7 +1736,7 @@ struct ActivationState {
     /// `AfterKeyUp` (§19): the copy of an edit take waits out the release grace after the key-up.
     capture: Option<tokio::task::JoinHandle<()>>,
     /// The key whose press ended the take and is still down (docs/dictation.md §14.3).
-    end_key: Option<TakeKind>,
+    end_key: Option<EndKey>,
     /// What the take is for is not known yet; stamped onto the statuses like `locked`.
     undecided: Option<Undecided>,
     /// The last take that went as another application's shortcut ([`Runtime::drop_shortcut`]).
@@ -2319,11 +2338,21 @@ impl Runtime {
                 Ok(())
             }
             CoreCommand::HistoryClearCorrected(id) => self.clear_correction(id),
+            CoreCommand::SoloKeyEdge { key, pressed, at_ms } => {
+                self.hotkey_edge(Edge { pressed, at_ms, source: EdgeSource::Hotkey }, TakeKind::Dictation, false, Some(key))
+            }
+            CoreCommand::ForgetSoloPress => {
+                self.activation.dictate.forget_solo_press();
+                if self.activation.end_key.as_ref().is_some_and(|key| key.solo) {
+                    self.end_key_up(TakeKind::Dictation);
+                }
+                Ok(())
+            }
             CoreCommand::HotkeyEdge { pressed, at_ms, source, purpose, chorded, joined } => {
                 let edge = Edge { pressed, at_ms, source };
                 match joined {
                     Some(kind) => self.key_joined(purpose, kind),
-                    None => self.hotkey_edge(edge, purpose, chorded),
+                    None => self.hotkey_edge(edge, purpose, chorded, None),
                 }
             }
             CoreCommand::SetActivation { activation, hold_threshold_ms, extra_recording_ms } => {
@@ -2720,7 +2749,7 @@ impl Runtime {
         if key_down && !kind.records() {
             // §39.11: nothing is said, so the text may be ready while the key is still down: a paste
             // waits for it, as for the key that ends a take (§14.3).
-            self.activation.end_key = Some(driver);
+            self.activation.end_key = Some(EndKey { purpose: driver, solo: kind != driver });
             self.dictation.set_end_key_down(true);
         }
         self.apply_dictation(fx);
@@ -2755,6 +2784,9 @@ impl Runtime {
     /// (trailing syllables) and closes from [`Runtime::on_activation_timer`]; a second stop inside
     /// the window closes it at once. Otherwise the engine stops now.
     fn dictation_stop(&mut self, by: &'static str) -> Result<(), CoreError> {
+        if self.forget_solo_press() && self.phase_hint() == PhaseHint::Idle {
+            return Ok(());
+        }
         if self.activation.take_deferred() {
             return self.stop_now(by);
         }
@@ -2803,6 +2835,9 @@ impl Runtime {
     /// the chord registered for a held modifier: once the first dropped the take, the second has
     /// nothing left to cancel.
     fn dictation_cancel(&mut self, by: &'static str) -> Result<(), CoreError> {
+        if self.forget_solo_press() && self.phase_hint() == PhaseHint::Idle {
+            return Ok(());
+        }
         let status = self.dictation.status();
         if status.phase == DictationPhase::Idle && self.activation.dropped == Some(status.session) {
             return Ok(());
@@ -2895,7 +2930,7 @@ impl Runtime {
         ends.then_some(PhaseHint::Listening)
     }
 
-    fn hotkey_edge(&mut self, edge: Edge, purpose: TakeKind, chorded: bool) -> Result<(), CoreError> {
+    fn hotkey_edge(&mut self, edge: Edge, purpose: TakeKind, chorded: bool, solo: Option<crate::SoloKey>) -> Result<(), CoreError> {
         if chorded {
             return self.key_chorded(edge, purpose);
         }
@@ -2915,7 +2950,11 @@ impl Runtime {
             }
             return Ok(());
         };
-        let intents = self.activation.machine(purpose).feed(edge, phase);
+        let intents = if solo == Some(crate::SoloKey::RightAlt) && self.settings.solo_key == solo {
+            self.activation.dictate.right_alt(edge, phase)
+        } else {
+            self.activation.machine(purpose).feed(edge, phase)
+        };
         if self.activation.machine_ref(purpose).has_pending_start() {
             // One take starts when this one is over: the last key pressed says which.
             for other in TakeKind::ALL.into_iter().filter(|other| *other != purpose) {
@@ -2934,7 +2973,7 @@ impl Runtime {
                 // Told before the take ends: its text may be ready at once. In `toggle` the press for
                 // the next take holds back the text of this one the same way; elsewhere that press
                 // may be a hold that lasts as long as someone speaks.
-                self.activation.end_key = Some(purpose);
+                self.activation.end_key = Some(EndKey { purpose, solo: solo.is_some() });
                 self.dictation.set_end_key_down(true);
             }
         }
@@ -2946,10 +2985,9 @@ impl Runtime {
         result
     }
 
-    /// A take starts with its lone key down, and is a dictation for now: a second key may join it, or
-    /// any other key, which makes it a shortcut (docs/dictation.md §13.1). The edges do not say whether
-    /// it is the lone key or the chord of the dictation; a chord is let go of as soon, and the pill
-    /// comes then.
+    /// A dictation has started with the key down: the pill waits for a possible second key or
+    /// another application's shortcut (docs/dictation.md §13.1). The registered dictation chord
+    /// keeps this timing too. In toggle mode Right Alt alone starts on release, so it never waits here.
     fn await_decision(&mut self) {
         self.activation.decide();
         let since = now_ms();
@@ -2970,15 +3008,29 @@ impl Runtime {
 
     /// The key of `purpose` is up: a text that waits for it goes out.
     fn end_key_up(&mut self, purpose: TakeKind) {
-        if self.activation.end_key.take_if(|key| *key == purpose).is_some() {
+        if self.activation.end_key.take_if(|key| key.purpose == purpose).is_some() {
             self.dictation.set_end_key_down(false);
         }
+    }
+
+    /// A press the hook will no longer release may also have held up the previous take's paste.
+    fn forget_solo_press(&mut self) -> bool {
+        let waited = self.activation.dictate.forget_solo_press();
+        if waited {
+            self.end_key_up(TakeKind::Dictation);
+        }
+        waited
     }
 
     /// Another key joined the held lone key: a shortcut of the application in front (docs/
     /// dictation.md §13.1).
     fn key_chorded(&mut self, edge: Edge, purpose: TakeKind) -> Result<(), CoreError> {
         let phase = self.phase_seen_by(purpose);
+        if phase == PhaseHint::Idle && purpose == TakeKind::Dictation && self.forget_solo_press() {
+            // Alt + Escape can report a cancel after the chord, just as after a dropped take.
+            self.activation.dropped = Some(self.dictation.status().session);
+            return Ok(());
+        }
         let intents = self.activation.machine(purpose).chorded(phase);
         tracing::info!(purpose = purpose.as_str(), ?intents, "the trigger key became a chord");
         // No release follows.
@@ -3007,6 +3059,12 @@ impl Runtime {
     /// why, as [`Self::switch_take_kind`] tells it: what was said is kept, and the user, who is
     /// looking at another application, does not go on believing it is a translation.
     fn key_joined(&mut self, purpose: TakeKind, kind: TakeKind) -> Result<(), CoreError> {
+        let phase = self.phase_seen_by(purpose);
+        let service = self.dictation.check_ai(kind);
+        if phase == PhaseHint::Processing && service.is_err() && self.activation.machine(purpose).forget_solo_press() {
+            // No dictation was requested or started. Refuse this choice without queuing one.
+            return service.map_err(CoreError::from);
+        }
         if kind == TakeKind::TranslateSelection {
             return self.translate_selection_joined(purpose);
         }
@@ -3014,11 +3072,10 @@ impl Runtime {
             tracing::warn!(kind = kind.as_str(), "a second key cannot ask for this kind of take");
             return Ok(());
         }
-        let phase = self.phase_seen_by(purpose);
-        let service = self.dictation.check_ai(kind);
         let joined = self.activation.machine(purpose).joined(if service.is_ok() { kind } else { purpose }, phase);
         tracing::info!(purpose = purpose.as_str(), kind = kind.as_str(), ?joined, "a second key joined the trigger key");
         match joined {
+            Joined::Start => self.start_take(kind, purpose, EdgeSource::Hotkey),
             // The recording goes on whatever this key does (a paired phone's, in `hold`).
             Joined::Ignored if self.phase_hint() == PhaseHint::Listening => self.dictation.check_switch(kind).map_err(CoreError::from),
             Joined::Ignored => Ok(()),
@@ -3041,6 +3098,10 @@ impl Runtime {
                 if Duration::from_millis(now_ms().saturating_sub(started_at)) < self.config.lone_key_times.shortcut);
         tracing::info!(purpose = purpose.as_str(), ?joined, just_started, "the second key of a selection's translation joined the trigger key");
         match joined {
+            Joined::Start => {
+                self.activation.machine(purpose).spend();
+                self.start_take(TakeKind::TranslateSelection, purpose, EdgeSource::Hotkey)
+            }
             Joined::Ignored => Ok(()),
             Joined::Pending => self.dictation.check_ai(TakeKind::TranslateSelection).map_err(CoreError::from),
             Joined::Run if just_started => {
@@ -3165,6 +3226,7 @@ impl Runtime {
     /// Save the settings, and the machines follow how they drive a take.
     fn follow_activation_settings(&mut self) -> Result<(), CoreError> {
         self.save_settings()?;
+        self.forget_solo_press();
         let config = ActivationConfig::from(&self.settings);
         for purpose in TakeKind::ALL {
             self.activation.machine(purpose).set_config(config);
@@ -4352,6 +4414,9 @@ impl Runtime {
     fn set_solo_key(&mut self, key: Option<crate::SoloKey>) -> Result<(), CoreError> {
         let next = with_solo_key(&self.settings, key);
         check_combos(&next, "solo_key")?;
+        if self.settings.solo_key != key {
+            self.forget_solo_press();
+        }
         self.settings = next;
         self.save_settings()
     }
@@ -4359,7 +4424,14 @@ impl Runtime {
     /// `SetModeKeys` (docs/dictation.md §39.4). The user has decided about these keys: the app gives
     /// none by itself after that ([`Settings::mode_keys_given`]).
     fn set_mode_keys(&mut self, keys: ModeKeys) -> Result<(), CoreError> {
-        self.settings = Settings { mode_keys_given: true, ..keys.put_into(&self.settings)? };
+        let next = keys.put_into(&self.settings)?;
+        if self.settings.ask_combo != next.ask_combo
+            || self.settings.translate_combo != next.translate_combo
+            || self.settings.translate_selection_combo != next.translate_selection_combo
+        {
+            self.forget_solo_press();
+        }
+        self.settings = Settings { mode_keys_given: true, ..next };
         self.save_settings()
     }
 
@@ -5103,6 +5175,38 @@ fn key_hold(edge: Edge, chorded: bool, starts: bool) -> Option<bool> {
 mod tests {
     use super::*;
     use voltip_pairing::FailureReason;
+
+    /// A refused choice consumed the waiting press but left the previous paste waiting for
+    /// the ten-second end-key timeout when the hook went away before the release (§14.3).
+    #[tokio::test]
+    async fn regression_a_lost_hook_releases_the_paste_even_after_a_refused_right_alt_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = Settings {
+            relay_enabled: false,
+            activation: Activation::Toggle,
+            solo_key: Some(crate::SoloKey::RightAlt),
+            engines: crate::dictation::fakes::fake_engines(),
+            extra_recording_ms: 0,
+            ..Settings::default()
+        };
+        SettingsStore::new(dir.path()).save(&settings).unwrap();
+        let store = Arc::new(voltip_identity::MemorySecretStore::new());
+        let (mut rt, _inbox, _handle, _events) = AppCore::build(CoreConfig::new(dir.path().to_path_buf()), store, crate::dictation::fakes::ports()).unwrap();
+        rt.handle_command(CoreCommand::DictationStart).await;
+        rt.handle_command(CoreCommand::DictationStop).await;
+        assert_eq!(rt.phase_hint(), PhaseHint::Processing);
+        let key = crate::SoloKey::RightAlt;
+        rt.handle_command(CoreCommand::SoloKeyEdge { key, pressed: true, at_ms: 1_000 }).await;
+        assert!(rt.key_joined(TakeKind::Dictation, TakeKind::Ask).is_err());
+        assert!(!rt.activation.dictate.has_pending_start());
+        assert!(rt.activation.end_key.is_some(), "the paste must still wait while Alt is held");
+        rt.handle_command(CoreCommand::ForgetSoloPress).await;
+        assert!(rt.activation.end_key.is_none(), "no release can come from that hook");
+        let chord = Edge { pressed: true, at_ms: 2_000, source: EdgeSource::Hotkey };
+        rt.hotkey_edge(chord, TakeKind::Dictation, false, None).unwrap();
+        rt.handle_command(CoreCommand::ForgetSoloPress).await;
+        assert!(rt.activation.end_key.is_some(), "a registered chord is independent of the hook");
+    }
 
     /// docs/dictation.md §12: which hotkey edges hold 边说边输入's pastes back on X11. Regression,
     /// 2026-11-24 (the review of the round): every press held them, so a press for the next take

@@ -242,6 +242,19 @@ describe("LevelWave", () => {
     expect(frames).toHaveLength(2);
   });
 
+  // Resizing 设置 at one density used to repaint every fixed-size waveform, even off screen:
+  // 45 resize events produced 630 extra tile draws in the 2026-12-26 browser trace.
+  it("regression: a fixed picture only repaints on resize if the screen density changed", () => {
+    vi.stubGlobal("devicePixelRatio", 1);
+    render(<LevelWave history={new LevelHistory()} moment={0} width={92} />);
+    window.dispatchEvent(new Event("resize"));
+    expect(frames.map((frame) => frame.width)).toEqual([116]);
+    vi.stubGlobal("devicePixelRatio", 2);
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    expect(frames.map((frame) => frame.width)).toEqual([116, 232]);
+  });
+
   it("draws at the screen's density, and stands still without a canvas to draw on", () => {
     vi.stubGlobal("devicePixelRatio", 2);
     render(<LevelWave history={new LevelHistory()} width={102} />);

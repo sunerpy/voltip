@@ -24,7 +24,8 @@
 //! The hooks keep themselves alive (docs/dictation.md §29): Windows puts back a hook the system
 //! removed, and does so again after a wake and an unlock; macOS installs a disabled tap again and
 //! keeps trying while it is refused; X11 reconnects. Each reports [`SoloEdge::Recovered`] /
-//! [`SoloEdge::Lost`], which only the status hears. A hook whose thread ended anyway is
+//! [`SoloEdge::Lost`]: the status changes and the core forgets a press still waiting for
+//! its second key or release. A hook whose thread ended anyway is
 //! [`SoloHook::is_alive`] `false`, and the next settings sync installs a new one.
 
 use std::sync::Arc;

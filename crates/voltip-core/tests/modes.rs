@@ -205,6 +205,12 @@ impl Node {
         self.key(false, EdgeSource::Hotkey, purpose, false, None).await;
     }
 
+    /// A physical press of the lone Right Alt, as distinct from the regular dictation chord.
+    async fn right_alt(&self, pressed: bool) {
+        tokio::time::sleep(EDGE_GAP).await;
+        self.send(CoreCommand::SoloKeyEdge { key: SoloKey::RightAlt, pressed, at_ms: now_ms() }).await;
+    }
+
     /// The second key of `kind` goes down while the main key is held.
     async fn join(&self, kind: TakeKind) {
         self.key(true, EdgeSource::Hotkey, DICTATE, false, Some(kind)).await;
@@ -287,6 +293,202 @@ impl Node {
 }
 
 // ---------------- the second key (§39.4) ----------------
+
+/// Windows, 2026-12-26: the press while reaching for a second key started dictation. A tap
+/// in toggle mode starts at the release, with no decision timer or held key left behind.
+#[tokio::test]
+async fn regression_toggle_right_alt_starts_on_release_and_stops_on_press() {
+    let mut node = Start { injector: FakeInjector::paste().with_selection(SELECTION), ..Start::default() }.existing(Activation::Toggle).await;
+    node.right_alt(true).await;
+    node.settled().await;
+    assert!(node.seen.is_empty());
+    node.right_alt(false).await;
+    assert!(!node.recording(DICTATE).await.undecided);
+    assert!(node.seen.iter().all(|s| !s.undecided));
+    node.answered(CoreCommand::SwitchTakeKind(ASK)).await.unwrap();
+    if !node.ui.dictation.has_selection {
+        node.status(|s| s.has_selection).await;
+    }
+    assert_eq!(node.injector.copies(), [Vec::<Modifier>::new()], "no modifier is still held");
+    node.right_alt(true).await;
+    node.status(|s| matches!(s.phase, DictationPhase::Processing { .. })).await;
+    node.join(TRANSLATE).await;
+    node.right_alt(false).await;
+    let end = node.ended().await;
+    node.check_end(ASK, &end, "the press that stopped it starts nothing");
+    assert_eq!((node.audio.starts(), node.audio.stops()), (1, 1));
+    node.dismiss().await;
+    // A regular dictation chord still starts on the press.
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.release(DICTATE).await;
+    node.answered(CoreCommand::DictationCancel).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_second_key_with_right_alt_in_toggle_starts_only_the_chosen_take() {
+    for (first, next) in [(ASK, TRANSLATE), (TRANSLATE, ASK)] {
+        let mut node = Start { injector: FakeInjector::paste().with_selection(SELECTION), ..Start::default() }.existing(Activation::Toggle).await;
+        node.right_alt(true).await;
+        node.join(first).await;
+        node.recording(first).await;
+        assert!(node.seen.iter().all(|s| s.kind == first && !s.undecided));
+        if first == ASK && !node.ui.dictation.has_selection {
+            node.status(|s| s.has_selection).await;
+        }
+        node.join(next).await;
+        node.recording(next).await;
+        if next == ASK && !node.ui.dictation.has_selection {
+            node.status(|s| s.has_selection).await;
+        }
+        assert_eq!(node.injector.copies(), [vec![Modifier::Alt]]);
+        node.right_alt(false).await;
+        node.right_alt(true).await;
+        node.right_alt(false).await;
+        let end = node.ended().await;
+        node.check_end(next, &end, "the second choice wins");
+        node.went_on("the same press");
+        assert_eq!((node.audio.starts(), node.audio.stops()), (1, 1));
+    }
+}
+
+#[tokio::test]
+async fn a_second_key_with_right_alt_in_toggle_without_ai_starts_no_recording() {
+    for kind in [ASK, TRANSLATE, SELECTED] {
+        let mut node = Start { llm: false, ..Start::default() }.existing(Activation::Toggle).await;
+        node.right_alt(true).await;
+        node.join(kind).await;
+        node.right_alt(false).await;
+        let end = node.ended().await;
+        assert_eq!(end.kind, kind);
+        assert!(matches!(end.phase, DictationPhase::Failed { .. }));
+        assert_eq!(node.audio.starts(), 0);
+    }
+}
+
+#[tokio::test]
+async fn right_alt_and_period_show_and_replace_the_translation_without_any_recording() {
+    let mut node = Start { injector: FakeInjector::paste().with_selection(SELECTION), ..Start::default() }.existing(Activation::Toggle).await;
+    node.right_alt(true).await;
+    node.join(SELECTED).await;
+    node.right_alt(false).await;
+    node.status(|s| matches!(s.phase, DictationPhase::Replied { .. })).await;
+    node.right_alt(true).await;
+    node.join(SELECTED).await;
+    node.status(|s| matches!(s.phase, DictationPhase::Processing { stage: ProcessingStage::Inserting, .. })).await;
+    assert!(node.injector.injected().is_empty(), "the replacement waits for Alt to go up");
+    node.right_alt(false).await;
+    assert!(matches!(node.ended().await.phase, DictationPhase::Done { .. }));
+    assert_eq!(node.injector.injected(), [WRITTEN]);
+    assert_eq!((node.audio.starts(), node.refiner.translations().len()), (0, 1));
+    assert!(node.seen.iter().all(|s| s.kind == SELECTED));
+}
+
+/// The hook reports Alt + Esc as a chord. A second cancellation used to report that
+/// nothing was being dictated when the first event discarded the waiting press.
+#[tokio::test]
+async fn regression_a_cancelled_right_alt_press_never_starts_on_release() {
+    let mut node = Start::default().existing(Activation::Toggle).await;
+    for cancel in [
+        CoreCommand::ForgetSoloPress,
+        CoreCommand::DictationCancel,
+        CoreCommand::DictationStop,
+        CoreCommand::SetModeKeys(combos(SoloCombo::RightShift, SoloCombo::Slash, SoloCombo::Period)),
+    ] {
+        node.right_alt(true).await;
+        node.answered(cancel).await.unwrap();
+        node.right_alt(false).await;
+    }
+    node.right_alt(true).await;
+    node.shortcut().await;
+    // Alt + Escape can also deliver the cancel bound to that chord.
+    node.answered(CoreCommand::DictationCancel).await.unwrap();
+    node.settled().await;
+    assert!(node.seen.is_empty());
+    assert_eq!(node.audio.starts(), 0);
+    node.right_alt(true).await;
+    node.right_alt(false).await;
+    node.recording(DICTATE).await;
+}
+
+#[tokio::test]
+async fn right_alt_still_records_on_press_when_held_to_speak() {
+    for mode in [Activation::Hold, Activation::HoldOrToggle] {
+        let mut node = Start { lone_key: UNTIMED, ..Start::default() }.existing(mode).await;
+        node.right_alt(true).await;
+        assert!(node.recording(DICTATE).await.undecided);
+        node.join(TRANSLATE).await;
+        node.recording(TRANSLATE).await;
+        node.right_alt(false).await;
+        node.answered(CoreCommand::DictationCancel).await.unwrap();
+        assert_eq!(node.audio.starts(), 1);
+    }
+}
+
+#[tokio::test]
+async fn a_right_alt_press_while_processing_waits_for_the_previous_take_and_for_its_choice() {
+    for next in [DICTATE, ASK, SELECTED] {
+        let mut node = processing(DICTATE, FakeInjector::paste(), Activation::Toggle).await;
+        node.right_alt(true).await;
+        if next != DICTATE {
+            node.join(next).await;
+        }
+        node.right_alt(false).await;
+        node.settled().await;
+        node.refiner.release(2);
+        let previous = node.ended().await;
+        node.check_end(DICTATE, &previous, "the previous dictation");
+        let started = node.status(|s| s.session > previous.session).await;
+        assert_eq!(started.kind, next);
+        assert!(!started.undecided);
+        if next == SELECTED {
+            assert!(matches!(node.ended().await.phase, DictationPhase::Replied { .. }));
+            assert_eq!(node.audio.starts(), 1);
+        } else {
+            node.recording(next).await;
+            assert_eq!(node.audio.starts(), 2);
+            node.answered(CoreCommand::DictationCancel).await.unwrap();
+        }
+    }
+}
+
+/// An ignored second press in the debounce window used to consume the wait before the
+/// period arrived. The native hook can report consecutive presses after a lost release.
+#[tokio::test]
+async fn regression_a_bounced_right_alt_press_does_not_drop_the_choice() {
+    let mut node = Start { injector: FakeInjector::paste().with_selection(SELECTION), ..Start::default() }.existing(Activation::Toggle).await;
+    for at_ms in [1_000, 1_010] {
+        node.send(CoreCommand::SoloKeyEdge { key: SoloKey::RightAlt, pressed: true, at_ms }).await;
+    }
+    node.join(SELECTED).await;
+    node.settled().await;
+    assert!(node.seen.iter().any(|s| s.kind == SELECTED));
+    node.right_alt(false).await;
+    assert!(matches!(node.ended().await.phase, DictationPhase::Replied { .. }));
+    assert_eq!(node.audio.starts(), 0);
+}
+
+/// A refused AI key when waiting for another take started a dictation nobody asked for.
+#[tokio::test]
+async fn regression_a_refused_right_alt_choice_while_processing_queues_no_dictation() {
+    let mut node = Start { llm: false, injector: FakeInjector::paste().gated(), ..Start::default() }.existing(Activation::Toggle).await;
+    node.press(DICTATE).await;
+    node.recording(DICTATE).await;
+    node.release(DICTATE).await;
+    node.press(DICTATE).await;
+    node.release(DICTATE).await;
+    let first = node.status(|s| matches!(s.phase, DictationPhase::Processing { .. })).await;
+    node.right_alt(true).await;
+    node.join(ASK).await;
+    node.right_alt(false).await;
+    node.settled().await;
+    node.injector.release(1);
+    let end = node.ended().await;
+    assert!(matches!(end.phase, DictationPhase::Done { .. }));
+    node.settled().await;
+    assert_eq!(node.ui.dictation.session, first.session, "no dictation follows the refusal");
+    assert_eq!(node.audio.starts(), 1);
+}
 
 /// The three kinds in the three activation modes: the main key starts the take, a second key makes
 /// it a translation or a question while it records, and the main key ends it as the mode has it.

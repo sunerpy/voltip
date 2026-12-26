@@ -625,6 +625,9 @@ describe("Settings · 对话框", () => {
     await screen.findByRole("heading", { name: "首页", level: 1 });
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     expect(screen.queryByTestId("page-background")).toBeNull();
+    const area = screen.getByRole("main");
+    const home = screen.getByTestId("page-home");
+    expect(home.parentElement).toBe(area);
 
     await user.keyboard("{Control>},{/Control}");
     const dialog = await screen.findByRole("dialog", { name: "设置" });
@@ -634,8 +637,11 @@ describe("Settings · 对话框", () => {
     expect(beneath).not.toBeEmptyDOMElement();
     expect(beneath).toHaveAttribute("aria-hidden", "true");
     expect(beneath).toHaveAttribute("inert");
-    // No box of its own: the page fills the window as it did without the dialog over it.
-    expect(beneath).toHaveClass("contents");
+    // No extra box: the same page is still a direct child of its original scroll area.
+    expect(beneath).toBe(area);
+    expect(screen.getByTestId("page-home")).toBe(home);
+    expect(home.parentElement).toBe(area);
+    expect(screen.getByRole("main")).toContainElement(dialog);
     expect(within(dialog).getByRole("tab", { name: /外观/, selected: true })).toHaveFocus();
     expect(
       within(dialog).getByRole("heading", { name: "通用与外观", level: 2 }),
@@ -667,6 +673,10 @@ describe("Settings · 对话框", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
     expect(screen.queryByTestId("page-background")).toBeNull();
+    expect(screen.getByRole("main")).toBe(area);
+    expect(screen.getByTestId("page-home")).toBe(home);
+    expect(area).not.toHaveAttribute("inert");
+    expect(area).not.toHaveAttribute("aria-hidden");
     expect(screen.getByRole("heading", { name: "首页", level: 1 })).toBeInTheDocument();
 
     // From another page the dialog remembers that page: the sidebar opens it, 关闭 returns.
@@ -2013,6 +2023,89 @@ describe("Settings · 热键", () => {
     expect(backend.peek().settings.translate_selection_combo).toBe("period");
   });
 
+  // Windows 0.4.0, 2026-12-26 15:12:36. The user saw 未设置 next to 录制, even after
+  // right Alt + period was saved. Both ways of starting the same action must stay visible.
+  it("regression: the recorder shows the second key beside an independent shortcut and after clearing just that shortcut", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: {
+        solo_key: "right_alt",
+        activation: "toggle",
+        translate_selection_combo: "period",
+        translate_selection_hotkey: "Ctrl+Alt+U",
+        translate_combo: "right_shift",
+        ask_combo: "slash",
+      },
+    });
+    renderApp({ path: "/settings/hotkey", backend });
+    const row = await screen.findByTestId("translate-selection-hotkey-recorder");
+    expect(screen.getByTestId("solo-key-notes")).toHaveTextContent("松开 右 Alt 才开始听写");
+    const caps = () => [...row.querySelectorAll("kbd")].map((key) => key.textContent);
+    expect(caps()).toEqual(["右 Alt", "句号", "Ctrl", "Alt", "U"]);
+    expect(screen.getByTestId("ask-hotkey-recorder")).toHaveTextContent("右 Alt+/");
+    expect(screen.getByTestId("translate-hotkey-recorder")).toHaveTextContent("右 Alt+右 Shift");
+    await user.click(within(row).getByRole("button", { name: "清除 · 翻译选中文字" }));
+    await waitFor(() => {
+      expect(caps()).toEqual(["右 Alt", "句号"]);
+    });
+    expect(row).not.toHaveTextContent("未设置");
+    expect(row).toHaveTextContent("已生效");
+    const { hotkey } = backend.peek();
+    act(() => {
+      backend.publish({ type: "hotkey", ...hotkey, combos_error: "主键没有生效" });
+    });
+    expect(row).toHaveTextContent("未能生效");
+    expect(row).not.toHaveTextContent("已生效");
+    act(() => {
+      backend.publish({ type: "hotkey", ...hotkey, solo_registered: undefined });
+    });
+    expect(row).toHaveTextContent("等待生效");
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "翻译选中文字的第二键" }),
+      "关闭",
+    );
+    await waitFor(() => {
+      expect(row).toHaveTextContent("未设置");
+    });
+  });
+
+  // A resolved invoke only means SetModeKeys was enqueued. The core can still refuse it.
+  it("regression: recording waits for the saved settings before claiming a second key", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ settings: { solo_key: "right_alt" } });
+    renderApp({ path: "/settings/hotkey", backend });
+    const row = await screen.findByTestId("translate-selection-hotkey-recorder");
+    await user.click(within(row).getByRole("button", { name: "录制 · 翻译选中文字" }));
+    await waitFor(() => {
+      expect(backend.peek().hotkey.capturing).toBe(true);
+    });
+    const invoke = vi.spyOn(backend, "invoke").mockResolvedValueOnce(undefined);
+    await act(async () => {
+      backend.publish({
+        type: "hotkey",
+        ...backend.peek().hotkey,
+        captured: { kind: "solo_combo", key: "right_alt", combo: "period" },
+      });
+    });
+    expect(invoke).toHaveBeenCalledWith(
+      "settings_set_mode_keys",
+      expect.objectContaining({ translateSelectionCombo: "period" }),
+    );
+    expect(screen.queryByText(/已设为第二键/)).toBeNull();
+    expect(row).toHaveTextContent("未设置");
+    act(() => {
+      backend.publish({ type: "error", message: "SetModeKeys" });
+    });
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "翻译选中文字的第二键" }),
+      "句号",
+    );
+    await waitFor(() => {
+      expect(row).toHaveTextContent("右 Alt+句号");
+    });
+    expect(screen.queryByText(/已设为第二键/)).toBeNull();
+  });
+
   it("regression: the dictation key with a second key, recorded as a shortcut, becomes the second key", async () => {
     // What the shell tells the page of the right Alt and the period (docs/dictation.md §39.9): the
     // period itself stays with its hook, so the page hears the Alt alone.
@@ -2047,6 +2140,9 @@ describe("Settings · 热键", () => {
     });
     expect(backend.peek().settings).not.toHaveProperty("translate_selection_hotkey");
     expect(screen.getByRole("combobox", { name: "翻译选中文字的第二键" })).toHaveValue("period");
+    const saved = screen.getByTestId("translate-selection-hotkey-recorder");
+    expect(saved).toHaveTextContent("右 Alt+句号");
+    expect(saved).not.toHaveTextContent("未设置");
     await record("录制 · 翻译", "space");
     expect(await screen.findByText("已设为第二键：右 Alt + 空格")).toBeInTheDocument();
     // The assistant's key is taken: the core says so, and nothing is said to be set.

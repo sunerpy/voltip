@@ -728,6 +728,23 @@ describe("Home page", () => {
     expect(screen.getByTestId("home-start")).toBeEnabled();
   });
 
+  // The home preview chosen on 2026-12-26: a soft light while waiting, two fine
+  // circles over a wash while speaking. Only the take may open a microphone.
+  it("uses a quiet halo at rest and two ripples for the recording on the home page", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp();
+    const idle = await screen.findByTestId("home-start");
+    expect(idle.querySelector(".mic-breath")).not.toBeNull();
+    expect(idle.querySelector(".mic-ripple")).toBeNull();
+    expect(backend.activeMeters()).toBe(0);
+    await user.click(idle);
+    const live = await screen.findByTestId("home-stop");
+    expect(live.querySelector(".mic-breath")).toBeNull();
+    expect(live.querySelectorAll(".mic-wave")).toHaveLength(2);
+    expect(live.querySelectorAll(".mic-wash")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: /^取消( ?Esc)?$/ }));
+  });
+
   it("regression: the microphone stays closed while idle; 测试麦克风 meters it for 15 s, a take meters its own recording", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });

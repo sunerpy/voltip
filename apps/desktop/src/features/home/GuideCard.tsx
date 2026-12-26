@@ -234,6 +234,7 @@ export function GuideCard({
           className="flex w-[13rem] shrink-0 flex-col items-center @max-[60rem]:w-[10.5rem]"
           style={{ paddingTop: ball.above, gap: ball.below }}>
           <LiveMicButton
+            pulse="soft"
             history={history}
             state={micButtonState(phase, blocked)}
             mode={(busy ? takeMode(status.kind) : undefined) ?? "talk"}

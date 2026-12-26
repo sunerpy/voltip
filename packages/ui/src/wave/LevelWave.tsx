@@ -134,13 +134,22 @@ export function LevelWave({
       paint();
       wake();
     };
+    // A fixed tile owns its canvas and its pixel dimensions only depend on screen density.
+    // A flexible wave can change width and a shared surface can move relative to the bars.
+    let density = window.devicePixelRatio;
+    const resized = (): void => {
+      if (width !== undefined && surfaceRef === undefined && density === window.devicePixelRatio)
+        return;
+      density = window.devicePixelRatio;
+      repaint();
+    };
 
     repaint();
     follow.current = surfaceRef === undefined ? undefined : paint;
     const unsubscribe = history.subscribe(wake);
     document.addEventListener("visibilitychange", wake);
     // A window moved to a screen of another density is resized too.
-    window.addEventListener("resize", repaint);
+    window.addEventListener("resize", resized);
     const sized =
       width === undefined && typeof ResizeObserver !== "undefined"
         ? new ResizeObserver(repaint)
@@ -159,7 +168,7 @@ export function LevelWave({
       clearTimeout(timer);
       unsubscribe();
       document.removeEventListener("visibilitychange", wake);
-      window.removeEventListener("resize", repaint);
+      window.removeEventListener("resize", resized);
       sized?.disconnect();
       seen?.disconnect();
       follow.current = undefined;

@@ -58,6 +58,78 @@ async function settle() {
 }
 
 describe("设置 in a window of its own (user request 2026-12-02)", () => {
+  // 2026-12-26: the hidden settings window built the whole form against empty settings, before
+  // the core was even asked for its state. On 说话 that also started device enumeration.
+  it("regression: the settings frame can close while the form waits for the first state", async () => {
+    const { host, close } = fakeHost();
+    const backend = new MockBackend({ settingsWindow: true });
+    let answer: () => void = () => undefined;
+    vi.spyOn(backend, "getState").mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve(backend.peek());
+      }),
+    );
+    const devices = vi.spyOn(backend, "audioDevices");
+    renderApp({ path: "/settings-window/speak?focus=source", backend, settingsWindowHost: host });
+    await settle();
+    expect(devices).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("speak-pane")).toBeNull();
+    expect(screen.getByTestId("settings-content")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("settings-search")).toBeDisabled();
+    expect(backend.settingsWindowReadies).toBe(0);
+    await userEvent.setup().keyboard("{Escape}");
+    expect(close).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      answer();
+    });
+    expect(screen.getByTestId("speak-pane")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-search")).toBeEnabled();
+    expect(screen.getByTestId("settings-content")).not.toHaveAttribute("aria-busy");
+    expect(document.querySelector('[data-setting="source"]')).toHaveAttribute("data-setting-shown");
+    expect(devices).toHaveBeenCalledTimes(1);
+    expect(backend.settingsWindowReadies).toBe(1);
+  });
+
+  it("keeps the window closable after a failed read and draws the form when the retry succeeds", async () => {
+    const { host, close } = fakeHost();
+    const backend = new MockBackend({ settingsWindow: true });
+    vi.spyOn(backend, "getState").mockRejectedValueOnce(new Error("busy"));
+    vi.useFakeTimers();
+    try {
+      renderApp({ path: "/settings-window/general", backend, settingsWindowHost: host });
+      await act(() => vi.advanceTimersByTimeAsync(10));
+      expect(screen.getByTestId("settings-content")).toHaveTextContent("界面出现问题");
+      expect(screen.getByRole("button", { name: "关闭" })).toBeEnabled();
+      expect(close).not.toHaveBeenCalled();
+      expect(backend.settingsWindowReadies).toBe(0);
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.getByTestId("general-pane")).toBeInTheDocument();
+      expect(backend.settingsWindowReadies).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // The desktop browser preview remounted the background page on both edges of the dialog,
+  // repeating its reads and losing anything typed into the history search.
+  it("regression: a settings dialog leaves the same history search and scroll position in place", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/history" });
+    const field = await screen.findByRole("textbox", { name: "搜索历史" });
+    await user.type(field, "latency");
+    const log = screen.getByTestId("history-log");
+    log.scrollTop = 180;
+    await user.keyboard("{Control>},{/Control}");
+    expect(await screen.findByRole("dialog", { name: "设置" })).toBeInTheDocument();
+    expect(screen.getByTestId("page-background")).toContainElement(field);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("textbox", { name: "搜索历史" })).toBe(field);
+    expect(field).toHaveValue("latency");
+    expect(field).toHaveFocus();
+    expect(log.scrollTop).toBe(180);
+  });
+
   /** User 2026-12-02: 「让设置框可以拖拽移动，不能再与主窗口一起移动。」 Settings were a dialog in the
    *  main window: its header dragged the main window along (ed4c62d5, for the report of
    *  2026-11-19), and in a window of the size it had by default then (1152×720) the dialog (1104×660) had about
