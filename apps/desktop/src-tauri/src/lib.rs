@@ -2039,6 +2039,11 @@ pub fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
 /// `--edit-toggle` / `--home-toggle` / `--translate-toggle` / `--ask-toggle` /
 /// `--translate-selection` / `--cancel` reach the core as a CLI edge of the key they name / a cancel; anything else brings the main window to the front.
 pub fn on_second_instance<R: Runtime>(app: &tauri::AppHandle<R>, args: &[String]) {
+    #[cfg(any(target_os = "macos", test))]
+    if let Some(id) = cli::Cli::parse_args(args).ok().and_then(|cli| cli.apply_staged_update) {
+        update::local::receive(app, &id);
+        return;
+    }
     if cli::quit_from_args(args) {
         tracing::info!("quit requested by a second invocation");
         app.exit(0);
@@ -2467,6 +2472,8 @@ pub fn run() {
         // Built like the GUI below so the single-instance plugin can hand `--quit` / `--copy-last`
         // to a running instance (and end this process); getting past `build` means there is none.
         cli::Action::Quit | cli::Action::CopyLast | cli::Action::LearnSelection => true,
+        #[cfg(any(target_os = "macos", test))]
+        cli::Action::ApplyStagedUpdate => true,
         headless => {
             tracing::debug!(action = headless.name(), "headless action");
             // Unlocked handles: each write takes the lock briefly. Holding `stdout().lock()` across
@@ -2478,6 +2485,13 @@ pub fn run() {
     };
 
     let mut context = tauri::generate_context!();
+    // Only the already running app has the active keychain store. The single-instance
+    // plugin exits after forwarding. Reaching the end here means there was no receiver.
+    #[cfg(any(target_os = "macos", test))]
+    if matches!(action, cli::Action::ApplyStagedUpdate) {
+        let _forward = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|_, _, _| {})).build(context);
+        exit::exit_process(1);
+    }
     if let Some(updater) = update::UpdaterConfig::from_build() {
         // The manifest URL and public key come from the build environment, never from tauri.conf.json.
         context.config_mut().plugins.0.insert("updater".to_owned(), updater.plugin_config());

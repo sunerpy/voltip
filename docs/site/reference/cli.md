@@ -26,6 +26,21 @@ These options are passed to the Voltip that is already running. Without a runnin
 
 On Linux with Wayland, bind system shortcuts to `--toggle`, `--translate-toggle`, `--translate-selection`, `--ask-toggle`, `--edit-toggle`, `--cancel`, `--copy-last`, `--learn-selection` and `--home-toggle`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
 
+## Installing a signed update on a Mac <StatusTag status="building" />
+
+Open the installed copy of Voltip. Finish any recording or file import. Download the update for your Mac and its matching `.sig` file into the same folder. Choose `_aarch64.app.tar.gz` for Apple silicon or `_x64.app.tar.gz` for Intel. Keep the original filenames.
+
+Run the command from the installed app, replacing the sample path with the file you downloaded.
+
+```bash
+/Applications/Voltip.app/Contents/MacOS/voltip-desktop --install-update "$HOME/Downloads/Voltip_<version>_aarch64.app.tar.gz"
+```
+
+- `--install-update` requires a newer version.
+- To test a different signed build of the current version, use `--install-candidate` instead. Both options refuse downgrades.
+
+Voltip uses the same signature checks and keychain handover as an in-app update. The command prints `installed` once the app confirms installation. Voltip then restarts. If the command cannot confirm the result, check the app before retrying. If the installed version's `--help` does not list these options, use **Check for updates** in Voltip first. Copying over the app can trigger keychain prompts again.
+
 ## Without a window
 
 These options print their result and exit. They open no window, tray icon, shortcut or microphone, so they work in scripts and on servers.

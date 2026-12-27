@@ -5,7 +5,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install.sh | sh
 #
 # It picks the package for this computer (the .deb where apt is, else the AppImage; on a Mac the
-# dmg for its processor, also from a Rosetta shell), downloads it and SHA256SUMS from the same
+# dmg for a new install or signed updater archive for an existing app, also under Rosetta),
+# downloads it and SHA256SUMS from the same
 # release, and installs nothing unless the package's SHA-256 matches its line there.
 #
 #   VOLTIP_VERSION=0.0.4       a given release instead of the latest
@@ -89,6 +90,30 @@ Darwin)
 		esac
 	fi
 	package=dmg
+	# Prefer the existing installation even when the other directory is writable.
+	# Never replace it behind the running app's back: its keychain belongs to that build.
+	dir=${VOLTIP_INSTALL_DIR:-/Applications}
+	if [ -z "${VOLTIP_INSTALL_DIR:-}" ]; then
+		if [ -e "$HOME/Applications/Voltip.app" ]; then
+			[ ! -e "$dir/Voltip.app" ] || err "two Voltip apps found; set VOLTIP_INSTALL_DIR to the one to update"
+			dir="$HOME/Applications"
+		elif [ ! -e "$dir/Voltip.app" ] && [ ! -w "$dir" ]; then
+			dir="$HOME/Applications"
+		fi
+	fi
+	app="$dir/Voltip.app"
+	[ ! -L "$app" ] || err "the installation is a link; select the actual installation directory"
+	if [ -e "$app" ]; then
+		exe="$app/Contents/MacOS/voltip-desktop"
+		# The release identity pinned in .github/release-targets.json.
+		requirement='identifier "dev.voltip.desktop" and certificate leaf = H"3571B3B4C8596B9731392EEFC280664E66234288"'
+		if [ ! -x "$exe" ] || ! codesign --verify --deep --strict -R="$requirement" "$app"; then
+			err "could not verify the installed Voltip; it has been left in place"
+		fi
+		"$exe" --help 2>/dev/null | grep -q -e '--install-update' ||
+			err "this Voltip predates command-line updates; use Check for Updates in the app first"
+		package=mac_update
+	fi
 	;;
 *) err "unsupported system: $(uname -s) (on Windows, use scripts/install.ps1)" ;;
 esac
@@ -113,6 +138,7 @@ deb) asset="Voltip_${version}_amd64.deb" ;;
 appimage) asset="Voltip_${version}_amd64.AppImage" ;;
 server) asset="voltip-server-${version}-linux-x64.tar.gz" ;;
 dmg) asset="Voltip_${version}_${mac_arch}.dmg" ;;
+mac_update) asset="Voltip_${version}_${mac_arch}.app.tar.gz" ;;
 esac
 base_url="https://github.com/${REPO}/releases/download/v${version}"
 
@@ -126,24 +152,26 @@ trap cleanup EXIT INT TERM
 info "downloading ${CHECKSUM_FILE} (Voltip ${version})"
 download "${base_url}/${CHECKSUM_FILE}" "$tmp/$CHECKSUM_FILE" ||
 	err "could not download ${base_url}/${CHECKSUM_FILE}"
-expected=$(awk -v name="$asset" '{
+download_checked() {
+	expected=$(awk -v name="$1" '{
 	file = $2
 	sub(/^\*/, "", file)
 	if (file == name) { print $1; exit }
 }' "$tmp/$CHECKSUM_FILE")
-[ -n "$expected" ] || err "${CHECKSUM_FILE} has no checksum for ${asset}"
-info "downloading ${asset} (Voltip ${version})"
-download "${base_url}/${asset}" "$tmp/$asset" || err "could not download ${base_url}/${asset}"
-
-if command -v sha256sum >/dev/null 2>&1; then
-	actual=$(sha256sum "$tmp/$asset" | awk '{print $1}')
-elif command -v shasum >/dev/null 2>&1; then
-	actual=$(shasum -a 256 "$tmp/$asset" | awk '{print $1}')
-else
-	err "sha256sum or shasum is required"
-fi
-[ "$actual" = "$expected" ] || err "checksum mismatch for ${asset}: nothing was installed"
-info "SHA-256 matches ${CHECKSUM_FILE}"
+	[ -n "$expected" ] || err "${CHECKSUM_FILE} has no checksum for $1"
+	info "downloading $1 (Voltip ${version})"
+	download "${base_url}/$1" "$tmp/$1" || err "could not download ${base_url}/$1"
+	if command -v sha256sum >/dev/null 2>&1; then
+		actual=$(sha256sum "$tmp/$1" | awk '{print $1}')
+	elif command -v shasum >/dev/null 2>&1; then
+		actual=$(shasum -a 256 "$tmp/$1" | awk '{print $1}')
+	else
+		err "sha256sum or shasum is required"
+	fi
+	[ "$actual" = "$expected" ] || err "checksum mismatch for $1: nothing was installed"
+	info "SHA-256 matches ${CHECKSUM_FILE}"
+}
+download_checked "$asset"
 
 as_root() {
 	if [ "$(id -u)" = 0 ]; then
@@ -267,9 +295,12 @@ UNIT
 	info "installed voltip-server ${version} to $root/$version, command $bindir/voltip-server"
 	info "check it with: voltip-server --check (the token: voltip-server --print-token)"
 	;;
+mac_update)
+	download_checked "$asset.sig"
+	"$exe" --install-update "$tmp/$asset" || err "could not confirm the update; check the running Voltip"
+	info "installed Voltip ${version} through the running app"
+	;;
 dmg)
-	dir=${VOLTIP_INSTALL_DIR:-/Applications}
-	if [ -z "${VOLTIP_INSTALL_DIR:-}" ] && [ ! -w "$dir" ]; then dir="$HOME/Applications"; fi
 	mkdir -p "$dir"
 	if pgrep -xq voltip-desktop 2>/dev/null; then err "Voltip is running: quit it (tray menu, Quit) and run this again"; fi
 	mounted="$tmp/mnt"
@@ -277,7 +308,7 @@ dmg)
 	hdiutil attach -nobrowse -readonly -quiet -mountpoint "$mounted" "$tmp/$asset" ||
 		{ mounted=; err "could not open ${asset}"; }
 	[ -d "$mounted/Voltip.app" ] || err "${asset} holds no Voltip.app"
-	rm -rf "$dir/Voltip.app"
+	if [ -e "$app" ] || [ -L "$app" ]; then err "Voltip appeared during the download; run this command again"; fi
 	ditto "$mounted/Voltip.app" "$dir/Voltip.app"
 	hdiutil detach "$mounted" -quiet >/dev/null 2>&1 || true
 	mounted=

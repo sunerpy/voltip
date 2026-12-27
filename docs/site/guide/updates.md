@@ -21,6 +21,14 @@ Before an update installs, Voltip makes an automatic backup of the history, the 
 
 On a Mac, updating from 0.0.6 or earlier asks for the permissions once more; see [Install](/guide/install#macos). From version 0.0.7 every release is signed with the same certificate so that later updates keep the microphone and Accessibility permissions. The first such update, from 0.0.7 to 0.0.8, has not been checked on a real Mac yet.
 
+### Keychain access on a Mac
+
+Copying a new app over the old one can trigger keychain prompts even when both have the same signing certificate. During an in-app update, Voltip hands the device identity and service keys to the verified new build. It waits for the new build to write and read back its own items before installing. If the handover fails, the old app keeps running.
+
+### Updating from a local file <StatusTag status="building" />
+
+The [Mac update commands](/reference/cli#installing-a-signed-update-on-a-mac) perform the same handover. Automatic updates still require a newer version.
+
 ### On an Android phone
 
 On the phone, updates are under **Settings → About and updates**, and how they work depends on where the app came from:

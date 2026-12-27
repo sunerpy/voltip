@@ -619,6 +619,37 @@ describe("Shell", () => {
     expect(await screen.findByTestId("rule-editor")).toBeInTheDocument();
   });
 
+  // On the Mac installed on 2026-12-27, ⌘H opened History instead of hiding Voltip.
+  it("regression: macOS keeps Command H and Option Command H, while Control H opens history", async () => {
+    const agent = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Macintosh; Intel Mac OS X");
+    try {
+      const user = userEvent.setup();
+      renderApp();
+      const home = await screen.findByRole("heading", { name: "首页", level: 1 });
+      expect(screen.getByTestId("title-bar")).toHaveAttribute("data-platform", "macos");
+      for (const altKey of [false, true]) {
+        const event = new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "h",
+          metaKey: true,
+          altKey,
+        });
+        act(() => {
+          home.dispatchEvent(event);
+        });
+        expect(event.defaultPrevented).toBe(false);
+        expect(home).toBeInTheDocument();
+      }
+      await user.keyboard("{Control>}h{/Control}");
+      expect(screen.getByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();
+    } finally {
+      agent.mockRestore();
+    }
+  });
+
   it("Ctrl , opens the settings where the sidebar does, and Ctrl H opens the history", async () => {
     const user = userEvent.setup();
     renderApp();

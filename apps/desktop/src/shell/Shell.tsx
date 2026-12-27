@@ -213,6 +213,8 @@ export function Shell({
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
+      // macOS owns ⌘H (Hide) and ⌥⌘H (Hide Others). History uses the advertised Ctrl H.
+      if (chrome.platform === "macos" && e.metaKey && key === "h") return;
       if (key === "k") {
         e.preventDefault();
         shell.setPaletteOpen(!shell.paletteOpen);
@@ -231,7 +233,7 @@ export function Shell({
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, [shell, navigate, sidebar, onboarding]);
+  }, [shell, navigate, sidebar, onboarding, chrome.platform]);
 
   // The tray's 设置… and 检查更新…, and the result card's 打开历史 (docs/dictation.md §28); the
   // shell has already brought the window up.
