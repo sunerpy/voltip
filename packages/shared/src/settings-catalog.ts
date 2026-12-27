@@ -135,6 +135,8 @@ export interface SettingEntry {
    *  their page has no such row. */
   anchor: string;
   label: MessageKey;
+  /** A visible subheading, matched as part of the label so its actions stay together. */
+  heading?: MessageKey;
   /** What the phone calls it, where that differs. */
   phone?: MessageKey;
   /** Its name before its value in a folded row's line, where the label is a sentence. */
@@ -197,6 +199,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "keys",
     anchor: "translate_combo",
     label: "settings.hotkey.modes.translateCombo",
+    heading: "home.modes.translate.name",
     platforms: DESKTOP,
     value: values.soloCombo((s) => s.settings.translate_combo),
   },
@@ -205,23 +208,16 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "keys",
     anchor: "translate_hotkey",
     label: "settings.hotkey.modes.translateShortcut",
+    heading: "home.modes.translate.name",
     platforms: DESKTOP,
     value: values.shortcut((s) => s.settings.translate_hotkey),
-  },
-  {
-    id: "translate_targets",
-    part: "keys",
-    anchor: "translate_targets",
-    label: "settings.hotkey.modes.targets",
-    platforms: DESKTOP,
-    names: ["settings.hotkey.modes.targetAdd"],
-    value: values.translateTarget,
   },
   {
     id: "translate_selection_combo",
     part: "keys",
     anchor: "translate_selection_combo",
     label: "settings.hotkey.modes.translateSelectionCombo",
+    heading: "home.modes.translate.name",
     platforms: DESKTOP,
     value: values.soloCombo((s) => s.settings.translate_selection_combo),
   },
@@ -230,8 +226,19 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "keys",
     anchor: "translate_selection_hotkey",
     label: "settings.hotkey.modes.translateSelectionShortcut",
+    heading: "home.modes.translate.name",
     platforms: DESKTOP,
     value: values.shortcut((s) => s.settings.translate_selection_hotkey),
+  },
+  {
+    id: "translate_targets",
+    part: "keys",
+    anchor: "translate_targets",
+    label: "settings.hotkey.modes.targets",
+    heading: "home.modes.translate.name",
+    platforms: DESKTOP,
+    names: ["settings.hotkey.modes.targetAdd"],
+    value: values.translateTarget,
   },
   {
     id: "ask_combo",
@@ -617,6 +624,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "polish",
     anchor: "refine",
     label: "engines.refineToggle",
+    names: ["settings.polishDictation"],
     platforms: BOTH,
     value: values.polish,
   },
@@ -1297,7 +1305,7 @@ export function searchSettings(
     const hit = settingHit(entry, state, i18n, platform);
     const unseen = [settingKeywords(entry), ...(entry.names ?? [])];
     const words = {
-      label: normalise(hit.label),
+      label: normalise(entry.heading ? i18n.t(entry.heading) + " " + hit.label : hit.label),
       keywords: normalise(
         [...unseen.map((key) => i18n.t(key)), entry.terms?.(i18n) ?? ""].join(" "),
       ),

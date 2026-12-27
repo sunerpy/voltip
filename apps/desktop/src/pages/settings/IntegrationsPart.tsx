@@ -27,6 +27,8 @@ export function IntegrationsPart() {
       <SettingsRows>
         {state.serve.available && (
           <SettingsLinkRow
+            icon="mic"
+            iconKind="talk"
             label={t("settings.page.service")}
             help={t("settings.networkOverview.serviceHelp")}
             value={serve.text}
@@ -37,6 +39,7 @@ export function IntegrationsPart() {
         )}
         {state.mcp.available && (
           <SettingsLinkRow
+            icon="terminal"
             label={t("settings.page.mcp")}
             help={t("settings.networkOverview.mcpHelp")}
             value={mcp.text}
@@ -47,6 +50,8 @@ export function IntegrationsPart() {
           />
         )}
         <SettingsLinkRow
+          icon="home"
+          iconKind="home"
           label={t("settings.page.smart_home")}
           help={t("settings.networkOverview.homeHelp")}
           value={settingValues.smartHome(state, i18n)}

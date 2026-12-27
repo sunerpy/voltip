@@ -4,6 +4,7 @@ import { cx } from "../cx";
 import { useI18n, useT } from "../i18n/I18nProvider";
 import { usePresentation } from "../presentation/PresentationProvider";
 import { Icon } from "./Icon";
+import { SettingIcon, type SettingIconProps } from "./StatusRow";
 import { LampText, type LampTextProps } from "./LampText";
 
 export interface SettingsPaneProps {
@@ -234,6 +235,8 @@ export function SettingsSummary({ items }: SettingsSummaryProps) {
 }
 
 export interface SettingsAdvancedProps {
+  /** Name the settings hidden inside. A generic heading remains available for other surfaces. */
+  label?: string;
   /** What the rows inside are set to, in one line, while they are folded away. */
   summary?: ReactNode;
   /** Something inside needs attention: unfold by itself. */
@@ -246,6 +249,7 @@ export interface SettingsAdvancedProps {
  *  `details`, so the rows stay in the page: the settings search opens it to show the row it leads
  *  to, and the webview's own find does too. */
 export function SettingsAdvanced({
+  label,
   summary,
   alert = false,
   children,
@@ -277,7 +281,9 @@ export function SettingsAdvanced({
           size={14}
           className="shrink-0 text-fg-muted transition-transform group-open:rotate-90"
         />
-        <span className="shrink-0 text-body font-medium text-fg">{t("settings.advanced")}</span>
+        <span className="max-w-[65%] text-body font-medium text-fg">
+          {label ?? t("settings.advanced")}
+        </span>
         {summary !== undefined && (
           <span className="min-w-0 flex-1 truncate text-right text-aux text-fg-muted group-open:invisible">
             {summary}
@@ -291,7 +297,7 @@ export function SettingsAdvanced({
   );
 }
 
-export interface SettingsLinkRowProps {
+export interface SettingsLinkRowProps extends SettingIconProps {
   label: ReactNode;
   help?: ReactNode;
   /** The state of what the row leads to. */
@@ -310,6 +316,8 @@ export interface SettingsLinkRowProps {
  *  the end. The whole row is the button. */
 export function SettingsLinkRow({
   label,
+  icon,
+  iconKind,
   help,
   value,
   tone,
@@ -324,16 +332,18 @@ export function SettingsLinkRow({
       type="button"
       onClick={onOpen}
       disabled={disabled}
+      data-setting-row="link"
       data-setting={anchor}
       data-testid={rest["data-testid"]}
       className="group flex min-h-[52px] w-full items-center gap-4 border-b border-border py-3 text-left last:border-b-0 disabled:opacity-60">
-      <span className="min-w-0 flex-1">
+      <SettingIcon icon={icon} iconKind={iconKind} />
+      <span data-row-label="" className="min-w-0 flex-1">
         <span className="block text-body font-medium text-fg">{label}</span>
         {help !== undefined && (
           <span className="mt-0.5 block text-aux leading-normal text-fg-muted">{help}</span>
         )}
       </span>
-      <span className="flex max-w-[60%] min-w-0 items-center gap-2">
+      <span data-row-control="" className="flex max-w-[60%] min-w-0 items-center gap-2">
         <span className="flex min-w-0 flex-col items-end gap-1">
           {value !== undefined &&
             (tone === undefined ? (

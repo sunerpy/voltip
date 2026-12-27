@@ -193,11 +193,13 @@ describe("settings search", () => {
     expect(found("翻译")).toEqual([
       "translate_combo",
       "translate_hotkey",
-      "translate_targets",
       "translate_selection_combo",
       "translate_selection_hotkey",
+      "translate_targets",
       "output_language",
     ]);
+    expect(found("语音翻译")).toEqual(["translate_combo", "translate_hotkey"]);
+    expect(found("选文翻译")).toEqual(["translate_selection_combo", "translate_selection_hotkey"]);
     expect(found("粘贴")).toEqual(
       expect.arrayContaining(["inject", "clipboard_after", "switched_window", "insert_check"]),
     );

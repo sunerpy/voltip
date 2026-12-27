@@ -295,7 +295,10 @@ export function McpPane() {
       data-testid="mcp-pane">
       <SettingsSection title={t("settings.mcp.serviceTitle")} anchor="mcp">
         <SettingsRows>
-          <StatusRow label={t("settings.mcp.enable")} help={t("settings.mcp.enableHelp")}>
+          <StatusRow
+            icon="terminal"
+            label={t("settings.mcp.enable")}
+            help={t("settings.mcp.enableHelp")}>
             <Toggle
               checked={mcp.enabled}
               ariaLabel={t("settings.mcp.enable")}
@@ -304,7 +307,7 @@ export function McpPane() {
               }}
             />
           </StatusRow>
-          <StatusRow label={t("settings.mcp.status")} help={statusHelp}>
+          <StatusRow icon="info" label={t("settings.mcp.status")} help={statusHelp}>
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
               <LampText tone={tone} size="sm">
                 <span
@@ -333,6 +336,7 @@ export function McpPane() {
             </div>
           </StatusRow>
           <StatusRow
+            icon="sliders"
             label={t("settings.mcp.port")}
             help={t("settings.mcp.portHelp", { min: MIN_SERVE_PORT })}>
             <div className="flex items-start gap-2">
@@ -466,7 +470,7 @@ export function McpPane() {
 
       <SettingsSection title={t("settings.mcp.tokenTitle")}>
         <SettingsRows>
-          <StatusRow label={t("settings.mcp.token")} help={t("settings.mcp.tokenHelp")}>
+          <StatusRow icon="key" label={t("settings.mcp.token")} help={t("settings.mcp.tokenHelp")}>
             <div className="flex items-center gap-2">
               <Button
                 size="sm"

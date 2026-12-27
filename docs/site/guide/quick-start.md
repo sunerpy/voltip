@@ -22,7 +22,15 @@ If no text appears, check the **Source** at the top of the home page: to record 
 
 **Set up later** or <kbd>Esc</kbd> leaves the setup guide; if you close Voltip in the middle of it, it opens again at the next start. To open it later, go to **Settings → General and appearance → Setup guide** and click **Open the guide**. After an update the guide does not open by itself, and your shortcuts stay as they were. If you held the key to talk, a press now starts a recording and another press ends it; the home page shows this and the keys that were added, see [Shortcuts and recording modes](/dictation/shortcuts).
 
-To find a setting, type its name into the search box on the left of **Settings** and choose a result to go straight to it. The search at the top of the sidebar (<kbd>Ctrl</kbd> <kbd>K</kbd>, or <kbd>⌘</kbd> <kbd>K</kbd> on a Mac) lists settings too.
+## Find settings and adjust the appearance
+
+On your computer, open **Settings** and press <kbd>Ctrl</kbd> <kbd>F</kbd> (<kbd>⌘</kbd> <kbd>F</kbd> on a Mac). Type the name of a setting, choose a result with the arrow keys and press <kbd>Enter</kbd>. Voltip opens any collapsed rows and focuses the control. Press <kbd>Esc</kbd> to clear the search. The search at the top of the main sidebar (<kbd>Ctrl</kbd> <kbd>K</kbd>, or <kbd>⌘</kbd> <kbd>K</kbd> on a Mac) lists settings too.
+
+Use **Jump to section** at the top right to move within a page. In **Speaking**, choose **Translate** to compare **By voice** (microphone icon) and **Selected text** (text icon). Both use the **Target language** below them.
+
+Under **General and appearance**, expand **Theme**. Choose **Light** or **Dark** for solid panels with a contrasting highlight on the current group. For glass panels, choose **Clear Sky** or **Night Sky**. Use **Glass transparency** to adjust how much of the background shows through.
+
+The Voltip logo stays black and white in every theme. In **Light** and **Dark**, a grey waveform appears below the groups when there is room in the sidebar. Turn on **Reduce motion** to keep the waveform and reflections still.
 
 ## Use Traditional Chinese
 
@@ -42,7 +50,7 @@ From then on, no audio leaves the computer. To switch between the downloaded mod
 
 ## On Linux with Wayland
 
-A pure Wayland session does not let apps register global shortcuts. Bind a shortcut in your desktop's keyboard settings to the command `voltip-desktop --toggle`, to `--translate-toggle` and `--ask-toggle` for translations and the assistant, and to `--translate-selection` to translate selected text. **Settings → Speaking → Keys → More options** shows the exact commands for your installation, including the path of an AppImage.
+A pure Wayland session does not let apps register global shortcuts. Bind a shortcut in your desktop's keyboard settings to the command `voltip-desktop --toggle`, to `--translate-toggle` and `--ask-toggle` for translations and the assistant, and to `--translate-selection` to translate selected text. **Settings → Speaking → Keys → More shortcuts and timing** shows the exact commands for your installation, including the path of an AppImage.
 
 ## Next steps
 

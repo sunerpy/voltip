@@ -5,6 +5,8 @@ import {
   polishStatus,
   polishStatusText,
   sceneLabel,
+  presetLabel,
+  isBuiltinPreset,
 } from "@voltip/shared";
 import {
   Banner,
@@ -12,7 +14,7 @@ import {
   ClosingTag,
   OutputLanguage,
   PresetTrialForm,
-  PresetsSection,
+  PresetChoices,
   SettingsAdvanced,
   SettingsPart,
   SettingsRows,
@@ -22,6 +24,7 @@ import {
   useI18n,
   useUiState,
 } from "@voltip/ui";
+import { SettingDetails } from "./SettingDetails";
 import { polishSetupRoute, useRouter } from "../../app/router";
 
 /** What the next take does instead of what the switch below says, with a way to change it
@@ -129,8 +132,8 @@ function useSwitchLabel(): string {
  *  of the one in use. The service that does it is in the row above. */
 export function PolishPart() {
   const { backend } = useBackend();
-  const { t } = useI18n();
-  const { settings: all, engines, refine_closing: closing } = useUiState();
+  const { t, locale } = useI18n();
+  const { settings: all, engines, presets, refine_closing: closing } = useUiState();
   const settings = all.engines;
   const switchLabel = useSwitchLabel();
   // docs/dictation.md §3.19: it is the built-in service that closes, not the polish: it is named.
@@ -140,7 +143,9 @@ export function PolishPart() {
       <EffectNotice />
       <SettingsRows>
         <StatusRow
-          label={t("engines.refineToggle")}
+          icon="sparkles"
+          iconKind="polish"
+          label={t("settings.polishDictation")}
           help={t("engines.refineToggleHelp")}
           note={
             closes ? (
@@ -159,10 +164,35 @@ export function PolishPart() {
             label={switchLabel}
           />
         </StatusRow>
-        <OutputLanguage size="sm" />
+        <OutputLanguage withIcon size="sm" help={t("settings.polishLanguage")} />
+        <SettingDetails
+          title={t("presets.section.title")}
+          icon="wand"
+          iconKind="polish"
+          help={t("settings.presetHelp")}
+          anchor="presets"
+          data-testid="presets-section"
+          alert={
+            !isBuiltinPreset(settings.refine_preset) &&
+            !presets.some((p) => p.id === settings.refine_preset)
+          }
+          value={
+            <span
+              data-testid="presets-current"
+              data-user-text={!isBuiltinPreset(settings.refine_preset) ? "" : undefined}
+              className="max-w-full truncate">
+              {t("presets.section.current", {
+                name: presetLabel(settings.refine_preset, presets, locale),
+              })}
+            </span>
+          }>
+          <div className="flex flex-col gap-4">
+            <p className="text-aux leading-normal text-fg-muted">{t("presets.section.note")}</p>
+            <PresetChoices />
+          </div>
+        </SettingDetails>
       </SettingsRows>
-      <PresetsSection />
-      <SettingsAdvanced summary={t("presets.editor.trial.title")} data-testid="polish-advanced">
+      <SettingsAdvanced label={t("presets.editor.trial.title")} data-testid="polish-advanced">
         <PresetTrialForm source={{ preset: settings.refine_preset }} data-testid="polish-trial" />
       </SettingsAdvanced>
     </SettingsPart>

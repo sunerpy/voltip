@@ -1,7 +1,28 @@
 import type { ReactNode } from "react";
 import { cx } from "../cx";
 
-export interface StatusRowProps {
+import { FunctionIcon, type FunctionKind } from "./FunctionIcon";
+import { Icon, type IconName } from "./Icon";
+
+export interface SettingIconProps {
+  icon?: IconName;
+  iconKind?: FunctionKind;
+}
+
+/** One visual vocabulary for settings that change in place, unfold, or lead to another page. */
+export function SettingIcon({ icon, iconKind }: SettingIconProps) {
+  if (iconKind !== undefined) return <FunctionIcon kind={iconKind} icon={icon} size={34} />;
+  if (icon === undefined) return null;
+  return (
+    <span
+      aria-hidden
+      className="inline-flex size-[34px] shrink-0 items-center justify-center rounded-inner bg-inset text-fg-muted">
+      <Icon name={icon} size={18} />
+    </span>
+  );
+}
+
+export interface StatusRowProps extends SettingIconProps {
   label: ReactNode;
   help?: ReactNode;
   /** Right column: the control or readout. */
@@ -21,6 +42,8 @@ export interface StatusRowProps {
  *  hairline below. */
 export function StatusRow({
   label,
+  icon,
+  iconKind,
   help,
   children,
   note,
@@ -32,13 +55,15 @@ export function StatusRow({
   return (
     <div
       data-testid={rest["data-testid"]}
+      data-setting-row=""
       data-setting={anchor}
       {...data}
       className={cx(
         "flex min-h-[52px] items-center justify-between gap-4 border-b border-border py-3 last:border-b-0",
         className,
       )}>
-      <div className="min-w-0 flex-1">
+      <SettingIcon icon={icon} iconKind={iconKind} />
+      <div data-row-label="" className="min-w-0 flex-1">
         <div className="text-body font-medium text-fg">{label}</div>
         {help !== undefined && (
           <div className="mt-0.5 text-aux leading-normal text-fg-muted">{help}</div>
@@ -46,7 +71,7 @@ export function StatusRow({
       </div>
       {/* The control keeps its size up to 60 % of the row; long readouts (commands, paths)
           truncate inside it instead of squeezing the label away. */}
-      <div className="flex min-w-0 max-w-[60%] flex-col items-end gap-1">
+      <div data-row-control="" className="flex min-w-0 max-w-[60%] flex-col items-end gap-1">
         {children}
         {note !== undefined && (
           <span className="tabular-nums text-caption text-fg-subtle">{note}</span>

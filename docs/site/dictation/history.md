@@ -134,7 +134,7 @@ When the chosen file is not a Voltip backup, is damaged, was made by a newer ver
 
 Voltip also backs up the same content on its own, at three moments:
 
-- **Every week**: one backup every 7 days. To stop it, turn off **Back up every week** under **Settings → Privacy and data → Backup → More options**.
+- **Every week**: one backup every 7 days. To stop it, turn off **Back up every week** under **Settings → Privacy and data → Backup → Automatic backups and keys**.
 - **Before an update installs**: when this backup cannot be written, the update goes ahead anyway, and the home page says so after the next start.
 - **Before an import replaces data**: when this backup cannot be written, nothing is replaced. An import cannot replace data while a dictation is running; try again when it has ended.
 

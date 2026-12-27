@@ -25,14 +25,14 @@ function findRow(anchor: string): HTMLElement | undefined {
 }
 
 /** Brings a part of a settings page into view: to the top, with the focus on it. */
-function showPart(part: HTMLElement): void {
+export function showPart(part: HTMLElement): void {
   part.scrollIntoView?.({ block: "start" });
   part.tabIndex = -1;
   part.focus({ preventScroll: true });
 }
 
 /** Brings a setting's row into view: unfolds what it is folded away in (更多选项), scrolls it to the
- *  middle, puts the focus on its control and tints it for a moment. */
+ *  middle (a list taller than the pane starts at the top), focuses the control and tints the row. */
 export function showSetting(row: HTMLElement): void {
   for (
     let el = row.closest("details");
@@ -40,9 +40,12 @@ export function showSetting(row: HTMLElement): void {
     el = el.parentElement?.closest("details") ?? null
   )
     el.open = true;
-  row.scrollIntoView?.({ block: "center" });
+  const panel = row.closest('[role="tabpanel"]');
+  const tall = panel !== null && row.offsetHeight > panel.clientHeight;
+  row.scrollIntoView?.({ block: tall ? "start" : "center" });
   const control = row.matches(FOCUSABLE) ? row : row.querySelector<HTMLElement>(FOCUSABLE);
   if (control === null) row.tabIndex = -1;
+  else if (tall) control.scrollIntoView?.({ block: "nearest" });
   (control ?? row).focus({ preventScroll: true });
   row.dataset.settingShown = "";
   // Not tied to the effect that called: the route drops the anchor at once, the tint stays.

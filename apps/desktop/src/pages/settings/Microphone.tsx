@@ -81,6 +81,7 @@ export function CaptureRows() {
   return (
     <>
       <StatusRow
+        icon="speaker"
         label={t("settings.microphone.source")}
         help={t("settings.microphone.sourceHelp")}
         note={sourceNote}
@@ -89,6 +90,8 @@ export function CaptureRows() {
       </StatusRow>
       {usesMicrophone && (
         <StatusRow
+          icon="mic"
+          iconKind="talk"
           label={t("settings.microphone.device")}
           help={
             test.testing
@@ -97,8 +100,10 @@ export function CaptureRows() {
           }
           note={meter.missing ? t("settings.microphone.missingNote") : (meter.error ?? undefined)}
           anchor="microphone">
-          <div className="flex max-w-full items-center justify-end gap-2">
+          <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
             <Select
+              wrap
+              className="max-w-full"
               aria-label={t("settings.microphone.device")}
               size="sm"
               value={chosen ?? DEFAULT_CHOICE}
@@ -142,11 +147,14 @@ export function CaptureRows() {
       )}
       {usesOutput && (
         <StatusRow
+          icon="speaker"
           label={t("settings.microphone.output")}
           help={t("settings.microphone.outputHelp")}
           note={source.outputMissing ? t("settings.microphone.outputMissingNote") : undefined}
           anchor="output_device">
           <Select
+            wrap
+            className="max-w-full"
             aria-label={t("settings.microphone.output")}
             size="sm"
             value={chosenOutput ?? DEFAULT_CHOICE}
@@ -161,6 +169,7 @@ export function CaptureRows() {
       )}
       {mixed && (
         <StatusRow
+          icon="wave"
           label={t("settings.microphone.echoCancel")}
           help={t("settings.microphone.echoCancelHelp")}
           anchor="echo_cancel">
@@ -184,6 +193,7 @@ export function ReadySoundRow() {
   const mixed = source.recording.source === "mixed";
   return (
     <StatusRow
+      icon="waves"
       label={t("settings.microphone.readySound")}
       help={t("settings.microphone.readySoundHelp")}
       note={

@@ -67,6 +67,7 @@ function KeysPart() {
           platform={state.identity?.platform}
         />
         <ShortcutRow
+          icon="keyboard"
           shortcut={dictation}
           anchor="hotkey"
           testId="hotkey"
@@ -89,6 +90,7 @@ function KeysPart() {
         edit={edit}
       />
       <SettingsAdvanced
+        label={t("settings.moreKeys")}
         summary={
           <SettingsSummary
             items={changedSettings(["copy_last_hotkey", "extra_recording"], state, i18n)}
@@ -102,6 +104,7 @@ function KeysPart() {
         <SettingsSection title={t("settings.otherShortcuts")}>
           <SettingsRows>
             <ShortcutRow
+              icon="copy"
               shortcut={copyLast}
               anchor="copy_last_hotkey"
               testId="copy-last-hotkey"
@@ -133,6 +136,7 @@ function KeysPart() {
               }
             />
             <ShortcutRow
+              icon="book"
               shortcut={learn}
               anchor="learn_hotkey"
               testId="learn-hotkey"
@@ -161,6 +165,7 @@ function KeysPart() {
               }
             />
             <ShortcutRow
+              icon="home"
               shortcut={home}
               anchor="home_hotkey"
               testId="home-hotkey"
@@ -219,6 +224,7 @@ function RecordingPart() {
       <SettingsRows>
         <CaptureRows />
         <StatusRow
+          icon="clock"
           label={t("settings.dictation.maxLabel")}
           help={t("settings.dictation.maxHelp")}
           anchor="max_minutes">
@@ -241,7 +247,8 @@ function RecordingPart() {
       </SettingsRows>
       {recording.source !== "system" && (
         <SettingsAdvanced
-          summary={<SettingsSummary items={changedSettings(["ready_sound"], state, i18n)} />}
+          label={t("settings.microphone.readySound")}
+          summary={t(recording.ready_sound ? "common.on" : "common.off")}
           data-testid="recording-advanced">
           <SettingsRows>
             <ReadySoundRow />

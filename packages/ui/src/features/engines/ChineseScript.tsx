@@ -14,7 +14,7 @@ const LABEL_KEYS = {
  *  through `settings_patch_engines`. The core brings the
  *  Chinese of every recogniser's text to this script right after recognition, before the
  *  dictionary; the default is Simplified. */
-export function ChineseScript() {
+export function ChineseScript({ withIcon = false }: { withIcon?: boolean }) {
   const { backend } = useBackend();
   const { t } = useI18n();
   const state = useUiState();
@@ -25,6 +25,7 @@ export function ChineseScript() {
   };
   return (
     <StatusRow
+      icon={withIcon ? "text" : undefined}
       label={t("engines.chineseScript.title")}
       help={t("engines.chineseScript.note")}
       anchor="chinese_script"

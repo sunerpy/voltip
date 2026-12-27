@@ -83,7 +83,7 @@ For selections over 2,000 characters, phone sync and both manual and automatic b
 
 Voice edit can also have a shortcut of its own. With this shortcut, everything you say is taken as how to change the text, and questions are not answered. The assistant already includes voice edit, so you do not need the shortcut: a new installation has none, and one you already use keeps working.
 
-Set it at **Voice edit shortcut** under **Settings → Speaking → Keys → Translation and assistant**: **Turn on** uses <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd>, or record another one. On some European keyboard layouts on Windows, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> is the same as AltGr+E, which types €; choose a different shortcut there. On Linux with Wayland, bind a system shortcut to `voltip-desktop --edit-toggle`.
+In **Settings → Speaking**, find **Voice edit** under **Assistant** and click **Change**. **Turn on** uses <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd>, or record another one. On some European keyboard layouts on Windows, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> is the same as AltGr+E, which types €; choose a different shortcut there. On Linux with Wayland, bind a system shortcut to `voltip-desktop --edit-toggle`.
 
 Select text, press the shortcut, say what to change, and press it again; with **Hold to talk**, hold it while you speak and then release (see [Recording modes](/dictation/shortcuts#recording-modes)). It differs from the assistant in these ways:
 

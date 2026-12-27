@@ -1,0 +1,789 @@
+@import "./settings-material.css";
+
+/* The modal and the standalone window share a single surface. Keep these tokens
+   local: neither a theme swatch nor a preview of the pill should repaint the shell. */
+.settings-panel {
+  --page-start: 34px;
+  --page-end: 30px;
+  --group-pad: 21px;
+  --row-gap: 14px;
+  --icon-size: 38px;
+  --nav-pad: 14px;
+  --tab-height: 44px;
+  --header-height: 71px;
+  --row-height: 72px;
+  --row-pad: 14px;
+  --lens: var(--nav-active);
+  --lens-shadow: var(--row-active-shadow);
+  --selected: var(--fg);
+  --hover: var(--inset);
+  --nav-ink: var(--fg-muted);
+  --edge: var(--border-strong);
+  --shine: transparent;
+  --glint: transparent;
+  --shell-radius: var(--r-float);
+  --nav-radius: var(--r-panel);
+  isolation: isolate;
+  position: relative;
+  height: 100%;
+  width: 100%;
+  background-attachment: scroll;
+}
+
+.settings-panel[data-frame="dialog"] {
+  width: min(1190px, calc(100vw - clamp(40px, 9vw, 154px)));
+  height: min(798px, calc(100dvh - clamp(32px, 6.5vh, 76px)));
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--shell-radius);
+  box-shadow: var(--shadow-win);
+  transition:
+    opacity 0.31s,
+    transform 0.31s cubic-bezier(0.18, 0.77, 0.17, 1);
+}
+
+/* Navigation */
+.settings-nav {
+  width: clamp(226px, 21vw, 266px);
+  min-width: 0;
+  margin: 12px 0 12px 12px;
+  padding: var(--nav-pad);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--nav-radius);
+}
+[data-material="glass"] .settings-nav {
+  background: var(--side);
+  border-color: var(--shine);
+  box-shadow:
+    inset 0 1px 0 var(--shine),
+    0 2px 4px #1e41740a,
+    0 10px 30px #1645940a;
+}
+.settings-brand {
+  gap: 10px;
+  padding: 7px 9px 18px;
+}
+.settings-brand h2 {
+  font-size: calc(19px * var(--type-scale));
+  font-weight: 680;
+  letter-spacing: 0.01em;
+}
+/* Keep the shared Logo's black/white tile in every palette, including glass. */
+.settings-logo {
+  flex-shrink: 0;
+  border-radius: 22.65625%;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--logo-mark) 10%, transparent),
+    0 2px 4px #0000000e;
+}
+.settings-find {
+  padding: 0 4px 16px;
+}
+/* The field sits over the brightest light in the dark palettes. */
+.settings-panel[data-tone="dark"] .settings-find {
+  --fg-subtle: color-mix(in srgb, var(--fg-muted) 70%, var(--fg));
+}
+.settings-find div:has(> input) {
+  height: calc(36px * var(--type-scale));
+  font-size: calc(13px * var(--type-scale));
+  gap: 8px;
+}
+[data-material="glass"] .settings-find div:has(> input) {
+  border-color: var(--edge);
+  box-shadow:
+    inset 0 1px 2px #374c800d,
+    0 1px 0 var(--shine);
+}
+.settings-find div:has(> input):focus-within {
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-text) 16%, transparent);
+}
+.settings-find-key {
+  color: var(--fg-subtle);
+  font-size: calc(11px * var(--type-scale));
+  white-space: nowrap;
+  padding-right: 5px;
+}
+.settings-find:focus-within .settings-find-key {
+  display: none;
+}
+.settings-nav [role="tablist"] {
+  gap: 5px;
+  padding: 4px;
+}
+.settings-version {
+  margin: 0 4px;
+  padding-top: 10px;
+}
+.settings-tab {
+  position: relative;
+  isolation: isolate;
+  padding: 4px 13px;
+  gap: 12px;
+  min-height: calc(var(--tab-height) * var(--type-scale));
+  border-radius: var(--r-row);
+  font-size: calc(14.5px * var(--type-scale));
+  font-weight: 520;
+  color: var(--nav-ink);
+  transition:
+    color 0.16s,
+    background-color 0.16s;
+}
+.settings-tab > svg {
+  color: inherit;
+  stroke-width: 1.7;
+}
+.settings-tab:hover {
+  background-color: var(--hover);
+}
+.settings-tab:is([aria-selected="true"], [aria-current="page"]) {
+  font-weight: 650;
+  color: var(--selected);
+}
+.settings-selection {
+  visibility: hidden;
+  z-index: -1;
+  border-radius: var(--r-row);
+  transform-origin: top left;
+  overflow: hidden;
+}
+.settings-nav[data-sliding] .settings-selection::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 20%, var(--glint), transparent 80%);
+  animation: settings-gleam 0.31s ease-out;
+}
+@keyframes settings-gleam {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.settings-nav[data-sliding] .settings-selection {
+  visibility: visible;
+}
+.settings-selection,
+.settings-nav:not([data-sliding]) .settings-tab:is([aria-selected="true"], [aria-current="page"]) {
+  background: var(--lens);
+  box-shadow: var(--lens-shadow);
+}
+.settings-art {
+  z-index: -2;
+  inset: auto 0 6px;
+  height: 42%;
+  overflow: hidden;
+  opacity: 0.84;
+  mask-image: linear-gradient(transparent, #000 22%, #000 69%, transparent 92%);
+}
+.settings-wave {
+  position: absolute;
+  inset: -16px -20px -20px;
+}
+.settings-wave::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: center / 100% 100% no-repeat url("./voice-ribbon.svg");
+  animation: settings-breathe 11s ease-in-out infinite alternate;
+}
+
+/* The heading, menus and content use the same gutters. Only the form scrolls. */
+.settings-header {
+  gap: 18px;
+  min-height: var(--header-height);
+  padding: 12px var(--page-end) 7px var(--page-start);
+  overflow-wrap: anywhere;
+}
+.settings-heading {
+  font-size: calc(24px * var(--type-scale));
+  letter-spacing: -0.018em;
+  font-weight: 670;
+}
+.settings-actions {
+  gap: 17px;
+}
+.settings-close {
+  border-radius: 50%;
+  background-color: var(--field);
+  box-shadow:
+    inset 0 1px 0 var(--shine),
+    0 0 0 1px var(--edge),
+    0 2px 5px #0a275413;
+}
+.settings-close:hover {
+  color: var(--fg);
+  background: var(--surface);
+}
+.settings-content {
+  container: settings / inline-size;
+  padding-block: 11px 34px;
+  padding-inline-start: var(--page-start);
+  scroll-padding-block: 14px;
+  overflow-wrap: anywhere;
+}
+.settings-content:not(:has([role="dialog"], [role="menu"], [role="tooltip"])) {
+  mask-image: linear-gradient(black calc(100% - 14px), transparent calc(100% - 2px));
+}
+.settings-content [data-rows] {
+  padding-inline: var(--group-pad);
+}
+.settings-content [data-rows] > details:last-child {
+  border-bottom: 0;
+}
+[data-material="glass"] .settings-content :is([data-rows], details.bg-panel) {
+  background: var(--card);
+  border-color: var(--panel-edge);
+}
+.settings-panel .settings-content details [data-rows] {
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.settings-content details.bg-panel > summary {
+  min-height: 50px;
+}
+.settings-modes {
+  gap: 18px;
+}
+.settings-content [data-jump] h4 {
+  font-size: calc(16px * var(--type-scale));
+  font-weight: 630;
+}
+.settings-content [data-jump] > div:first-child {
+  min-height: 27px;
+  padding-inline: 3px;
+}
+.settings-content [data-jump] button[aria-haspopup="dialog"] {
+  color: var(--accent-text);
+  font-size: calc(13px * var(--type-scale));
+  padding-inline: 6px;
+}
+.settings-content [data-setting-row] {
+  gap: var(--row-gap);
+  min-height: calc(var(--row-height) * var(--type-scale));
+  padding-block: var(--row-pad);
+  overflow-wrap: anywhere;
+}
+.settings-content
+  :is([data-setting-row="summary"], [data-setting="translate_targets"] > [data-setting-row]) {
+  min-height: calc((var(--row-height) + 6px) * var(--type-scale));
+  padding-block: calc(var(--row-pad) + 1px);
+}
+.settings-content :is([data-setting-row="link"], [data-setting-row="summary"]):hover {
+  background: linear-gradient(90deg, transparent, var(--hover), transparent);
+}
+.settings-content [data-row-label] > :first-child {
+  font-size: calc(15px * var(--type-scale));
+  font-weight: 620;
+  line-height: 1.49;
+}
+.settings-content [data-row-label] > :nth-child(2) {
+  font-size: calc(13px * var(--type-scale));
+  line-height: 1.57;
+  margin-top: 4px;
+  text-wrap: pretty;
+}
+.settings-content summary [data-row-label] > :nth-child(2) {
+  text-wrap: balance;
+}
+.settings-content [data-setting-row] > span[aria-hidden]:first-child {
+  min-width: var(--icon-size);
+  max-width: var(--icon-size);
+  min-height: var(--icon-size);
+  max-height: var(--icon-size);
+  border-radius: 12px;
+}
+:root:is([data-theme="light"], [data-theme="dark"])
+  .settings-content
+  [data-setting-row]
+  > span[aria-hidden]:first-child {
+  box-shadow:
+    inset 0 1px 1px var(--shine),
+    inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
+}
+[data-material="glass"] [data-setting-row] > span[aria-hidden]:first-child {
+  box-shadow:
+    inset 0 1px 1px var(--shine),
+    inset 0 0 0 1px #748bb11a,
+    0 2px 4px #425e9c0c;
+  background-image: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--glint) 40%, transparent),
+    transparent 54%,
+    #7698df0a
+  );
+}
+.settings-content [data-setting-row] > span[aria-hidden]:first-child svg {
+  width: calc(var(--icon-size) / 2);
+  height: calc(var(--icon-size) / 2);
+}
+:is(.settings-content, .settings-results) [data-function="translate"] {
+  color: var(--fn-translate-text);
+}
+:is(.settings-content, .settings-results) :is([data-function="ask"], [data-function="edit"]) {
+  color: var(--fn-ask-text);
+}
+.settings-content summary [data-row-control] {
+  gap: 18px;
+}
+.settings-content [data-setting-editor] {
+  padding-block: 12px 16px;
+}
+.settings-modes [data-setting-editor] {
+  margin-inline-start: calc(var(--icon-size) + var(--row-gap));
+  padding-block: 3px 8px;
+}
+.settings-content [data-setting-editor] [data-setting-row] {
+  min-height: calc((var(--row-height) - 7px) * var(--type-scale));
+}
+.settings-content [data-row-control] .keycap {
+  min-height: calc(28px * var(--type-scale));
+  padding-inline: 9px;
+  font-size: calc(12.5px * var(--type-scale));
+  font-weight: 540;
+}
+:is([data-material="glass"], :root:is([data-theme="light"], [data-theme="dark"]) .settings-panel)
+  [data-row-control]
+  .keycap:not(.keycap-pressed) {
+  color: var(--key-ink);
+  background: linear-gradient(172deg, var(--key-top), var(--key-bottom));
+  box-shadow:
+    0 1.6px 0 var(--key-base-color),
+    0 3px 5px #2b48700c,
+    inset 0 1px 1px var(--shine);
+  border: 1px solid var(--key-rim-color);
+  border-radius: 7px;
+  transition: transform 0.12s;
+}
+.settings-content summary:active .keycap {
+  transform: translateY(0.8px);
+}
+.settings-panel :is(.settings-disclosure, .settings-jump, button[data-variant="outline"], select) {
+  min-height: calc(33px * var(--type-scale));
+  font-size: calc(13px * var(--type-scale));
+  font-weight: 530;
+}
+.settings-panel :is(.settings-disclosure, .settings-jump, button[data-variant="outline"]) {
+  padding-inline: 12px;
+  gap: 7px;
+}
+.settings-panel[data-material="glass"]
+  :is(.settings-disclosure, .settings-jump, button[data-variant="outline"], select) {
+  background-color: var(--field);
+  border: 1px solid var(--edge);
+  box-shadow:
+    inset 0 1px 1px var(--shine),
+    0 1px 2px #1a30510a;
+}
+.settings-panel[data-material="glass"]
+  :is(.settings-jump, button[data-variant="outline"], select):enabled:is(
+    :hover,
+    [aria-expanded="true"]
+  ),
+.settings-panel[data-material="glass"]
+  :is(summary:hover, details[open] > summary)
+  .settings-disclosure {
+  color: var(--accent-text);
+  background-color: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent-text) 36%, transparent);
+}
+.settings-panel :is(button, summary, select):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+.settings-panel :is(select option, select optgroup) {
+  background: var(--surface);
+  color: var(--fg);
+}
+.settings-panel [role="menu"] {
+  border-radius: var(--r-inner);
+  padding: 6px;
+  transform-origin: top right;
+  transition:
+    opacity 0.17s,
+    transform 0.17s cubic-bezier(0.21, 0.8, 0.21, 1);
+}
+.settings-panel [role="menuitem"] {
+  border-radius: var(--r-control);
+  min-height: calc(36px * var(--type-scale));
+  font-size: calc(13px * var(--type-scale));
+  gap: 11px;
+}
+.settings-panel [role="menuitem"]:enabled:is(:focus, :hover) {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.settings-panel [role="menuitem"]:enabled:is(:focus, :hover) svg {
+  color: inherit;
+}
+.settings-panel [role="dialog"] {
+  transition:
+    opacity 0.21s,
+    transform 0.21s ease-out;
+}
+
+/* Keep the keyboard help attached to the result list, even for just one hit. */
+.settings-results,
+.settings-results-help {
+  margin-inline: var(--page-start) var(--page-end);
+  border: 1px solid var(--panel-edge);
+  background: var(--card, var(--panel));
+  box-shadow: var(--panel-shadow);
+}
+.settings-results {
+  flex: 0 1 auto;
+  margin-top: 6px;
+  border-bottom: none;
+  padding: 8px;
+  border-radius: var(--r-panel) var(--r-panel) 0 0;
+}
+.settings-results [role="option"] {
+  padding: 11px 14px;
+  min-height: 68px;
+  overflow-wrap: anywhere;
+  transition: background-color 0.13s;
+}
+.settings-results [aria-selected="true"] > svg {
+  color: var(--accent-text);
+}
+.settings-results-help {
+  margin-bottom: 22px;
+  padding: 12px 20px;
+  border-top-color: var(--border);
+  border-radius: 0 0 var(--r-panel) var(--r-panel);
+}
+.settings-empty {
+  padding-top: clamp(20px, 9vh, 82px);
+}
+
+.settings-content,
+.settings-results,
+.settings-empty {
+  transition: opacity 0.2s ease-out;
+}
+.settings-content details[open] > [data-setting-editor] {
+  transition:
+    opacity 0.2s,
+    transform 0.2s cubic-bezier(0.2, 0.68, 0.2, 1);
+}
+.settings-panel :is(button[data-variant], .settings-jump, .settings-disclosure) {
+  transition:
+    background-color 0.16s,
+    border-color 0.16s,
+    color 0.16s,
+    box-shadow 0.17s,
+    transform 0.14s;
+}
+.settings-panel button:is([data-variant], .settings-jump, [role="menuitem"]):enabled:active {
+  transform: scale(0.975);
+}
+.settings-jump [data-icon="chevronDown"],
+.settings-disclosure [data-icon="chevronDown"] {
+  transition:
+    transform 0.2s,
+    rotate 0.2s;
+}
+.settings-jump[aria-expanded="true"] [data-icon="chevronDown"] {
+  transform: rotate(180deg);
+}
+
+/* Only introduce newly shown elements. A keyframe animation here would
+   replay on existing content when the user disabled Reduce motion. */
+@starting-style {
+  .settings-panel[data-frame="dialog"] {
+    opacity: 0.3;
+    transform: translateY(8px);
+  }
+  .settings-content,
+  .settings-results,
+  .settings-empty {
+    opacity: 0.55;
+  }
+  .settings-panel :is([role="menu"], [role="dialog"]),
+  .settings-content details[open] > [data-setting-editor] {
+    opacity: 0.32;
+    transform: translateY(-4px);
+  }
+}
+@keyframes settings-breathe {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(-6px) scaleY(0.92);
+  }
+}
+
+.settings-content [data-row-control] > * {
+  max-width: 100%;
+}
+
+/* Short switches and menus can sit beside their labels even in the smallest
+   desktop window. Drop the control as a unit when a full key sequence needs the room. */
+.settings-content [data-row-control] [role="radiogroup"]:has(> button[role="radio"]) {
+  max-width: 100%;
+  height: auto;
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+}
+
+.settings-content [data-row-control] [role="radio"]:not([data-accent]) {
+  min-height: calc(var(--spacing-control-sm) - 8px);
+  max-width: 100%;
+  height: auto;
+  flex-grow: 1;
+  white-space: normal;
+}
+
+/* Use the pane's own width for form wrapping and the whole window's for navigation. */
+@container settings (width < 40rem) {
+  .settings-content [data-setting-editor] {
+    margin-inline-start: 0;
+  }
+  .settings-content [data-row-control] .keycap {
+    padding-inline: 7px;
+    font-size: calc(12px * var(--type-scale));
+  }
+  [data-setting-row] {
+    --icon-size: 32px;
+    --row-gap: 11px;
+    flex-wrap: wrap;
+    row-gap: 0.625rem;
+  }
+  [data-setting-row] > [data-row-label] {
+    flex-basis: 14rem;
+  }
+  [data-setting-row] > [data-row-control] {
+    max-width: 100%;
+    flex-shrink: 0;
+  }
+  [data-setting-row="summary"] > [data-row-control]:has(kbd) {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@container settings (width < 27rem) {
+  [data-setting-row] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0.625rem;
+  }
+  [data-setting-row] > [data-row-label]:first-child {
+    grid-column: 1 / -1;
+  }
+  [data-setting-row] > [data-row-control] {
+    grid-column: 1 / -1;
+    max-width: 100%;
+    align-items: flex-start;
+  }
+  [data-setting-row="summary"] > [data-row-control],
+  [data-setting-row="link"] > [data-row-control] {
+    align-items: center;
+    justify-content: space-between;
+  }
+  [data-setting-row="summary"] > [data-row-control] > :first-child {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+@media (width <= 1050px) {
+  .settings-panel {
+    --page-start: 22px;
+    --page-end: 20px;
+    --group-pad: 17px;
+    --row-gap: 11px;
+    --nav-pad: 10px;
+    --header-height: 69px;
+  }
+  .settings-panel[data-frame="dialog"] {
+    width: calc(100vw - 38px);
+  }
+  .settings-nav {
+    margin: 10px 0 10px 10px;
+    width: clamp(190px, 23.7vw, 226px);
+  }
+}
+@media (700px <= width <= 860px) {
+  .settings-panel {
+    --page-start: 16px;
+    --page-end: 16px;
+    --group-pad: 14px;
+    --nav-pad: 8px;
+  }
+  .settings-nav {
+    width: 191px;
+  }
+  .settings-tab {
+    gap: 9px;
+    padding-inline: 9px;
+    font-size: calc(13.5px * var(--type-scale));
+  }
+}
+@media (height <= 770px) {
+  .settings-panel {
+    --header-height: 59px;
+    --tab-height: 40px;
+    --row-height: 67px;
+    --row-pad: 12px;
+  }
+  .settings-header {
+    padding-block: 9px 4px;
+  }
+  .settings-nav {
+    padding-block: 8px;
+  }
+  .settings-brand {
+    padding-block: 5px 12px;
+  }
+  .settings-find {
+    padding-bottom: 8px;
+  }
+  .settings-art {
+    height: 35%;
+    opacity: 0.65;
+  }
+}
+@media (height <= 635px) {
+  .settings-panel {
+    --tab-height: 36px;
+  }
+  .settings-panel[data-frame="dialog"] {
+    height: calc(100dvh - 16px);
+  }
+  .settings-art {
+    display: none;
+  }
+  .settings-nav [role="tablist"] {
+    gap: 2px;
+  }
+  .settings-version {
+    padding-top: 4px;
+  }
+  .settings-logo {
+    width: 26px;
+    height: 26px;
+  }
+}
+:root[data-density="compact"] .settings-panel {
+  --row-height: 56px;
+  --row-pad: 9px;
+  --tab-height: 36px;
+}
+@media (width <= 860px) {
+  .settings-find-key {
+    display: none;
+  }
+}
+@media (width < 700px) {
+  .settings-panel {
+    flex-direction: column;
+    --page-start: 10px;
+    --page-end: 10px;
+    --group-pad: 14px;
+    --header-height: 48px;
+  }
+  .settings-panel[data-frame="dialog"] {
+    width: calc(100vw - 16px);
+    height: calc(100dvh - 20px);
+  }
+  .settings-nav {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+    margin: 8px;
+    padding: 7px 9px;
+  }
+  .settings-brand {
+    padding: 2px 5px;
+    gap: 8px;
+  }
+  .settings-logo {
+    width: 24px;
+    height: 24px;
+  }
+  .settings-brand h2 {
+    font-size: calc(16px * var(--type-scale));
+  }
+  .settings-art {
+    display: none;
+  }
+  .settings-find {
+    grid-column: span 2;
+    padding: 0;
+    min-width: 0;
+  }
+  .settings-nav [role="tablist"] {
+    grid-column: span 2;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 2px 0;
+    gap: 2px;
+  }
+  .settings-version {
+    margin: 0;
+    border-top: 0;
+    padding: 0;
+  }
+  .settings-tab {
+    min-height: 37px;
+    justify-content: center;
+    padding: 5px 10px;
+  }
+  .settings-tab > span {
+    display: none;
+  }
+  .settings-header {
+    gap: 6px;
+    padding: 0 16px 5px;
+  }
+  .settings-actions {
+    gap: 10px;
+  }
+  .settings-heading {
+    font-size: calc(20px * var(--type-scale));
+  }
+  .settings-content {
+    padding: 8px 10px 20px;
+  }
+  .settings-content summary [data-row-control] {
+    gap: 8px;
+  }
+  .settings-panel :is(.settings-disclosure, .settings-jump, button[data-variant="outline"]) {
+    padding-inline: 9px;
+    font-size: calc(12.5px * var(--type-scale));
+  }
+  .settings-results {
+    margin-top: 3px;
+  }
+  .settings-results-help {
+    margin-bottom: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-panel,
+  .settings-panel *,
+  .settings-panel *::before,
+  .settings-panel *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (forced-colors: active) {
+  .settings-selection {
+    display: none;
+  }
+  .settings-tab:is([aria-selected="true"], [aria-current="page"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}
