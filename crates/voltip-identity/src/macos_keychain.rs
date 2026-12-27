@@ -56,6 +56,26 @@ fn unavailable(e: SecError) -> IdentityError {
 }
 
 impl Keychain for SecurityKeychain {
+    fn services(&self, account: &str) -> Result<Vec<String>, IdentityError> {
+        let _one = self.lock.lock();
+        let _quiet = SecKeychain::disable_user_interaction().map_err(unavailable)?;
+        let mut query = ItemSearchOptions::new();
+        query.class(ItemClass::generic_password()).keychains(std::slice::from_ref(&self.keychain)).account(account).limit(Limit::All);
+        let found = match query.load_attributes(true).search() {
+            Ok(found) => found,
+            Err(e) if e.code() == NOT_FOUND => return Ok(Vec::new()),
+            Err(e) => return Err(unavailable(e)),
+        };
+        found
+            .iter()
+            .map(|item| {
+                item.simplify_dict()
+                    .and_then(|mut attributes| attributes.remove("svce"))
+                    .ok_or_else(|| IdentityError::StoreUnavailable("keychain service name unavailable".into()))
+            })
+            .collect()
+    }
+
     fn items(&self, service: &str) -> Result<Vec<Stored>, IdentityError> {
         let _one = self.lock.lock();
         let found = match self.search(service).load_attributes(true).search() {

@@ -26,6 +26,21 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 
 在 Linux 的 Wayland 会话中，请为 `--toggle`、`--translate-toggle`、`--translate-selection`、`--ask-toggle`、`--edit-toggle`、`--cancel`、`--copy-last`、`--learn-selection` 和 `--home-toggle` 绑定系统快捷键，见[快捷键与录音方式](/zh/dictation/shortcuts#linux-与-wayland)。
 
+## 在 Mac 上安装签名更新包 <StatusTag status="building" />
+
+先打开已安装的 Voltip，结束录音和文件导入。下载与你的 Mac 匹配的更新包和同名的 `.sig` 文件，放在同一目录。Apple 芯片选 `_aarch64.app.tar.gz`，Intel 芯片选 `_x64.app.tar.gz`。保留原文件名。
+
+从已安装的应用运行以下命令，把路径换成实际下载的文件。
+
+```bash
+/Applications/Voltip.app/Contents/MacOS/voltip-desktop --install-update "$HOME/Downloads/Voltip_<版本>_aarch64.app.tar.gz"
+```
+
+- `--install-update` 只接受更高版本。
+- 测试同版本的另一个签名候选包时，把选项改为 `--install-candidate`。两个选项都拒绝降级。
+
+Voltip 使用应用内更新的签名校验和钥匙串交接流程。命令等到应用确认安装后输出 `installed`，随后 Voltip 重新启动。若命令未能确认结果，先检查应用状态。若当前版本的 `--help` 未列出这两个选项，请先通过应用内的「检查更新」升级。直接覆盖应用可能再次触发钥匙串授权。
+
 ## 不打开窗口
 
 这些选项输出结果后即退出。它们不会打开窗口、托盘图标、快捷键或麦克风，适合在脚本和服务器上使用。

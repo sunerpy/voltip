@@ -8,6 +8,8 @@ Every dictation, translation, exchange with the assistant, voice edit and text s
 
 The home page lists the newest entries under **Recent**: as many as fit in the window, up to 30, each with the icon and name of the app it was for. Click a row to read all of it, copy it, paste it into the window you used before, polish it again or open it in the history. While there are recordings not recognised, the newest three are listed above, to recognise again or clear from there, see [Recognise or polish again](#recognise-or-polish-again).
 
+Press <kbd>Ctrl</kbd> <kbd>H</kbd> in the main Voltip window to open History. On a Mac, use <kbd>Control</kbd> <kbd>H</kbd> too. macOS uses <kbd>⌘</kbd> <kbd>H</kbd> to hide the current app.
+
 ## What an entry shows
 
 - The text that was inserted and the text that was recognised, with a view of what changed between them. An entry marked **Translation** shows the recognised text and the translation with the language it is in; one marked **Translate selection** shows the selected text and its translation, without a recording length or a speech model; one marked **Assistant** shows the question and the answer, and says when selected text was replaced.

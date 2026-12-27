@@ -28,6 +28,10 @@ If a download fails, the script shows the address and the error it received. Che
 - **Linux**: the `.deb` is installed through apt where apt is available, which asks for your password; otherwise the AppImage goes to `~/.local/bin` with an entry in the applications menu.
 - **macOS**: the dmg for the Mac's processor is chosen automatically, also from a Rosetta terminal. The app goes to `/Applications`, or to `~/Applications` when that folder is not writable. Installed this way, it opens without the Gatekeeper prompt.
 
+### Running the install command again on a Mac <StatusTag status="building" />
+
+If the destination already contains Voltip, open it first. The script downloads a signed update and passes it to the running app. If that version lacks the update command, the script leaves it in place. Use **Check for updates** in Voltip first. For a test build with the same version number, see [Mac update commands](/reference/cli#installing-a-signed-update-on-a-mac).
+
 ### Options
 
 Options are environment variables for `sh`, written after the pipe:

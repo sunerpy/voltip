@@ -1307,6 +1307,7 @@ CLI（桌面 `apps/desktop/src-tauri/src/cli.rs`，`clap` 4.6.6；手机端无 C
 | `--translate-toggle` / `--ask-toggle` | 同 `--toggle`，转发为 `HotkeyEdge { pressed: true, source: cli, purpose: translate \| ask }`：开始一次翻译或 AI 助手（§39），或结束它并处理；与 `--home-toggle` 有相同的互斥关系，两者也互斥。纯 Wayland 上给它们绑定合成器快捷键 | 同 `--toggle` |
 | `--translate-selection` | 同 `--toggle`，转发为 `HotkeyEdge { pressed: true, source: cli, purpose: translate_selection }`：翻译选中的文字并显示译文，译文还显示着时再运行一次，替换原文（§39.11）；与 `--translate-toggle` 有相同的互斥关系，两者也互斥。纯 Wayland 上给它绑定合成器快捷键，尽量绑在松开时：按键还按着时，复制和粘贴的组合键会混进它的修饰键 | 同 `--toggle` |
 | `--start-hidden` | 启动但不显示主窗口（`tauri.conf.json` 的 `main` 声明 `visible: false`，setup 钩子在核心就绪后才 `show()`，无此参数时亦如此，避免闪窗）；无参数的第二次启动把主窗口带到前台 | — |
+| `--install-update <包>` / `--install-candidate <包>` | macOS 已安装的程序将更新包和同目录同名的 `.sig` 暂存到用户私有缓存。单实例通道只转发一次性请求编号。运行实例用内置公钥和 Tauri `restore_update` 校验包及版本，执行与应用内更新相同的备份、安装前钥匙串交接和安装，确认成功后重新启动。前者只接受更高版本，后者还接受同版本，均不降级。 | 0 并输出 `installed` 表示安装得到确认，1 表示未确认成功，2 表示用法错误 |
 | `--quit` | 让运行实例退出（与托盘的「退出 Voltip」相同），与其他参数互斥；应用照常构建，好让插件把参数转给运行实例，构建完仍在说明没有运行实例，直接退出，不起 GUI | 0（运行实例收不下参数时同 `--toggle`） |
 | `--list-devices` | `voltip_audio::list_input_devices()`，每行 `id<TAB>name[<TAB>(default)]` | 0 / 1（枚举失败） |
 | `--list-models` | `ModelStore::scan()`，每行 `id<TAB>state<TAB>name`（`installed` / `not_installed` / …） | 0 |
