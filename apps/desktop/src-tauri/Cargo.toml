@@ -53,7 +53,7 @@ serde_json.workspace = true
 # private NSWindow API (`app.macOSPrivateApi` in tauri.conf.json; tauri-build requires the two to
 # agree, and it reads only this table). No effect on the other platforms. The app is not meant for
 # the Mac App Store, which rejects private API use.
-tauri = { version = "=2.12.5", default-features = false, features = ["wry", "macos-private-api"] }
+tauri = { version = "=2.12.7", default-features = false, features = ["wry", "macos-private-api"] }
 tauri-plugin-opener = "=2.7.3"
 tauri-plugin-global-shortcut = "=2.4.1"
 # The save dialog of 导出字幕 / 导出文本 (src/export.rs, docs/dictation.md §22); called from Rust
@@ -126,11 +126,11 @@ sherpa-onnx-sys.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri = { workspace = true, features = ["tray-icon"] }
 # getrusage for the feedback log, as on Linux.
-libc = "=0.2.191"
+libc = "=0.2.192"
 # TCC checks / requests for the microphone and Accessibility (docs/dictation.md §15.1). Called
 # from Rust (`src/platform/macos.rs`); the plugin's own webview commands are not
 # registered, so no capability grants them.
-tauri-plugin-macos-permissions = "=2.3.0"
+tauri-plugin-macos-permissions = "=2.4.0"
 # The frontmost application for scenes (docs/dictation.md §18.2): `NSWorkspace.frontmostApplication`.
 # The exact versions tray-icon / muda already pull; only the two AppKit classes the probe touches.
 objc2 = "=0.6.5"
@@ -164,7 +164,7 @@ raw-window-handle = "=0.6.2"
 # the version tauri draws with.
 gtk = "=0.18.2"
 # `_exit` (src/exit.rs); the version the graph already has.
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri = { workspace = true, features = ["tray-icon"] }
@@ -187,7 +187,7 @@ windows-sys = { version = "=0.101.0", features = [
 ] }
 
 [dev-dependencies]
-tauri = { version = "=2.12.5", default-features = false, features = ["wry", "test"] }
+tauri = { version = "=2.12.7", default-features = false, features = ["wry", "test"] }
 # tests/bundle.rs: the merged per-target tauri.*.conf.json through Tauri's own config schema (the
 # version tauri-build already resolves, so nothing new is compiled).
 tauri-utils = { version = "=2.10.4", default-features = false }
