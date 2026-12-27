@@ -40,6 +40,7 @@ export function TextPart() {
     <SettingsPart id="text" title={t("settings.part.text")}>
       <SettingsRows>
         <StatusRow
+          icon="globe"
           label={t("engines.languageLabel")}
           help={t("engines.languageHelp")}
           anchor="language">
@@ -57,9 +58,10 @@ export function TextPart() {
             data-endonyms=""
           />
         </StatusRow>
-        <ChineseScript />
+        <ChineseScript withIcon />
       </SettingsRows>
       <SettingsAdvanced
+        label={t("engines.livePreview.title")}
         summary={
           <SettingsSummary
             items={changedSettings(["provider_preview", "local_preview"], state, i18n)}
@@ -95,7 +97,11 @@ export function InsertPart() {
     <SettingsPart id="insert" title={t("settings.part.insert")}>
       <OutputMode />
       <SettingsRows>
-        <StatusRow label={t("engines.injectLabel")} help={t("engines.injectHelp")} anchor="inject">
+        <StatusRow
+          icon="paste"
+          label={t("engines.injectLabel")}
+          help={t("engines.injectHelp")}
+          anchor="inject">
           <Segmented
             size="sm"
             label={t("engines.injectLabel")}
@@ -111,6 +117,7 @@ export function InsertPart() {
         </StatusRow>
       </SettingsRows>
       <SettingsAdvanced
+        label={t("settings.afterPaste")}
         summary={
           <SettingsSummary
             items={changedSettings(
@@ -127,6 +134,7 @@ export function InsertPart() {
           {/* docs/dictation.md §14.3: what the clipboard holds once the text is pasted, and what a
             take does when another window came to the front while it was processed. */}
           <StatusRow
+            icon="copy"
             label={t("settings.dictation.clipboardAfterLabel")}
             help={t("settings.dictation.clipboardAfterHelp")}
             anchor="clipboard_after">
@@ -144,6 +152,7 @@ export function InsertPart() {
             />
           </StatusRow>
           <StatusRow
+            icon="monitor"
             label={t("settings.dictation.switchedLabel")}
             help={t("settings.dictation.switchedHelp")}
             anchor="switched_window">
@@ -162,6 +171,7 @@ export function InsertPart() {
           </StatusRow>
           {/* docs/dictation.md §28: the check of the field after a paste, and the result cards. */}
           <StatusRow
+            icon="check"
             label={t("insertCheck.settings.check")}
             help={t("insertCheck.settings.checkHelp")}
             anchor="insert_check">
@@ -176,6 +186,7 @@ export function InsertPart() {
           {/* docs/dictation.md §35.10: an experiment, off by default; while the check or the history
             it needs is off it says why, and cannot be switched on. */}
           <StatusRow
+            icon="edit"
             anchor="follow_edits"
             data-testid="follow-edits-row"
             label={
@@ -206,6 +217,7 @@ export function InsertPart() {
             />
           </StatusRow>
           <StatusRow
+            icon="pin"
             label={t("insertCheck.settings.stay")}
             help={t("insertCheck.settings.stayHelp")}
             anchor="result_cards_stay">
@@ -218,6 +230,7 @@ export function InsertPart() {
             />
           </StatusRow>
           <StatusRow
+            icon="clock"
             label={t("settings.dictation.doneDwellLabel")}
             help={t("settings.dictation.doneDwellHelp")}
             anchor="done_dwell">

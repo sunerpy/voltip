@@ -10,8 +10,6 @@ import {
   clampGlassTransparency,
   isAccentId,
   resolveTheme,
-  systemPrefersDark,
-  systemPrefersReducedMotion,
   useUiState,
 } from "@voltip/ui";
 import {
@@ -23,6 +21,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useMediaQuery } from "./media-query";
 
 /** The knobs that stay in this webview (the pill's placement is a core setting the shell reads). */
 export interface LocalAppearance {
@@ -91,8 +90,8 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const { settings } = useUiState();
   const [local, setLocalState] = useState<LocalAppearance>(() => readLocalAppearance());
   const [previewTheme, setPreviewTheme] = useState<Appearance["theme"] | undefined>(undefined);
-  const systemDark = systemPrefersDark();
-  const systemReducedMotion = systemPrefersReducedMotion();
+  const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const systemReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const resolvedTheme = previewTheme ?? resolveTheme(settings, systemDark);
 
   useEffect(() => {

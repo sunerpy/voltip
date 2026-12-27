@@ -17,7 +17,7 @@ Under **Settings → Speaking → Inserting text**, **Insert method** has two ch
 
 To paste, Voltip borrows the clipboard for a moment. Whatever you had copied before, whether text, an image, files or formatted content, is put back once the paste is done; with **Type as you speak**, which pastes sentence by sentence, it is put back once, at the end. If you copy something else in the meantime, Voltip keeps what you copied.
 
-Under **Settings → Speaking → Inserting text → More options**, **Clipboard after inserting** decides what the clipboard holds after a paste:
+Under **Settings → Speaking → Inserting text → Clipboard, insert check and notices**, **Clipboard after inserting** decides what the clipboard holds after a paste:
 
 - **Restore original** (default): what you had copied comes back.
 - **Keep result**: the recognised text stays on the clipboard, so you can paste it again.
@@ -30,7 +30,7 @@ A few kinds of content cannot be put back in full: on Windows, formats such as m
 
 Voltip inserts the text into the window you started in. If you switch to another window while it recognises or polishes, Voltip does not paste by default: it only copies the text, so that it does not land in the wrong place. The overlay shows **Window changed · text copied** as a [result card](#result-cards): click into the field you want and press **Paste**, or paste with <kbd>Ctrl</kbd> <kbd>V</kbd> (<kbd>⌘</kbd> <kbd>V</kbd> on a Mac). With **Type as you speak**, the sentences already typed stay where they are, and the next ones are no longer typed: while you speak, the overlay says **Window changed · the rest will be copied**, and when it ends, the rest is copied in one piece. The card then says **Window changed · remaining N chars copied**, and **Paste** and **Copy** use only the text that was not typed. If the window changed before the first sentence, the whole text is copied, as in the other modes.
 
-To paste into the window that is in front instead, set **If the window changes while processing**, under **Settings → Speaking → Inserting text → More options**, to **Paste into current window**. Changes the assistant or voice edit makes to selected text do not follow this setting: after a switch, the rewrite is always copied only. Where Voltip cannot tell which window is in front when you start (on a pure Wayland session on Linux, for example), it pastes as usual. With **Copy to clipboard only**, the text is only copied anyway: switching windows changes nothing, and the overlay does not show this notice.
+To paste into the window that is in front instead, set **If the window changes while processing**, under **Settings → Speaking → Inserting text → Clipboard, insert check and notices**, to **Paste into current window**. Changes the assistant or voice edit makes to selected text do not follow this setting: after a switch, the rewrite is always copied only. Where Voltip cannot tell which window is in front when you start (on a pure Wayland session on Linux, for example), it pastes as usual. With **Copy to clipboard only**, the text is only copied anyway: switching windows changes nothing, and the overlay does not show this notice.
 
 ## Output modes
 
@@ -76,7 +76,7 @@ When Voltip cannot tell, it treats the text as inserted and shows nothing more. 
 - **Mac**: through the Accessibility permission that pasting already needs.
 - **Linux**: through the desktop's accessibility service (AT-SPI), only while accessibility is turned on in your session; Voltip does not turn it on. Apps built on Chromium can usually not be read.
 
-To turn the check off, switch off **Check that the text was written** under **Settings → Speaking → Inserting text → More options**. What Voltip reads stays in memory for the moment of the paste; it is not saved or uploaded.
+To turn the check off, switch off **Check that the text was written** under **Settings → Speaking → Inserting text → Clipboard, insert check and notices**. What Voltip reads stays in memory for the moment of the paste; it is not saved or uploaded.
 
 Below it, **Track your edits in the input field** is an experiment and off by default: with it on, Voltip keeps reading the field after the text arrived, and the spellings you correct there go to the dictionary's suggestions; see [Track your edits in the input field](/recognition/dictionary#track-your-edits-in-the-input-field). It needs both **Check that the text was written** and the history to be on.
 
@@ -103,7 +103,7 @@ When the text was not inserted, the window changed while it processed, remote in
 - **Recognise again** recognises the kept recording again with the current speech model, and copies the result. **Open history** opens the History page.
 - **×** closes the card. Starting a new dictation replaces it.
 
-A card stays until you close it or start the next dictation, and so does an answer from the assistant; only the card about a missing AI service goes away after 6 seconds. To let cards disappear after their usual time instead (6 seconds, or 2.5 seconds for a failure without text), switch off **Keep result cards on screen** under **Settings → Speaking → Inserting text → More options**; the buttons stay the same, and answers still stay. Other results disappear after 2.5 seconds: text left on the clipboard because pasting was not possible for another reason, no speech, and a cancelled dictation. For text that was pasted, or copied on purpose (with **Copy to clipboard only**, or by **Recognise again**), **Notice after inserting** under **Settings → Speaking → Inserting text → More options** sets how long the notice stays: 1.5 seconds by default, from 0.3 to 10 seconds. Type the time, or change it by 0.1 second with − and +.
+A card stays until you close it or start the next dictation, and so does an answer from the assistant; only the card about a missing AI service goes away after 6 seconds. To let cards disappear after their usual time instead (6 seconds, or 2.5 seconds for a failure without text), switch off **Keep result cards on screen** under **Settings → Speaking → Inserting text → Clipboard, insert check and notices**; the buttons stay the same, and answers still stay. Other results disappear after 2.5 seconds: text left on the clipboard because pasting was not possible for another reason, no speech, and a cancelled dictation. For text that was pasted, or copied on purpose (with **Copy to clipboard only**, or by **Recognise again**), **Notice after inserting** under **Settings → Speaking → Inserting text → Clipboard, insert check and notices** sets how long the notice stays: 1.5 seconds by default, from 0.3 to 10 seconds. Type the time, or change it by 0.1 second with − and +.
 
 ## Copy or paste a result again
 
@@ -114,4 +114,4 @@ Every row on the **History** page has two buttons. On the home page, click a row
 
 For a voice edit, both buttons use the rewritten text; for the assistant, the answer or the rewritten text.
 
-**Copy last result** puts the latest result on the clipboard without opening Voltip, and the overlay says **Copied the last result**. It is in the tray menu on Windows and macOS (greyed until there is a result), on a shortcut you can set under **Settings → Speaking → Keys → More options** (none by default), and on the command `voltip-desktop --copy-last`. Voltip keeps the latest result in memory until it quits, also when the history is turned off.
+**Copy last result** puts the latest result on the clipboard without opening Voltip, and the overlay says **Copied the last result**. It is in the tray menu on Windows and macOS (greyed until there is a result), on a shortcut you can set under **Settings → Speaking → Keys → More shortcuts and timing** (none by default), and on the command `voltip-desktop --copy-last`. Voltip keeps the latest result in memory until it quits, also when the history is turned off.

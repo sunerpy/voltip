@@ -30,7 +30,7 @@ For texts or selections over 2,000 characters, Voltip allows more time based on 
 
 ## Presets
 
-A preset tells AI polish what to do with the recognised text. Choose the one in use under **AI polish** in the **In use** card on the home page, from the menu next to the **AI Polish** switch, from **AI Polish** in the tray menu, or under **Polish presets** in **Settings → AI and models**. While AI polish runs, the overlay shows the name of the preset, and each history entry records it.
+A preset tells AI polish what to do with the recognised text. Choose the one in use under **AI polish** in the **In use** card on the home page, from the menu next to the **AI Polish** switch, from **AI Polish** in the tray menu, or in **Settings → AI and models**. Click **Change** beside **Polish presets** to see all the choices. While AI polish runs, the overlay shows the name of the preset, and each history entry records it.
 
 | Preset | What it does |
 | --- | --- |
@@ -40,7 +40,7 @@ A preset tells AI polish what to do with the recognised text. Choose the one in 
 | **Formal** | Rewrites spoken phrasing into complete, formal written language, keeping every listed item, condition and exception |
 
 <ScreenFigure src="/screens/ai-en-light.webp" width="1440" height="900"
-  alt="Settings → AI and models: AI polish is on, the output language is Same as spoken, and below them are the built-in presets with Proofread in use."
+  alt="Settings → AI and models: Polish dictated text is on. Output language is Same as spoken. Proofread is the current preset, with a Change button beside it."
   caption="The presets under Settings › AI and models." />
 
 **Casual chat** (short, conversational sentences without a closing full stop) is not in the list; the built-in [Chat scene](/recognition/scenes#built-in-scenes) uses it. For a translation, use the [Translate](/dictation/shortcuts#three-ways-to-speak) key or the [output language](#output-language).

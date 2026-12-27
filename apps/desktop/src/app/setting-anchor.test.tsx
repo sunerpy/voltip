@@ -3,7 +3,7 @@
 import { MockBackend } from "@voltip/shared/mock";
 import { BackendProvider } from "@voltip/ui";
 import { act, render, screen } from "@testing-library/react";
-import { SHOWN_MS, useSettingAnchor } from "./setting-anchor";
+import { SHOWN_MS, showSetting, useSettingAnchor } from "./setting-anchor";
 
 function Page({ anchor, onShown, rows }: { anchor?: string; onShown: () => void; rows: string[] }) {
   useSettingAnchor(anchor, onShown);
@@ -127,3 +127,41 @@ describe("useSettingAnchor", () => {
     expect(document.querySelector("[data-setting-shown]")).toBeNull();
   });
 });
+
+// 760 × 480 settings window, 2026-12-27: centring the 1572 px list put its focused
+// button at y=-270, above the panel's top edge at y=56. Short rows still centre.
+it.each([
+  [1572, "start"],
+  [64, "center"],
+] as const)(
+  "regression: positions a %i px setting with its first control in view",
+  (height, block) => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <div role="tabpanel">
+          <details data-testid="scenes">
+            <summary>场景</summary>
+            <button type="button">修改</button>
+          </details>
+        </div>,
+      );
+      const panel = screen.getByRole("tabpanel");
+      const row = screen.getByTestId("scenes");
+      const control = screen.getByText("修改");
+      Object.defineProperty(panel, "clientHeight", { value: 424 });
+      Object.defineProperty(row, "offsetHeight", {
+        get: () => (row.hasAttribute("open") ? height : 64),
+      });
+      const show = vi.fn();
+      row.scrollIntoView = show;
+      showSetting(row);
+      expect(row).toHaveAttribute("open");
+      expect(show).toHaveBeenCalledWith({ block });
+      expect(control).toHaveFocus();
+      vi.runOnlyPendingTimers();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

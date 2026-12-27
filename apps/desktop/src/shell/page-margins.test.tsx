@@ -31,6 +31,20 @@ describe("a page beside its scroll bar", () => {
     expect(content).toHaveClass("[scrollbar-gutter:stable]", ...PAGE_MARGINS.split(" "));
   });
 
+  // Chromium with hidden scrollbars measured a zero-width scroll bar, but
+  // scrollbar-gutter: stable still reserved 10 px in the settings form.
+  it("regression: measures the room the page reserves even when the scroll bar is invisible", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("[scrollbar-gutter:stable]") ? 90 : 100;
+    });
+    const { unmount } = renderHook(() => useScrollGutter());
+    expect(document.documentElement.style.getPropertyValue(GUTTER_VAR)).toBe("10px");
+    unmount();
+  });
+
   it("measures the scroll bar, and again when the window changes", () => {
     let bar = 9;
     const own = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(100);

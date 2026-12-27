@@ -133,7 +133,11 @@ export function ServicePane() {
       data-testid="service-pane">
       <SettingsSection title={t("settings.service.serviceTitle")} anchor="service">
         <SettingsRows>
-          <StatusRow label={t("settings.service.enable")} help={t("settings.service.enableHelp")}>
+          <StatusRow
+            icon="mic"
+            iconKind="talk"
+            label={t("settings.service.enable")}
+            help={t("settings.service.enableHelp")}>
             <Toggle
               checked={serve.enabled}
               ariaLabel={t("settings.service.enable")}
@@ -142,7 +146,7 @@ export function ServicePane() {
               }}
             />
           </StatusRow>
-          <StatusRow label={t("settings.service.status")}>
+          <StatusRow icon="info" label={t("settings.service.status")}>
             <LampText tone={tone} size="sm">
               <span
                 data-testid="service-status"
@@ -158,6 +162,7 @@ export function ServicePane() {
           )}
           {status.address !== undefined && status.phase === "running" && (
             <StatusRow
+              icon="link"
               label={t("settings.service.address")}
               help={t("settings.service.addressHelp")}>
               <span className="mono text-aux text-fg" data-testid="service-address">
@@ -166,6 +171,7 @@ export function ServicePane() {
             </StatusRow>
           )}
           <StatusRow
+            icon="sliders"
             label={t("settings.service.port")}
             help={t("settings.service.portHelp", { min: MIN_SERVE_PORT })}>
             <div className="flex items-start gap-2">
@@ -208,7 +214,10 @@ export function ServicePane() {
           {t("settings.service.processingLede")}
         </p>
         <SettingsRows>
-          <StatusRow label={t("settings.service.preset")} help={t("settings.service.presetHelp")}>
+          <StatusRow
+            icon="wand"
+            label={t("settings.service.preset")}
+            help={t("settings.service.presetHelp")}>
             <Select
               aria-label={t("settings.service.preset")}
               size="sm"
@@ -220,7 +229,10 @@ export function ServicePane() {
               }}
             />
           </StatusRow>
-          <StatusRow label={t("settings.service.scene")} help={t("settings.service.sceneHelp")}>
+          <StatusRow
+            icon="grid"
+            label={t("settings.service.scene")}
+            help={t("settings.service.sceneHelp")}>
             <Select
               aria-label={t("settings.service.scene")}
               size="sm"
@@ -238,6 +250,7 @@ export function ServicePane() {
       <SettingsSection title={t("settings.service.tokenTitle")}>
         <SettingsRows>
           <StatusRow
+            icon="key"
             label={t("settings.service.token")}
             help={t("settings.service.tokenHelp")}
             anchor="service_token">

@@ -162,6 +162,7 @@ export function General() {
       <SettingsPart id="interface" title={t("settings.part.interface")}>
         <SettingsRows>
           <StatusRow
+            icon="globe"
             label={t("settings.general.language")}
             help={t("settings.general.languageHelp")}
             anchor="locale">
@@ -185,6 +186,7 @@ export function General() {
       <SettingsPart id="start" title={t("settings.part.start")}>
         <SettingsRows>
           <StatusRow
+            icon="play"
             label={t("settings.general.guide")}
             help={t("settings.general.guideHelp")}
             anchor="guide">

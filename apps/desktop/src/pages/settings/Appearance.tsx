@@ -11,11 +11,10 @@ import {
   SettingsAdvanced,
   SettingsPart,
   SettingsRows,
-  SettingsSection,
-  SettingsSummary,
   Slider,
   StatusRow,
   ThemePicker,
+  ThemeSwatch,
   Toggle,
   isGlassTheme,
   useBackend,
@@ -27,6 +26,7 @@ import {
   type LocalAppearance,
   useAppearance,
 } from "../../app/appearance";
+import { SettingDetails } from "./SettingDetails";
 import { useShell } from "../../app/shell-context";
 
 /** What the core keeps of the look. */
@@ -65,101 +65,93 @@ export function ThemeRows() {
   };
   return (
     <>
-      <SettingsSection
-        title={t("settings.appearance.themeGroup")}
-        description={t("settings.appearance.themeLede")}
-        anchor="theme"
-        aside={
-          following ? (
-            <span className="text-caption text-fg-subtle">
-              {t("settings.appearance.followingSystem", {
-                theme: themeName(appearance.resolvedTheme, locale),
-              })}
-            </span>
-          ) : undefined
-        }>
-        <SettingsRows>
-          <StatusRow
-            anchor="follow_system"
-            label={t("settings.appearance.followSystem")}
-            help={t("settings.appearance.followSystemHelp", {
-              light: themeName(pair.light, locale),
-              dark: themeName(pair.dark, locale),
-              scheme: t(`settings.appearance.scheme.${scheme}`),
-            })}
-            note={following ? `prefers-color-scheme: ${scheme}` : undefined}>
-            <Toggle
-              checked={following}
-              ariaLabel={t("settings.appearance.followSystem")}
-              onChange={(next) => {
-                setTheme(settings.theme, next);
-              }}
-              label={following ? t("settings.appearance.followingNow") : undefined}
-            />
-          </StatusRow>
-        </SettingsRows>
-        <ThemePicker
-          theme={appearance.resolvedTheme}
-          following={following}
-          pair={settings.system_theme_pair}
-          onPair={(next) => {
-            void backend.invoke("settings_set_system_theme_pair", { pair: next });
-          }}
-          onTheme={(theme) => {
-            const previous = settings.theme;
-            setTheme(theme, false);
-            shell.toast({
-              message: t("settings.appearance.themeSwitched", {
-                theme: themeName(theme, locale),
-              }),
-              duration: 5000,
-              action: {
-                label: t("settings.appearance.undo"),
-                onClick: () => {
-                  setTheme(previous, following);
-                },
-              },
-            });
-          }}
-        />
-        <SettingsRows>
-          <StatusRow
-            anchor="glass_transparency"
-            label={t("settings.appearance.glass")}
-            help={t("settings.appearance.glassHelp")}>
-            <Slider
-              label={t("settings.appearance.glass")}
-              value={appearance.local.glassTransparency}
-              step={5}
-              readout={`${appearance.local.glassTransparency}%`}
-              low={t("settings.appearance.glassSolid")}
-              high={t("settings.appearance.glassClear")}
-              disabled={!glass}
-              onChange={(glassTransparency) => {
-                appearance.setLocal({ glassTransparency });
-              }}
-            />
-          </StatusRow>
-        </SettingsRows>
-      </SettingsSection>
-      <SettingsAdvanced
-        summary={
-          <SettingsSummary
-            items={
-              appearance.local.accent === DEFAULT_LOCAL_APPEARANCE.accent
-                ? []
-                : [
-                    {
-                      label: t("settings.appearance.accent"),
-                      value: t(`settings.appearance.accentName.${appearance.local.accent}`),
-                    },
-                  ]
-            }
+      <SettingsRows>
+        <StatusRow
+          icon="sun"
+          anchor="follow_system"
+          label={t("settings.appearance.followSystem")}
+          help={t("settings.appearance.followSystemHelp", {
+            light: themeName(pair.light, locale),
+            dark: themeName(pair.dark, locale),
+            scheme: t(`settings.appearance.scheme.${scheme}`),
+          })}
+          note={following ? `prefers-color-scheme: ${scheme}` : undefined}>
+          <Toggle
+            checked={following}
+            ariaLabel={t("settings.appearance.followSystem")}
+            onChange={(next) => {
+              setTheme(settings.theme, next);
+            }}
+            label={following ? t("settings.appearance.followingNow") : undefined}
           />
-        }
+        </StatusRow>
+        <SettingDetails
+          icon="palette"
+          title={t("settings.appearance.themeGroup")}
+          anchor="theme"
+          help={t("settings.themeHelp")}
+          value={
+            <span className="flex min-w-0 items-center gap-2">
+              <ThemeSwatch theme={appearance.resolvedTheme} />
+              {following
+                ? t("settings.appearance.followingSystem", {
+                    theme: themeName(appearance.resolvedTheme, locale),
+                  })
+                : themeName(appearance.resolvedTheme, locale)}
+            </span>
+          }>
+          <p className="mb-3 text-aux text-fg-muted">{t("settings.appearance.themeLede")}</p>
+          <ThemePicker
+            theme={appearance.resolvedTheme}
+            following={following}
+            pair={settings.system_theme_pair}
+            onPair={(next) => {
+              void backend.invoke("settings_set_system_theme_pair", { pair: next });
+            }}
+            onTheme={(theme) => {
+              const previous = settings.theme;
+              setTheme(theme, false);
+              shell.toast({
+                message: t("settings.appearance.themeSwitched", {
+                  theme: themeName(theme, locale),
+                }),
+                duration: 5000,
+                action: {
+                  label: t("settings.appearance.undo"),
+                  onClick: () => {
+                    setTheme(previous, following);
+                  },
+                },
+              });
+            }}
+          />
+        </SettingDetails>
+        <StatusRow
+          icon="eye"
+          anchor="glass_transparency"
+          label={t("settings.appearance.glass")}
+          help={t("settings.appearance.glassHelp")}>
+          <Slider
+            label={t("settings.appearance.glass")}
+            value={appearance.local.glassTransparency}
+            step={5}
+            readout={`${appearance.local.glassTransparency}%`}
+            low={t("settings.appearance.glassSolid")}
+            high={t("settings.appearance.glassClear")}
+            disabled={!glass}
+            onChange={(glassTransparency) => {
+              appearance.setLocal({ glassTransparency });
+            }}
+          />
+        </StatusRow>
+      </SettingsRows>
+      <SettingsAdvanced
+        label={t("settings.appearance.accent")}
+        summary={t(`settings.appearance.accentName.${appearance.local.accent}`)}
         data-testid="interface-advanced">
         <SettingsRows>
           <StatusRow
+            icon="palette"
             label={t("settings.appearance.accent")}
             help={t("settings.appearance.accentHelp")}
             anchor="accent"
@@ -221,6 +213,7 @@ export function DisplayPart() {
     <SettingsPart id="display" title={t("settings.part.display")}>
       <SettingsRows>
         <StatusRow
+          icon="text"
           anchor="font_size"
           label={t("settings.appearance.fontSize")}
           help={t("settings.appearance.fontSizeHelp")}>
@@ -249,6 +242,7 @@ export function DisplayPart() {
           </div>
         </StatusRow>
         <StatusRow
+          icon="grid"
           anchor="density"
           label={t("settings.appearance.density")}
           help={t("settings.appearance.densityHelp")}>
@@ -265,6 +259,7 @@ export function DisplayPart() {
           />
         </StatusRow>
         <StatusRow
+          icon="sliders"
           anchor="title_bar_switches"
           label={t("settings.appearance.titleBarSwitches")}
           help={t("settings.appearance.titleBarSwitchesHelp")}>
@@ -278,18 +273,16 @@ export function DisplayPart() {
         </StatusRow>
       </SettingsRows>
       <SettingsAdvanced
+        label={t("settings.appearance.reduceMotion")}
         summary={
-          <SettingsSummary
-            items={
-              appearance.local.reduceMotion
-                ? [{ label: t("settings.appearance.reduceMotion"), value: t("common.on") }]
-                : []
-            }
-          />
+          appearance.systemReducedMotion
+            ? t("settings.appearance.systemOn")
+            : t(appearance.local.reduceMotion ? "common.on" : "common.off")
         }
         data-testid="display-advanced">
         <SettingsRows>
           <StatusRow
+            icon="wave"
             anchor="reduce_motion"
             label={t("settings.appearance.reduceMotion")}
             help={t("settings.appearance.reduceMotionHelp")}
@@ -334,6 +327,7 @@ export function RestoreAppearance() {
   return (
     <SettingsRows>
       <StatusRow
+        icon="refresh"
         anchor="restore_appearance"
         label={t("settings.appearance.restoreTitle")}
         help={t("settings.appearance.restoreHelp")}

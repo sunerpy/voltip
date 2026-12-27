@@ -9,13 +9,14 @@ export const GUTTER_VAR = "--scroll-gutter";
 export const PAGE_SCROLL = "overflow-auto [scrollbar-gutter:stable]";
 
 /** A page's margins in such an area: the room kept for the scroll bar is part of the right one, so
- *  that the page ends where the header above it does. */
-export const PAGE_MARGINS = "p-6 pr-[calc(1.5rem_-_var(--scroll-gutter,0px))]";
+ *  that the page ends where the header above it does. Settings supply their responsive `--page-end`. */
+export const PAGE_MARGINS = "p-6 pr-[calc(var(--page-end,1.5rem)_-_var(--scroll-gutter,0px))]";
 
 function measure(): void {
   const probe = document.createElement("div");
   probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:100px";
-  probe.className = "overflow-y-scroll";
+  // Hidden scrollbars can still reserve space in a stable gutter.
+  probe.className = "overflow-y-scroll [scrollbar-gutter:stable]";
   document.body.append(probe);
   const width = Math.max(0, probe.offsetWidth - probe.clientWidth);
   probe.remove();

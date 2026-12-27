@@ -71,6 +71,7 @@ export function RecordingsPart() {
       }>
       <SettingsRows>
         <StatusRow
+          icon="mic"
           label={t("settings.brief.privacy.recordings.keep")}
           help={
             historyOn
@@ -88,6 +89,7 @@ export function RecordingsPart() {
           />
         </StatusRow>
         <StatusRow
+          icon="folder"
           label={t("settings.brief.privacy.recordings.limit")}
           help={t("settings.brief.privacy.recordings.limitHelp")}
           anchor="recordings_limit">
@@ -107,10 +109,12 @@ export function RecordingsPart() {
         </StatusRow>
       </SettingsRows>
       <SettingsAdvanced
+        label={t("settings.storeRecordings")}
         summary={<SettingsSummary items={changedSettings(["recordings_size"], state, i18n)} />}
         data-testid="recordings-advanced">
         <SettingsRows>
           <StatusRow
+            icon="gauge"
             label={t("settings.brief.privacy.recordings.size")}
             help={t("settings.brief.privacy.recordings.sizeHelp")}
             anchor="recordings_size">
@@ -129,6 +133,7 @@ export function RecordingsPart() {
             />
           </StatusRow>
           <StatusRow
+            icon="trash"
             label={t("settings.brief.privacy.recordings.clear")}
             help={t("settings.brief.privacy.recordings.clearHelp")}
             anchor="recordings_clear">

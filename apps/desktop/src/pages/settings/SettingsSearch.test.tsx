@@ -20,6 +20,35 @@ async function openSettings(path = "/settings/general", backend = new MockBacken
 }
 
 describe("Settings · 搜索", () => {
+  // In the settings preview a search for 翻译 returned five identical keyboard
+  // icons. Use the same cue as the destination row for each kind of translation.
+  it("regression: distinguishes spoken text, selected text and the target language in search", async () => {
+    await openSettings("/settings/speak");
+    const cases = [
+      ["translate", "translate_combo", "translate_hotkey"],
+      ["translate-selection", "translate_selection_combo", "translate_selection_hotkey"],
+    ] as const;
+    const icon = (element: Element | null) =>
+      element?.querySelector("svg")?.getAttribute("data-icon");
+    const destinations = cases.map(([id]) =>
+      icon(screen.getByTestId("mode-" + id).querySelector("summary")),
+    );
+    expect(destinations).toEqual(["mic", "text"]);
+    fireEvent.change(field(), { target: { value: "翻译" } });
+    const hit = (id: string) =>
+      document.querySelector('[role="option"][data-setting-id="' + id + '"]');
+    for (const [index, [, combo, key]] of cases.entries()) {
+      expect(icon(hit(combo))).toBe(destinations[index]);
+      expect(icon(hit(key))).toBe(destinations[index]);
+    }
+    expect(icon(hit("translate_targets"))).toBe("globe");
+    fireEvent.change(field(), { target: { value: "AI 助手" } });
+    expect(icon(hit("ask_combo"))).toBe("ask");
+    expect(icon(hit("ask_hotkey"))).toBe("ask");
+    fireEvent.change(field(), { target: { value: "语音编辑" } });
+    expect(icon(hit("edit_hotkey"))).toBe("edit");
+  });
+
   it("shows each hit's name, place and value now as it is typed, and takes the group's place", async () => {
     const user = userEvent.setup();
     const backend = await openSettings();

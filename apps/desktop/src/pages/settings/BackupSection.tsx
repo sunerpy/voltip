@@ -120,6 +120,7 @@ export function BackupPart({ children }: { children?: ReactNode }) {
         description={t("settings.brief.privacy.backup.note")}>
         <SettingsRows>
           <StatusRow
+            icon="download"
             label={t("settings.brief.privacy.backup.export")}
             help={t("settings.brief.privacy.backup.exportHelp")}
             anchor="backup_export">
@@ -135,6 +136,7 @@ export function BackupPart({ children }: { children?: ReactNode }) {
             </Button>
           </StatusRow>
           <StatusRow
+            icon="upload"
             label={t("settings.brief.privacy.backup.import")}
             help={t("settings.brief.privacy.backup.importHelp")}
             anchor="backup_import">
@@ -151,6 +153,7 @@ export function BackupPart({ children }: { children?: ReactNode }) {
           </StatusRow>
         </SettingsRows>
         <SettingsAdvanced
+          label={t("settings.backupAndKeys")}
           summary={<SettingsSummary items={changedSettings(["auto_backup"], state, i18n)} />}
           alert={state.auto_backup.available && state.auto_backup.failure !== null}
           data-testid="backup-advanced">
@@ -219,6 +222,7 @@ function AutoBackupSection() {
       data-testid="privacy-auto-backup">
       <SettingsRows>
         <StatusRow
+          icon="calendar"
           label={t("settings.brief.privacy.backup.auto.weekly")}
           help={t("settings.brief.privacy.backup.auto.weeklyHelp")}
           anchor="auto_backup">
@@ -231,6 +235,7 @@ function AutoBackupSection() {
           />
         </StatusRow>
         <StatusRow
+          icon="folder"
           anchor="auto_backup_folder"
           label={
             <span className="flex items-center gap-2">
@@ -292,7 +297,7 @@ function AutoBackupSection() {
             )}
           </div>
         </StatusRow>
-        <StatusRow label={t("settings.brief.privacy.backup.auto.last")}>
+        <StatusRow icon="clock" label={t("settings.brief.privacy.backup.auto.last")}>
           <span className="text-body text-fg-muted" data-testid="auto-backup-last">
             {auto.last === null
               ? t("settings.brief.privacy.backup.auto.none")

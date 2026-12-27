@@ -37,6 +37,8 @@ export function ServicesPart() {
       data-testid="part-services">
       <SettingsRows>
         <SettingsLinkRow
+          icon="cpu"
+          iconKind="polish"
           label={t("settings.part.serviceModels")}
           help={t("settings.models.servicesHelp")}
           anchor="refine_service"
