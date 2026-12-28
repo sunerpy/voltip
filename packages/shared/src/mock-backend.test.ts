@@ -1920,6 +1920,7 @@ describe("MockBackend history, engines and secrets", () => {
       "hunyuan",
       "mimo",
       "openrouter",
+      "trustedrouter",
       "ollama",
       "custom",
     ]);

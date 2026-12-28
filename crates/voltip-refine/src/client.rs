@@ -7,7 +7,7 @@ use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize};
 
 use crate::ask::{AskRoute, ask_system_prompt, ask_user_message, parse_ask_answer};
-use crate::chat::{ChatPolicy, ChatThinking, Route, policy};
+use crate::chat::{ChatPolicy, ChatThinking, Route, is_trustedrouter, policy};
 use crate::config::{PURPOSE_HEADER, QUOTA_HEADER, RefineApi, RefineConfig, normalize_base_url, report_reset_ms};
 use crate::error::{CLOSED_CODE, RefineError, error_fields, is_quota_exhausted, summary};
 use crate::presets::{BUILTIN_OUTPUT_CAP, output_token_budget};
@@ -174,7 +174,7 @@ pub fn chat_thinking_options(base_url: &str, model: &str, dashscope: bool) -> Ve
     let ChatPolicy { route, choices, .. } = policy(base_url, model, dashscope);
     if choices == [ChatThinking::ProviderDefault] && !dashscope {
         let name = model.trim().rsplit('/').next().unwrap_or_default().to_ascii_lowercase();
-        match reasoner(&name) {
+        match family(route, choices, &name) {
             Reasoner::No => return Vec::new(),
             Reasoner::Always if route != Route::OpenRouter => return Vec::new(),
             _ => {}
@@ -191,7 +191,7 @@ fn chat_controls(config: &RefineConfig) -> ChatControls {
     let choice = if options.contains(&config.chat_thinking) { config.chat_thinking } else { Auto };
     let name = config.model.trim().rsplit('/').next().unwrap_or_default().to_ascii_lowercase();
     let mut controls = ChatControls { temperature: !name.starts_with("kimi-"), ..ChatControls::default() };
-    let family = if route == Route::DeepSeek { Reasoner::Toggle } else { reasoner(&name) };
+    let family = family(route, options, &name);
     if choice == ProviderDefault {
         if family != Reasoner::No || options.len() > 1 {
             controls.room = Some(4096);
@@ -236,6 +236,18 @@ fn chat_controls(config: &RefineConfig) -> ChatControls {
         controls.reasoning_effort = effort;
     }
     controls
+}
+
+/// How `name` reasons on `route`, where the manual `choices` are known. TrustedRouter takes
+/// `reasoning_effort` alone: `none` for the models it lists it for, and no field for the ones
+/// their vendor switches with `thinking`.
+fn family(route: Route, choices: &[ChatThinking], name: &str) -> Reasoner {
+    match (route, reasoner(name)) {
+        (Route::DeepSeek, _) => Reasoner::Toggle,
+        (Route::TrustedRouter, _) if choices.contains(&ChatThinking::Off) => Reasoner::Off,
+        (Route::TrustedRouter, Reasoner::Toggle) => Reasoner::Always,
+        (_, reasoner) => reasoner,
+    }
 }
 
 /// The family of `name` (a model id without its vendor prefix, lowercase).
@@ -773,6 +785,9 @@ impl RefineClient {
                 }
                 request = request.header(PURPOSE_HEADER, purpose.as_str());
             }
+            if is_trustedrouter(&self.config.base_url) {
+                request = request.header("X-Title", "Voltip");
+            }
             match &self.config.api_key {
                 Some(key) => request.bearer_auth(key),
                 None => request,
@@ -984,8 +999,9 @@ fn sort_refusal(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> 
 
 /// The models an OpenAI-compatible service lists (`GET {base}/models`, each `data[].id`): the
 /// engines pane's 测试连接 (docs/dictation.md §3.3). Same status mapping as a completion; any 2xx
-/// JSON with a `data` array counts, so vLLM, Ollama and the vendors all answer. The request
-/// follows `network`'s proxy plan (docs/dictation.md §24).
+/// JSON with a `data` array counts, so vLLM, Ollama and the vendors all answer. TrustedRouter's list
+/// is public and also has image and audio models: it is asked for the text ones, without the key.
+/// The request follows `network`'s proxy plan (docs/dictation.md §24).
 pub async fn list_models(
     base_url: &str,
     api_key: Option<&str>,
@@ -1005,7 +1021,8 @@ pub async fn list_models(
         return Err(RefineError::InvalidConfig("timeout must be greater than zero".into()));
     }
     let http = network.apply(client_builder()).timeout(timeout).user_agent(concat!("voltip-refine/", env!("CARGO_PKG_VERSION"))).build().map_err(no_client)?;
-    let url = format!("{base}/models");
+    let (url, api_key) =
+        if is_trustedrouter(&base) { (format!("{base}/models?output_modalities=text&view=compact"), None) } else { (format!("{base}/models"), api_key) };
     let key = api_key.map(str::trim).filter(|k| !k.is_empty());
     let request = || {
         let request = http.get(&url);
@@ -1320,6 +1337,12 @@ mod tests {
             ("https://openrouter.ai/api/v1", "openai/gpt-6-luna", false, &[ProviderDefault, Off, Low, Medium, High, Max]),
             ("https://openrouter.ai/api/v1", "x-ai/grok-4.3", false, &[ProviderDefault, Off, Low, Medium, High]),
             ("https://openrouter.ai/api/v1", "z-ai/glm-5.3", false, &[ProviderDefault, Low, High, Max]),
+            ("https://api.trustedrouter.com/v1", "google/gemini-3.5-flash-lite", false, &[ProviderDefault, Low, Medium, High]),
+            ("https://api.trustedrouter.com/v1", "deepseek/deepseek-v4.1-flash", false, &[ProviderDefault, Off, Low, High, Max]),
+            ("https://api.trustedrouter.com/v1", "moonshotai/kimi-k3", false, &[ProviderDefault, Low, High, Max]),
+            ("https://api.trustedrouter.com/v1", "z-ai/glm-5.3-flash", false, &[ProviderDefault, Low, High, Max]),
+            ("https://api.trustedrouter.com/v1", "openai/gpt-6-luna", false, &[ProviderDefault, Off, Low, Medium, High, Max]),
+            ("https://api.trustedrouter.com/v1", "z-ai/glm-4.7", false, &[]),
         ];
         for &(url, model, studio, expected) in cases {
             let options = crate::chat_thinking_options(url, model, studio);
@@ -2197,6 +2220,32 @@ mod tests {
         drop(socket);
     }
 
+    /// The mock server stands in for TrustedRouter as the proxy its plain-HTTP address goes through.
+    #[tokio::test]
+    async fn trustedrouter_is_told_the_app_and_lists_its_text_models_without_the_key() {
+        let server = MockServer::start().await;
+        mount(&server, answer("好。")).await;
+        Mock::given(method("GET"))
+            .and(path("/v1/models"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [{ "id": "vendor/some-model" }] })))
+            .mount(&server)
+            .await;
+        let proxy = voltip_net::ManualProxy::new(&server.uri(), None, None, "").unwrap();
+        let network = voltip_net::Network::with_plan(voltip_net::ProxyPlan::Manual(proxy));
+        let config = |base: &str| RefineConfig::new(base, "vendor/some-model").with_api_key(Some("tr_key".into())).with_network(&network);
+        let trustedrouter = "http://api.trustedrouter.com/v1";
+        RefineClient::new(config(trustedrouter)).unwrap().refine("好", None).await.unwrap();
+        RefineClient::new(config("http://gateway.test/v1")).unwrap().refine("好", None).await.unwrap();
+        let models = list_models(trustedrouter, Some("tr_key"), Duration::from_secs(5), &network).await.unwrap();
+        assert_eq!(models, ["vendor/some-model"]);
+
+        let requests = server.received_requests().await.unwrap();
+        let header = |i: usize, name: &str| requests[i].headers.get(name).map(|v| v.to_str().unwrap().to_owned());
+        assert_eq!((header(0, "x-title").as_deref(), header(0, "authorization").as_deref()), (Some("Voltip"), Some("Bearer tr_key")));
+        assert_eq!(header(1, "x-title"), None, "no other service is told");
+        assert_eq!((requests[2].url.query(), header(2, "authorization")), (Some("output_modalities=text&view=compact"), None));
+    }
+
     #[tokio::test]
     async fn list_models_reads_the_openai_model_list_and_maps_errors() {
         let server = MockServer::start().await;
@@ -2403,6 +2452,18 @@ mod tests {
         ];
         for (model, want) in table {
             assert_eq!(chat_controls(&RefineConfig::new(openrouter, model)), want, "{model}");
+        }
+        // TrustedRouter: `reasoning_effort` only, for the models that take one.
+        let table = [
+            ("google/gemini-3.5-flash-lite", effort(1024)),
+            ("moonshotai/kimi-k3", kimi(effort(1024))),
+            ("deepseek/deepseek-v4.1-flash", ChatControls { reasoning_effort: Some("none"), ..plain }),
+            ("moonshotai/kimi-k3.1-pro", kimi(ChatControls { reasoning_effort: Some("none"), ..plain })),
+            ("z-ai/glm-4.7", ChatControls { room: Some(1024), ..plain }),
+            ("minimax/minimax-m4", plain),
+        ];
+        for (model, want) in table {
+            assert_eq!(chat_controls(&RefineConfig::new("https://api.trustedrouter.com/v1", model)), want, "{model}");
         }
         assert_eq!(glm_version("glm-5v-turbo"), Some((5, 0)));
         assert_eq!(glm_version("glm-4.6v"), Some((4, 6)));

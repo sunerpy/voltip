@@ -65,10 +65,10 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
   sentence, or from the stream directly.
 - Optional clean-up by an LLM (the built-in service until January 15, 2027, or one of your own:
   OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio,
-  DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local
-  Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes words the recogniser
-  keeps getting wrong, literal and regex replacement rules, and Simplified / Traditional Chinese
-  normalisation.
+  DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter,
+  TrustedRouter, a local Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes
+  words the recogniser keeps getting wrong, literal and regex replacement rules, and Simplified /
+  Traditional Chinese normalisation.
 - Scenes: the app in focus when you start picks the polish style, output mode, language and extra
   instructions for that take.
 - Long recordings: record the microphone, the sound your computer plays, or both mixed, for up to

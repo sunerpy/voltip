@@ -66,6 +66,8 @@ pub enum ProviderId {
     Mimo,
     /// OpenRouter, one key for many vendors' models (clean-up only).
     Openrouter,
+    /// TrustedRouter, one key for many vendors' models (clean-up only).
+    Trustedrouter,
     /// Ollama on this machine (clean-up only, no key).
     Ollama,
     /// Any OpenAI-compatible endpoint the user enters (a Model Studio address speaks Model
@@ -75,7 +77,7 @@ pub enum ProviderId {
 
 impl ProviderId {
     /// Every provider in display order.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Builtin,
         Self::Local,
         Self::Openai,
@@ -98,6 +100,7 @@ impl ProviderId {
         Self::Hunyuan,
         Self::Mimo,
         Self::Openrouter,
+        Self::Trustedrouter,
         Self::Ollama,
         Self::Custom,
     ];
@@ -127,6 +130,7 @@ impl ProviderId {
             Self::Hunyuan => "hunyuan",
             Self::Mimo => "mimo",
             Self::Openrouter => "openrouter",
+            Self::Trustedrouter => "trustedrouter",
             Self::Ollama => "ollama",
             Self::Custom => "custom",
         }
@@ -976,6 +980,24 @@ pub const PROVIDERS: &[ProviderSpec] = &[
         // The Credits page (openrouter.ai/docs/faq, checked 2026-11-05).
         setup_url: Some("https://openrouter.ai/settings/credits"),
     },
+    // TrustedRouter (api.trustedrouter.com/v1/models, checked 2026-12-27): three fast, inexpensive
+    // models of different vendors; its model list needs no key.
+    ProviderSpec {
+        id: ProviderId::Trustedrouter,
+        asr: None,
+        llm: Some(ServicePreset {
+            base_url: "https://api.trustedrouter.com/v1",
+            models: &["google/gemini-3.5-flash-lite", "deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash"],
+            sites: &[],
+        }),
+        key: KeyPolicy::Required,
+        credential: Credential::Key,
+        lists_models: true,
+        on_device: false,
+        console_url: Some("https://trustedrouter.com/console/api-keys?utm_source=voltip"),
+        quota_url: None,
+        setup_url: Some("https://trustedrouter.com/console/credits?utm_source=voltip"),
+    },
     ProviderSpec {
         id: ProviderId::Ollama,
         asr: None,
@@ -1060,14 +1082,14 @@ const NOT_CHAT: [&str; 38] = [
 /// speech and video models beside the text ones: only the Gemini and Gemma text models are kept,
 /// under the names its chat completions take. The custom endpoint's list passes whole: it serves
 /// what its owner put there; so does the built-in service's, which runs only the build's models
-/// (the runtime keeps those).
+/// (the runtime keeps those). TrustedRouter's passes whole too: it is asked for its text models only.
 pub fn usable_models(provider: ProviderId, kind: ServiceKind, url: &str, ids: Vec<String>) -> Vec<String> {
     let has = |id: &str, words: &[&str]| {
         let id = id.to_ascii_lowercase();
         words.iter().any(|word| id.contains(word))
     };
     let mut out: Vec<String> = match (provider, kind) {
-        (ProviderId::Custom | ProviderId::Builtin, _) => ids,
+        (ProviderId::Custom | ProviderId::Builtin | ProviderId::Trustedrouter, _) => ids,
         (ProviderId::Google, ServiceKind::Llm) => google_text_models(ids),
         // Mistral's realtime transcription model is a WebSocket session's, not `/audio/transcriptions`'.
         (ProviderId::Mistral, ServiceKind::Asr) => ids.into_iter().filter(|id| has(id, &SPEECH_TO_TEXT) && !has(id, &["realtime"])).collect(),
@@ -1125,6 +1147,7 @@ pub fn key_entry(provider: ProviderId, kind: ServiceKind) -> Option<&'static str
         (ProviderId::Hunyuan, _) => Some("provider-key.hunyuan"),
         (ProviderId::Mimo, _) => Some("provider-key.mimo"),
         (ProviderId::Openrouter, _) => Some("provider-key.openrouter"),
+        (ProviderId::Trustedrouter, _) => Some("provider-key.trustedrouter"),
         (ProviderId::Custom, ServiceKind::Asr) => Some("provider-key.custom-asr"),
         (ProviderId::Custom, ServiceKind::Llm) => Some("provider-key.custom-llm"),
     }
@@ -1474,8 +1497,8 @@ mod tests {
         assert_eq!(key_entry(ProviderId::Aliyun, ServiceKind::Asr), Some("provider-key.aliyun"));
         assert_eq!(key_entry(ProviderId::Aliyun, ServiceKind::Asr), key_entry(ProviderId::Aliyun, ServiceKind::Llm));
         let entries = key_entries();
-        // One per vendor plus the custom provider's two (xAI's and Mistral's since 2026-11-30).
-        assert_eq!(entries.len(), 22, "{entries:?}");
+        // One per vendor plus the custom provider's two (xAI's and Mistral's since 2026-11-30, TrustedRouter's since 2026-12-27).
+        assert_eq!(entries.len(), 23, "{entries:?}");
         assert!(entries.iter().all(|e| e.starts_with("provider-key.")));
     }
 
@@ -1593,6 +1616,10 @@ mod tests {
         let base = "https://api.openai.com/v1";
         assert_eq!(usable_models(ProviderId::Openai, ServiceKind::Asr, base, openai.clone()), ["gpt-4o-mini-transcribe", "whisper-1"]);
         assert_eq!(usable_models(ProviderId::Openai, ServiceKind::Llm, base, openai), ["gpt-6-luna"], "one entry per model, none empty");
+
+        let text = ids(&["nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "openai/gpt-6-luna"]);
+        let base = ProviderId::Trustedrouter.spec().llm.unwrap().base_url;
+        assert_eq!(usable_models(ProviderId::Trustedrouter, ServiceKind::Llm, base, text.clone()), text, "it lists text models only");
 
         let siliconflow = ids(&[
             "FunAudioLLM/SenseVoiceSmall",

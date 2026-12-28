@@ -33,6 +33,7 @@ describe("provider marks (docs/dictation.md §3)", () => {
       "ollama",
       "openai",
       "openrouter",
+      "trustedrouter",
       "xai",
     ]);
   });

@@ -130,11 +130,11 @@ pub struct DictationStatus { pub phase: DictationPhase, pub session: u64 /* 递�
 | `xai`（xAI Grok，2026-11-30，§3.17） | ✓（`grok-voice-transcribe-2.0`，`/stt`） | ✓（Grok，OpenAI 兼容接口 `https://api.x.ai/v1`） | 必填，两项服务共用一把 |
 | `mistral`（Mistral AI，2026-11-30，§3.18） | ✓（Voxtral，`/audio/transcriptions`） | ✓（`https://api.mistral.ai/v1`） | 必填，两项服务共用一把 |
 | `deepseek` | — | ✓ | 必填 |
-| `kimi`、`glm`（智谱 / Z.ai，两家都可切换中国站与国际站，§3.2）、`volcengine`（火山方舟）、`hunyuan`（腾讯混元，经腾讯云 TokenHub）、`mimo`（小米 MiMo）、`openrouter`（2026-10-25，§3.13） | `glm`、`mimo`（2026-11-04，§3.15） | ✓ | 必填 |
+| `kimi`、`glm`（智谱 / Z.ai，两家都可切换中国站与国际站，§3.2）、`volcengine`（火山方舟）、`hunyuan`（腾讯混元，经腾讯云 TokenHub）、`mimo`（小米 MiMo）、`openrouter`、`trustedrouter`（§3.13） | `glm`、`mimo`（2026-11-04，§3.15） | ✓ | 必填 |
 | `ollama` | — | ✓（`http://127.0.0.1:11434/v1`） | 无 |
 | `custom` | ✓ | ✓ | 可选，识别与润色各一把；接口地址必填 |
 
-服务商卡片和设置抽屉上，各服务商显示自己的标志（2026-10-12 用户要求「获取对应服务商的实际图标」）：取自 LobeHub Icons（MIT，`packages/shared/src/provider-marks.ts`，固定在该图标集的提交 `bcdb7c8`，许可说明随每个安装包的 `THIRD-PARTY-NOTICES.txt` 附带），打包在应用里，不联网获取：页面离线也能显示，也不向第三方发任何请求。黑白标志（OpenAI、Groq、Google AI Studio、Kimi、小米 MiMo、OpenRouter、Ollama）随主题取文字颜色，彩色标志保留原色；Kimi 的彩色标志是白色字母，在浅色背景上看不见，所以用黑白的。内置服务、本机和自定义接口仍用应用自己的图标。
+服务商卡片和设置抽屉上，各服务商显示自己的标志（2026-10-12 用户要求「获取对应服务商的实际图标」）：取自 LobeHub Icons（MIT，`packages/shared/src/provider-marks.ts`，固定在该图标集的提交 `bcdb7c8`，许可说明随每个安装包的 `THIRD-PARTY-NOTICES.txt` 附带），打包在应用里，不联网获取：页面离线也能显示，也不向第三方发任何请求。黑白标志（OpenAI、Groq、Google AI Studio、Kimi、小米 MiMo、OpenRouter、TrustedRouter、Ollama）随主题取文字颜色，彩色标志保留原色；TrustedRouter 不在 LobeHub Icons 中，用它自己网站上的标志；Kimi 的彩色标志是白色字母，在浅色背景上看不见，所以用黑白的。内置服务、本机和自定义接口仍用应用自己的图标。
 
 ```rust
 pub struct EngineSettings {                                  // Settings.engines，#[serde(default)]
@@ -348,6 +348,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 | 腾讯混元 | `https://tokenhub.tencentmaas.com/v1`（腾讯云 TokenHub，广州） | `hy3`、`hy4-preview` | 旧的混元平台在 2026-06-22 停用了 46 个旧模型，新模型在 TokenHub，它也提供其他厂商的模型；未开通的模型回 402；新加坡站 `https://tokenhub-intl.tencentmaas.com/v1` 的密钥与广州站不通用，可以填进接口地址 |
 | 小米 MiMo | `https://api.xiaomimimo.com/v1` | `mimo-v2.6-flash`、`mimo-v2.6-pro` | 2.5 系列 2026-10-21 下线；Token Plan 的专属地址可以填进接口地址 |
 | OpenRouter | `https://openrouter.ai/api/v1` | `google/gemini-3.5-flash-lite`、`deepseek/deepseek-v4-flash`、`openai/gpt-6-luna` | 一把密钥使用多家厂商的模型 |
+| TrustedRouter（2026-12-27 加入） | `https://api.trustedrouter.com/v1` | `google/gemini-3.5-flash-lite`、`deepseek/deepseek-v4.1-flash`、`z-ai/glm-5.3-flash` | 一把密钥使用多家厂商的模型；`GET /models` 公开，只请求文本模型，不带密钥；模型请求带 `X-Title: Voltip` |
 
 以上于 2026-10-25 按 platform.kimi.com、docs.z.ai、docs.bigmodel.cn、docs.volcengine.com、cloud.tencent.com/document/product/1823、mimo.mi.com/docs 和 openrouter.ai/api/v1/models 核对。
 
@@ -364,6 +365,7 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 - Kimi K2.7 Code 总要推理，也不接受推理强度：只加余量。
 - Kimi 的模型都固定 temperature（K3 为 1.0），传其他值回 400，经 OpenRouter 调用也一样：请求不带 `temperature`。其他模型仍为 0.2。
 - 经 OpenRouter 时用它自己的 `reasoning: {"effort": …}`，不带厂商的字段：不能关闭推理的模型为 `low`，能关闭的为 `none`。
+- 经 TrustedRouter 时只带 `reasoning_effort`：列表标明可以 `none` 的模型为 `none`，其他接受推理强度的模型为 `low`；用 `thinking` 开关的模型在那里不接受推理强度，不带字段，只加余量。
 - 其他模型的请求不变；阿里云百炼的地址仍带 `enable_thinking: false`（§3.4）。
 
 **模型列表**（§3.3）：火山方舟、TokenHub 和智谱还列出图像、视频和图片文字识别模型，润色另外去掉 ID 含 seedream、seedance、vidu、cogview、cogvideo、ocr 的模型。

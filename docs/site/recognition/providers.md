@@ -262,6 +262,17 @@ AI polish only: many vendors' models with one key.
 - Voltip suggests fast, inexpensive models such as `google/gemini-3.5-flash-lite`.
 - Official documentation: [Quickstart](https://openrouter.ai/docs/quickstart), [FAQ](https://openrouter.ai/docs/faq).
 
+## TrustedRouter {#trustedrouter}
+
+AI polish only: many vendors' models with one key.
+
+1. Create a [TrustedRouter](https://trustedrouter.com/?utm_source=voltip) account and add credit on the [Credits](https://trustedrouter.com/console/credits?utm_source=voltip) page.
+2. Create a key on the [API keys](https://trustedrouter.com/console/api-keys?utm_source=voltip) page.
+3. Enter it in the TrustedRouter settings on the **Polish and answer models** page.
+
+- Voltip suggests fast, inexpensive models such as `google/gemini-3.5-flash-lite`.
+- Official documentation: [TrustedRouter docs](https://trustedrouter.com/docs?utm_source=voltip).
+
 ## Ollama {#ollama}
 
 AI polish that runs on this computer: no key, and the text never leaves the computer.

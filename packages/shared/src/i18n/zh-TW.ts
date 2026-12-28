@@ -205,6 +205,7 @@ export const zhTW: Messages = {
         hunyuan: "混元",
         mimo: "MiMo",
         openrouter: "OpenRouter",
+        trustedrouter: "TrustedRouter",
         ollama: "Ollama",
         custom: "自訂介面",
       },
@@ -2147,6 +2148,7 @@ export const zhTW: Messages = {
       hunyuan: "騰訊混元",
       mimo: "小米 MiMo",
       openrouter: "OpenRouter",
+      trustedrouter: "TrustedRouter",
       ollama: "Ollama",
       custom: "自訂介面",
     },
@@ -2180,6 +2182,7 @@ export const zhTW: Messages = {
       hunyuan: "騰訊雲 TokenHub 上的混元等模型，只用於潤飾；模型需先在 TokenHub 控制台啟用。",
       mimo: "小米的 MiMo 模型與語音辨識模型。",
       openrouter: "用一個金鑰使用多家廠商的模型，只用於潤飾。",
+      trustedrouter: "用一個金鑰使用多家廠商的模型，只用於潤飾。",
       ollama: "本機 Ollama 裡的模型，文字不離開這台電腦。",
       custom: "任意 OpenAI 相容介面，例如 vLLM、LocalAI 或自建網關。",
     },
@@ -2330,6 +2333,7 @@ export const zhTW: Messages = {
         hunyuan: "啟用模型",
         mimo: "儲值",
         openrouter: "儲值",
+        trustedrouter: "儲值",
         ollama: "下載 Ollama",
       },
       steps: {
@@ -2421,6 +2425,10 @@ export const zhTW: Messages = {
         openrouter: {
           s1: "註冊 OpenRouter 帳號，在「Credits」頁面儲值；免費模型每天可請求 50 次。",
           s2: "在「Keys」頁面建立金鑰（可以設定額度上限），填到「API 金鑰」中。",
+        },
+        trustedrouter: {
+          s1: "註冊 TrustedRouter 帳號，在「Credits」頁面儲值。",
+          s2: "在「API keys」頁面建立金鑰，填到「API 金鑰」中。",
         },
         ollama: {
           s1: "下載並安裝 Ollama，保持它在這台電腦上執行。",

@@ -204,6 +204,7 @@ export const zhCN = {
         hunyuan: "混元",
         mimo: "MiMo",
         openrouter: "OpenRouter",
+        trustedrouter: "TrustedRouter",
         ollama: "Ollama",
         custom: "自定义接口",
       },
@@ -2186,6 +2187,7 @@ export const zhCN = {
       hunyuan: "腾讯混元",
       mimo: "小米 MiMo",
       openrouter: "OpenRouter",
+      trustedrouter: "TrustedRouter",
       ollama: "Ollama",
       custom: "自定义接口",
     },
@@ -2219,6 +2221,7 @@ export const zhCN = {
       hunyuan: "腾讯云 TokenHub 上的混元等模型，只用于润色；模型需先在 TokenHub 控制台开通。",
       mimo: "小米的 MiMo 模型与语音识别模型。",
       openrouter: "用一个密钥使用多家厂商的模型，只用于润色。",
+      trustedrouter: "用一个密钥使用多家厂商的模型，只用于润色。",
       ollama: "本机 Ollama 里的模型，文本不离开这台电脑。",
       custom: "任意 OpenAI 兼容接口，例如 vLLM、LocalAI 或自建网关。",
     },
@@ -2369,6 +2372,7 @@ export const zhCN = {
         hunyuan: "启用模型",
         mimo: "充值",
         openrouter: "充值",
+        trustedrouter: "充值",
         ollama: "下载 Ollama",
       },
       steps: {
@@ -2460,6 +2464,10 @@ export const zhCN = {
         openrouter: {
           s1: "注册 OpenRouter 账号，在「Credits」页面充值；免费模型每天可请求 50 次。",
           s2: "在「Keys」页面创建密钥（可以设置额度上限），填到「API 密钥」中。",
+        },
+        trustedrouter: {
+          s1: "注册 TrustedRouter 账号，在「Credits」页面充值。",
+          s2: "在「API keys」页面创建密钥，填到「API 密钥」中。",
         },
         ollama: {
           s1: "下载并安装 Ollama，保持它在这台电脑上运行。",

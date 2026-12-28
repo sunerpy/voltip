@@ -118,6 +118,7 @@ const ICONS: Readonly<Record<ProviderId, string>> = {
   hunyuan: "cloud-outline",
   mimo: "cloud-outline",
   openrouter: "cloud-outline",
+  trustedrouter: "cloud-outline",
   ollama: "monitor",
   custom: "link-variant",
 };

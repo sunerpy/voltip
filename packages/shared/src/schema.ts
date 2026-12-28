@@ -89,6 +89,7 @@ export const PROVIDER_IDS = [
   "hunyuan",
   "mimo",
   "openrouter",
+  "trustedrouter",
   "ollama",
   "custom",
 ] as const;
