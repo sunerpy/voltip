@@ -12,7 +12,11 @@
 //!
 //! Quiet noise plays into the sink throughout, so the tones' frequencies have a background to be
 //! compared with; `parec` records the monitor beside the recorder as the control that the cue was
-//! there to be removed. With `VOLTIP_CUE_CORPUS=<manifest.csv>` (scripts/measure/make-corpus.py
+//! there to be removed. In silent mode a second playback stream must stay open without adding a
+//! tone or punching holes in the noise. The fake headset in recorder.rs covers the SCO dropout.
+//!
+//! For the silent test alone add `--exact silent_output_keeps_the_monitor_quiet_and_the_microphone_live`
+//! after `--nocapture`. With `VOLTIP_CUE_CORPUS=<manifest.csv>` (scripts/measure/make-corpus.py
 //! sentences) and `VOLTIP_CUE_OUT=<dir>`, `the_cue_leaves_the_first_words_alone` records every
 //! sentence twice, with the cue and without it, the sentence starting 150 ms after the cue's window
 //! (or as long after the first samples without it); `scripts/measure/cue-words.sh` runs it, has
@@ -22,12 +26,14 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use voltip_audio::cue::{CUE_TONES_HZ, WindowClock};
 use voltip_audio::{CpalBackend, Recorder, RecorderConfig};
 
+// The tests share one monitor. A tone played by another test would contaminate the control.
+static SERVER: Mutex<()> = Mutex::new(());
 const RATE: u32 = 16_000;
 /// The background noise's RMS, dBFS.
 const NOISE_DBFS: f32 = -40.0;
@@ -147,6 +153,7 @@ fn pcm_file(path: &Path) -> Vec<i16> {
 #[test]
 #[ignore = "needs a private PulseAudio server with paplay and parec (see the file's head)"]
 fn the_cue_is_heard_by_the_microphone_and_kept_out_of_the_take() {
+    let _server = SERVER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     assert!(pulse_ready(), "PULSE_SERVER must name a running private PulseAudio server (scripts/measure/private-pulse.sh)");
     let dir = Scratch::new("take");
     let noise = dir.path().join("noise.wav");
@@ -186,6 +193,66 @@ fn the_cue_is_heard_by_the_microphone_and_kept_out_of_the_take() {
     assert!(window.2 == WindowClock::Capture || window.2 == WindowClock::Callback);
 }
 
+/// Playback streams on the private server, including the noise player.
+fn playback_streams() -> usize {
+    let list = Command::new("pactl").args(["list", "short", "sink-inputs"]).output().expect("pactl");
+    assert!(list.status.success());
+    String::from_utf8_lossy(&list.stdout).lines().count()
+}
+
+/// A little headroom for the device chain and resampling of the -40 dBFS noise.
+fn has_noise(block: &[i16]) -> bool {
+    let power = block.iter().map(|&s| (f32::from(s) / 32_768.0).powi(2)).sum::<f32>() / block.len() as f32;
+    10.0 * power.log10() > NOISE_DBFS - 12.0
+}
+
+/// The silent downlink must last beyond the reported input-only dropout, without a tone
+/// on the monitor or a muted interval in the take (docs/dictation.md §30.3).
+#[test]
+#[ignore = "needs a private PulseAudio server with paplay and parec (see the file's head)"]
+fn silent_output_keeps_the_monitor_quiet_and_the_microphone_live() {
+    let _server = SERVER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    assert!(pulse_ready(), "PULSE_SERVER must name a running private PulseAudio server");
+    let dir = Scratch::new("silent");
+    let noise = dir.path().join("noise.wav");
+    noise_wav(&noise, 45);
+    let monitored = dir.path().join("monitor.raw");
+    let control = monitor(&monitored);
+    let _noise = play(&noise);
+    // Start with the noise already audible, so a hole in the first syllable is observable.
+    let start = wait_for(Duration::from_secs(10), || {
+        let heard = pcm_file(&monitored);
+        heard.as_chunks::<800>().0.last().is_some_and(|block| has_noise(block)).then_some(heard.len())
+    })
+    .expect("the monitor hears the noise");
+    let baseline = playback_streams();
+    let config = RecorderConfig { ready_cue: voltip_audio::ReadyCue::Silent, ..RecorderConfig::default() };
+    let recorder = Recorder::start_with(&CpalBackend::new(), config, |_| {}).unwrap();
+    wait_for(Duration::from_secs(5), || (playback_streams() == baseline + 1).then_some(())).expect("the silent output opens alongside the noise player");
+    let frames = 6 * RATE as usize;
+    wait_for(Duration::from_secs(15), || {
+        let bytes = std::fs::metadata(&monitored).unwrap().len();
+        (recorder.elapsed() >= Duration::from_secs(6) && bytes >= ((start + frames) * 2) as u64).then_some(())
+    })
+    .expect("six seconds of microphone and monitor audio");
+    assert_eq!(playback_streams(), baseline + 1, "the silent output is still open");
+    assert_eq!(recorder.ready_cue_window(), None);
+    let take = recorder.stop().unwrap();
+    drop(control);
+    wait_for(Duration::from_secs(5), || (playback_streams() == baseline).then_some(())).expect("stop closes the silent output");
+
+    let heard = pcm_file(&monitored);
+    for (source, samples) in [("monitor", &heard[start..]), ("take", take.samples.as_slice())] {
+        assert!(samples.len() >= frames, "{source} stopped early");
+        let (background, peak) = median_and_max(&tone_energy(samples));
+        assert!(peak <= background + ALLOWED_DB, "{source}: cue tones at {peak:.1} dB against {background:.1} dB");
+    }
+    // Every 50 ms of the take, including the very first block, must carry the background.
+    for (i, block) in take.samples.as_chunks::<800>().0.iter().enumerate() {
+        assert!(has_noise(block), "missing input at {} ms", i * 50);
+    }
+}
+
 /// Poll `probe` until it answers or `limit` passes (a bounded condition wait).
 fn wait_for<T>(limit: Duration, mut probe: impl FnMut() -> Option<T>) -> Option<T> {
     let started = Instant::now();
@@ -221,6 +288,7 @@ fn wav_length(path: &Path) -> Duration {
 #[test]
 #[ignore = "needs a private PulseAudio server, VOLTIP_CUE_CORPUS and VOLTIP_CUE_OUT (see the file's head)"]
 fn the_cue_leaves_the_first_words_alone() {
+    let _server = SERVER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     assert!(pulse_ready(), "PULSE_SERVER must name a running private PulseAudio server");
     let manifest = PathBuf::from(std::env::var("VOLTIP_CUE_CORPUS").expect("VOLTIP_CUE_CORPUS=<manifest.csv>"));
     let out = PathBuf::from(std::env::var("VOLTIP_CUE_OUT").expect("VOLTIP_CUE_OUT=<dir>"));

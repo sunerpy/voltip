@@ -168,11 +168,16 @@ describe("Settings · 录音来源 (was 麦克风)", () => {
       expect(backend.peek().settings.recording.ready_sound).toBe("on");
     });
     expect(on).toBeChecked();
+    const invoke = vi.spyOn(backend, "invoke");
     await user.click(silent);
     await waitFor(() => {
       expect(backend.peek().settings.recording.ready_sound).toBe("silent");
     });
     expect(silent).toBeChecked();
+    expect(invoke).toHaveBeenCalledWith("settings_set_recording", expect.anything());
+    invoke.mockClear();
+    await user.click(silent);
+    expect(invoke).not.toHaveBeenCalledWith("settings_set_recording", expect.anything());
     // The rest of the recording settings stay as they were.
     expect(backend.peek().settings.recording.source).toBe("microphone");
     first.unmount();

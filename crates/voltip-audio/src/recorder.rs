@@ -1113,6 +1113,39 @@ mod tests {
         assert!(written < crate::cue::cue_tone(backend.cue_rate()).len() / 2, "{written}");
     }
 
+    /// Reported on Bluetooth HFP/SCO headsets: after a few seconds with no downlink the
+    /// microphone stops sending. Each interval here is 30 chunks of 100 ms on the device clock.
+    #[test]
+    fn regression_silent_output_keeps_a_bluetooth_sco_input_alive() {
+        let backend = FakeBackend::new().with_rate(16_000, 1).with_chunk_frames(1_600).with_signal(Signal::Constant(0.5)).with_sco_dropout_after(30);
+        let config = RecorderConfig { ready_cue: ReadyCue::Off, ..RecorderConfig::default() };
+        let off = Recorder::start_with(&backend, config.clone(), |_| {}).unwrap();
+        wait_until(|| off.elapsed() == Duration::from_secs(3));
+        backend.check_sco_link();
+        wait_until(|| !backend.is_running());
+        assert!(backend.cue_outputs_opened().is_empty());
+        assert_eq!(off.stop().unwrap().samples.len(), 3 * 16_000);
+
+        let silent = Recorder::start_with(&backend, RecorderConfig { ready_cue: ReadyCue::Silent, ..config }, |_| {}).unwrap();
+        assert_eq!(backend.cue_outputs_opened(), vec![false]);
+        wait_until(|| silent.elapsed() == Duration::from_secs(3));
+        for seconds in [3, 6] {
+            // Require new writes at each boundary. An open handle or one initial buffer is not enough.
+            let written = backend.cue_played().len();
+            wait_until(|| backend.cue_played().len() > written);
+            backend.check_sco_link();
+            wait_until(|| silent.elapsed() == Duration::from_secs(seconds + 3));
+        }
+        assert_eq!(silent.ready_cue_window(), None);
+        let take = silent.stop().unwrap();
+        assert!(!backend.is_running());
+        assert_eq!(backend.cue_window(), None);
+        let played = backend.cue_played();
+        assert!(!played.is_empty() && played.iter().all(|&sample| sample == 0.0));
+        assert_eq!(take.samples.len(), 9 * 16_000);
+        assert!(take.samples.iter().all(|&sample| sample == f32_to_i16(0.5)), "no muted samples, including the first");
+    }
+
     /// docs/dictation.md §30.3: silent mode keeps the cue output stream open writing zeros only,
     /// publishes no muting window, leaves the captured microphone audio untouched from the first
     /// sample, and closes both streams on stop; without a speaker or on non-microphone sources it
