@@ -7,7 +7,7 @@ import { MockBackend } from "@voltip/shared/mock";
 import { validate } from "../../../../services/feedback/src/validate";
 import type { BubbleStatus } from "../backend/bubble";
 import { fakeBubble } from "../test/fakeBubble";
-import { nth, openTab, renderApp } from "../test/render";
+import { nth, openSettingsRow, openTab, renderApp } from "../test/render";
 
 const report = [
   "api=37 mode=direct connected=true",
@@ -29,7 +29,7 @@ const pasteReady = {
 
 async function open() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-feedback"));
+  await openSettingsRow("settings-feedback");
   await screen.findByTestId("phone-feedback");
 }
 
@@ -132,7 +132,7 @@ describe("opt-in paste reports", () => {
     await press("feedback-send");
     await screen.findByText("反馈已发送，谢谢");
     expect(backend.feedbackSent).toEqual([
-      { kind: "bug", message: "无法粘贴" + suffix, contact: null, locale: "zh-CN" },
+      { kind: "bug", message: "无法粘贴" + suffix, contact: null, locale: "zh-CN", log: true },
     ]);
     expect(bubble.peek().pasteDebugLog).toBeUndefined();
   });
@@ -398,7 +398,7 @@ it("regression: leaving while start is pending schedules a stop and discards lat
     release({ ...pasteReady, ...bubble.peek(), pasteDebugEnabled: true, pasteDebugLog: report });
     await delayed;
   });
-  await open();
+  await press("settings-feedback");
   await press("feedback-paste-toggle");
   expect(screen.queryByTestId("feedback-paste-log")).toBeNull();
 });

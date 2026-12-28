@@ -104,6 +104,7 @@ cat >"$app_data/settings.json" <<'EOF'
   "locale": "zh-cn",
   "auto_update": false,
   "activation": "hold",
+  "mode_keys_given": true,
   "hold_threshold_ms": 300,
   "extra_recording_ms": 0
 }

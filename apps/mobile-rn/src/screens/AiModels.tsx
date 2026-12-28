@@ -1,60 +1,72 @@
-// AI 模型与预设 (apps/mobile's AiModels): whether a take the phone recognises is cleaned up, the
-// presets, the LLM providers, the model in use and who gets the text, and the fallback models.
-import { providersFor } from "@voltip/shared";
+// 润色与问答模型, a page of 设置 › AI 与模型 (docs/mobile-rn.md §5): the LLM providers as cards, the model in
+// use, who gets the text and what it makes of a sample, and the fallback models. Whether takes are
+// polished, in which language and with which preset is set in the group itself; here it is only
+// shown, with what to do while no service can polish (docs/dictation.md §3.19). A route naming a
+// provider opens its settings.
+import { polishGap, providersFor, settingsSummary } from "@voltip/shared";
 import { View } from "react-native";
-import { Text } from "react-native-paper";
 
-import { useBackend, useUiState } from "../backend/BackendProvider";
+import { useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { CurrentService, ProviderCards, ServicePrivacy } from "../features/engines";
 import { FallbackSection } from "../features/Fallback";
-import { PresetsSection } from "../features/Presets";
-import { Lede, Page, Section, SectionTitle, SwitchRow, useAppTheme } from "../ui/kit";
+import {
+  ConfigurePolish,
+  PolishGap,
+  SetupTutorial,
+  UsePolishService,
+} from "../features/PolishSetup";
+import { TryPolish } from "../features/TryPolish";
+import { openSettingsGroup, useRootNavigation, useRootRoute } from "../routes";
+import { Anchor } from "../ui/anchors";
+import { Lede, NavRow, Page, Section, SectionTitle } from "../ui/kit";
 
 export function AiModels() {
-  const theme = useAppTheme();
-  const { backend } = useBackend();
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
+  const navigation = useRootNavigation();
   const state = useUiState();
-  const settings = state.settings.engines;
-  const engines = state.engines;
-  const providers = providersFor(engines, "llm");
+  const link = useRootRoute<"Ai">().params;
+  const gap = polishGap(state);
   return (
-    <Page testID="phone-ai" gap={20}>
+    <Page testID="phone-ai" gap={20} focus={link?.focus}>
       <Lede>{t("mobile.settings.own")}</Lede>
       <Section>
-        <SwitchRow
+        <NavRow
           icon="creation-outline"
-          title={t("engines.refineToggle")}
-          description={t("engines.refineToggleHelp")}
-          value={settings.refine_enabled}
-          onValueChange={(refine_enabled) => {
-            void backend.invoke("settings_set_engines", {
-              engines: { ...settings, refine_enabled },
-            });
+          hue="polish"
+          title={t("settings.models.polish")}
+          description={settingsSummary(["refine", "output_language", "presets"], state, i18n)}
+          onPress={() => {
+            openSettingsGroup(navigation, "ai", "refine");
           }}
-          testID="refine-toggle"
+          testID="ai-polish"
         />
-        {engines.refine_enabled && !engines.refine_ready && (
-          <View style={{ paddingHorizontal: 16, paddingBottom: 12 }} testID="refine-not-ready">
-            <Text variant="bodySmall" style={{ color: theme.voltip.warning }}>
-              {t("engines.refineNotReady", {
-                issue: t(`engines.issue.${engines.refine_issue ?? "no_provider"}`),
-              })}
-            </Text>
-          </View>
-        )}
+        <PolishGap testID="ai-polish-setup">
+          {/* One is chosen and lacks something: its own form. Otherwise one that is ready, or Groq. */}
+          {gap?.provider === undefined ? (
+            <UsePolishService />
+          ) : (
+            <ConfigurePolish testID="ai-configure" />
+          )}
+          <SetupTutorial testID="ai-polish-guide" />
+        </PolishGap>
       </Section>
-      <PresetsSection />
       <View style={{ gap: 8 }}>
-        <SectionTitle style={{ paddingHorizontal: 4 }}>
-          {t("engines.llmSection.title")}
-        </SectionTitle>
-        <ProviderCards kind="llm" providers={providers} label={t("engines.llmSection.title")} />
+        <Anchor id="providers" style={{ paddingHorizontal: 4, borderRadius: 8 }}>
+          <SectionTitle>{t("engines.llmSection.title")}</SectionTitle>
+        </Anchor>
+        <ProviderCards
+          kind="llm"
+          providers={providersFor(state.engines, "llm")}
+          label={t("engines.llmSection.title")}
+          link={link}
+        />
         <View style={{ gap: 4, paddingHorizontal: 4 }}>
           <CurrentService kind="llm" />
           <ServicePrivacy kind="llm" />
         </View>
+        <TryPolish />
       </View>
       <FallbackSection kind="llm" />
     </Page>

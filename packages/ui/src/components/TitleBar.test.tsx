@@ -17,13 +17,12 @@ function controls(): TitleBarControls & {
 }
 
 describe("TitleBar", () => {
-  it("is the page header of board 01: the title over its subtitle, the command field, the right slot and the window controls", async () => {
+  it("is the page header: the title, the command menu's button, the right slot and the window controls", async () => {
     const user = userEvent.setup();
     const onSearch = vi.fn();
     render(
       <TitleBar
         title="首页"
-        subtitle="今天听写 6 次 · 节省 3 分 16 秒 · 历史记录 1,286 条"
         onSearch={onSearch}
         right={<button type="button" aria-label="AI 润色 · 开/关" />}
         platform="windows"
@@ -35,19 +34,12 @@ describe("TitleBar", () => {
     expect(bar).toHaveClass("extra");
     expect(bar.tagName).toBe("HEADER");
     const heading = screen.getByRole("heading", { name: "首页", level: 1 });
-    expect(heading).toHaveClass("text-[26px]", "font-bold");
-    expect(screen.getByTestId("title-bar-subtitle")).toHaveTextContent(
-      "今天听写 6 次 · 节省 3 分 16 秒 · 历史记录 1,286 条",
-    );
-    // The subtitle is text here, so it is no group.
-    expect(screen.getByTestId("title-bar-subtitle")).not.toHaveAttribute("role");
-    // The command field is a pill naming what it does, with the shortcut in keycaps.
+    expect(heading).toHaveClass("text-title", "font-semibold");
+    // The command menu's button stands in for the sidebar's search field; its name says the
+    // shortcut.
     const search = screen.getByTestId("title-bar-search");
     expect(search).toHaveAttribute("aria-label", TITLE_BAR_SEARCH_LABEL);
     expect(search).toHaveAttribute("title", "搜索或输入命令 · Ctrl K");
-    expect(search).toHaveClass("rounded-pill", "bg-field", "h-12");
-    expect(search).toHaveTextContent("输入命令或页面…");
-    expect(within(search).getByLabelText("Ctrl K")).toBeInTheDocument();
     expect(search.querySelector("svg[data-icon='search']")).toBeInTheDocument();
     await user.click(search);
     expect(onSearch).toHaveBeenCalledOnce();
@@ -62,6 +54,81 @@ describe("TitleBar", () => {
     expect(bar.nextElementSibling).toBeNull();
   });
 
+  it("slim, is a strip as high as what stands in it, the title for assistive technology alone", () => {
+    const bar = () => screen.getByTestId("title-bar");
+    const { rerender } = render(<TitleBar title="首页" slim platform="macos" />);
+    const heading = screen.getByRole("heading", { name: "首页", level: 1 });
+    expect(heading).toHaveClass("sr-only");
+    expect(bar()).toHaveAttribute("data-tauri-drag-region", "deep");
+    // Nothing in it: the page's margin, which still drags the window.
+    expect(bar()).toHaveClass("h-4");
+    // The window controls, or something at an end, take a line; what is at the right end stays
+    // clear of the controls.
+    rerender(<TitleBar title="首页" slim platform="windows" controls={controls()} />);
+    expect(bar()).toHaveClass("min-h-11", "pr-[max(132px,8rem)]");
+    rerender(<TitleBar title="首页" slim platform="macos" right={<span>有新版本</span>} />);
+    expect(bar()).toHaveClass("min-h-11", "pr-6");
+    expect(screen.getByText("有新版本").parentElement).toHaveClass("ml-auto");
+    // Beside the traffic lights: the height of the sidebar's brand row.
+    rerender(
+      <TitleBar
+        title="首页"
+        slim
+        platform="macos"
+        trafficLights
+        left={<button type="button">显示侧栏</button>}
+      />,
+    );
+    expect(bar()).toHaveClass("mt-4", "h-16", `pl-[${TRAFFIC_LIGHTS_CLEARANCE}px]`);
+  });
+
+  it("regression: what stands at the right end stays clear of the window controls at the largest type size", () => {
+    // The controls are three buttons of 2.5 rem: 135 px at 18 px, over the 132 px that were kept.
+    render(
+      <TitleBar
+        title="首页"
+        slim
+        platform="windows"
+        controls={controls()}
+        right={<button type="button">AI 润色</button>}
+      />,
+    );
+    const buttons = within(screen.getByTestId("window-controls")).getAllByRole("button");
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) expect(button).toHaveClass("w-10");
+    const kept = /pr-\[max\(132px,(\d+)rem\)\]/.exec(screen.getByTestId("title-bar").className);
+    expect(Number(kept?.[1])).toBeGreaterThan(3 * 2.5);
+  });
+
+  it("crowded, gives up the right end's room before the title's; the right end can ask how wide the header is", () => {
+    const { rerender } = render(
+      <TitleBar
+        title="历史记录"
+        platform="windows"
+        right={<button type="button">AI 润色</button>}
+      />,
+    );
+    const bar = screen.getByTestId("title-bar");
+    // In rem of the type-size setting, which a media query does not follow.
+    expect(bar).toHaveClass("[container-name:titlebar]", "[container-type:inline-size]");
+    // A menu that opens from the header lies over the cards of the page.
+    expect(bar).toHaveClass("has-[button[aria-expanded=true]]:z-[35]");
+    const slot = () => screen.getByRole("button", { name: "AI 润色" }).parentElement;
+    expect(slot()).toHaveClass("shrink-[999]");
+    // Down to the least that is in it, which then keeps clear of everything: the title is cut.
+    expect(slot()).not.toHaveClass("min-w-0");
+    expect(screen.getByRole("heading", { name: "历史记录" })).toHaveClass("min-w-0", "truncate");
+    rerender(
+      <TitleBar
+        title="首页"
+        slim
+        platform="windows"
+        right={<button type="button">AI 润色</button>}
+      />,
+    );
+    expect(slot()).toHaveClass("ml-auto");
+  });
+
   it("marks the whole header as a deep Tauri drag region and tags the platform", () => {
     render(<TitleBar title="首页" platform="windows" />);
     const bar = screen.getByTestId("title-bar");
@@ -72,9 +139,8 @@ describe("TitleBar", () => {
     expect(bar.querySelectorAll("[data-tauri-drag-region]")).toHaveLength(0);
     // Tauri's injected script toggles maximize on double-click; a second handler would undo it.
     expect(bar).not.toHaveAttribute("ondblclick");
-    // No search, no right slot, no controls: nothing clickable, and no subtitle line.
+    // No search, no right slot, no controls: nothing clickable.
     expect(screen.queryAllByRole("button")).toHaveLength(0);
-    expect(screen.queryByTestId("title-bar-subtitle")).toBeNull();
   });
 
   it("hides the window controls without a Tauri window (plain browser) and on macOS", () => {
@@ -89,8 +155,8 @@ describe("TitleBar", () => {
   });
 
   it("regression: at the window's left edge on macOS the title starts clear of the traffic lights", () => {
-    // User feedback 2026-09-29 (the lights crowded what sat next to them): the same clearance, in
-    // px, as the sidebar brand row, whatever the 字号 setting makes a rem.
+    // The lights crowded what sat next to them: the same clearance, in px, as the sidebar brand
+    // row, whatever the 字号 setting makes a rem.
     const { rerender } = render(<TitleBar title="首页" platform="macos" trafficLights />);
     expect(screen.getByTestId("title-bar")).toHaveClass(`pl-[${TRAFFIC_LIGHTS_CLEARANCE}px]`);
     rerender(<TitleBar title="首页" platform="macos" />);
@@ -151,41 +217,37 @@ describe("TitleBar", () => {
     fireEvent.pointerDown(screen.getByRole("heading", { name: "首页" }), { pointerType: "touch" });
     fireEvent.pointerDown(bar, { pointerType: "pen" });
     expect(c.startDragging).toHaveBeenCalledTimes(2);
-    // A finger on the close button or the search field is a tap, not a drag.
+    // A finger on the close button or the search button is a tap, not a drag.
     fireEvent.pointerDown(screen.getByRole("button", { name: "关闭" }), { pointerType: "touch" });
     fireEvent.pointerDown(screen.getByRole("button", { name: /搜索/ }), { pointerType: "touch" });
     expect(c.startDragging).toHaveBeenCalledTimes(2);
   });
 
-  it("regression: the speech model and microphone menus sit on the subtitle line, a named group that does not clip the menus they open", () => {
-    // User request 2026-09-30 (switch them in place, on the title bar); board 01 puts them under
-    // the title, in the same header.
+  it("regression: the menus at the right end sit in the one header, which does not clip what they open", () => {
     render(
       <TitleBar
         title="历史记录"
-        subtitle={
+        right={
           <>
+            <button type="button">麦克风</button>
             <button type="button">Qwen3-ASR-1.7B</button>
-            <button type="button">Fifine K669</button>
           </>
         }
-        subtitleLabel="语音模型与麦克风"
         platform="windows"
       />,
     );
     const bar = screen.getByTestId("title-bar");
-    const line = screen.getByTestId("title-bar-subtitle");
-    expect(bar).toContainElement(line);
-    expect(line).toHaveAttribute("role", "group");
-    expect(line).toHaveAttribute("aria-label", "语音模型与麦克风");
-    // A menu opens below its button: the box must not hide what overflows it.
-    expect(line).not.toHaveClass("truncate");
-    expect(line).not.toHaveClass("overflow-hidden");
-    expect(
-      within(line)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Qwen3-ASR-1.7B", "Fifine K669"]);
+    const buttons = within(bar).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["麦克风", "Qwen3-ASR-1.7B"]);
+    // A menu opens below its button: no box around it must hide what overflows it.
+    for (
+      let box = buttons[0]?.parentElement;
+      box && box !== bar.parentElement;
+      box = box.parentElement
+    ) {
+      expect(box).not.toHaveClass("truncate");
+      expect(box).not.toHaveClass("overflow-hidden");
+    }
     expect(bar.nextElementSibling).toBeNull();
   });
 

@@ -594,7 +594,7 @@ fn merge(mut spans: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
 }
 
 /// A directory readable by this user only (Unix).
-fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn create_private_dir(dir: &Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

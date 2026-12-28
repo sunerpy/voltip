@@ -3,11 +3,12 @@ import { useT } from "../i18n/I18nProvider";
 import { Icon, type IconName } from "./Icon";
 import { Menu } from "./Menu";
 import { SIDEBAR_FOOTER_BUTTON_CLASS } from "./Sidebar";
+import { ThemeSwatch } from "./ThemeTile";
 
 /** A theme, or following the system's light / dark preference. */
 export type ThemeChoice = ThemeId | "system";
 
-/** The menu's order: following the system, then 澄空 and 夜空, then the classic four. */
+/** The menu's order: following the system, then the glass themes in their pairs, then the others. */
 export const THEME_CHOICES: readonly ThemeChoice[] = ["system", ...THEME_IDS];
 
 /** The choice after `choice` in the menu's order, wrapping around (the command palette's 下一个). */
@@ -20,21 +21,28 @@ const GLYPH: Record<ThemeChoice, IconName> = {
   system: "monitor",
   glass: "sky",
   glass_dark: "nightSky",
+  dawn: "sunrise",
+  dusk: "sunset",
+  mint: "mist",
+  deepsea: "waves",
   light: "sun",
   dark: "moon",
   warm: "paper",
-  graphite: "gauge",
+  graphite: "carbon",
 };
 
 export interface ThemeSwitchProps {
   value: ThemeChoice;
   onChange: (choice: ThemeChoice) => void;
+  /** Where the menu opens: above the button, which sits at the window's bottom edge, or under it. */
+  side?: "top" | "bottom";
+  align?: "start" | "end";
 }
 
-/** The sidebar's theme button (board 01, between 反馈 and 设置): the glyph of the current choice,
- *  opening a menu of the seven choices above it (the button sits at the window's bottom edge). Its
- *  name says the current choice, so the glyph alone never has to. */
-export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
+/** The theme button (the sidebar's footer, the setup guide's strip): the glyph of the current choice,
+ *  opening a menu of every choice, each with its colours. Its name says the current choice, so the
+ *  glyph alone never has to. */
+export function ThemeSwitch({ value, onChange, side = "top", align }: ThemeSwitchProps) {
   const t = useT();
   const name = (choice: ThemeChoice) =>
     choice === "system" ? t("theme.followSystem") : t(`theme.name.${choice}`);
@@ -45,8 +53,9 @@ export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
       label={t("ui.themeSwitch.label")}
       triggerLabel={label}
       title={label}
-      side="top"
-      className="w-full"
+      side={side}
+      align={align}
+      className="shrink-0"
       triggerClassName={SIDEBAR_FOOTER_BUTTON_CLASS}
       trigger={<Icon name={GLYPH[value]} size={18} />}
       sections={[
@@ -55,6 +64,14 @@ export function ThemeSwitch({ value, onChange }: ThemeSwitchProps) {
             kind: "radio" as const,
             id: choice,
             label: name(choice),
+            mark:
+              choice === "system" ? (
+                <span className="flex size-[18px] shrink-0 items-center justify-center text-fg-muted">
+                  <Icon name={GLYPH.system} size={16} />
+                </span>
+              ) : (
+                <ThemeSwatch theme={choice} />
+              ),
             checked: choice === value,
           })),
         },

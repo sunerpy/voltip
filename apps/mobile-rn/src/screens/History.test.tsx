@@ -46,6 +46,23 @@ describe("记录", () => {
     expect(screen.getByTestId("phone-history-search")).toHaveDisplayValue("");
   });
 
+  it("regression: a tile says how many dictations it counts at any width and font size", async () => {
+    // At 360 dp wide with 1.15 × text, and in English at any size, the caption under the time saved
+    // was cut to one line and lost the count, which stands nowhere else on the page.
+    await renderApp({ mock: { history: [entry(1), entry(2)] } });
+    await openTab("history");
+    const tile = within(await screen.findByTestId("phone-history-stat-today"));
+    const caption = tile.getByTestId("phone-history-stat-caption");
+    await waitFor(() => {
+      expect(caption).toHaveTextContent("节省时间 · 听写 2 次");
+    });
+    expect(caption.props.numberOfLines).toBeUndefined();
+    expect(tile.getByText("今天").props.numberOfLines).toBeUndefined();
+    // Room for the text: 28 dp of padding and a 28 dp mark beside the span's name.
+    expect(screen.getByTestId("phone-history-stat-today")).toHaveStyle({ paddingHorizontal: 14 });
+    expect(tile.getByTestId("phone-history-stat-chip")).toHaveStyle({ width: 28, height: 28 });
+  });
+
   it("says what each empty filter means: stars are made in an entry, a span can be changed", async () => {
     await renderApp({ mock: { history: [entry(1, { at_ms: Date.now() - 40 * DAY })] } });
     await openTab("history");

@@ -1,6 +1,6 @@
-import type { AudioDevice, ModelInstallState } from "@voltip/shared";
+import { type AudioDevice, defaultRecordingSettings, type ModelInstallState } from "@voltip/shared";
 import { MOCK_AUDIO_DEVICES } from "@voltip/shared/mock";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../test/render";
 
@@ -11,10 +11,8 @@ function menuOf(testId: string): HTMLElement {
   return screen.getByTestId(`${testId}-menu`);
 }
 
-// User request 2026-09-30 (items 2–5): the speech model, the AI 润色 model and the microphone are
-// switched in place, from the title bar and from the home page, without opening a page. Board 01
-// (0.1.1) puts the title bar's speech model and microphone under the title of every page but home,
-// whose 识别与润色 card has them: the title-bar tests open 历史记录.
+// The speech model, the AI 润色 model, the recording source and the microphone are switched in place,
+// from the title bar of every page and from the home page's cards, without opening a page.
 describe("switcher menus", () => {
   it("regression: the title bar's 语音模型 menu switches to an installed local model and back to the built-in service", async () => {
     const user = userEvent.setup();
@@ -56,13 +54,13 @@ describe("switcher menus", () => {
     });
   });
 
-  it("regression: the 麦克风 menu reads the devices again each time it opens, records from the one chosen, and switches the recording source", async () => {
+  it("regression: the 录音来源 menu reads the devices again each time it opens, records from the one chosen, and switches the recording source", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/history" });
     const devices = vi.spyOn(backend, "audioDevices");
     const trigger = await screen.findByTestId("title-bar-mic");
     await waitFor(() => {
-      expect(trigger).toHaveAccessibleName("麦克风：Fifine K669");
+      expect(trigger).toHaveAccessibleName("录音来源：麦克风（Fifine K669）");
     });
     // A USB microphone plugged in while the window was open shows on the next opening.
     const plugged: AudioDevice[] = [
@@ -84,34 +82,122 @@ describe("switcher menus", () => {
       expect(backend.peek().settings.microphone).toBe("Blue Yeti");
     });
     await waitFor(() => {
-      expect(trigger).toHaveAccessibleName("麦克风：Blue Yeti");
+      expect(trigger).toHaveAccessibleName("录音来源：麦克风（Blue Yeti）");
     });
-    // What a take records: the title bar's menu carries the 录音来源 group too.
+    expect(trigger).toHaveTextContent("麦克风");
     await user.click(trigger);
-    await user.click(within(menuOf("title-bar-mic")).getByRole("menuitemradio", { name: "混合" }));
+    await user.click(
+      within(menuOf("title-bar-mic")).getByRole("menuitemradio", { name: "麦克风 + 系统音频" }),
+    );
     await waitFor(() => {
       expect(backend.peek().settings.recording.source).toBe("mixed");
     });
+    await waitFor(() => {
+      expect(trigger).toHaveAccessibleName("录音来源：麦克风 + 系统音频（Blue Yeti）");
+    });
+    // The button draws what is recorded; without a microphone in the take it names none.
+    const drawn = () =>
+      [...trigger.querySelectorAll("svg")].map((svg) => svg.getAttribute("data-icon"));
+    expect(drawn()).toEqual(["mic", "speaker", "chevronDown"]);
+    await user.click(trigger);
+    await user.click(
+      within(menuOf("title-bar-mic")).getByRole("menuitemradio", { name: "系统音频" }),
+    );
+    await waitFor(() => {
+      expect(trigger).toHaveAccessibleName("录音来源：系统音频");
+    });
+    expect(drawn()).toEqual(["speaker", "chevronDown"]);
     expect(devices.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
-  // Overflow check 2026-10-01: in English at 960 px the setup guide's longer title leaves the
-  // title bar's microphone too little room, and its short name was cut with nothing to read it by.
-  it("regression: the title bar's 麦克风 and AI 润色模型 buttons read whole on hover", async () => {
+  it("regression: with 系统音频 chosen and no sound server the menu leads back to the microphone, and asks again when it opens", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({
+      path: "/history",
+      mock: {
+        audioOutputs: { system_audio: { state: "no_sound_server" }, devices: [] },
+        settings: { recording: { ...defaultRecordingSettings(), source: "system" } },
+      },
+    });
+    const outputs = vi.spyOn(backend, "audioOutputs");
+    const trigger = await screen.findByTestId("title-bar-mic");
+    expect(trigger).toHaveAccessibleName("录音来源：系统音频");
+    await user.click(trigger);
+    expect(outputs).toHaveBeenCalledTimes(1);
+    const system = await within(menuOf("title-bar-mic")).findByRole("menuitemradio", {
+      name: "系统音频 · 不可用",
+    });
+    expect(system).toBeDisabled();
+    expect(system).toHaveAttribute("title", expect.stringMatching(/PulseAudio/));
+    // The sound server is back by the next opening.
+    await user.keyboard("{Escape}");
+    outputs.mockResolvedValue({ system_audio: { state: "available" }, devices: [] });
+    await user.click(trigger);
+    expect(
+      await within(menuOf("title-bar-mic")).findByRole("menuitemradio", { name: "系统音频" }),
+    ).toBeEnabled();
+    await user.click(
+      within(menuOf("title-bar-mic")).getByRole("menuitemradio", { name: "麦克风" }),
+    );
+    await waitFor(() => {
+      expect(backend.peek().settings.recording.source).toBe("microphone");
+    });
+  });
+
+  it("regression: during a take the title bar names the source it records, and does not switch it", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/" });
+    const trigger = await screen.findByTestId("title-bar-mic");
+    await act(async () => {
+      await backend.invoke("dictation_start");
+    });
+    // Changed elsewhere: in the settings window, for the next take.
+    await act(async () => {
+      await backend.invoke("settings_set_recording", {
+        recording: { ...defaultRecordingSettings(), source: "system" },
+      });
+    });
+    expect(trigger).toHaveAccessibleName(/^录音来源：麦克风（/);
+    await user.click(trigger);
+    const row = (name: string) =>
+      within(menuOf("title-bar-mic")).getByRole("menuitemradio", { name });
+    expect(row("麦克风")).toHaveAttribute("aria-checked", "true");
+    for (const name of ["麦克风", "系统音频", "麦克风 + 系统音频"]) {
+      expect(row(name)).toBeDisabled();
+      expect(row(name)).toHaveAttribute("title", "录音或处理听写时不能切换");
+    }
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
+    expect(trigger).toHaveAccessibleName("录音来源：系统音频");
+    expect(row("麦克风")).toBeEnabled();
+  });
+
+  // A narrow window leaves only the picture of the recording source, and cuts the models' names.
+  it("regression: the title bar's 录音来源, 语音模型 and AI 润色模型 buttons read whole on hover", async () => {
     renderApp({ path: "/history", mock: { engines: { refine_model: "" } } });
     const mic = await screen.findByTestId("title-bar-mic");
     await waitFor(() => {
-      expect(mic).toHaveAttribute("title", "Fifine K669 USB Microphone");
+      expect(mic).toHaveAttribute("title", "录音来源：麦克风（Fifine K669）");
     });
+    expect(screen.getByTestId("title-bar-speech")).toHaveAttribute(
+      "title",
+      "内置服务 · Qwen/Qwen3-ASR-1.7B · 就绪",
+    );
     const polish = screen.getByTestId("polish-model");
     expect(polish).toHaveAttribute("title", polish.textContent);
   });
 
-  it("regression: the AI 润色模型 menu beside the switch picks a model of a provider that is set up, and the home card's model opens the same menu", async () => {
+  it("regression: the AI 润色模型 menu beside the switch picks a model of a provider that is set up, and the home page's panel offers the same models", async () => {
     const user = userEvent.setup();
-    const { backend } = renderApp({ mock: { providerKeys: [{ provider: "groq", kind: "asr" }] } });
+    const { backend } = renderApp({
+      path: "/history",
+      mock: { providerKeys: [{ provider: "groq", kind: "asr" }] },
+    });
     const trigger = await screen.findByTestId("polish-model");
-    expect(trigger).toHaveAccessibleName("AI 润色模型：qwen3.8-27b");
+    await waitFor(() => {
+      expect(trigger).toHaveAccessibleName("AI 润色模型：qwen3.8-27b");
+    });
     await user.click(trigger);
     const menu = menuOf("polish-model");
     // OpenAI, SiliconFlow, DeepSeek, Ollama and the custom endpoint have no key: not listed.
@@ -128,25 +214,25 @@ describe("switcher menus", () => {
     await waitFor(() => {
       expect(trigger).toHaveAccessibleName("AI 润色模型：gpt-oss-20b");
     });
-    // The home page's 润色模型 is the same menu: back to the built-in service from there.
-    const home = screen.getByTestId("home-refine-model");
-    expect(home).toHaveAccessibleName("AI 润色模型：gpt-oss-20b");
-    await user.click(home);
-    const builtin = within(menuOf("home-refine-model")).getAllByRole("menuitemradio", {
-      name: "qwen3.8-27b",
-    })[0];
-    if (builtin === undefined) throw new Error("the built-in service lists its model");
-    await user.click(builtin);
+    // The panel of the home page's 润色 has the same choices: back to the built-in service there.
+    await user.click(screen.getByRole("button", { name: /^首页$/ }));
+    expect(await screen.findByTestId("home-refine-model")).toHaveTextContent("gpt-oss-20b");
+    await user.click(screen.getByTestId("home-polish-open"));
+    const models = screen.getByTestId("home-polish-models");
+    const pick = async (group: string, name: string) => {
+      await user.selectOptions(
+        models,
+        within(within(models).getByRole("group", { name: group })).getByRole("option", { name }),
+      );
+    };
+    expect(within(models).queryByRole("group", { name: "OpenAI" })).toBeNull();
+    await pick("内置服务", "qwen3.8-27b");
     await waitFor(() => {
       expect(backend.peek().settings.engines.llm_provider).toBe("builtin");
     });
     // Another of the built-in service's models is picked there too; its first is no choice.
     expect(backend.peek().settings.engines.providers?.builtin).toBeUndefined();
-    await user.click(home);
-    const builtinGroup = within(menuOf("home-refine-model")).getByRole("group", {
-      name: "内置服务",
-    });
-    await user.click(within(builtinGroup).getByRole("menuitemradio", { name: "gpt-oss-120b" }));
+    await pick("内置服务", "gpt-oss-120b");
     await waitFor(() => {
       expect(backend.peek().settings.engines.providers?.builtin?.llm_model).toBe(
         "openai/gpt-oss-120b",

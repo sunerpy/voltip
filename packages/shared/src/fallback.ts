@@ -32,7 +32,7 @@ export function fallbackStatusOf(engines: EngineStatus, kind: ServiceKind): Fall
   return (kind === "asr" ? engines.asr_fallback : engines.llm_fallback) ?? NOTHING_YET;
 }
 
-/** `settings` with `kind`'s fallback settings replaced (what `settings_set_engines` sends). */
+/** `settings` with `kind`'s fallback settings replaced (`fallbackPatch` sends it). */
 export function withFallback(
   settings: EngineSettings,
   kind: ServiceKind,
@@ -57,11 +57,7 @@ export function fallbackAddProblem(
 }
 
 /** `list` with the entry at `index` moved by `by` places (kept within the list). */
-export function moveFallback(
-  list: readonly FallbackModel[],
-  index: number,
-  by: -1 | 1,
-): FallbackModel[] {
+export function moveEntry<T>(list: readonly T[], index: number, by: -1 | 1): T[] {
   const to = index + by;
   if (index < 0 || index >= list.length || to < 0 || to >= list.length) return [...list];
   const next = [...list];
@@ -203,7 +199,7 @@ export function realtimeStreamsNow(
   return engines.live_ready && engines.live_source === "stream";
 }
 
-/** Whether `kind`'s chain moves on for failures too (服务出错时也改用候补, §3.14). */
+/** Whether `kind`'s chain moves on for failures too (服务出错时也改用备用模型, §3.14). */
 export function fallbackOnOutage(settings: EngineSettings, kind: ServiceKind): boolean {
   return fallbackSettingsOf(settings, kind).on_outage === true;
 }
@@ -230,7 +226,7 @@ export function fallbackTargets(engines: EngineStatus, kind: ServiceKind): Provi
 }
 
 /** Whose model wrote a history entry's text, and why a fallback model did (§3.14): 「阿里云百炼」,
- *  「阿里云百炼 · 候补模型 · 所选模型出错」. */
+ *  「阿里云百炼 · 备用模型 · 所选模型出错」. */
 export function servedByText(
   provider: ProviderId,
   fallback: SwitchReason | undefined,

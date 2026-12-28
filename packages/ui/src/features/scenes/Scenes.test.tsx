@@ -126,7 +126,7 @@ describe("the scene cards and editor (desktop 场景 settings and the phone, doc
       "窗口标题含 GitHub · Pull request",
     );
     expect(within(chat).getByTestId("scene-summary")).toHaveTextContent(
-      "AI 润色 关 · AI 预设：只加标点 · 有补充要求",
+      "AI 润色 关 · 润色预设：只加标点 · 有补充要求",
     );
     expect(within(github).getByTestId("scene-summary")).toHaveTextContent("全部跟随全局设置");
 
@@ -190,7 +190,7 @@ describe("the scene cards and editor (desktop 场景 settings and the phone, doc
     const refine = within(editor).getByRole("combobox", { name: "AI 润色" });
     await user.selectOptions(mode, "whole_take");
     expect(within(editor).getByTestId("scene-streamed-note")).toHaveTextContent(
-      "所选的是实时识别模型：说话时就识别，与「边说边识别」相同；候补模型只能整段识别时按整段输出运行。",
+      "所选的是实时识别模型：说话时就识别，与「边说边识别」相同；备用模型只能整段识别时按整段输出运行。",
     );
     // 边说边输入 with the polish on, by the scene or by the settings: it has no effect.
     await user.selectOptions(mode, "live_inject");
@@ -210,7 +210,7 @@ describe("the scene cards and editor (desktop 场景 settings and the phone, doc
     });
     await waitFor(() => {
       expect(within(editor).getByTestId("scene-streaming-note")).toHaveTextContent(
-        "当前使用的候补模型不支持实时识别，按整段输出运行",
+        "当前使用的备用模型不支持实时识别，按整段输出运行",
       );
     });
     expect(within(editor).queryByTestId("scene-refine-note")).toBeNull();
@@ -252,7 +252,7 @@ describe("the scene cards and editor (desktop 场景 settings and the phone, doc
     });
     await waitFor(() => {
       expect(within(editor).getByTestId("scene-streaming-note")).toHaveTextContent(
-        "候补模型正在代替内置服务，按整段输出运行",
+        "备用模型正在代替内置服务，按整段输出运行",
       );
     });
     backend.destroy();

@@ -12,7 +12,7 @@ import {
   TRAFFIC_LIGHTS_BRAND_INSET,
   TRAFFIC_LIGHTS_CLEARANCE,
 } from "./Sidebar";
-import { ThemeSwitch, nextThemeChoice } from "./ThemeSwitch";
+import { THEME_CHOICES, ThemeSwitch, nextThemeChoice } from "./ThemeSwitch";
 import { Toolbar } from "./Toolbar";
 
 describe("Sidebar", () => {
@@ -37,31 +37,55 @@ describe("Sidebar", () => {
         onNavigate={onNavigate}
         disabledIds={["history"]}
         groups={groups}
-        status={<span>中继 · 已连接</span>}
-        footer={<SidebarButton icon="settings" label="设置" opensDialog onClick={onFooter} />}
+        status={<span>中继 · 需要更新</span>}
+        footer={
+          <>
+            <SidebarButton icon="settings" label="设置" named opensDialog onClick={onFooter} />
+            <SidebarButton icon="chat" label="反馈" onClick={vi.fn()} />
+          </>
+        }
       />,
     );
+    // The groups are spaced apart and named for assistive technology, without a heading.
+    expect(screen.getByRole("group", { name: "语音输入" })).toBeInTheDocument();
+    expect(screen.queryByText("语音输入")).toBeNull();
     const home = screen.getByRole("button", { name: /首页/ });
     expect(home).toHaveAttribute("aria-current", "page");
-    // Board 01: the current row is the raised one, its glyph in the primary colour.
+    // The current row is the raised one, its glyph in the accent.
     expect(home).toHaveClass("bg-nav-active", "shadow-row");
-    expect(home.querySelector("svg")).toHaveClass("text-primary");
+    expect(home.querySelector("svg")).toHaveClass("text-accent-text");
     expect(screen.getByRole("button", { name: /历史记录/ })).toBeDisabled();
     expect(screen.getByText("128")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /语音模型/ }));
     expect(onNavigate).toHaveBeenCalledWith("speech");
-    expect(screen.getByTestId("sidebar-status")).toHaveTextContent("中继 · 已连接");
+    expect(screen.getByTestId("sidebar-status")).toHaveTextContent("中继 · 需要更新");
     const settings = screen.getByRole("button", { name: "设置" });
     expect(settings).toHaveAttribute("aria-haspopup", "dialog");
     expect(settings).toHaveAttribute("title", "设置");
     expect(settings).not.toHaveAttribute("aria-current");
-    for (const cls of SIDEBAR_FOOTER_BUTTON_CLASS.split(" ")) expect(settings).toHaveClass(cls);
-    expect(screen.getByTestId("sidebar-footer")).toHaveClass("grid-cols-3");
+    // 设置 says its name and takes the room the icon buttons leave.
+    expect(settings).toHaveTextContent("设置");
+    expect(settings).toHaveClass("flex-1");
+    const feedback = screen.getByRole("button", { name: "反馈" });
+    for (const cls of SIDEBAR_FOOTER_BUTTON_CLASS.split(" ")) expect(feedback).toHaveClass(cls);
+    expect(feedback).toHaveTextContent(/^$/);
+    expect(screen.getByTestId("sidebar-footer")).toHaveClass("flex", "border-t");
     await user.click(settings);
     expect(onFooter).toHaveBeenCalled();
     expect(screen.getByText("Voltip")).toBeInTheDocument();
     expect(SIDEBAR_WIDTH).toBe(232);
     expect(screen.getByRole("navigation", { name: "主导航" })).toHaveStyle({ width: "232px" });
+  });
+
+  it("regression: the current row's count takes the row's own ink: the faintest text is under 4.5:1 there", () => {
+    const sidebar = (activeId: string) => (
+      <Sidebar activeId={activeId} onNavigate={vi.fn()} groups={groups} />
+    );
+    const { rerender } = render(sidebar("home"));
+    expect(screen.getByText("128")).toHaveClass("text-fg-subtle");
+    rerender(sidebar("history"));
+    expect(screen.getByText("128")).not.toHaveClass("text-fg-subtle");
+    expect(screen.getByText("128").closest("button")).toHaveClass("text-fg");
   });
 
   it("regression: the collapsed rail is 72 px of glyphs whose labels stay as names and tooltips", () => {
@@ -71,8 +95,8 @@ describe("Sidebar", () => {
         onNavigate={vi.fn()}
         groups={groups}
         collapsed
-        controls={<button type="button">展开侧栏</button>}
-        status={<span>中继 · 已连接</span>}
+        controls={<button type="button">隐藏侧栏</button>}
+        status={<span>中继 · 需要更新</span>}
         footer={<SidebarButton icon="chat" label="反馈" onClick={vi.fn()} />}
       />,
     );
@@ -93,14 +117,146 @@ describe("Sidebar", () => {
     expect(screen.getByRole("button", { name: "反馈" })).toHaveAttribute("title", "反馈");
     // The status card needs the room of the expanded panel; the footer stacks.
     expect(screen.queryByTestId("sidebar-status")).toBeNull();
-    expect(screen.getByTestId("sidebar-footer")).toHaveClass("grid-cols-1");
-    // The layout controls move out of the brand row, under it.
-    expect(screen.getByTestId("sidebar-brand")).not.toContainElement(
-      screen.getByRole("button", { name: "展开侧栏" }),
+    const footer = screen.getByTestId("sidebar-footer");
+    expect(footer).toHaveClass("flex-col");
+    // The layout controls move from the end of the brand row to under the mark, whatever the height
+    // of the window; the footer has none of them.
+    const hide = screen.getByRole("button", { name: "隐藏侧栏" });
+    const controls = screen.getByTestId("sidebar-controls");
+    expect(controls).toContainElement(hide);
+    expect(footer).not.toContainElement(hide);
+    expect(screen.getByTestId("sidebar-brand").nextElementSibling).toBe(controls);
+    expect(controls.className).not.toMatch(/(^|[\s:])hidden(\s|$)/);
+  });
+
+  it("regression: the layout controls stand at the end of the brand row, and in the rail between the mark and the search button", () => {
+    // They stood in the foot, the last of four buttons, away from what they change.
+    const props = {
+      activeId: "home",
+      onNavigate: vi.fn(),
+      groups,
+      onSearch: vi.fn(),
+      controls: <button type="button">收起</button>,
+      footer: <SidebarButton icon="settings" label="设置" onClick={vi.fn()} />,
+    };
+    const { rerender } = render(<Sidebar {...props} />);
+    const controls = screen.getByRole("group", { name: "侧栏布局" });
+    const order = () => {
+      const brand = screen.getByTestId("sidebar-brand");
+      return [brand.nextElementSibling, brand.nextElementSibling?.nextElementSibling];
+    };
+    // On the brand row's line, at the panel's right edge: out of the column, so that the search
+    // field stays right under the row.
+    expect(order()).toEqual([controls, screen.getByTestId("sidebar-search")]);
+    expect(controls).toHaveClass("absolute", "top-0", "h-16", "right-5");
+    expect(screen.getByRole("navigation", { name: "主导航" })).toHaveClass("relative");
+    expect(screen.getByTestId("sidebar-footer")).not.toContainElement(controls);
+    // The button that was pressed is the same one afterwards: the keyboard's focus stays on it.
+    const button = within(controls).getByRole("button", { name: "收起" });
+    button.focus();
+    rerender(<Sidebar {...props} collapsed />);
+    expect(button).toHaveFocus();
+    expect(order()).toEqual([controls, screen.getByTestId("sidebar-search")]);
+    expect(controls).toHaveClass("self-center");
+    expect(controls).not.toHaveClass("absolute");
+    // A low window leaves less room under it, never out.
+    expect(controls).toHaveClass("[@container_sidebar_(max-height:45rem)]:mb-1");
+    rerender(<Sidebar {...props} />);
+    expect(button).toHaveFocus();
+  });
+
+  it("the name and the lamp keep their width beside the layout controls", () => {
+    render(
+      <Sidebar
+        activeId="home"
+        onNavigate={vi.fn()}
+        groups={groups}
+        problem="还不能开始听写"
+        controls={<button type="button">收起</button>}
+      />,
     );
-    expect(screen.getByTestId("sidebar-controls")).toContainElement(
-      screen.getByRole("button", { name: "展开侧栏" }),
+    const brand = screen.getByTestId("sidebar-brand");
+    expect(within(brand).getByText("Voltip")).toHaveClass("shrink-0");
+    // The padding around the lamp is for the pointer alone and takes no room from the row.
+    expect(within(brand).getByTitle("还不能开始听写")).toHaveClass("shrink-0", "p-1", "-mx-1");
+  });
+
+  it("closes up the icon rail in a low window instead of leaving its buttons out", () => {
+    render(
+      <Sidebar
+        activeId="home"
+        onNavigate={vi.fn()}
+        groups={groups}
+        collapsed
+        aside={<SidebarButton icon="chat" label="反馈" onClick={vi.fn()} />}
+        footer={<SidebarButton icon="settings" label="设置" onClick={vi.fn()} />}
+      />,
     );
+    // Lower rows and gaps first, then the brand row and the footer.
+    const low = "[@container_sidebar_(max-height:45rem)]:";
+    const lower = "[@container_sidebar_(max-height:39rem)]:";
+    expect(screen.getByRole("button", { name: "首页" })).toHaveClass(`${low}h-[2.45rem]`);
+    expect(screen.getByTestId("sidebar-nav")).toHaveClass(`${low}gap-2`, `${lower}mt-1.5`);
+    expect(screen.getByTestId("sidebar-brand")).toHaveClass(`${lower}h-12`);
+    expect(screen.getByTestId("sidebar-footer")).toHaveClass(`${lower}gap-0`);
+    // Nothing on the way from the panel to 反馈 hides it.
+    for (const name of ["反馈", "设置"]) {
+      let at: HTMLElement | null = screen.getByRole("button", { name });
+      while (at !== null && at.tagName !== "NAV") {
+        expect(at).not.toHaveClass("hidden");
+        at = at.parentElement;
+      }
+    }
+  });
+
+  it("opens the command menu from a search field under the brand row, a square button in the rail", async () => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn();
+    const props = { activeId: "home", onNavigate: vi.fn(), groups, onSearch };
+    const { rerender } = render(<Sidebar {...props} />);
+    const search = screen.getByRole("button", { name: "搜索或输入命令 · Ctrl K" });
+    expect(search).toHaveTextContent(/^搜索CtrlK$/);
+    expect(within(search).getByLabelText("Ctrl K")).toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-brand").nextElementSibling).toBe(search);
+    await user.click(search);
+    expect(onSearch).toHaveBeenCalledOnce();
+    rerender(<Sidebar {...props} collapsed />);
+    const square = screen.getByRole("button", { name: "搜索或输入命令 · Ctrl K" });
+    expect(square).toHaveTextContent(/^$/);
+    expect(square).toHaveAttribute("title", "搜索或输入命令 · Ctrl K");
+    // Without somewhere to go there is no field.
+    rerender(<Sidebar activeId="home" onNavigate={vi.fn()} groups={groups} />);
+    expect(screen.queryByTestId("sidebar-search")).toBeNull();
+  });
+
+  it("an entry says how what it leads to is doing, with the whole of it in its tooltip; the rail keeps the lamp", () => {
+    const phones = [
+      {
+        title: "语音输入",
+        items: [
+          {
+            id: "devices",
+            label: "手机",
+            icon: "phone" as const,
+            state: { tone: "ok" as const, label: "已连接" },
+            hint: "中继 · 已连接",
+          },
+        ],
+      },
+    ];
+    const { rerender } = render(<Sidebar activeId="home" onNavigate={vi.fn()} groups={phones} />);
+    const entry = screen.getByRole("button", { name: "手机 · 已连接" });
+    expect(entry).toHaveAttribute("title", "中继 · 已连接");
+    expect(within(entry).getByTestId("sidebar-item-state")).toHaveTextContent("已连接");
+    // At a large text size the state is cut short, never the name or its glyph.
+    expect(within(entry).getByText("手机")).toHaveClass("shrink-0", "flex-auto");
+    expect(within(entry).getByTestId("sidebar-item-state")).toHaveClass("min-w-0");
+    expect(entry.querySelector("svg")).toHaveClass("shrink-0");
+    expect(entry.querySelector('[data-tone="ok"]')).toBeInTheDocument();
+    rerender(<Sidebar activeId="home" onNavigate={vi.fn()} groups={phones} collapsed />);
+    const rail = screen.getByRole("button", { name: "手机 · 已连接" });
+    expect(rail).toHaveAttribute("title", "手机 · 已连接\n中继 · 已连接");
+    expect(rail.querySelector('[data-tone="ok"]')).toBeInTheDocument();
   });
 
   it("regression: the panel floats with the glass surface, and its brand row drags the window", () => {
@@ -139,8 +295,7 @@ describe("Sidebar on macOS", () => {
   const props = { activeId: "home", onNavigate: vi.fn(), groups: [] };
 
   it("regression: the traffic lights get a slot of their own, clear of the brand", () => {
-    // User feedback 2026-09-29: on macOS the red, yellow and green buttons crowded the app mark.
-    // From 0.1.1 the lights sit in the floating panel's brand row (trafficLightPosition x 32): they
+    // On macOS the red, yellow and green buttons crowded the app mark. From 0.1.1 the lights sit in the floating panel's brand row (trafficLightPosition x 32): they
     // end 84 px from the window's edge and the wordmark starts 16 px later, 100 px in, in px so the
     // 字号 setting cannot shrink it, without the mark (the Dock, the menu bar and the tray show it).
     const { rerender } = render(<Sidebar {...props} trafficLights />);
@@ -169,19 +324,58 @@ describe("Sidebar on macOS", () => {
       `${SIDEBAR_RAIL_WIDTH}px`,
     );
   });
+
+  it("regression: the layout controls stay clear of the traffic lights: across the row from them, and under them in the rail", () => {
+    const controls = <button type="button">收起</button>;
+    const { rerender } = render(<Sidebar {...props} trafficLights controls={controls} />);
+    const group = screen.getByTestId("sidebar-controls");
+    expect(group).toHaveClass("absolute", "right-2");
+    expect(screen.getByTestId("sidebar-brand")).toHaveClass(TRAFFIC_LIGHTS_BRAND_INSET);
+    rerender(<Sidebar {...props} trafficLights collapsed controls={controls} />);
+    // The row of the lights is invisible and keeps its height; the button is under it, visible.
+    const brand = screen.getByTestId("sidebar-brand");
+    expect(brand).toHaveClass("invisible", "h-16");
+    expect(brand.nextElementSibling).toBe(group);
+    expect(brand).not.toContainElement(group);
+    expect(group).not.toHaveClass("absolute");
+    expect(group).toHaveClass("self-center");
+  });
 });
 
 describe("ThemeSwitch", () => {
+  it("regression: every choice has a glyph of its own, and none is another item's of the sidebar", () => {
+    // 石墨 had the gauge of 今日用量, which stands in the same column.
+    const { container, rerender } = render(<ThemeSwitch value="system" onChange={vi.fn()} />);
+    const glyphs = THEME_CHOICES.map((choice) => {
+      rerender(<ThemeSwitch value={choice} onChange={vi.fn()} />);
+      return container.querySelector("button svg")?.getAttribute("data-icon");
+    });
+    expect(new Set(glyphs).size).toBe(THEME_CHOICES.length);
+    for (const taken of [
+      "gauge",
+      "home",
+      "history",
+      "book",
+      "sliders",
+      "cpu",
+      "phone",
+      "chat",
+      "settings",
+    ])
+      expect(glyphs).not.toContain(taken);
+  });
+
   it("is a square footer button whose menu, above it, lists every choice and picks one", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const { rerender } = render(<ThemeSwitch value="light" onChange={onChange} />);
     expect(nextThemeChoice("light")).toBe("dark");
     expect(nextThemeChoice("graphite")).toBe("system");
-    // 澄空 and its dark twin 夜空 come first (the default since 0.1.1).
-    expect(nextThemeChoice("system")).toBe("glass");
+    // 明亮 (the default) and its dark twin 暗黑 come first, then the glass pairs.
+    expect(nextThemeChoice("system")).toBe("light");
+    expect(nextThemeChoice("dark")).toBe("glass");
     expect(nextThemeChoice("glass")).toBe("glass_dark");
-    expect(nextThemeChoice("glass_dark")).toBe("light");
+    expect(nextThemeChoice("deepsea")).toBe("warm");
     // The button says what is chosen; the glyph is the theme's.
     const button = screen.getByRole("button", { name: "主题 · 明亮" });
     expect(button).toHaveAttribute("title", "主题 · 明亮");
@@ -196,26 +390,57 @@ describe("ThemeSwitch", () => {
       within(menu)
         .getAllByRole("menuitemradio")
         .map((o) => o.textContent),
-    ).toEqual(["跟随系统", "澄空", "夜空", "明亮", "暗黑", "暖纸", "石墨"]);
+    ).toEqual([
+      "跟随系统",
+      "明亮",
+      "暗黑",
+      "澄空",
+      "夜空",
+      "晨曦",
+      "暮霞",
+      "青岚",
+      "深海",
+      "暖纸",
+      "石墨",
+    ]);
     expect(within(menu).getByRole("menuitemradio", { name: "明亮" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
+    // Each theme shows its own colours; following the system is no theme.
+    expect(
+      within(menu)
+        .getAllByRole("menuitemradio")
+        .map((o) => o.querySelector<HTMLElement>("[data-theme]")?.dataset["theme"]),
+    ).toEqual([undefined, ...THEME_CHOICES.slice(1)]);
     await user.click(within(menu).getByRole("menuitemradio", { name: "暖纸" }));
     expect(onChange).toHaveBeenLastCalledWith("warm");
     rerender(<ThemeSwitch value="glass_dark" onChange={onChange} />);
     expect(
       screen.getByRole("button", { name: "主题 · 夜空" }).querySelector("svg"),
     ).toHaveAttribute("data-icon", "nightSky");
+    // Each theme has a glyph of its own.
+    const glyphs = THEME_CHOICES.map((choice) => {
+      rerender(<ThemeSwitch value={choice} onChange={onChange} />);
+      return screen.getByTestId("theme-switch").querySelector("svg")?.dataset["icon"];
+    });
+    expect(new Set(glyphs).size).toBe(THEME_CHOICES.length);
     rerender(<ThemeSwitch value="system" onChange={onChange} />);
     await user.click(screen.getByRole("button", { name: "主题 · 跟随系统" }));
     await user.click(screen.getByRole("menuitemradio", { name: "澄空" }));
     expect(onChange).toHaveBeenLastCalledWith("glass");
   });
+
+  it("opens under its button where that stands at the window's upper edge", async () => {
+    const user = userEvent.setup();
+    render(<ThemeSwitch value="light" onChange={vi.fn()} side="bottom" />);
+    await user.click(screen.getByRole("button", { name: "主题 · 明亮" }));
+    expect(screen.getByRole("menu", { name: "主题" })).toHaveClass("top-full");
+  });
 });
 
 describe("the sidebar's rows line up", () => {
-  it("regression: every nav row has the same 44 px box, glyph inset and label gap", () => {
+  it("regression: every nav row has the same 40 px box, glyph inset and label gap", () => {
     render(
       <Sidebar
         activeId="home"
@@ -231,7 +456,7 @@ describe("the sidebar's rows line up", () => {
         ]}
       />,
     );
-    expect(SIDEBAR_ROW_CLASS).toContain("h-11");
+    expect(SIDEBAR_ROW_CLASS).toContain("h-nav");
     for (const name of [/首页/, /规则/]) {
       const row = screen.getByRole("button", { name });
       for (const cls of SIDEBAR_ROW_CLASS.split(" ")) expect(row).toHaveClass(cls);

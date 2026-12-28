@@ -86,7 +86,7 @@ describe("switcher choices", () => {
 });
 
 describe("the 语音模型 menu", () => {
-  it("regression: lists the built-in service and the installed local models with their product, leaves out the providers not set up (user decision 2026-10-01), and ends with the page", async () => {
+  it("regression: lists the built-in service and the installed local models with their product, leaves out the providers not set up, and ends with the page", async () => {
     const ui = await state(defaultEngineSettings());
     const sections = speechMenuSections(ui.engines, ui.models);
     expect(rows(sections)).toEqual([
@@ -150,7 +150,7 @@ describe("the AI 润色模型 menu", () => {
     });
     // OpenAI, SiliconFlow, DeepSeek, Ollama and the custom endpoint are not set up: not listed.
     expect(rows(sections).map((s) => s.label)).toEqual(["内置服务", "Groq", undefined]);
-    expect(rows(sections).at(-1)).toEqual({ label: undefined, items: ["> 管理 AI 模型…"] });
+    expect(rows(sections).at(-1)).toEqual({ label: undefined, items: ["> 管理润色与问答模型…"] });
   });
 });
 
@@ -177,12 +177,40 @@ describe("the 麦克风 menu", () => {
     const offered = rows(
       microphoneMenuSections(DEVICES, null, undefined, { current: "mixed", available: true }),
     );
-    expect(offered.map((s) => s.label)).toEqual(["输入设备", "录音来源", undefined]);
-    expect(offered[1]?.items).toEqual(["麦克风", "电脑声音", "✓ 混合"]);
+    expect(offered.map((s) => s.label)).toEqual(["录音来源", "输入设备", undefined]);
+    expect(offered[0]?.items).toEqual(["麦克风", "系统音频", "✓ 麦克风 + 系统音频"]);
     const without = rows(
       microphoneMenuSections(DEVICES, null, undefined, { current: "microphone", available: false }),
     );
     expect(without.map((s) => s.label)).toEqual(["输入设备", undefined]);
+  });
+
+  it("regression: a source that this computer cannot record can be left for the microphone, and a take's source is only shown", () => {
+    const gone = microphoneMenuSections(DEVICES, null, undefined, {
+      current: "system",
+      available: false,
+      reason: "没有音频服务",
+    });
+    expect(rows(gone)[0]).toEqual({
+      label: "录音来源",
+      items: ["麦克风", "✓ 系统音频 · 不可用 (off)", "麦克风 + 系统音频 · 不可用 (off)"],
+    });
+    expect(gone[0]?.items.map((item) => (item.kind === "radio" ? item.title : ""))).toEqual([
+      undefined,
+      "没有音频服务",
+      "没有音频服务",
+    ]);
+    const busy = microphoneMenuSections(DEVICES, null, undefined, {
+      current: "microphone",
+      available: true,
+      busy: true,
+    });
+    expect(rows(busy)[0]?.items).toEqual([
+      "✓ 麦克风 (off)",
+      "系统音频 (off)",
+      "麦克风 + 系统音频 (off)",
+    ]);
+    expect(rows(busy)[1]?.items.some((item) => item.includes("(off)"))).toBe(false);
   });
 
   it("shows a chosen microphone that is not connected, checked and not choosable", () => {

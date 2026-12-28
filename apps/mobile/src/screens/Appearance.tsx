@@ -1,16 +1,17 @@
 import {
   LOCALE_SETTINGS,
   type LocaleSetting,
-  THEME_IDS,
   type ThemeId,
   localeLabel,
+  themeName,
 } from "@voltip/shared";
 import {
   Card,
+  SYSTEM_THEMES,
   Segmented,
   SettingsSection,
   StatusRow,
-  ThemeTile,
+  ThemePicker,
   Toggle,
   systemPrefersDark,
   resolveTheme,
@@ -20,15 +21,16 @@ import {
 } from "@voltip/ui";
 import { TOUCH_TOGGLE } from "../app/phone-ui";
 
-/** 外观与语言 on the phone (user decision 2026-10-01): the interface language and the theme, the
- *  same settings the desktop's 通用 and 外观 write (`settings_set_locale`, `settings_set_theme`),
- *  laid out as its sections. */
+/** 外观与语言 on the phone: the interface language and the theme, the same settings the desktop's
+ *  通用 and 外观 write (`settings_set_locale`, `settings_set_theme`,
+ *  `settings_set_system_theme_pair`), laid out as its sections. */
 export function Appearance() {
   const { backend } = useBackend();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { settings } = useUiState();
   const systemDark = systemPrefersDark();
   const shown = resolveTheme(settings, systemDark);
+  const pair = SYSTEM_THEMES[settings.system_theme_pair];
   const setTheme = (theme: ThemeId, followSystem: boolean) => {
     void backend.invoke("settings_set_theme", { theme, followSystem });
   };
@@ -40,42 +42,26 @@ export function Appearance() {
         <Segmented<LocaleSetting>
           label={t("settings.general.language")}
           value={settings.locale}
-          onChange={(locale) => {
-            void backend.invoke("settings_set_locale", { locale });
+          onChange={(chosen) => {
+            void backend.invoke("settings_set_locale", { locale: chosen });
           }}
           options={LOCALE_SETTINGS.map((value) => ({ value, label: localeLabel(value, t) }))}
           className="grid! h-auto! w-full grid-cols-2 gap-1 [&>button]:min-h-11 [&>button]:wrap-anywhere [&>button]:whitespace-normal"
         />
       </SettingsSection>
       <SettingsSection title={t("settings.appearance.themeGroup")}>
-        <Card>
-          <div
-            role="radiogroup"
-            aria-label={t("settings.appearance.themeGroup")}
-            className="grid grid-cols-2 justify-items-center gap-x-3 gap-y-4">
-            {THEME_IDS.map((id) => (
-              <ThemeTile
-                key={id}
-                theme={id}
-                selected={shown === id}
-                disabled={settings.follow_system_theme}
-                caption={id === "glass" ? t("settings.appearance.defaultCaption") : id}
-                onSelect={(theme) => {
-                  setTheme(theme, false);
-                }}
-              />
-            ))}
-          </div>
-        </Card>
         <Card padding="none" className="px-4">
           <StatusRow
             label={t("settings.appearance.followSystem")}
             help={t("settings.appearance.followSystemHelp", {
+              light: themeName(pair.light, locale),
+              dark: themeName(pair.dark, locale),
               scheme: t(`settings.appearance.scheme.${systemDark ? "dark" : "light"}`),
             })}>
             <Toggle
               checked={settings.follow_system_theme}
               className={TOUCH_TOGGLE}
+              ariaLabel={t("settings.appearance.followSystem")}
               onChange={(follow) => {
                 setTheme(settings.theme, follow);
               }}
@@ -84,6 +70,19 @@ export function Appearance() {
               }
             />
           </StatusRow>
+        </Card>
+        <Card>
+          <ThemePicker
+            theme={shown}
+            following={settings.follow_system_theme}
+            pair={settings.system_theme_pair}
+            onTheme={(theme) => {
+              setTheme(theme, false);
+            }}
+            onPair={(next) => {
+              void backend.invoke("settings_set_system_theme_pair", { pair: next });
+            }}
+          />
         </Card>
       </SettingsSection>
     </div>

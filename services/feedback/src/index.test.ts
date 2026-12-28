@@ -4,6 +4,9 @@ import worker, {
   type Deps,
   type Env,
   LIST_LIMIT_MAX,
+  LOG_BYTES_PER_CLIENT_PER_DAY,
+  LOG_KEEP_MS,
+  LOG_STORE_MAX_BYTES,
   MAX_BODY_BYTES,
   PER_CLIENT_PER_HOUR,
   TOTAL_PER_DAY,
@@ -22,10 +25,12 @@ import {
 } from "./store";
 import {
   ATTACHMENT_CHUNK_BYTES,
+  LOG_INDEX,
   MAX_ATTACHMENTS,
   MAX_ATTACHMENT_TOTAL_BYTES,
   MAX_CONTACT_CHARS,
   MAX_IMAGE_BYTES,
+  MAX_LOG_BYTES,
   MAX_MESSAGE_CHARS,
   MAX_VIDEO_BYTES,
   chunkCount,
@@ -110,11 +115,19 @@ describe("validate", () => {
           output_mode: "whole_take",
         },
         attachments: [],
+        log: null,
       },
     });
     expect(validate({ kind: "idea", message: "x", contact: "  " })).toEqual({
       ok: true,
-      feedback: { kind: "idea", message: "x", contact: null, diagnostics: {}, attachments: [] },
+      feedback: {
+        kind: "idea",
+        message: "x",
+        contact: null,
+        diagnostics: {},
+        attachments: [],
+        log: null,
+      },
     });
     expect(
       validate({ kind: "other", message: "x", contact: null, diagnostics: { os: null } }),
@@ -618,6 +631,17 @@ describe("attachments", () => {
       sql: "DELETE FROM attachment WHERE uploaded_at IS NULL AND created_at < ?",
       binds: [NOW],
     });
+    expect(await files.logBytesFrom("h", 5)).toBe(2);
+    expect(log.at(-1)?.binds).toEqual(["h", 5, "text/plain"]);
+    // Nothing is over the limit (the stub's answer, 2, is long before NOW): the date decides.
+    await files.pruneLogs(NOW, 100);
+    expect(log.at(-3)?.binds).toEqual(["text/plain", 100]);
+    expect(log.at(-2)?.binds).toEqual(["text/plain", NOW]);
+    expect(log.at(-2)?.sql).toMatch(/^DELETE FROM attachment_chunk WHERE EXISTS .*a\.type = \?/);
+    expect(log.at(-1)).toEqual({
+      sql: "DELETE FROM attachment WHERE type = ? AND created_at < ?",
+      binds: ["text/plain", NOW],
+    });
     answer = row;
     expect(await files.get("r", 0)).toEqual(row);
     answer = { ...row, type: "text/html" };
@@ -628,6 +652,180 @@ describe("attachments", () => {
     expect(await files.listFor([])).toEqual([]);
     answer = [{ data: new Uint8Array([1]).buffer }, { data: [2, 3] }, { data: "no" }];
     expect(await files.read("r", 0)).toEqual([new Uint8Array([1]), new Uint8Array([2, 3])]);
+  });
+});
+
+describe("the log a report carries", () => {
+  const LOG = { size: 5, sha256: "c".repeat(64) };
+  const line = new TextEncoder().encode("line\n");
+  const admin: Env = { ...ENV, ADMIN_TOKEN: "admin" };
+
+  it("follows the report like an attachment, in a place of its own, and reads back as text", async () => {
+    const d = filesDeps();
+    const res = await handle(post({ ...GOOD, attachments: [SHOT], log: LOG }), admin, d);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({
+      id: "id-1",
+      upload: { token: "upload-token", chunk_bytes: ATTACHMENT_CHUNK_BYTES, log: LOG_INDEX },
+    });
+    // Three screenshots and the log do not get in each other's way.
+    expect(LOG_INDEX).toBe(MAX_ATTACHMENTS);
+    const sent = await handle(put("id-1", LOG_INDEX, 0, line), admin, d);
+    expect(await sent.json()).toEqual({ received: 1, complete: true });
+    const listed = (await (
+      await handle(
+        new Request(`${URL_BASE}/v1/feedback`, { headers: { authorization: "Bearer admin" } }),
+        admin,
+        { ...d, now: () => NOW + 1 },
+      )
+    ).json()) as { items: { attachments: Record<string, unknown>[] }[] };
+    expect(listed.items[0]?.attachments[1]).toEqual({
+      index: LOG_INDEX,
+      name: "voltip.log",
+      type: "text/plain",
+      size: 5,
+      sha256: LOG.sha256,
+      complete: true,
+    });
+    const download = await handle(
+      new Request(`${URL_BASE}/v1/feedback/id-1/attachments/${LOG_INDEX}`, {
+        headers: { authorization: "Bearer admin" },
+      }),
+      admin,
+      d,
+    );
+    expect(download.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(download.headers.get("content-disposition")).toContain("attachment");
+    expect(await download.text()).toBe("line\n");
+  });
+
+  it("never keeps a report from being stored: what cannot be taken is left out", async () => {
+    const taken = async (d: Deps, log: unknown, body: object = GOOD) => {
+      const res = await handle(post({ ...body, log }), ENV, d);
+      expect(res.status).toBe(201);
+      return (await res.json()) as { upload?: { log?: number } };
+    };
+    for (const log of [
+      null,
+      "text",
+      { ...LOG, size: 0 },
+      { ...LOG, size: MAX_LOG_BYTES + 1 },
+      { ...LOG, size: 1.5 },
+      { ...LOG, sha256: "xyz" },
+    ])
+      expect(await taken(filesDeps(), log)).toEqual({ id: "id-1" });
+    // No files database at all.
+    expect(await taken(deps(), LOG)).toEqual({ id: "id-1" });
+    // One that answers nothing, and one that fails only once the report is in: the report is
+    // stored once, and an error would have the app send it again.
+    for (const broken of ["logBytesFrom", "pruneUnfinished", "pruneLogs", "insert"] as const) {
+      const d = filesDeps();
+      d.files[broken] = (): Promise<never> => Promise.reject(new Error("D1_ERROR"));
+      expect(await taken(d, LOG)).toEqual({ id: "id-1" });
+      expect(d.store.rows).toHaveLength(1);
+      expect(d.files.rows).toEqual([]);
+    }
+    // The same with a screenshot, which still gets its place.
+    const d = filesDeps();
+    const insert = d.files.insert.bind(d.files);
+    d.files.insert = (rows) =>
+      rows.some((row) => row.idx === LOG_INDEX)
+        ? Promise.reject(new Error("D1_ERROR"))
+        : insert(rows);
+    expect(await taken(d, LOG, { ...GOOD, attachments: [SHOT] })).toEqual({
+      id: "id-1",
+      upload: { token: "upload-token", chunk_bytes: ATTACHMENT_CHUNK_BYTES },
+    });
+    expect(d.files.rows.map((row) => row.idx)).toEqual([0]);
+    const used = (bytes: number, ipHash?: string) => ({
+      report_id: "old",
+      idx: 0,
+      name: "x.mp4",
+      type: "video/mp4" as const,
+      size: bytes,
+      sha256: SHA,
+      token_hash: SHA,
+      ip_hash: ipHash ?? "other",
+      created_at: NOW,
+      uploaded_at: 1,
+    });
+    // A client that used up its day of logs keeps its day of screenshots.
+    const busy = filesDeps();
+    await taken(busy, LOG);
+    const [own] = busy.files.rows;
+    await busy.files.insert([
+      { ...used(LOG_BYTES_PER_CLIENT_PER_DAY - 6, own?.ip_hash), type: "text/plain" },
+    ]);
+    const both = await taken(busy, LOG, { ...GOOD, attachments: [SHOT] });
+    expect(both.upload).toEqual({ token: "upload-token", chunk_bytes: ATTACHMENT_CHUNK_BYTES });
+    // Attachments up to their limit leave the log its own room.
+    const full = filesDeps();
+    await full.files.insert([used(ATTACHMENT_STORE_MAX_BYTES)]);
+    expect((await taken(full, LOG)).upload?.log).toBe(LOG_INDEX);
+  });
+
+  it("takes no room from what users add: past its own limit the oldest logs go", async () => {
+    const d = filesDeps();
+    const held = (report: string, at: number, size: number) => ({
+      report_id: report,
+      idx: LOG_INDEX,
+      name: "voltip.log",
+      type: "text/plain" as const,
+      size,
+      sha256: SHA,
+      token_hash: SHA,
+      ip_hash: "other",
+      created_at: at,
+      uploaded_at: at,
+    });
+    const half = LOG_STORE_MAX_BYTES / 2;
+    await d.files.insert([held("b", NOW - 2, half), held("a", NOW - 3, half)]);
+    await d.files.insert([held("c", NOW - 1, half - LOG.size)]);
+    const res = await handle(post({ ...GOOD, attachments: [SHOT], log: LOG }), ENV, d);
+    expect(res.status).toBe(201);
+    expect(d.files.rows.map((r) => [r.report_id, r.idx])).toEqual([
+      ["b", LOG_INDEX],
+      ["c", LOG_INDEX],
+      ["id-1", 0],
+      ["id-1", LOG_INDEX],
+    ]);
+  });
+
+  it("goes after three months; the screenshots of the same report stay", async () => {
+    const d = filesDeps();
+    await handle(post({ ...GOOD, attachments: [SHOT], log: LOG }), ENV, d);
+    await handle(put("id-1", 0, 0, new Uint8Array(SHOT.size)), ENV, d);
+    await handle(put("id-1", LOG_INDEX, 0, line), ENV, d);
+    await handle(post({ ...GOOD, log: LOG }), ENV, { ...d, now: () => NOW + LOG_KEEP_MS });
+    expect(d.files.rows.map((r) => [r.report_id, r.idx])).toEqual([
+      ["id-1", 0],
+      ["id-1", LOG_INDEX],
+      ["id-2", LOG_INDEX],
+    ]);
+    await handle(post({ ...GOOD, log: LOG }), ENV, { ...d, now: () => NOW + LOG_KEEP_MS + 1 });
+    expect(d.files.rows.map((r) => [r.report_id, r.idx])).toEqual([
+      ["id-1", 0],
+      ["id-2", LOG_INDEX],
+      ["id-3", LOG_INDEX],
+    ]);
+    expect([...d.files.chunks.keys()]).toEqual(["id-1/0/0"]);
+  });
+
+  it("is named in the notice, apart from the files the user added", async () => {
+    const notices: Notice[] = [];
+    const d = {
+      ...filesDeps(),
+      notify: (n: Notice) => {
+        notices.push(n);
+        return Promise.resolve();
+      },
+    };
+    await handle(post({ ...GOOD, attachments: [SHOT], log: LOG }), ENV, d);
+    await handle(post({ ...GOOD, log: { ...LOG, size: 0 } }), ENV, d);
+    expect(notices.map((n) => [n.attachments, n.log])).toEqual([
+      [1, true],
+      [0, false],
+    ]);
   });
 });
 
@@ -666,6 +864,7 @@ describe("the owner's side: the notice and the 已处理 mark", () => {
           output_mode: "whole_take",
         },
         attachments: 0,
+        log: false,
         country: "CN",
       },
     ]);

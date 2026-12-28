@@ -158,6 +158,7 @@ const EMPTY: UiState = {
   },
   devices: [],
   hotkey: emptyHotkeyStatus(),
+  recommended_keys: true,
   dictation: idleDictation(),
   audio_cache: emptyAudioCache(),
   imports: emptyImports(),

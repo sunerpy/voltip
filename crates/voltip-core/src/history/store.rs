@@ -25,6 +25,7 @@ use uuid::Uuid;
 use super::revs::{self, ChangeBatch, Outbox, RECEIVED_KEEP_MS};
 use super::{CorrectedText, HISTORY_DB_FILE_NAME, HISTORY_FILE_NAME, HISTORY_SCHEMA, HistoryEntry, MAX_ENTRIES, ProcessedText, derived};
 use crate::CoreError;
+use crate::logged;
 
 /// A database the import is still writing (step 2); deleted when found at start (step 1).
 pub(super) const IMPORTING_FILE_NAME: &str = "history.sqlite3.importing";
@@ -439,7 +440,7 @@ pub(super) fn int<T: TryInto<i64>>(value: T) -> i64 {
 
 /// An entry's JSON as stored; a row that does not parse is left out (and logged).
 pub(super) fn decode(json: &str) -> Option<HistoryEntry> {
-    serde_json::from_str(json).inspect_err(|e| tracing::warn!(error = %e, "history entry unreadable; left out")).ok()
+    serde_json::from_str(json).inspect_err(|e| tracing::warn!(error = %logged::json(e), "history entry unreadable; left out")).ok()
 }
 
 fn count(conn: &Connection) -> rusqlite::Result<usize> {
@@ -594,7 +595,7 @@ fn import_legacy(dir: &Path, db: &Path) {
     let entries = match serde_json::from_slice::<HistoryFile>(&bytes) {
         Ok(file) if file.schema == HISTORY_SCHEMA => file.entries,
         Ok(file) => return set_aside_json(&json, &format!("unsupported history schema {}", file.schema)),
-        Err(e) => return set_aside_json(&json, &e.to_string()),
+        Err(e) => return set_aside_json(&json, &logged::json(&e)),
     };
     let importing = dir.join(IMPORTING_FILE_NAME);
     if let Err(e) = write_import(&importing, &entries, &digest) {

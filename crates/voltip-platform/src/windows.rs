@@ -255,9 +255,9 @@ pub struct StackedWindow<'a> {
 /// The image name of the WebView2 runtime's processes.
 pub const WEBVIEW_PROCESS: &str = "msedgewebview2.exe";
 
-/// Whether `image` (a process image name, `notepad.exe`) is the WebView2 runtime's.
+/// Whether `image` (a process image, its file name or its full path) is the WebView2 runtime's.
 pub fn is_webview_image(image: &str) -> bool {
-    image.eq_ignore_ascii_case(WEBVIEW_PROCESS)
+    image.rsplit(['\\', '/']).next().is_some_and(|name| name.eq_ignore_ascii_case(WEBVIEW_PROCESS))
 }
 
 /// What the shell reads about the window in front, for the foreground probe and the history
@@ -277,7 +277,18 @@ pub struct FrontWindow {
 /// front. Voltip's own window and a WebView2 window do not count: the probe gives no answer for
 /// them, and the way back brings the window the user came from forward.
 pub fn another_application_in_front(front: Option<FrontWindow>) -> bool {
-    front.is_some_and(|front| !front.own_process && !front.webview)
+    no_application_because(front).is_none()
+}
+
+/// Why the window in front is no other application's, for the probe's log line; `None` when it is
+/// ([`another_application_in_front`]).
+pub fn no_application_because(front: Option<FrontWindow>) -> Option<&'static str> {
+    match front {
+        None => Some("no window in front"),
+        Some(FrontWindow { own_process: true, .. }) => Some("own window"),
+        Some(FrontWindow { webview: true, .. }) => Some("a WebView2 process"),
+        Some(_) => None,
+    }
 }
 
 /// The desktop and the taskbar: in the Z order, but not a window anyone pastes into.
@@ -346,7 +357,17 @@ mod tests {
         assert!(!another_application_in_front(Some(FrontWindow { own_process: true, ..notepad })), "Voltip's own window");
         assert!(!another_application_in_front(None), "no window has the focus");
         assert!(is_webview_image("msedgewebview2.exe") && is_webview_image("MSEdgeWebView2.EXE"));
-        assert!(!is_webview_image("notepad.exe"));
+        assert!(is_webview_image(r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application\143.0.3650.96\msedgewebview2.exe"), "by its full path too");
+        assert!(!is_webview_image("notepad.exe") && !is_webview_image(r"C:\msedgewebview2.exe\notepad.exe"));
+    }
+
+    #[test]
+    fn the_log_says_why_the_probe_names_no_application() {
+        let notepad = FrontWindow::default();
+        assert_eq!(no_application_because(Some(notepad)), None);
+        assert_eq!(no_application_because(Some(FrontWindow { webview: true, ..notepad })), Some("a WebView2 process"));
+        assert_eq!(no_application_because(Some(FrontWindow { own_process: true, ..notepad })), Some("own window"));
+        assert_eq!(no_application_because(None), Some("no window in front"));
     }
 
     #[test]

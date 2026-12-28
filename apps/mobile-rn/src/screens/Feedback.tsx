@@ -1,7 +1,8 @@
 // 反馈 (apps/mobile's Feedback, docs/feedback.md): a kind, the user's words, an optional contact and
 // up to three screenshots or recordings from the system's photo picker, and below the exact
 // diagnostics that go along, shown before anything is sent. The shell stages the files and posts
-// the report; the page never learns where to. A build without an endpoint offers the repository's
+// the report; the page never learns where to. The end of the app's log goes along unless it is
+// switched off, and can be read first (docs/feedback.md 「运行日志」). A build without an endpoint offers the repository's
 // issue page instead.
 import {
   FEEDBACK_CONTACT_MAX,
@@ -14,26 +15,41 @@ import {
   type FeedbackError,
   type FeedbackInfo,
   type FeedbackKind,
+  type FeedbackLog,
   type StagedAttachment,
   attachmentError,
   attachmentSize,
   attachmentType,
   diagnosticValue,
   feedbackError,
+  logSpan,
   precheckAttachment,
 } from "@voltip/shared";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
-import { Icon, IconButton, SegmentedButtons, Text, TextInput } from "react-native-paper";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, View } from "react-native";
+import { Icon, Text } from "react-native-paper";
 
 import { useBackend } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useRootNavigation } from "../routes";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
-import { Hint, Lede, Mono, Page, RowDivider, Section, useAppTheme } from "../ui/kit";
+import { Button, IconButton } from "../ui/Button";
+import { FullScreenDialog } from "../ui/FullScreenDialog";
+import {
+  Hint,
+  Lede,
+  Mono,
+  NavRow,
+  Page,
+  RowDivider,
+  Section,
+  Segmented,
+  SwitchRow,
+  useAppTheme,
+} from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 import { PasteFeedback, usePasteFeedback } from "./PasteFeedback";
 
 /** A file the picker handed over, as the shared checks read one. */
@@ -55,6 +71,10 @@ export function Feedback() {
   const [contact, setContact] = useState("");
   const [files, setFiles] = useState<StagedAttachment[]>([]);
   const [info, setInfo] = useState<FeedbackInfo | undefined>(undefined);
+  /** The log the report would carry; `null` without one, `undefined` until the shell answered. */
+  const [log, setLog] = useState<FeedbackLog | null | undefined>(undefined);
+  const [withLog, setWithLog] = useState(true);
+  const [reading, setReading] = useState(false);
   const [sending, setSending] = useState(false);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<FeedbackError | "pasteChanged" | undefined>(undefined);
@@ -79,6 +99,19 @@ export function Feedback() {
     };
   }, [backend, locale]);
 
+  useEffect(() => {
+    let live = true;
+    void backend
+      .feedbackLog()
+      .catch(() => null)
+      .then((answer) => {
+        if (live) setLog(answer);
+      });
+    return () => {
+      live = false;
+    };
+  }, [backend]);
+
   const configured = info?.configured ?? true;
   const paste = usePasteFeedback(kind === "bug");
   const included = info?.configured ? paste.included : undefined;
@@ -95,6 +128,7 @@ export function Feedback() {
       sending ||
       submitting.current ||
       adding ||
+      log === undefined ||
       !info?.configured ||
       tooLong ||
       paste.refreshing
@@ -105,18 +139,21 @@ export function Feedback() {
     setError(undefined);
     setRefusal(undefined);
     const trimmed = contact.trim();
+    let arrived: boolean;
     try {
       if (included !== undefined && !(await paste.confirm(included))) {
         setError("pasteChanged");
         return;
       }
-      await backend.feedbackSubmit({
+      const receipt = await backend.feedbackSubmit({
         kind,
         message: body,
         contact: trimmed.length > 0 ? trimmed : null,
         locale,
         ...(files.length > 0 ? { attachments: files.map((f) => f.id) } : {}),
+        ...(log === null ? {} : { log: withLog }),
       });
+      arrived = receipt.log;
     } catch (e: unknown) {
       const reason = feedbackError(e);
       setError(reason);
@@ -133,8 +170,9 @@ export function Feedback() {
       setSending(false);
     }
     paste.reset();
-    shell.toast(t("feedback.sent"));
-    navigation.goBack();
+    shell.toast(t(arrived ? "feedback.sent" : "feedback.log.lost"));
+    // The user may be on another page by now, and going back closes the one on top.
+    if (navigation.isFocused()) navigation.goBack();
   };
 
   /** Stage `picked` in order, stopping at the first refusal, which is worded under the list. */
@@ -191,13 +229,14 @@ export function Feedback() {
     <Page testID="phone-feedback">
       <Lede>{t("mobile.feedback.lede")}</Lede>
       <Section padded>
-        <SegmentedButtons
+        <Segmented
+          label={t("feedback.kindLabel")}
           value={kind}
-          onValueChange={(value) => {
+          onChange={(value) => {
             setKind(value);
             if (error === "pasteChanged") setError(undefined);
           }}
-          buttons={FEEDBACK_KINDS.map((k) => ({
+          options={FEEDBACK_KINDS.map((k) => ({
             value: k,
             disabled: sending,
             label: t(`feedback.kind.${k}`),
@@ -305,6 +344,52 @@ export function Feedback() {
           )}
         </Section>
       )}
+      {log !== undefined && (
+        <Section
+          title={t("feedback.log.title")}
+          testID="feedback-log"
+          footer={t("feedback.log.help")}>
+          {log === null ? (
+            <Text
+              variant="bodyMedium"
+              style={{ padding: 16, color: theme.colors.onSurfaceVariant }}>
+              {t("feedback.log.none")}
+            </Text>
+          ) : (
+            <>
+              {configured && (
+                <>
+                  <SwitchRow
+                    title={t("feedback.log.include")}
+                    description={`${logSpan(log)} · ${attachmentSize(log.size)}`}
+                    value={withLog}
+                    disabled={sending}
+                    onValueChange={setWithLog}
+                    testID="feedback-log-include"
+                  />
+                  <RowDivider />
+                </>
+              )}
+              <NavRow
+                title={t("mobile.feedback.viewLog")}
+                onPress={() => {
+                  setReading(true);
+                }}
+                testID="feedback-log-view"
+              />
+            </>
+          )}
+        </Section>
+      )}
+      {log !== undefined && log !== null && (
+        <LogDialog
+          log={log}
+          visible={reading}
+          onClose={() => {
+            setReading(false);
+          }}
+        />
+      )}
       <PasteFeedback model={paste} disabled={sending} configured={info?.configured === true} />
       {tooLong && (
         <Hint testID="feedback-paste-limit" tone="danger">
@@ -326,7 +411,15 @@ export function Feedback() {
           mode="contained"
           icon="send"
           loading={sending}
-          disabled={empty || sending || adding || info === undefined || tooLong || paste.refreshing}
+          disabled={
+            empty ||
+            sending ||
+            adding ||
+            info === undefined ||
+            log === undefined ||
+            tooLong ||
+            paste.refreshing
+          }
           onPress={() => void submit()}
           testID="feedback-send">
           {sending ? t("feedback.sending") : t("feedback.send")}
@@ -386,5 +479,59 @@ export function Feedback() {
         )}
       </Section>
     </Page>
+  );
+}
+
+/** The log a report would carry, word for word, from its end: what happened last is what a problem
+ *  is about. 分享 hands it to another app as a file. */
+function LogDialog({
+  log,
+  visible,
+  onClose,
+}: {
+  log: FeedbackLog;
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const { backend } = useBackend();
+  const shell = useShell();
+  const { t } = useI18n();
+  const theme = useAppTheme();
+  const lines = useMemo(() => {
+    const rows = log.text.trimEnd().split("\n");
+    rows.reverse();
+    return rows;
+  }, [log.text]);
+  return (
+    <FullScreenDialog
+      visible={visible}
+      title={t("feedback.log.title")}
+      onClose={onClose}
+      scrolls={false}
+      action={{
+        label: t("mobile.feedback.shareLog"),
+        onPress: () => {
+          backend.logsOpen().catch(() => {
+            // The dialog is a window above the one that shows the message.
+            onClose();
+            shell.toast(t("settings.brief.about.logsFailed"), "danger");
+          });
+        },
+      }}
+      testID="feedback-log-dialog">
+      <FlatList
+        inverted
+        data={lines}
+        keyExtractor={(_, i) => String(lines.length - i)}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 8 }}
+        initialNumToRender={40}
+        renderItem={({ item }) => (
+          <Mono selectable style={{ color: theme.colors.onSurface, paddingVertical: 1 }}>
+            {item}
+          </Mono>
+        )}
+        testID="feedback-log-text"
+      />
+    </FullScreenDialog>
   );
 }

@@ -30,10 +30,10 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cx(
-        "inline-flex shrink-0 items-center justify-center rounded-control transition-colors",
+        "inline-flex shrink-0 items-center justify-center rounded-segment transition-colors",
         "text-fg-muted hover:bg-inset hover:text-fg disabled:cursor-not-allowed disabled:opacity-50",
         tone === "danger" && "hover:text-danger",
-        bordered && "border border-field-edge bg-field",
+        bordered && "border border-line bg-float",
         // The phone: a 44 px target around the 24 / 28 px button, and a pressed state.
         touch && cx(TOUCH_CONTROL, TOUCH_TARGET, "select-none enabled:active:bg-inset2"),
         touch && (tone === "danger" ? "enabled:active:text-danger" : "enabled:active:text-fg"),

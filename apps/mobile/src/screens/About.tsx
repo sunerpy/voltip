@@ -98,7 +98,9 @@ function UpdateCard() {
     return (
       <Card className="flex flex-col gap-3" data-testid="phone-update">
         <h2 className="eyebrow">{t("mobile.about.update.storeTitle")}</h2>
-        <p className="text-[13px] leading-5 text-fg-muted">{t("mobile.about.update.storeBody")}</p>
+        <p className="text-body leading-normal text-fg-muted">
+          {t("mobile.about.update.storeBody")}
+        </p>
         <Button
           variant="outline"
           icon="external"
@@ -119,7 +121,9 @@ function UpdateCard() {
     <Card padding="none" data-testid="phone-update">
       <div className="flex flex-col gap-3 p-4">
         <h2 className="eyebrow">{t("mobile.about.update.title")}</h2>
-        <p className="text-[13px] leading-5 text-fg-muted">{t("mobile.about.update.directBody")}</p>
+        <p className="text-body leading-normal text-fg-muted">
+          {t("mobile.about.update.directBody")}
+        </p>
         <StateLine tone={UPDATE_TONE[update.state]} pulse={update.state === "checking"}>
           <span
             className={update.state === "failed" ? "text-danger" : "text-fg"}
@@ -131,7 +135,7 @@ function UpdateCard() {
         {update.state === "available" && (
           <div className="flex flex-col gap-3">
             {update.notes !== undefined && (
-              <details className="rounded-6 bg-inset px-3 text-[12px] leading-5">
+              <details className="rounded-control bg-inset px-3 text-aux leading-normal">
                 <summary className="cursor-pointer py-3 text-fg-muted">
                   {t("mobile.about.update.notes")}
                 </summary>
@@ -145,7 +149,7 @@ function UpdateCard() {
               onClick={install}>
               {t("mobile.about.update.download")}
             </Button>
-            <p className="text-[12px] leading-5 text-fg-muted">
+            <p className="text-aux leading-normal text-fg-muted">
               {t("mobile.about.update.downloadHint")}
             </p>
           </div>
@@ -200,7 +204,7 @@ export function About() {
       <Card padding="none">
         <div className="flex items-center gap-3 p-4">
           <Logo size={36} />
-          <span className="text-[16px] font-semibold text-fg">Voltip</span>
+          <span className="text-section font-semibold text-fg">Voltip</span>
         </div>
         <div className="border-t border-border px-4">
           <StatusRow label={t("mobile.about.version")}>
@@ -211,8 +215,8 @@ export function About() {
           </StatusRow>
         </div>
         <div className="flex flex-col gap-3 border-t border-border p-4">
-          <p className="text-[12px] leading-5 text-fg-muted">{t("mobile.about.licenseBody")}</p>
-          <p className="text-[12px] leading-5 text-fg-muted">{t("mobile.about.notices")}</p>
+          <p className="text-aux leading-normal text-fg-muted">{t("mobile.about.licenseBody")}</p>
+          <p className="text-aux leading-normal text-fg-muted">{t("mobile.about.notices")}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"

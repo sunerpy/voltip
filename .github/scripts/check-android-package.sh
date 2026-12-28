@@ -24,7 +24,8 @@
 #      which deobfuscates the stack traces Play reports;
 #  11. no activity is held to one orientation, none is made non-resizable and none limits its aspect
 #      ratio: Android 16 ignores all of these on large screens for an app that targets it, and Play
-#      warns about them (docs/mobile-rn.md §5).
+#      warns about them (docs/mobile-rn.md §5);
+#  12. the system keeps the app's data out of its cloud backup: the history holds what was said.
 #
 # Usage: check-android-package.sh <apk> <aab> <certificate SHA-256, hex, colons optional> <version>
 # Needs ANDROID_BUILD_TOOLS (a build-tools directory: apksigner, zipalign, aapt2; default the newest
@@ -114,6 +115,10 @@ locks=$(sed -n 's/.*android:screenOrientation([^)]*)=\(-\{0,1\}[0-9][0-9]*\).*/\
 [ -z "$locks" ] || fail "an activity is held to one orientation (screenOrientation $(tr '\n' ' ' <<<"$locks")); app.json's orientation is default and plugins/display.js frees ML Kit's"
 if grep -q 'android:resizeableActivity([^)]*)=false' <<<"$manifest"; then fail "an activity is not resizable (resizeableActivity=false)"; fi
 if grep -qE 'android:(min|max)AspectRatio\(' <<<"$manifest"; then fail "an activity limits its aspect ratio (minAspectRatio / maxAspectRatio)"; fi
+
+# 12. The history and settings stay out of the system's cloud backup.
+grep -q 'android:allowBackup([^)]*)=false' <<<"$manifest" ||
+  fail "the system may back the app's data up to the cloud (allowBackup in app.json)"
 
 # 9. R8's report: the share of the code it left unobfuscated, unoptimized and unshrunk, each turned
 # into the share it did cover.

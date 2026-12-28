@@ -49,7 +49,7 @@ describe("Select", () => {
       <Select options={OPTIONS} value="zh" onChange={() => undefined} size="sm" mono />,
     );
     const sizer = container.querySelector("[data-select-sizer]");
-    expect(sizer?.className).toContain("text-[12px]");
+    expect(sizer?.className).toContain("text-aux");
     expect(sizer?.className).toContain("mono");
   });
 
@@ -86,7 +86,13 @@ describe("Select", () => {
     expect(face).toHaveAttribute("aria-hidden", "true");
     // The markers go where the label is shown.
     expect(face).toHaveAttribute("data-user-text", "");
-    for (const cls of ["break-all", "whitespace-normal", "min-h-7", "mono", "peer-focus:border-fg"])
+    for (const cls of [
+      "break-all",
+      "whitespace-normal",
+      "min-h-control-sm",
+      "mono",
+      "peer-focus:border-accent-text",
+    ])
       expect(face.className).toContain(cls);
     await user.selectOptions(select, "whisper-1");
     expect(onChange).toHaveBeenCalledWith("whisper-1");
@@ -107,7 +113,7 @@ describe("Select", () => {
     );
     const face = container.querySelector("[data-select-face]");
     expect(face).toHaveTextContent("第二项");
-    expect(face?.className).toContain("min-h-8");
+    expect(face?.className).toContain("min-h-control ");
     expect(face?.className).not.toContain("mono");
   });
 

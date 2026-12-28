@@ -11,9 +11,17 @@ import {
   usageAmount,
   usageNotice,
   usesBuiltin,
-  withProvider,
+  localModelPatch,
 } from "@voltip/shared";
-import { Banner, Button, useBackend, useI18n, useUiState, useUsageNow } from "@voltip/ui";
+import {
+  Banner,
+  Button,
+  useBackend,
+  useI18n,
+  useServiceUsage,
+  useUiState,
+  useUsageNow,
+} from "@voltip/ui";
 
 /** The on-device model 改用本机模型 switches to: the one the settings select when it is installed,
  *  else the recommended installed one, else any installed one; none when nothing is installed. A
@@ -34,15 +42,14 @@ export function installedLocalModel(
 /** Switch recognition to the on-device `model`. */
 export function useSwitchToLocal(): (model: ModelState) => void {
   const { backend } = useBackend();
-  const state = useUiState();
   return (model) => {
-    void backend.invoke("settings_set_engines", {
-      engines: { ...withProvider(state.settings.engines, "asr", "local"), local_model: model.id },
-    });
+    void backend.invoke("settings_patch_engines", { patch: localModelPatch(model.id) });
   };
 }
 
 export interface UsageNoticesProps {
+  /** Something else on the page says that the built-in recognition's day is used up. */
+  speechOutShown?: boolean;
   openSpeech: () => void;
   /** The speech page with the on-device models' drawer open. */
   openLocalModels: () => void;
@@ -53,10 +60,11 @@ export interface UsageNoticesProps {
  *  clean-up near its day's limit (from 80 %) or at it, while it is the service in use and limits
  *  apply. Each says when the day starts again and what can be done meanwhile; closed, it stays away
  *  for the rest of the day (`usage_notice_dismiss`). */
-export function UsageNotices(props: UsageNoticesProps) {
+export function UsageNotices({ speechOutShown = false, ...props }: UsageNoticesProps) {
+  const out = useServiceUsage("asr").tone === "out";
   return (
     <>
-      <ServiceNotice kind="asr" {...props} />
+      {!(out && speechOutShown) && <ServiceNotice kind="asr" {...props} />}
       <ServiceNotice kind="llm" {...props} />
     </>
   );
@@ -67,7 +75,7 @@ function ServiceNotice({
   openSpeech,
   openLocalModels,
   openAi,
-}: UsageNoticesProps & { kind: ServiceKind }) {
+}: Omit<UsageNoticesProps, "speechOutShown"> & { kind: ServiceKind }) {
   const { t, locale } = useI18n();
   const { backend } = useBackend();
   const state = useUiState();

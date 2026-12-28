@@ -49,7 +49,7 @@ describe("发送文字到电脑", () => {
     const card = within(await screen.findByTestId("send-text"));
     expect(
       card.getByText(
-        "输入或粘贴一段文字，电脑会把它插入光标处；也可以直接发送剪贴板。电脑正在听写时，文字排队等听写结束。",
+        "输入或粘贴一段文字，电脑会把它写入光标处；也可以直接发送剪贴板。电脑正在听写时，文字排队等听写结束。",
       ),
     ).toBeOnTheScreen();
     // One computer: nothing to choose.
@@ -66,7 +66,7 @@ describe("发送文字到电脑", () => {
     const item = card.getByTestId("sent-text");
     expect(item).toHaveTextContent(/会议改到三点/);
     expect(item).toHaveTextContent(/输入 · Studio/);
-    expect(await within(item).findByText("已插入 Studio")).toBeOnTheScreen();
+    expect(await within(item).findByText("已写入 Studio")).toBeOnTheScreen();
     expect(card.getByText("已发送 1 条")).toBeOnTheScreen();
     expect(backend.peek().sent_texts[0]).toMatchObject({ body: "会议改到三点", source: "typed" });
   });
@@ -156,7 +156,7 @@ describe("发送文字到电脑", () => {
     ]);
     const items = card.getAllByTestId("sent-text");
     expect(items).toHaveLength(4);
-    expect(within(nth(items, 0)).getByText("Studio 正在听写，结束后插入")).toBeOnTheScreen();
+    expect(within(nth(items, 0)).getByText("Studio 正在听写，结束后写入")).toBeOnTheScreen();
     expect(within(nth(items, 1)).getByText("已放到 Studio 的剪贴板")).toBeOnTheScreen();
     expect(within(nth(items, 2)).getByText("电脑不在线：电脑不在线")).toBeOnTheScreen();
     expect(within(nth(items, 3)).getByText("发送中…")).toBeOnTheScreen();
@@ -165,8 +165,8 @@ describe("发送文字到电脑", () => {
   it("has a line for every state, each failure in its own words", () => {
     const { t } = zhT;
     expect(sentTextLine(sent(1, { state: "sending" }), t)).toBe("发送中…");
-    expect(sentTextLine(sent(1, { state: "queued" }), t)).toBe("Studio 正在听写，结束后插入");
-    expect(sentTextLine(sent(1, { state: "delivered", pasted: true }), t)).toBe("已插入 Studio");
+    expect(sentTextLine(sent(1, { state: "queued" }), t)).toBe("Studio 正在听写，结束后写入");
+    expect(sentTextLine(sent(1, { state: "delivered", pasted: true }), t)).toBe("已写入 Studio");
     expect(sentTextLine(sent(1, { state: "delivered", pasted: false }), t)).toBe(
       "已放到 Studio 的剪贴板",
     );
@@ -174,7 +174,7 @@ describe("发送文字到电脑", () => {
       sentTextLine(sent(1, { state: "failed", code, message: "原因" }), t);
     expect(failed("busy")).toBe("电脑上排队的文字太多：原因");
     expect(failed("unavailable")).toBe("对方不接收文字：原因");
-    expect(failed("failed")).toBe("插入失败：原因");
+    expect(failed("failed")).toBe("未写入：原因");
     expect(failed("offline")).toBe("电脑不在线：原因");
     expect(failed("no_answer")).toBe("原因");
   });

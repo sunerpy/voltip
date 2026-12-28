@@ -13,6 +13,7 @@ import {
   formatDateTime,
   interpolate,
   intlTag,
+  joinSentences,
   leafPaths,
   lookup,
   pluralForm,
@@ -158,6 +159,42 @@ describe("format", () => {
     expect(interpolate("{missing}", { n: 1 })).toBe("{missing}");
   });
 
+  // The provider page read 「OpenAI的语音识别与 AI 润色共用此密钥」 and 「文本发送到api.groq.com」.
+  it("regression: a Latin name put into Chinese text is set off by a space, a Chinese one is not", () => {
+    expect(interpolate("{name}的语音识别", { name: "OpenAI" })).toBe("OpenAI 的语音识别");
+    expect(interpolate("文本发送到{host}", { host: "api.groq.com" })).toBe(
+      "文本发送到 api.groq.com",
+    );
+    expect(interpolate("由{name}润色", { name: "Groq" })).toBe("由 Groq 润色");
+    expect(interpolate("由{name}润色", { name: "硅基流动" })).toBe("由硅基流动润色");
+    // Where the template has a space or a mark already, nothing is added.
+    expect(interpolate("由 {name} 润色", { name: "Groq" })).toBe("由 Groq 润色");
+    expect(interpolate("「{name}」已删除", { name: "Groq" })).toBe("「Groq」已删除");
+    expect(interpolate("共{n}条", { n: 3 })).toBe("共3条");
+    expect(interpolate("Sent to {name}.", { name: "Groq" })).toBe("Sent to Groq.");
+  });
+
+  // The setup guide read 「每次听写的文字会发送到127.0.0.1:11434整理」 for a model on this computer.
+  it("regression: an address in digits is set off by a space as a host name is, a count is not", () => {
+    expect(interpolate("发送到{target}整理", { target: "127.0.0.1:11434" })).toBe(
+      "发送到 127.0.0.1:11434 整理",
+    );
+    expect(interpolate("文本发送到{host}", { host: "192.168.1.20" })).toBe(
+      "文本发送到 192.168.1.20",
+    );
+    expect(interpolate("第{n}步", { n: 3 })).toBe("第3步");
+    expect(interpolate("已用{size}空间", { size: "1.5" })).toBe("已用1.5空间");
+  });
+
+  // The pairing page read 「已建立加密连接。 两台设备会显示同一组安全码。」.
+  it("regression: sentences are joined with a space only where the language has one", () => {
+    expect(joinSentences("已建立加密连接。", "两台设备会显示同一组安全码。")).toBe(
+      "已建立加密连接。两台设备会显示同一组安全码。",
+    );
+    expect(joinSentences("Connected.", "Compare the code.")).toBe("Connected. Compare the code.");
+    expect(joinSentences("只有一句。")).toBe("只有一句。");
+  });
+
   // Android candidate 50729976041 crashed on the first count in TalkUsageLine.
   it("regression: every locale can render counts when the runtime lacks Intl.PluralRules", () => {
     const saved = Object.getOwnPropertyDescriptor(Intl, "PluralRules");
@@ -223,7 +260,7 @@ describe("dictation failure codes", () => {
     expect(dictationFailureText(failed, "en")).toBe("No speech detected");
     expect(dictationPhaseLabel(failed, 0, "en").text).toBe("Failed · No speech detected");
     expect(dictationPhaseLabel({ ...failed, text: "kept" }, 0, "zh-CN").text).toBe(
-      "未插入 · 没有听到声音",
+      "未写入 · 没有听到声音",
     );
     for (const code of ["audio", "asr", "refine", "inject"] as const) {
       expect(dictationFailureText({ ...failed, code }, "en")).not.toMatch(CJK);

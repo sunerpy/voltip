@@ -14,7 +14,7 @@ import { toneColor } from "../ui/kit";
 
 async function openAbout() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-about"));
+  await fireEvent.press(await screen.findByTestId("settings-group-about"));
   return screen.findByTestId("phone-update");
 }
 
@@ -52,7 +52,7 @@ describe("updates on the phone", () => {
     const status = () => within(card).getByTestId("phone-update-status");
     const lamp = (tone: Parameters<typeof toneColor>[1]) => {
       expect(within(card).getByTestId("phone-update-status-lamp")).toHaveStyle({
-        backgroundColor: toneColor(appTheme("glass"), tone),
+        backgroundColor: toneColor(appTheme("light"), tone),
       });
     };
     lamp("idle");

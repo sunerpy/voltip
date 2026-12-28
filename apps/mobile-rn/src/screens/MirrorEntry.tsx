@@ -9,16 +9,21 @@ import {
   errorText,
   formatCount,
   formatDuration,
+  historyTextLabels,
   outcomeLabel,
+  outputLanguageName,
   presetRefLabel,
+  llmWork,
   refineModelText,
+  replacedSelection,
   sceneLabel,
   shortClockLabel,
+  takeKindLabel,
   textChars,
+  wasSpoken,
 } from "@voltip/shared";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { SegmentedButtons } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
@@ -26,7 +31,7 @@ import { useNow } from "../backend/useNow";
 import { useRootRoute } from "../routes";
 import { useShell } from "../shell";
 import { Button } from "../ui/Button";
-import { EmptyState, FactRow, Hint, Notice, Page, Rows, Section } from "../ui/kit";
+import { EmptyState, FactRow, Hint, Notice, Page, Rows, Section, Segmented } from "../ui/kit";
 import { EntryHeader, EntryText } from "./Entry";
 
 type TextView = "polished" | "raw" | "processed";
@@ -102,9 +107,15 @@ export function MirrorEntry() {
       },
     );
   };
+  // docs/dictation.md §39: a question and its answer, a translation and its original.
+  const labels = historyTextLabels(entry, locale);
+  const spoken = wasSpoken(entry);
   const views: { value: TextView; label: string }[] = [
-    { value: "polished", label: t("history.view.polished") },
-    { value: "raw", label: t("history.view.raw") },
+    {
+      value: "polished",
+      label: entry.kind === "dictation" ? t("history.view.polished") : labels.text,
+    },
+    { value: "raw", label: labels.raw },
     ...(processed === undefined
       ? []
       : [{ value: "processed" as const, label: t("history.view.processed") }]),
@@ -116,12 +127,13 @@ export function MirrorEntry() {
         outcome={outcome}
       />
       {(entry.refined || processed !== undefined) && (
-        <SegmentedButtons
+        <Segmented
+          label={t("history.view.label")}
           value={shown}
-          onValueChange={(v) => {
+          onChange={(v) => {
             setView(v);
           }}
-          buttons={views}
+          options={views}
         />
       )}
       {shown === "processed" && processed !== undefined && (
@@ -129,6 +141,11 @@ export function MirrorEntry() {
       )}
       {shortened && <Notice testID="phone-mirror-entry-shortened">{t("mirror.shortened")}</Notice>}
       <EntryText text={text} testID="phone-mirror-entry-text" />
+      {/* docs/dictation.md §39.2: the text is what was recognised. */}
+      {entry.kind === "translate" && !entry.refined && (
+        <Hint>{t("history.refineNote.translation")}</Hint>
+      )}
+      {replacedSelection(entry) && <Hint>{t("history.ask.replaced")}</Hint>}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Button mode="contained-tonal" icon="content-copy" disabled={tooLong} onPress={copy}>
           {t("mobile.recent.copy")}
@@ -145,20 +162,25 @@ export function MirrorEntry() {
       <Hint>{t("mirror.readOnly")}</Hint>
       <Section>
         <Rows>
+          {entry.kind !== "dictation" && (
+            <FactRow label={t("history.detail.kind")} value={takeKindLabel(entry.kind, locale)} />
+          )}
           {entry.origin !== undefined && (
             <FactRow
               label={t("history.detail.origin")}
               value={t(`history.origin.${entry.origin.kind}`, { device: entry.origin.device })}
             />
           )}
-          <FactRow
-            label={t("history.detail.duration")}
-            value={formatDuration(entry.duration_ms, locale)}
-          />
+          {spoken && (
+            <FactRow
+              label={t("history.detail.duration")}
+              value={formatDuration(entry.duration_ms, locale)}
+            />
+          )}
           <FactRow label={t("history.detail.chars")} value={String(textChars(entry.text))} mono />
-          <FactRow label={t("history.detail.asrModel")} value={entry.asr_model} mono />
+          {spoken && <FactRow label={t("history.detail.asrModel")} value={entry.asr_model} mono />}
           <FactRow
-            label={t("history.detail.refineModel")}
+            label={t(`history.llm.${llmWork(entry.kind)}.model`)}
             value={
               entry.refine_model === undefined ? refineModelText(entry, locale) : entry.refine_model
             }
@@ -168,6 +190,13 @@ export function MirrorEntry() {
             <FactRow
               label={t("history.detail.preset")}
               value={presetRefLabel(entry.preset, locale)}
+            />
+          )}
+          {/* docs/dictation.md §21.7, §39.2: the language the text was written in. */}
+          {entry.output_language !== undefined && (
+            <FactRow
+              label={t("history.detail.outputLanguage")}
+              value={outputLanguageName(entry.output_language, t)}
             />
           )}
           {entry.app !== undefined && (

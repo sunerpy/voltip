@@ -1,10 +1,12 @@
 //! Command line of the desktop binary (docs/dictation.md §13).
 //!
 //! Two kinds of flags: remote controls for a running instance (`--toggle`, `--edit-toggle`,
-//! `--home-toggle`, `--cancel`, `--quit`, `--copy-last`), which the single-instance plugin forwards
-//! as `HotkeyEdge { source: cli }` (with `purpose: edit` for the voice edit of docs/dictation.md
-//! §19, `purpose: home` for the home take of §36) / `DictationCancel` / an app exit / 复制上一条结果
-//! (§28), and which Wayland users bind to a compositor shortcut in place of a global hotkey; and
+//! `--home-toggle`, `--translate-toggle`, `--ask-toggle`, `--translate-selection`, `--cancel`,
+//! `--quit`, `--copy-last`),
+//! which the single-instance plugin forwards as `HotkeyEdge { source: cli }` (with `purpose: edit`
+//! for the voice edit of docs/dictation.md §19, `purpose: home` for the home take of §36,
+//! `translate`, `ask` and `translate_selection` for those of §39) / `DictationCancel` / an app exit / 复制上一条结果 (§28),
+//! and which Wayland users bind to a compositor shortcut in place of a global hotkey; and
 //! headless utilities (`--list-devices`, `--list-compute`, `--list-models`, `--download-model`,
 //! `--transcribe-file`) that run
 //! without a window, tray, hotkey or microphone and exit. `--start-hidden` starts the GUI without
@@ -41,6 +43,23 @@ pub struct Cli {
     /// shortcut where no global hotkey exists (Wayland).
     #[arg(long, conflicts_with_all = ["cancel", "edit_toggle", "list_devices", "list_models", "transcribe_file"])]
     pub home_toggle: bool,
+    /// Toggle a translation in the running instance (docs/dictation.md §39.2): start, or stop and
+    /// insert what was said in the target language. Bind it to a compositor shortcut where no
+    /// global hotkey exists (Wayland).
+    #[arg(long, conflicts_with_all = ["cancel", "toggle", "edit_toggle", "home_toggle", "list_devices", "list_models", "transcribe_file"])]
+    pub translate_toggle: bool,
+    /// Toggle a spoken question in the running instance (docs/dictation.md §39.3), about the
+    /// selected text when there is some: start (the selection is copied at once), or stop and
+    /// answer. Bind it to a compositor shortcut where no global hotkey exists (Wayland), preferably
+    /// on key release.
+    #[arg(long, conflicts_with_all = ["cancel", "toggle", "edit_toggle", "home_toggle", "translate_toggle", "list_devices", "list_models", "transcribe_file"])]
+    pub ask_toggle: bool,
+    /// Translate the selected text in the running instance (docs/dictation.md §39.11): the
+    /// translation is shown, and the same once more puts it in the text's place. Nothing is
+    /// recorded. Bind it to a compositor shortcut where no global hotkey exists (Wayland),
+    /// preferably on key release.
+    #[arg(long, conflicts_with_all = ["cancel", "toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "list_devices", "list_models", "transcribe_file"])]
+    pub translate_selection: bool,
     /// Discard the running instance's recording or pending result.
     #[arg(long, conflicts_with_all = ["list_devices", "list_models", "transcribe_file"])]
     pub cancel: bool,
@@ -48,17 +67,17 @@ pub struct Cli {
     #[arg(long, conflicts_with_all = ["list_devices", "list_models", "transcribe_file"])]
     pub start_hidden: bool,
     /// Quit the running instance (what the tray's 退出 Voltip does); nothing happens when none runs.
-    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "cancel", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
+    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "translate_selection", "cancel", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub quit: bool,
     /// Put the running instance's newest result on the clipboard (复制上一条结果, docs/dictation.md
     /// §28); bind it to a compositor shortcut where no global hotkey exists (Wayland). Nothing
     /// happens when none runs.
-    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "cancel", "quit", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
+    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "translate_selection", "cancel", "quit", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub copy_last: bool,
     /// Have the running instance learn from the selected text (从选中文字学习, docs/dictation.md
     /// §35): the corrected text selected in another application; bind it to a compositor shortcut
     /// where no global hotkey exists (Wayland). Nothing happens when none runs.
-    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "cancel", "quit", "copy_last", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
+    #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "translate_selection", "cancel", "quit", "copy_last", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub learn_selection: bool,
     /// Print the input devices (`id<TAB>name`, default first) and exit.
     #[arg(long, conflicts_with_all = ["list_models", "transcribe_file"])]
@@ -103,6 +122,18 @@ pub struct Cli {
     /// With --transcribe-file: inference threads (default: the settings, else the engine's own).
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..=i64::from(voltip_core::MAX_LOCAL_THREADS)), requires = "transcribe_file")]
     pub threads: Option<u16>,
+    /// macOS: have the running Voltip install a newer signed .app.tar.gz with its adjacent .sig.
+    #[cfg(any(target_os = "macos", test))]
+    #[arg(long, exclusive = true, value_name = "PACKAGE")]
+    pub install_update: Option<PathBuf>,
+    /// macOS: install a signed test build the same way, also accepting the current version.
+    #[cfg(any(target_os = "macos", test))]
+    #[arg(long, exclusive = true, value_name = "PACKAGE")]
+    pub install_candidate: Option<PathBuf>,
+    // Only the nonce goes through the single-instance plugin. Never a path or a key.
+    #[cfg(any(target_os = "macos", test))]
+    #[arg(long, exclusive = true, hide = true)]
+    pub(crate) apply_staged_update: Option<String>,
 }
 
 fn parse_device(text: &str) -> Result<LocalDevice, String> {
@@ -124,6 +155,14 @@ pub enum Remote {
     /// `--home-toggle` → `HotkeyEdge { pressed: true, source: cli, purpose: home }`
     /// (docs/dictation.md §36).
     HomeToggle,
+    /// `--translate-toggle` → `HotkeyEdge { pressed: true, source: cli, purpose: translate }`
+    /// (docs/dictation.md §39.2).
+    TranslateToggle,
+    /// `--ask-toggle` → `HotkeyEdge { pressed: true, source: cli, purpose: ask }` (§39.3).
+    AskToggle,
+    /// `--translate-selection` → `HotkeyEdge { pressed: true, source: cli, purpose:
+    /// translate_selection }` (§39.11).
+    TranslateSelection,
     /// `--cancel` → `DictationCancel`.
     Cancel,
 }
@@ -131,11 +170,15 @@ pub enum Remote {
 impl Remote {
     /// The bridge command for this remote control.
     pub fn command(self) -> UiCommand {
-        let press = |purpose| UiCommand::HotkeyEdge { pressed: true, at_ms: voltip_core::now_ms(), source: EdgeSource::Cli, purpose, chorded: false };
+        let press =
+            |purpose| UiCommand::HotkeyEdge { pressed: true, at_ms: voltip_core::now_ms(), source: EdgeSource::Cli, purpose, chorded: false, joined: None };
         match self {
             Self::Toggle => press(TakeKind::Dictation),
             Self::EditToggle => press(TakeKind::Edit),
             Self::HomeToggle => press(TakeKind::Home),
+            Self::TranslateToggle => press(TakeKind::Translate),
+            Self::AskToggle => press(TakeKind::Ask),
+            Self::TranslateSelection => press(TakeKind::TranslateSelection),
             Self::Cancel => UiCommand::DictationCancel,
         }
     }
@@ -148,7 +191,8 @@ pub enum Action {
     Gui {
         /// `--start-hidden`.
         start_hidden: bool,
-        /// `--toggle` / `--edit-toggle` / `--home-toggle` / `--cancel`.
+        /// `--toggle` / `--edit-toggle` / `--home-toggle` / `--translate-toggle` / `--ask-toggle` /
+        /// `--translate-selection` / `--cancel`.
         remote: Option<Remote>,
     },
     /// `--quit`: reach the running instance through the single-instance plugin (while the app is
@@ -158,6 +202,17 @@ pub enum Action {
     CopyLast,
     /// `--learn-selection`: the same way, for 从选中文字学习 (a new instance has no history open).
     LearnSelection,
+    /// Ask the running Mac app to verify a local package and install it through its updater.
+    #[cfg(any(target_os = "macos", test))]
+    InstallUpdate {
+        /// Path of the local signed updater archive.
+        path: PathBuf,
+        /// Explicit consent to install another build of the same version.
+        candidate: bool,
+    },
+    /// The one-time request forwarded to the running Mac app.
+    #[cfg(any(target_os = "macos", test))]
+    ApplyStagedUpdate,
     /// `--list-devices`.
     ListDevices,
     /// `--list-compute`.
@@ -188,6 +243,27 @@ pub enum Action {
     },
 }
 
+impl Action {
+    /// The action as the log names it: never the files or names it was given.
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Gui { .. } => "gui",
+            Self::Quit => "quit",
+            Self::CopyLast => "copy-last",
+            Self::LearnSelection => "learn-selection",
+            #[cfg(any(target_os = "macos", test))]
+            Self::InstallUpdate { .. } => "install-update",
+            #[cfg(any(target_os = "macos", test))]
+            Self::ApplyStagedUpdate => "apply-staged-update",
+            Self::ListDevices => "list-devices",
+            Self::ListCompute => "list-compute",
+            Self::ListModels => "list-models",
+            Self::DownloadModel { .. } => "download-model",
+            Self::TranscribeFile { .. } => "transcribe-file",
+        }
+    }
+}
+
 impl Cli {
     /// Parse `argv` (including the program name); a usage error is returned, not printed.
     pub fn parse_args<I, T>(args: I) -> Result<Self, clap::Error>
@@ -207,6 +283,12 @@ impl Cli {
             Some(Remote::EditToggle)
         } else if self.home_toggle {
             Some(Remote::HomeToggle)
+        } else if self.translate_toggle {
+            Some(Remote::TranslateToggle)
+        } else if self.ask_toggle {
+            Some(Remote::AskToggle)
+        } else if self.translate_selection {
+            Some(Remote::TranslateSelection)
         } else if self.cancel {
             Some(Remote::Cancel)
         } else {
@@ -216,6 +298,15 @@ impl Cli {
 
     /// What to do.
     pub fn action(&self) -> Action {
+        #[cfg(any(target_os = "macos", test))]
+        {
+            if let Some(path) = self.install_update.as_ref().or(self.install_candidate.as_ref()) {
+                return Action::InstallUpdate { path: path.clone(), candidate: self.install_candidate.is_some() };
+            }
+            if self.apply_staged_update.is_some() {
+                return Action::ApplyStagedUpdate;
+            }
+        }
         if let Some(path) = &self.transcribe_file {
             return Action::TranscribeFile {
                 path: path.clone(),
@@ -252,9 +343,8 @@ impl Cli {
     }
 }
 
-/// `--toggle` / `--edit-toggle` / `--home-toggle` / `--cancel` from the arguments a second instance
-/// forwarded, or `None` when they carry nothing to apply (a plain second launch just focuses the
-/// running instance).
+/// The remote control among the arguments a second instance forwarded ([`Remote`]), or `None` when
+/// they carry nothing to apply (a plain second launch just focuses the running instance).
 pub fn remote_from_args(args: &[String]) -> Option<Remote> {
     Cli::parse_args(args).ok().and_then(|cli| cli.remote())
 }
@@ -272,6 +362,22 @@ pub fn copy_last_from_args(args: &[String]) -> bool {
 /// Whether a second instance's arguments ask this one for 从选中文字学习 (`--learn-selection`).
 pub fn learn_selection_from_args(args: &[String]) -> bool {
     Cli::parse_args(args).is_ok_and(|cli| cli.learn_selection)
+}
+
+/// 2026-12-27: the signed Mac 0.4.0 → 0.4.0 test installation had no CLI update
+/// action. Replacing the bundle directly caused three keychain authorisation requests.
+#[test]
+fn regression_signed_mac_packages_have_an_exclusive_install_action() {
+    for flag in ["--install-update", "--install-candidate"] {
+        let path = "Voltip_0.4.0_aarch64.app.tar.gz";
+        let parsed = Cli::parse_args(["voltip", flag, path]);
+        assert_eq!(parsed.map(|c| c.action()).ok(), Some(Action::InstallUpdate { path: path.into(), candidate: flag == "--install-candidate" }));
+        assert!(Cli::parse_args(["voltip", flag]).is_err());
+        for other in ["--quit", "--toggle", "--start-hidden", "--list-models"] {
+            assert!(Cli::parse_args(["voltip", flag, path, other]).is_err());
+        }
+    }
+    assert!(Cli::parse_args(["voltip", "--install-update", "one", "--install-candidate", "two"]).is_err());
 }
 
 /// What `--transcribe-file --json` prints.
@@ -552,6 +658,10 @@ pub fn run_headless(action: &Action, data_dir: &Path, out: &mut dyn Write, err: 
             };
             transcribe_file(&transcriber, &args, out, err)
         }
+        #[cfg(any(target_os = "macos", test))]
+        Action::InstallUpdate { path, candidate } => crate::update::local::submit(path, *candidate, out, err),
+        #[cfg(any(target_os = "macos", test))]
+        Action::ApplyStagedUpdate => ExitCode::Failed,
         Action::Gui { .. } | Action::Quit | Action::CopyLast | Action::LearnSelection => ExitCode::Ok,
     }
 }

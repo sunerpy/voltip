@@ -6,6 +6,8 @@ const PATHS = {
   book: "M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 0-3 3zM4 4v16M8 9h6",
   sparkles:
     "M12 3l1.8 4.7L18 9.5l-4.2 1.8L12 16l-1.8-4.7L6 9.5l4.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8zM5 15l.6 1.4L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.6z",
+  /** Rules: three sliders. */
+  sliders: "M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4",
   cpu: "M7 7h10v10H7zM10 10h4v4h-4zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3",
   terminal: "M4 6l6 6-6 6M12 18h8",
   phone: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2",
@@ -21,6 +23,7 @@ const PATHS = {
   lock: "M6 11h12v9H6zM9 11V7a3 3 0 0 1 6 0v4",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   chat: "M4 5h16v11H9l-5 4z",
+  send: "M21 3 10 14M21 3l-6.5 18-4.5-7-7-4.5z",
   info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01",
   qr: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3",
   x: "M6 6l12 12M18 6 6 18",
@@ -69,7 +72,13 @@ const PATHS = {
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h4",
   calendarGrid:
     "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01M16 17h.01",
+  /** 外观: a painter's palette. */
+  palette:
+    "M12 3a9 9 0 0 0 0 18c1.2 0 1.9-.9 1.9-1.9 0-.5-.2-.9-.5-1.3-.3-.3-.4-.7-.4-1.1 0-1 .8-1.7 1.8-1.7h2.1A4.1 4.1 0 0 0 21 10.9C21 6.5 17 3 12 3zM7.5 12h.01M9 7.8h.01M13.5 6.8h.01M17 9.6h.01",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  /** A broken link: end a pairing. */
+  unlink:
+    "M18.5 12.5l1.8-1.8a4.7 4.7 0 0 0-6.7-6.7l-1.8 1.8M5.5 11.5l-1.8 1.8a4.7 4.7 0 0 0 6.7 6.7l1.8-1.8M8 3v2.5M3 8h2.5M16 18.5V21M18.5 16H21",
   railCollapse: "M4 4h16v16H4zM9 4v16M16 9l-3 3 3 3",
   railExpand: "M4 4h16v16H4zM9 4v16M13 9l3 3-3 3",
   sidebarHide: "M12 7l-5 5 5 5M19 7l-5 5 5 5",
@@ -81,6 +90,32 @@ const PATHS = {
   /** 夜空: the moon and a star. */
   nightSky:
     "M18 14.5A6.5 6.5 0 1 1 10 6.5a5 5 0 0 0 8 8zM18 3l.6 1.4L20 5l-1.4.6L18 7l-.6-1.4L16 5l1.4-.6z",
+  /** 晨曦: the sun coming up. */
+  sunrise:
+    "M12 9V3M9 5.5 12 2.5l3 3M8 18a4 4 0 0 1 8 0M3 18h2M19 18h2M5.6 11.6 7 13M18.4 11.6 17 13M3 21.5h18",
+  /** 暮霞: the sun going down. */
+  sunset:
+    "M12 2.5v6M9 6l3 3 3-3M8 18a4 4 0 0 1 8 0M3 18h2M19 18h2M5.6 11.6 7 13M18.4 11.6 17 13M3 21.5h18",
+  /** 青岚: mist over a slope. */
+  mist: "M3 18 9 9l3.5 5L15 11l6 7M4 5h9M16 5h4M3 21h11M17 21h4",
+  /** 深海: waves. */
+  waves:
+    "M3 7c1.5-1.4 3-1.4 4.5 0s3 1.4 4.5 0 3-1.4 4.5 0 3 1.4 4.5 0M3 12c1.5-1.4 3-1.4 4.5 0s3 1.4 4.5 0 3-1.4 4.5 0 3 1.4 4.5 0M3 17c1.5-1.4 3-1.4 4.5 0s3 1.4 4.5 0 3-1.4 4.5 0 3 1.4 4.5 0",
+  /** 石墨: a ring of carbon. */
+  carbon: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM12 6.8l4.5 2.6M16.5 14.6 12 17.2M7.5 9.4v5.2",
+  /** Translating: a character and a letter. */
+  translate:
+    "M3 5.5h11M8.5 3v2.5M12 5.5c-1 4-4 7.5-8.5 9M5.5 9c1.5 2.5 3.5 4.3 6 5.5M12.5 21l4.5-10.5L21.5 21M14 17.5h6",
+  /** Asking: a question in a bubble. */
+  ask: "M4 4.5h16v12H9.5L5 20.5v-4H4zM9.7 8.7a2.4 2.4 0 1 1 3.3 2.2c-.7.3-1 .7-1 1.3M12 14h.01",
+  /** The computer's sound. */
+  speaker: "M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10",
+  /** Time saved. */
+  hourglass: "M6.5 3h11M6.5 21h11M8 3v3.5L12 11l4-4.5V3M8 21v-3.5L12 13l4 4.5V21",
+  /** Text written. */
+  text: "M5 7.5V5h14v2.5M12 5v14M9 19h6",
+  /** Three dots: what else a row can do. */
+  more: "M5.5 12h.01M12 12h.01M18.5 12h.01",
   paper: "M6 3h9l3 3v15H6zM15 3v3h3M9 11h6M9 15h6",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 16M15 9h.01",
   video: "M3 6h12v12H3zM15 10l6-3v10l-6-3z",

@@ -5,7 +5,7 @@ import { View } from "react-native";
 import { Text } from "react-native-paper";
 
 import { useT } from "../backend/i18n";
-import { Mono, styles as kit, useAppTheme } from "./kit";
+import { INNER_RADIUS, Mono, styles as kit, useAppTheme } from "./kit";
 
 export function SafetyCodeView({ code }: { code: SafetyCode }) {
   const theme = useAppTheme();
@@ -22,7 +22,7 @@ export function SafetyCodeView({ code }: { code: SafetyCode }) {
               minWidth: 72,
               paddingHorizontal: 12,
               paddingVertical: 10,
-              borderRadius: 12,
+              borderRadius: INNER_RADIUS,
               backgroundColor: theme.colors.surfaceVariant,
             }}>
             <Text

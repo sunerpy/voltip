@@ -18,6 +18,7 @@ import {
   ruleNameFor,
   shortForm,
   snippetParts,
+  takeEditPairs,
   takePolishPairs,
   tapPiece,
   textMarks,
@@ -199,6 +200,34 @@ describe("the polish's own replacements (takePolishPairs)", () => {
     expect(prefillFor(target ?? fail())).toEqual({ kind: "dictionary", heard: "非书", term: "" });
     // Not polished and nothing fired: still none.
     expect(takePolishPairs({ ...take, vocabulary: undefined }, [], [])).toEqual([]);
+  });
+
+  it("regression (docs/dictation.md §21.7): a translated take has no 润色时已改正 marks and teaches nothing from a correction", () => {
+    // The research of 2026-12-22: 中英互译 and an output language put another language's words in
+    // place of the recognised ones, and each run read as a replacement the polish made.
+    const take = {
+      at_ms: 100,
+      raw_text: "我们明天开会",
+      text: "We meet tomorrow.",
+      refined: true,
+    };
+    expect(takePolishPairs(take, [], [])).toEqual([
+      expect.objectContaining({ heard: "我们明天开会", polished: "We meet tomorrow" }),
+    ]);
+    expect(takePolishPairs({ ...take, output_language: "en" }, [], [])).toEqual([]);
+    // A word the translation kept as recognised, which the user then corrected: from a recognised
+    // take that is a correction of what was heard; from a translation it is not.
+    const corrected = {
+      at_ms: 100,
+      raw_text: "我们用 Vltip 开会",
+      text: "We use Vltip for the meeting.",
+      refined: true,
+      corrected: { text: "We use Voltip for the meeting.", at_ms: 200, via: "selection" as const },
+    };
+    expect(takeEditPairs(corrected, [], [])).toEqual([
+      expect.objectContaining({ heard: "Vltip", polished: "Voltip" }),
+    ]);
+    expect(takeEditPairs({ ...corrected, output_language: "en" }, [], [])).toEqual([]);
   });
 
   it("regression: in a polished take a rule's change is left out and the polish's own stays", () => {
@@ -565,14 +594,14 @@ describe("the card's status rows (fixStatus)", () => {
     expect(
       lines([{ kind: "conflict", conflict: { kind: "taken", heard: "维他命", owner } }]),
     ).toEqual([
-      { tone: "error", text: "「维他命」已是词条「维生素」的曾听成写法。", link: "openDictionary" },
+      { tone: "error", text: "「维他命」已是词条「维生素」的误识别写法。", link: "openDictionary" },
     ]);
     expect(
       lines([{ kind: "conflict", conflict: { kind: "isTerm", heard: "维他命", owner } }]),
     ).toEqual([
       {
         tone: "error",
-        text: "「维他命」是另一个词条的正确写法，不能作为曾听成写法。",
+        text: "「维他命」是另一个词条的正确写法，不能作为误识别写法。",
         link: "openDictionary",
       },
     ]);
@@ -581,7 +610,7 @@ describe("the card's status rows (fixStatus)", () => {
     ).toEqual([
       {
         tone: "error",
-        text: "「维他命」已是词条「维生素」的曾听成写法，不能作为正确写法。",
+        text: "「维他命」已是词条「维生素」的误识别写法，不能作为正确写法。",
         link: "openDictionary",
       },
     ]);
@@ -596,8 +625,8 @@ describe("the card's status rows (fixStatus)", () => {
         { kind: "error", message: "rules: 正则无法编译" },
       ]),
     ).toEqual([
-      { tone: "error", text: "曾听成写法与正确写法相同。" },
-      { tone: "error", text: `该词条的曾听成写法已达 ${MAX_HEARD_AS} 个。` },
+      { tone: "error", text: "误识别写法与正确写法相同。" },
+      { tone: "error", text: `该词条的误识别写法已达 ${MAX_HEARD_AS} 个。` },
       { tone: "error", text: `词典最多 ${MAX_DICTIONARY_ENTRIES} 个词条，已达到上限。` },
       { tone: "error", text: "rules: 正则无法编译" },
     ]);
@@ -610,7 +639,7 @@ describe("the card's status rows (fixStatus)", () => {
     ).toEqual([
       {
         tone: "info",
-        text: "「Voltip」已在词典中，将把「维他命」加入它的曾听成写法（现有 1 个）。",
+        text: "「Voltip」已在词典中，将把「维他命」加入它的误识别写法（现有 1 个）。",
       },
       { tone: "busy", text: "正在计算影响范围…" },
       {

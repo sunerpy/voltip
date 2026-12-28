@@ -32,13 +32,14 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use url::Url;
 
-use crate::client::{Transcript, client_builder, http_error, map_reqwest, retry_after_ms, send, truncate_chars};
-use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
+use crate::client::{Transcript, client_builder, http_error, map_reqwest, no_client, retry_after_ms, send};
+use crate::config::AsrConfig;
 use crate::dashscope::join_sentences;
 use crate::error::AsrError;
 use crate::realtime::{self, BYTES_PER_MS, SAMPLE_RATE};
 use crate::split::pieces;
 use crate::vendor::{RealtimeEvent, RealtimeEvents, RealtimeInput, VendorAsr, endpoint};
+use voltip_reply::reason::Reason;
 
 /// The whole-file model a `…-stream` model's recorded takes go to.
 pub const WHOLE_FILE_MODEL: &str = "stepaudio-2.5-asr";
@@ -100,7 +101,7 @@ impl StepfunAsr {
             .timeout(config.timeout)
             .user_agent(concat!("voltip-asr/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|e| AsrError::InvalidConfig(format!("http client: {e}")))?;
+            .map_err(no_client)?;
         Ok(Self { config, key, transcriptions, stream, models, http, opening: realtime::CONNECT_TIMEOUT, ending: ENDING })
     }
 
@@ -116,7 +117,7 @@ impl StepfunAsr {
     /// One whole-file request.
     async fn file(&self, wav: Vec<u8>, model: &str, words: &[String]) -> Result<String, AsrError> {
         let request = || {
-            let file = Part::bytes(wav.clone()).file_name("audio.wav").mime_str("audio/wav").map_err(|e| AsrError::InvalidConfig(e.to_string()))?;
+            let file = Part::bytes(wav.clone()).file_name("audio.wav").mime_str("audio/wav").map_err(|e| AsrError::InvalidConfig(e.to_string().into()))?;
             let mut form = Form::new().part("file", file).text("model", model.to_owned()).text("response_format", "json");
             if !words.is_empty() {
                 form = form.text("hotwords", Value::from(words.to_vec()).to_string());
@@ -130,11 +131,8 @@ impl StepfunAsr {
         if !status.is_success() {
             return Err(stepfun_error(status, retry, &body));
         }
-        let answer: Value = serde_json::from_str(&body).map_err(|e| AsrError::BadResponse(format!("{e}: {}", truncate_chars(&body, MAX_ERROR_BODY_CHARS))))?;
-        let text = answer
-            .get("text")
-            .and_then(Value::as_str)
-            .ok_or_else(|| AsrError::BadResponse(format!("no text: {}", truncate_chars(&body, MAX_ERROR_BODY_CHARS))))?;
+        let answer: Value = serde_json::from_str(&body).map_err(|e| AsrError::not_json("", &e, &body))?;
+        let text = answer.get("text").and_then(Value::as_str).ok_or_else(|| AsrError::without("text", &body))?;
         Ok(text.trim().to_owned())
     }
 
@@ -399,7 +397,8 @@ impl Session {
                 if !refused_commit {
                     return Err(service_event_error(event));
                 }
-                tracing::debug!(error = %service_event_error(event), "StepFun refused the final commit");
+                let refusal = service_event_error(event);
+                tracing::debug!(kind = refusal.kind(), code = refusal.code(), "StepFun refused the final commit");
                 self.answered();
             }
             _ => {}
@@ -450,9 +449,7 @@ where
     loop {
         match stream.next().await {
             Some(Ok(Message::Text(text))) => {
-                return serde_json::from_str(text.as_str())
-                    .map(Some)
-                    .map_err(|e| AsrError::BadResponse(format!("realtime event: {e}: {}", truncate_chars(text.as_str(), MAX_ERROR_BODY_CHARS))));
+                return serde_json::from_str(text.as_str()).map(Some).map_err(|e| AsrError::not_json("realtime event", &e, text.as_str()));
             }
             Some(Ok(Message::Close(_))) | None => return Ok(None),
             Some(Ok(_)) => {}
@@ -471,9 +468,9 @@ fn service_event_error(event: &Value) -> AsrError {
     let field = |key: &str| event.pointer(&format!("/error/{key}")).and_then(Value::as_str).unwrap_or_default().to_owned();
     let (code, message, kind) = (field("code"), field("message"), field("type"));
     match (kind.as_str(), code.as_str()) {
-        ("internal_error", _) | (_, "internal_error") => AsrError::Server { status: 500, body: voltip_reply::clean(&message) },
-        (_, "max_idle_timeout" | "pong_timeout") => AsrError::Network(voltip_reply::clean(&format!("{code}: {message}"))),
-        _ => AsrError::Service { code, message: voltip_reply::clean(&message) },
+        ("internal_error", _) | (_, "internal_error") => AsrError::Server { status: 500, body: Reason::said(voltip_reply::clean(&message), &code) },
+        (_, "max_idle_timeout" | "pong_timeout") => AsrError::Network(Reason::said(voltip_reply::clean(&format!("{code}: {message}")), &code)),
+        _ => AsrError::Service { code, message: voltip_reply::clean(&message).into() },
     }
 }
 
@@ -482,7 +479,8 @@ fn service_event_error(event: &Value) -> AsrError {
 fn stepfun_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
     if status == StatusCode::PAYMENT_REQUIRED {
         let (code, message) = crate::error::error_fields(body);
-        return AsrError::QuotaExhausted { code: if code.is_empty() { "402".into() } else { code }, message: voltip_reply::clean(&message), retry_at_ms: None };
+        let code = if code.is_empty() { "402".into() } else { code };
+        return AsrError::QuotaExhausted { code, message: voltip_reply::clean(&message).into(), retry_at_ms: None }.answered(status);
     }
     http_error(status, retry_after_ms, body)
 }

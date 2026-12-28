@@ -499,6 +499,38 @@ describe("TauriBackend", () => {
     await expect(broken.recentApps()).rejects.toThrow(/invalid|expected/i);
   });
 
+  it("docs/dictation.md §18.12: appIcons sends the ids and refuses an answer that is no image", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    let answer: unknown = { code: "data:image/png;base64,iVBORw0KGgo=" };
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(answer);
+      },
+    });
+    expect(await backend.appIcons(["code", "slack"])).toEqual(answer);
+    expect(calls).toStrictEqual([{ command: "app_icons", args: { ids: ["code", "slack"] } }]);
+    answer = { code: "https://example.com/icon.png" };
+    await expect(backend.appIcons(["code"])).rejects.toThrow(/invalid|expected/i);
+  });
+
+  it("docs/dictation.md §39.3: 插入 sends no text along, and its answer is checked", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    let answer: unknown = { kind: "pasted" };
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(answer);
+      },
+    });
+    expect(await backend.askInsert()).toEqual({ kind: "pasted" });
+    expect(calls).toStrictEqual([{ command: "ask_insert", args: undefined }]);
+    answer = { kind: "done" };
+    await expect(backend.askInsert()).rejects.toThrow(/invalid|expected/i);
+  });
+
   it("docs/dictation.md §38: the pill's drag names the point pressed `x`, `y` (the shell's arguments), at the start only", async () => {
     const calls: { command: string; args: unknown }[] = [];
     const backend = new TauriBackend({
@@ -515,6 +547,51 @@ describe("TauriBackend", () => {
       { command: "overlay_drag", args: { phase: "start", id: 3, seq: 0, x: 360, y: 30 } },
       { command: "overlay_drag", args: { phase: "move", id: 3, seq: 1 } },
       { command: "overlay_drag", args: { phase: "end", id: 3, seq: 2 } },
+    ]);
+  });
+
+  it("docs/dictation.md §39.10: the pill's window is asked for a height, and the answer is checked", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    let answer: unknown = { height: 300, grows: "up" };
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(answer);
+      },
+    });
+    expect(await backend.overlayResize(300)).toEqual({ height: 300, grows: "up" });
+    const areas = [{ x: 136, y: 246, width: 208, height: 44 }];
+    expect(await backend.overlayResize(300, areas)).toEqual({ height: 300, grows: "up" });
+    expect(calls).toStrictEqual([
+      { command: "overlay_resize", args: { height: 300 } },
+      { command: "overlay_resize", args: { height: 300, areas } },
+    ]);
+    for (const wrong of [
+      null,
+      { height: 300 },
+      { height: 40, grows: "up" },
+      { height: 300, grows: "left" },
+    ]) {
+      answer = wrong;
+      await expect(backend.overlayResize(300)).rejects.toThrow(/invalid|expected/i);
+    }
+  });
+
+  it("docs/dictation.md §39.3, docs/frontend.md §4: a link of an answer goes to the shell, which opens the browser, and so does what a page could not draw, for the log", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    const backend = new TauriBackend({
+      ...fakeTransport().transport,
+      invoke: (command, args) => {
+        calls.push({ command, args });
+        return Promise.resolve(null);
+      },
+    });
+    await backend.openLink("https://docs.example.com/guide");
+    await backend.pageError("TypeError: x is undefined");
+    expect(calls).toStrictEqual([
+      { command: "link_open", args: { url: "https://docs.example.com/guide" } },
+      { command: "page_error", args: { message: "TypeError: x is undefined" } },
     ]);
   });
 
@@ -626,6 +703,15 @@ describe("TauriBackend", () => {
     expect(frames).toHaveLength(1);
     await backend.meter(undefined, () => undefined);
     expect(t.calls.at(-1)?.args).toMatchObject({ deviceId: null });
+    // The levels of the takes alone say so: the shell opens no microphone for them.
+    const heard: unknown[] = [];
+    await backend.takeLevels((f) => heard.push(f));
+    expect(t.calls.at(-1)).toEqual({
+      command: "audio_meter_start",
+      args: { deviceId: null, takesOnly: true, onFrame: channel },
+    });
+    channel.onmessage(frame);
+    expect(heard).toEqual([frame]);
   });
 
   it("meter reports a failing audio_meter_stop through warn instead of throwing", async () => {

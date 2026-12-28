@@ -3,6 +3,8 @@ import {
   formatCount,
   localeLabel,
   mirrorStateText,
+  polishStatus,
+  polishStatusText,
   presetLabel,
   sceneLabel,
 } from "@voltip/shared";
@@ -11,7 +13,7 @@ import type { ReactNode } from "react";
 import { Lede, NavRow, RowList } from "../app/phone-ui";
 import { type Screen, useMobileShell } from "../app/shell";
 
-/** `60` → 「1 小时」, `30` → 「30 分钟」 (as 设置 › 听写 on the desktop says it). */
+/** `60` → 「1 小时」, `30` → 「30 分钟」 (as 设置 › 说话 on the desktop says it). */
 export function lengthLabel(minutes: number, t: TFunction): string {
   return minutes >= 60 && minutes % 60 === 0
     ? t("settings.dictation.hours", { n: minutes / 60 })
@@ -60,7 +62,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
  *  appearance and recording length, this device and its pairings, and About. A take sent to a
  *  computer still follows the computer's settings. */
 export function Settings() {
-  const { t, locale } = useI18n();
+  const i18n = useI18n();
+  const { t, locale } = i18n;
   const state = useUiState();
   const { engines, settings, presets, identity, devices, mirrors, app_version: version } = state;
   const now = useNow();
@@ -69,13 +72,14 @@ export function Settings() {
     provider: t(`engines.provider.${engines.asr_provider}`),
     model: engines.asr_model.length > 0 ? engines.asr_model : "—",
   });
-  const ai = settings.engines.refine_enabled
-    ? t("mobile.settings.aiDetail", {
-        provider:
-          engines.llm_provider === undefined ? "—" : t(`engines.provider.${engines.llm_provider}`),
-        preset: presetLabel(settings.engines.refine_preset, presets, locale),
-      })
-    : t("mobile.settings.aiOff");
+  const polish = polishStatus(state);
+  const ai =
+    polish.state === "ready" && polish.provider !== undefined
+      ? t("mobile.settings.aiDetail", {
+          provider: t(`engines.provider.${polish.provider}`),
+          preset: presetLabel(settings.engines.refine_preset, presets, locale),
+        })
+      : `${t("engines.refineToggle")} ${polishStatusText(polish, i18n).label}`;
   const theme = settings.follow_system_theme
     ? t("theme.followSystem")
     : t(`theme.name.${settings.theme}`);

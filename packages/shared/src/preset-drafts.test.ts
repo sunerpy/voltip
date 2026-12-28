@@ -32,7 +32,7 @@ describe("preset drafts (desktop and phone editors)", () => {
   });
 
   it("names a copy of a built-in preset and words a command's rejection", () => {
-    expect(copyDraft("notes", "正文")).toEqual({ name: "要点纪要（副本）", prompt: "正文" });
+    expect(copyDraft("notes", "正文")).toEqual({ name: "要点整理（副本）", prompt: "正文" });
     expect(errorText(new Error("plain words"))).toBe("plain words");
     expect(errorText("not an error")).toBe("not an error");
   });

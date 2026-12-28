@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-
 import { setupPageLabel, setupSteps, zhCN } from "@voltip/shared";
 import { MOCK_PROBE_MS, MockBackend } from "@voltip/shared/mock";
 
-import { openTab, renderApp } from "../test/render";
+import { openSettingsGroup, openSettingsRow, openTab, renderApp } from "../test/render";
 
 const LONG = { timeout: MOCK_PROBE_MS * 20 };
 
@@ -20,7 +20,7 @@ describe("the phone's provider sheets", () => {
     const invoke = jest.spyOn(backend, "invoke");
     await renderApp({ backend });
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-speech"));
+    await openSettingsRow("settings-speech");
     const groq = await screen.findByTestId("provider-asr-groq");
     // A vendor's card shows its own mark (user request 2026-10-12); the built-in service its icon.
     expect(within(groq).getByTestId("provider-mark-groq")).toBeOnTheScreen();
@@ -64,8 +64,8 @@ describe("the phone's provider sheets", () => {
     await fireEvent.press(within(list).getByTestId("provider-model-option-whisper-x"));
     await fireEvent.press(within(sheet).getByTestId("provider-save"));
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-        engines: expect.objectContaining({ providers: { groq: { asr_model: "whisper-x" } } }),
+      expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+        patch: { providers: { groq: { asr_model: "whisper-x" } } },
       });
     });
   });
@@ -86,7 +86,7 @@ describe("the phone's provider sheets", () => {
     });
     await renderApp({ backend });
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-ai"));
+    await openSettingsRow("settings-ai");
     await fireEvent.press(await screen.findByTestId("fallback-llm-quota"));
     expect(backend.quotaPagesOpened).toEqual(["aliyun"]);
     const aliyun = await screen.findByTestId("provider-llm-aliyun");
@@ -103,7 +103,7 @@ describe("the phone's provider sheets", () => {
     const backend = new MockBackend({ role: "phone" });
     await renderApp({ backend });
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-ai"));
+    await openSettingsRow("settings-ai");
     expect(
       within(await screen.findByTestId("provider-llm-glm")).getByTestId("provider-mark-glm"),
     ).toBeOnTheScreen();
@@ -134,8 +134,24 @@ async function openSheet(
   name: string,
 ) {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId(page));
+  await openSettingsRow(page);
   const card = await screen.findByTestId(`provider-${kind}-${provider}`);
+  await fireEvent.press(within(card).getByRole("button", { name }));
+  return within(await screen.findByTestId("provider-sheet-sheet"));
+}
+
+/** 保存 closes the sheet once everything is written; its card opens it again on what was saved. */
+async function saveAndReopen(
+  sheet: { getByTestId: typeof screen.getByTestId },
+  kind: "asr" | "llm",
+  provider: string,
+  name: string,
+) {
+  await fireEvent.press(sheet.getByTestId("provider-save"));
+  await waitFor(() => {
+    expect(screen.queryByTestId("provider-sheet-sheet")).toBeNull();
+  });
+  const card = screen.getByTestId(`provider-${kind}-${provider}`);
   await fireEvent.press(within(card).getByRole("button", { name }));
   return within(await screen.findByTestId("provider-sheet-sheet"));
 }
@@ -150,7 +166,7 @@ describe("a provider's sheet", () => {
   it("regression: Chat limits and thinking are editable for one model on the phone", async () => {
     const { backend } = await renderApp();
     const lookup = jest.spyOn(backend, "chatThinkingOptions");
-    const sheet = await openSheet("settings-ai", "llm", "deepseek", "DeepSeek");
+    let sheet = await openSheet("settings-ai", "llm", "deepseek", "DeepSeek");
     const advanced = sheet.getByRole("button", { name: "高级设置", expanded: false });
     expect(sheet.queryByTestId("chat-tokens")).toBeNull();
     expect(lookup).not.toHaveBeenCalled();
@@ -176,31 +192,34 @@ describe("a provider's sheet", () => {
     expect(warning).toHaveProp("accessibilityLiveRegion", "polite");
     await fireEvent.changeText(sheet.getByTestId("chat-custom-tokens"), "16385");
     expect(sheet.queryByTestId("chat-reasoning-warning")).toBeNull();
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() =>
-      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toEqual([
-        {
-          base_url: "https://api.deepseek.com",
-          model: "deepseek-flash",
-          thinking: "provider_default",
-          max_tokens: 16385,
-        },
-      ]),
-    );
+    const options = () => backend.peek().settings.engines.providers?.deepseek?.chat_options;
+    const again = async () => {
+      sheet = await saveAndReopen(sheet, "llm", "deepseek", "DeepSeek");
+      await fireEvent.press(sheet.getByTestId("chat-advanced"));
+    };
+    await again();
+    expect(options()).toEqual([
+      {
+        base_url: "https://api.deepseek.com",
+        model: "deepseek-flash",
+        thinking: "provider_default",
+        max_tokens: 16385,
+      },
+    ]);
     await pick("provider-model", "deepseek-v4-pro");
-    expect(within(sheet.getByTestId("chat-tokens")).getByText("自动（推荐）")).toBeOnTheScreen();
+    expect(
+      within(await sheet.findByTestId("chat-tokens")).getByText("自动（推荐）"),
+    ).toBeOnTheScreen();
     await pick("chat-tokens", "4096");
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() =>
-      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toHaveLength(2),
-    );
-    await fireEvent.press(sheet.getByTestId("chat-reset"));
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() =>
-      expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toHaveLength(1),
-    );
+    await again();
+    expect(options()).toHaveLength(2);
+    await fireEvent.press(await sheet.findByTestId("chat-reset"));
+    await again();
+    expect(options()).toHaveLength(1);
     await fireEvent.press(sheet.getByTestId("provider-reset"));
-    expect(sheet.getByTestId("chat-custom-tokens")).toHaveDisplayValue("16385");
+    await waitFor(() => {
+      expect(sheet.getByTestId("chat-custom-tokens")).toHaveDisplayValue("16385");
+    });
     await fireEvent.press(sheet.getByTestId("provider-reset"));
     await waitFor(() =>
       expect(backend.peek().settings.engines.providers?.deepseek?.chat_options).toBeUndefined(),
@@ -209,26 +228,22 @@ describe("a provider's sheet", () => {
 
   it("the custom clean-up chooses its interface and, for Responses, the reasoning effort", async () => {
     const { backend } = await renderApp();
-    const sheet = await openSheet("settings-ai", "llm", "custom", "自定义接口");
+    let sheet = await openSheet("settings-ai", "llm", "custom", "自定义接口");
     expect(sheet.queryByTestId("provider-reasoning")).toBeNull();
     await fireEvent.press(sheet.getByText("Responses"));
     expect(sheet.getByText(/只随 Responses 请求发送/)).toBeOnTheScreen();
     await pick("provider-reasoning", "high");
     await fireEvent.changeText(sheet.getByTestId("provider-model-id"), "gpt-6-luna");
     await fireEvent.changeText(sheet.getByTestId("provider-url"), "http://192.168.1.20:8000/v1");
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() => {
-      expect(backend.peek().settings.engines.providers?.custom).toMatchObject({
-        llm_api: "responses",
-        llm_reasoning: "high",
-      });
+    sheet = await saveAndReopen(sheet, "llm", "custom", "自定义接口");
+    expect(backend.peek().settings.engines.providers?.custom).toMatchObject({
+      llm_api: "responses",
+      llm_reasoning: "high",
     });
     // No effort: none is sent; Chat Completions again drops both.
     await pick("provider-reasoning", "");
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() => {
-      expect(backend.peek().settings.engines.providers?.custom?.llm_reasoning).toBeUndefined();
-    });
+    sheet = await saveAndReopen(sheet, "llm", "custom", "自定义接口");
+    expect(backend.peek().settings.engines.providers?.custom?.llm_reasoning).toBeUndefined();
     await fireEvent.press(sheet.getByText("Chat Completions"));
     expect(sheet.queryByTestId("provider-reasoning")).toBeNull();
     await fireEvent.press(sheet.getByTestId("provider-save"));
@@ -239,7 +254,7 @@ describe("a provider's sheet", () => {
 
   it("shows or hides a key, saves it with a note, deletes it, and 恢复默认 forgets the draft", async () => {
     await renderApp();
-    const sheet = await openSheet("settings-speech", "asr", "groq", "Groq");
+    let sheet = await openSheet("settings-speech", "asr", "groq", "Groq");
     const key = sheet.getByTestId("provider-key");
     expect(key).toHaveProp("secureTextEntry", true);
     await fireEvent.press(sheet.getByLabelText("显示密钥"));
@@ -247,28 +262,23 @@ describe("a provider's sheet", () => {
     await fireEvent.press(sheet.getByLabelText("隐藏密钥"));
     expect(sheet.getByTestId("provider-key")).toHaveProp("secureTextEntry", true);
     await fireEvent.changeText(sheet.getByTestId("provider-key"), "gsk_saved");
-    await fireEvent.press(sheet.getByTestId("provider-save"));
+    sheet = await saveAndReopen(sheet, "asr", "groq", "Groq");
     expect(await screen.findByText("已保存 · Groq · 密钥已写入系统钥匙串")).toBeOnTheScreen();
     expect(sheet.getByTestId("provider-key")).toHaveDisplayValue("");
     await fireEvent.press(await sheet.findByTestId("provider-delete-key"));
-    expect(await screen.findByText("已删除Groq的密钥")).toBeOnTheScreen();
+    expect(await screen.findByText("已删除 Groq 的密钥")).toBeOnTheScreen();
     // A model by id the list does not have.
     await pick("provider-model", "__other__");
     await fireEvent.changeText(sheet.getByTestId("provider-model-id"), "whisper-x");
     await fireEvent.press(sheet.getByTestId("provider-reset"));
-    expect(await screen.findByText("已恢复Groq的默认设置")).toBeOnTheScreen();
+    expect(await screen.findByText("已恢复 Groq 的默认设置")).toBeOnTheScreen();
     expect(sheet.queryByTestId("provider-model-id")).toBeNull();
   });
 
   it("docs/dictation.md §3.15: a credential of several fields is saved as one value; 豆包语音 switches its set", async () => {
     const { backend } = await renderApp();
     const invoke = jest.spyOn(backend, "invoke");
-    const sheet = await openSheet(
-      "settings-speech",
-      "asr",
-      "volcengine_speech",
-      "火山引擎豆包语音",
-    );
+    let sheet = await openSheet("settings-speech", "asr", "volcengine_speech", "火山引擎豆包语音");
     expect(sheet.queryByTestId("provider-key")).toBeNull();
     expect(sheet.getByTestId("credential-help")).toHaveTextContent(/豆包语音控制台/);
     expect(sheet.getByTestId("credential-api_key")).toHaveProp("secureTextEntry", true);
@@ -281,13 +291,11 @@ describe("a provider's sheet", () => {
     await fireEvent.press(sheet.getByTestId("provider-save"));
     expect(await sheet.findByTestId("provider-problem")).toHaveTextContent("请填写 Access Token");
     await fireEvent.changeText(sheet.getByTestId("credential-access_token"), "volc-token");
-    await fireEvent.press(sheet.getByTestId("provider-save"));
-    await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("provider_key_set", {
-        provider: "volcengine_speech",
-        kind: "asr",
-        value: '{"set":"app_token","app_id":"volc-app","access_token":"volc-token"}',
-      });
+    sheet = await saveAndReopen(sheet, "asr", "volcengine_speech", "火山引擎豆包语音");
+    expect(invoke).toHaveBeenCalledWith("provider_key_set", {
+      provider: "volcengine_speech",
+      kind: "asr",
+      value: '{"set":"app_token","app_id":"volc-app","access_token":"volc-token"}',
     });
     await waitFor(() => {
       expect(sheet.getByTestId("credential-app_id")).toHaveProp(
@@ -335,7 +343,7 @@ describe("a provider's sheet", () => {
     // docs/dictation.md §3.15. The phone shows no live preview, so the built-in service has none.
     await renderApp();
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-speech"));
+    await openSettingsRow("settings-speech");
     const abilities = async (id: string) =>
       within(await screen.findByTestId(`provider-asr-${id}`)).queryByTestId(
         `provider-asr-${id}-abilities`,
@@ -352,7 +360,7 @@ describe("a provider's sheet", () => {
     const sheet = await openSheet("settings-speech", "asr", "stepfun", "阶跃星辰");
     // The two lines: how the model hears a take, then where the dictionary's terms go.
     expect(sheet.getByTestId("provider-abilities-help")).toHaveTextContent(
-      "松开后识别整段录音。词典的词条作为热词发给识别服务。",
+      "录音结束后识别整段录音。词典的词条作为热词发给识别服务。",
     );
     await fireEvent.press(sheet.getByTestId("provider-model"));
     const list = await screen.findByTestId("provider-model-sheet");
@@ -361,7 +369,7 @@ describe("a provider's sheet", () => {
     await fireEvent.press(stream);
     await waitFor(() => {
       expect(sheet.getByTestId("provider-abilities-help")).toHaveTextContent(
-        "边说边识别：说话时就开始识别，松开后只等最后一句。词典的词条作为提示词发给识别服务。",
+        "边说边识别：说话时就开始识别，录音结束后只等最后一句。词典的词条作为提示词发给识别服务。",
       );
     });
   });
@@ -435,25 +443,52 @@ describe("the service in use", () => {
     });
     await renderApp({ backend });
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-speech"));
+    await openSettingsRow("settings-speech");
     const current = await screen.findByTestId("current-asr");
     expect(current).toHaveTextContent(/^当前：内置服务 · /);
-    expect(screen.getByText(/；额度用完时改发给Groq$/)).toBeOnTheScreen();
+    expect(screen.getByText(/；额度用完时改发给 Groq$/)).toBeOnTheScreen();
     await act(async () => {
       backend.simulateQuotaExhausted("asr", Date.now() + 3_600_000);
       await Promise.resolve();
     });
     await waitFor(() => {
       expect(screen.getByTestId("current-asr")).toHaveTextContent(
-        "当前：Groq · whisper-large-v3（候补）",
+        "当前：Groq · whisper-large-v3（备用）",
       );
     });
+  });
+
+  it("docs/dictation.md §21.7: sets the output language in AI 与模型, and says when the polish is off", async () => {
+    const { backend } = await renderApp();
+    await openTab("settings");
+    await openSettingsGroup("ai");
+    const row = await screen.findByTestId("output-language");
+    expect(row).toHaveTextContent(/跟随原文/);
+    expect(screen.queryByTestId("output-language-off")).toBeNull();
+    await fireEvent.press(row);
+    await fireEvent.press(await screen.findByTestId("output-language-option-en"));
+    await waitFor(() => {
+      expect(backend.peek().settings.engines.output_language).toBe("en");
+    });
+    const invoke = jest.spyOn(backend, "invoke");
+    await fireEvent.press(screen.getByTestId("output-language"));
+    await fireEvent.press(await screen.findByTestId("output-language-option-en"));
+    expect(invoke).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("output-language"));
+    await fireEvent.press(await screen.findByTestId("output-language-option-"));
+    await waitFor(() => {
+      expect(backend.peek().settings.engines.output_language).toBeUndefined();
+    });
+    await fireEvent.press(screen.getByTestId("refine-toggle"));
+    expect(await screen.findByTestId("output-language-off")).toHaveTextContent(
+      "AI 润色已关闭：只有开启了 AI 润色的场景会按输出语言翻译。",
+    );
   });
 
   it("changes the Chinese script, and asks nothing for the one already chosen", async () => {
     const { backend } = await renderApp();
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-speech"));
+    await openSettingsGroup("speak");
     const script = within(await screen.findByTestId("chinese-script"));
     const invoke = jest.spyOn(backend, "invoke");
     await fireEvent.press(script.getByText("简体"));

@@ -3,6 +3,7 @@
 // diagnostics are worded, the wire names of a refusal, an attachment's type and the checks before
 // its bytes are read, and the limits as the help line words them. The shell checks everything
 // again. Moved here from `apps/desktop/src/pages/Feedback.tsx`.
+import { shortClockLabel } from "./history-stats";
 import { type Locale, type TFunction } from "./i18n";
 import { outputModeLabel } from "./labels";
 import {
@@ -16,6 +17,7 @@ import {
   type FeedbackAttachmentError,
   type FeedbackDiagnostics,
   type FeedbackError,
+  type FeedbackLog,
   PROVIDER_IDS,
   type ProviderId,
   type StagedAttachment,
@@ -136,4 +138,19 @@ export const FEEDBACK_LIMITS = {
 export function attachmentSize(bytes: number): string {
   if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
   return `${Math.max(0, Math.round(bytes / 1024))} KB`;
+}
+
+const monthDay = (ms: number) => {
+  const at = new Date(ms);
+  return `${at.getMonth() + 1}/${at.getDate()}`;
+};
+
+/** When a log's lines are from, in the device's time: `19:02 – 19:31`, with the days when it runs
+ *  over more than one. */
+export function logSpan(log: Pick<FeedbackLog, "from_ms" | "to_ms">): string {
+  const from = shortClockLabel(log.from_ms);
+  const to = shortClockLabel(log.to_ms);
+  if (new Date(log.from_ms).toDateString() === new Date(log.to_ms).toDateString())
+    return from === to ? to : `${from} – ${to}`;
+  return `${monthDay(log.from_ms)} ${from} – ${monthDay(log.to_ms)} ${to}`;
 }

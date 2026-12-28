@@ -465,6 +465,12 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         // The home take (docs/dictation.md §36) is the desktop's: its key's edge is refused the same
         // way, and its commands are not registered here (`DESKTOP_ONLY`).
         assert_eq!(invoke(webview, "hotkey_edge", json!({ "pressed": true, "purpose": "home" })), Err(Value::String(HOTKEY_UNAVAILABLE.into())));
+        // Nor a translation's, a question's or a second key (docs/dictation.md §39).
+        for edge in
+            [json!({ "pressed": true, "purpose": "translate" }), json!({ "pressed": true, "purpose": "ask" }), json!({ "pressed": true, "joined": "ask" })]
+        {
+            assert_eq!(invoke(webview, "hotkey_edge", edge.clone()), Err(Value::String(HOTKEY_UNAVAILABLE.into())), "{edge}");
+        }
         assert_eq!(invoke(webview, "settings_set_edit_hotkey", json!({ "hotkey": "ctrl+alt+shift+e" })), Ok(Value::Null));
         wait_state(webview, |s| s.settings.edit_hotkey.as_deref() == Some("Ctrl+Alt+Shift+E"));
         assert_eq!(invoke(webview, "settings_set_edit_hotkey", json!({ "hotkey": null })), Ok(Value::Null));
@@ -615,10 +621,19 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         }
         assert_eq!(invoke(webview, "feedback_attachment_remove", json!({ "id": "nope" })), Ok(Value::Null));
         assert_eq!(invoke(webview, "feedback_attachments_clear", json!({})), Ok(Value::Null));
+        // docs/feedback.md 「运行日志」: no log was opened in this process.
+        assert_eq!(invoke(webview, "feedback_log", json!({})), Ok(Value::Null));
+        assert!(invoke(webview, "logs_open", json!({})).is_err());
+        assert_eq!(invoke(webview, "page_error", json!({ "message": "TypeError: x" })), Ok(Value::Null));
         let engines = json!({ "refine_enabled": false, "inject": "clipboard_only" });
         assert_eq!(invoke(webview, "settings_set_engines", json!({ "engines": engines })), Ok(Value::Null));
         wait_state(webview, |s| !s.engines.refine_enabled);
         wait_event(rx, "engines", |e| e["type"] == "engines" && e["refine_enabled"] == false);
+        // One setting: the others stay as the core holds them (docs/frontend.md §3).
+        assert_eq!(invoke(webview, "settings_patch_engines", json!({ "patch": { "language": "en" } })), Ok(Value::Null));
+        let st = wait_state(webview, |s| s.settings.engines.language.is_some());
+        assert_eq!((st.settings.engines.refine_enabled, st.settings.engines.inject), (false, voltip_core::InjectMode::ClipboardOnly));
+        assert!(invoke(webview, "settings_patch_engines", json!({ "patch": { "nope": 1 } })).is_err());
         assert_eq!(invoke(webview, "history_clear", json!({})), Ok(Value::Null));
         wait_event(rx, "history", |e| e["type"] == "history");
         assert!(invoke(webview, "history_delete", json!({ "id": "nope" })).unwrap_err().as_str().unwrap().contains("UUID"));
@@ -807,6 +822,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "overlay_paste",
     "overlay_drag",
     "overlay_movable",
+    "overlay_resize",
     "open_history",
     // Importing audio and video files (docs/dictation.md §31) is the desktop's.
     "import_add",
@@ -825,6 +841,9 @@ const DESKTOP_ONLY: &[&str] = &[
     "vocabulary_suggestions_ignore",
     "vocabulary_suggestions_undo",
     "rules_warnings",
+    // The icons of the applications in the history (docs/dictation.md §18.12): a phone's takes
+    // name none.
+    "app_icons",
     // 从选中文字学习 (docs/dictation.md §35): the desktop's hotkey, pill and history detail.
     "settings_set_learn_hotkey",
     "learn_notice_accept",
@@ -839,6 +858,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_window_open",
     "settings_window_ready",
     "main_window_navigate",
+    // A link of an answer (docs/dictation.md §39.3): the desktop's cards and history detail.
+    "link_open",
     // The automatic backups (docs/dictation.md §4.6.1).
     "settings_set_backup",
     "backup_folder_choose",
@@ -850,6 +871,18 @@ const DESKTOP_ONLY: &[&str] = &[
     "settings_set_home",
     "home_probe",
     "home_sync_names",
+    // Translation and assistant (docs/dictation.md §39): the desktop's keys, pill and answer card.
+    "settings_set_mode_keys",
+    "settings_apply_recommended_keys",
+    "settings_set_translate_targets",
+    "translate_target_set",
+    "take_switch_kind",
+    "settings_set_overlay_style",
+    "ask_insert",
+    // The setup guide (docs/dictation.md §15.1) is the desktop's.
+    "setup_guide_close",
+    // So is the notice of new keys (docs/dictation.md §39.5).
+    "keys_notice_dismiss",
 ];
 
 #[test]
@@ -871,7 +904,8 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
     );
     // The desktop's own queries (the result card's, docs/dictation.md §28; `imports_state` and
     // `import_pick`, §31; the learning suggestions' and `rules_warnings`, §16.10; the automatic
-    // backups' folder queries, §4.6.1) are "not found" here; the desktop's test checks them.
+    // backups' folder queries, §4.6.1; the applications' icons, §18.12) are "not found" here; the
+    // desktop's test checks them.
     for name in typescript_literal_invokes().into_iter().filter(|n| !DESKTOP_ONLY.contains(&n.as_str())) {
         assert!(rust.contains(&name), "tauri-backend.ts invokes unknown command {name}");
     }
@@ -915,10 +949,13 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "model_terms_open",
             "models_location_choose",
             "feedback_diagnostics",
+            "feedback_log",
             "feedback_submit",
             "feedback_attachment_add",
             "feedback_attachment_remove",
             "feedback_attachments_clear",
+            "logs_open",
+            "page_error",
             "phone_clipboard_read",
             "presets_builtin",
             "scenes_builtin",

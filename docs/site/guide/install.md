@@ -4,7 +4,7 @@ description: Install Voltip on Windows, macOS or Linux with one command or from 
 
 # Install
 
-Release packages include a default recognition and AI polish service, so dictation works as soon as Voltip is installed. You can switch to another provider or to a local model at any time.
+Release packages include a built-in speech recognition service, so dictation works as soon as Voltip is installed. You can switch to another provider or to a local model at any time. The built-in AI polish needs no key either and works [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027); after that, AI polish needs an AI service of your own, for example with [a free Groq key](/recognition/groq). The [setup guide](/guide/quick-start) at the first start leads you through the choices.
 
 ## One command
 
@@ -27,6 +27,10 @@ If a download fails, the script shows the address and the error it received. Che
 - **Windows**: the per-user installer runs silently, without an administrator prompt, and starts Voltip when it is done.
 - **Linux**: the `.deb` is installed through apt where apt is available, which asks for your password; otherwise the AppImage goes to `~/.local/bin` with an entry in the applications menu.
 - **macOS**: the dmg for the Mac's processor is chosen automatically, also from a Rosetta terminal. The app goes to `/Applications`, or to `~/Applications` when that folder is not writable. Installed this way, it opens without the Gatekeeper prompt.
+
+### Running the install command again on a Mac <StatusTag status="building" />
+
+If the destination already contains Voltip, open it first. The script downloads a signed update and passes it to the running app. If that version lacks the update command, the script leaves it in place. Use **Check for updates** in Voltip first. For a test build with the same version number, see [Mac update commands](/reference/cli#installing-a-signed-update-on-a-mac).
 
 ### Options
 

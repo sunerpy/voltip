@@ -27,7 +27,7 @@ import { BackendProvider, useBackend, useUiState } from "./backend/BackendProvid
 import { type BubbleControl, BubbleProvider, useBubbleSync } from "./backend/bubble";
 import { I18nProvider, useT } from "./backend/i18n";
 import { DOCK_GAP, RootNavigator, aboveDock } from "./navigation";
-import type { RootParams } from "./routes";
+import { type RootParams, backToTalk } from "./routes";
 import { ShellProvider, useShell } from "./shell";
 import { type AppTheme, appTheme, themeId, themeSeed } from "./theme/themes";
 import { Logo } from "./ui/Logo";
@@ -117,7 +117,7 @@ function useCoreEvents(register: (fn: (e: UiEvent) => void) => void) {
           event.state.state === "trusted" &&
           navigation.getCurrentRoute()?.name !== "Verify"
         ) {
-          navigation.navigate("Tabs", { screen: "Talk" });
+          backToTalk(navigation);
           void backend.invoke("pairing_reset");
         }
       }

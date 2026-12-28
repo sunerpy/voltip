@@ -13,12 +13,13 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use url::Url;
 
-use crate::client::{Transcript, client_builder, http_error, map_reqwest, retry_after_ms, send, truncate_chars};
-use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
+use crate::client::{Transcript, client_builder, http_error, map_reqwest, no_client, retry_after_ms, send};
+use crate::config::AsrConfig;
 use crate::dashscope::{join_sentences, wav_format};
 use crate::error::AsrError;
 use crate::realtime::SAMPLE_RATE;
 use crate::vendor::{RealtimeEvents, RealtimeInput, VendorAsr, endpoint};
+use voltip_reply::reason::Reason;
 
 /// The longest piece one request carries: three minutes is 7.7 MB once encoded, within MiMo's
 /// 10 MB.
@@ -51,7 +52,7 @@ impl MimoAsr {
             .timeout(config.timeout)
             .user_agent(concat!("voltip-asr/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|e| AsrError::InvalidConfig(format!("http client: {e}")))?;
+            .map_err(no_client)?;
         Ok(Self { config, key, completions, models, http })
     }
 
@@ -74,12 +75,12 @@ impl MimoAsr {
         if !status.is_success() {
             return Err(mimo_error(status, retry, &text));
         }
-        let answer: Value = serde_json::from_str(&text).map_err(|e| AsrError::BadResponse(format!("{e}: {}", truncate_chars(&text, MAX_ERROR_BODY_CHARS))))?;
+        let answer: Value = serde_json::from_str(&text).map_err(|e| AsrError::not_json("", &e, &text))?;
         answer
             .pointer("/choices/0/message/content")
             .and_then(Value::as_str)
             .map(|t| t.trim().to_owned())
-            .ok_or_else(|| AsrError::BadResponse(format!("no choices[0].message.content: {}", truncate_chars(&answer.to_string(), MAX_ERROR_BODY_CHARS))))
+            .ok_or_else(|| AsrError::without("choices[0].message.content", &answer.to_string()))
     }
 }
 
@@ -97,7 +98,7 @@ impl VendorAsr for MimoAsr {
         let started = Instant::now();
         let format = wav_format(wav)?;
         if format.sample_rate != SAMPLE_RATE {
-            return Err(AsrError::Audio(format!("{} Hz audio; MiMo-ASR takes it at {SAMPLE_RATE} Hz here", format.sample_rate)));
+            return Err(AsrError::Audio(Reason::own(format!("{} Hz audio; MiMo-ASR takes it at {SAMPLE_RATE} Hz here", format.sample_rate))));
         }
         let pcm = &wav[format.data.0..format.data.1];
         let language = language_hint(language);
@@ -149,7 +150,8 @@ fn language_hint(language: Option<&str>) -> Option<&'static str> {
 fn mimo_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
     if status == StatusCode::PAYMENT_REQUIRED {
         let (code, message) = crate::error::error_fields(body);
-        return AsrError::QuotaExhausted { code: if code.is_empty() { "402".into() } else { code }, message: voltip_reply::clean(&message), retry_at_ms: None };
+        let code = if code.is_empty() { "402".into() } else { code };
+        return AsrError::QuotaExhausted { code, message: voltip_reply::clean(&message).into(), retry_at_ms: None }.answered(status);
     }
     http_error(status, retry_after_ms, body)
 }

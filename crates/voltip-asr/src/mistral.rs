@@ -18,8 +18,8 @@ use serde::Deserialize;
 use tokio::sync::mpsc;
 use url::Url;
 
-use crate::client::{Transcript, client_builder, http_error, map_reqwest, retry_after_ms, send, truncate_chars};
-use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
+use crate::client::{Transcript, client_builder, http_error, map_reqwest, no_client, retry_after_ms, send};
+use crate::config::AsrConfig;
 use crate::dashscope::join_sentences;
 use crate::error::AsrError;
 use crate::split::pieces;
@@ -55,14 +55,14 @@ impl MistralAsr {
             .timeout(config.timeout)
             .user_agent(concat!("voltip-asr/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|e| AsrError::InvalidConfig(format!("http client: {e}")))?;
+            .map_err(no_client)?;
         Ok(Self { config, key, transcriptions, models, http })
     }
 
     /// One request: a piece as its WAV, the language when known, the glossary.
     async fn piece(&self, wav: Vec<u8>, language: Option<&str>, terms: &[String]) -> Result<String, AsrError> {
         let request = || {
-            let file = Part::bytes(wav.clone()).file_name("audio.wav").mime_str("audio/wav").map_err(|e| AsrError::InvalidConfig(e.to_string()))?;
+            let file = Part::bytes(wav.clone()).file_name("audio.wav").mime_str("audio/wav").map_err(|e| AsrError::InvalidConfig(e.to_string().into()))?;
             let mut form = Form::new().text("model", self.model().to_owned());
             if let Some(language) = language {
                 form = form.text("language", language.to_owned());
@@ -80,7 +80,7 @@ impl MistralAsr {
         if !status.is_success() {
             return Err(mistral_error(status, retry, &body));
         }
-        let parsed: Answer = serde_json::from_str(&body).map_err(|e| AsrError::BadResponse(format!("{e}: {}", truncate_chars(&body, MAX_ERROR_BODY_CHARS))))?;
+        let parsed: Answer = serde_json::from_str(&body).map_err(|e| AsrError::not_json("", &e, &body))?;
         Ok(parsed.text.trim().to_owned())
     }
 
@@ -156,7 +156,8 @@ fn two_letter(language: Option<&str>) -> Option<&str> {
 fn mistral_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
     if status == StatusCode::PAYMENT_REQUIRED {
         let (code, message) = crate::error::error_fields(body);
-        return AsrError::QuotaExhausted { code: if code.is_empty() { "402".into() } else { code }, message: voltip_reply::clean(&message), retry_at_ms: None };
+        let code = if code.is_empty() { "402".into() } else { code };
+        return AsrError::QuotaExhausted { code, message: voltip_reply::clean(&message).into(), retry_at_ms: None }.answered(status);
     }
     http_error(status, retry_after_ms, body)
 }

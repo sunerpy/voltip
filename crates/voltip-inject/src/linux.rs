@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::injector::{Delivered, DeliveryError, KeystrokePort};
+use crate::injector::{Delivered, DeliveryError, KeystrokePort, ToolFailure};
 use crate::platform::{EnigoBackend, EnigoError, KeyStep, SystemKeys, chord_steps, copy_steps};
 use crate::portal::{PortalError, RemoteDesktop};
 use crate::process::{self, CHORD_TIMEOUT, HELP_TIMEOUT, RunError};
@@ -163,7 +163,7 @@ pub enum Attempt {
     Retry(String),
     /// A failure after which a second tool could double the text: a typing tool (it may have
     /// typed part of it) or a tool killed at its deadline. The chain stops here.
-    Stop(String),
+    Stop(ToolFailure),
     /// Nothing was pressed and no later tool should try: the user did not allow the portal's
     /// remote interaction, or the portal could not be used for this paste (a tool through Xwayland
     /// would only ask the same portal again). The text stays on the clipboard with this note.
@@ -176,9 +176,10 @@ pub fn classify(tool: TypingTool, error: &RunError) -> Attempt {
     let reason = format!("{}: {error}", tool.name());
     match error {
         RunError::Spawn(_) => Attempt::NotStarted(reason),
-        RunError::Timeout(_) => Attempt::Stop(reason),
-        RunError::Exit(_) if tool.delivery() == Delivery::Chord => Attempt::Retry(reason),
-        RunError::Exit(_) => Attempt::Stop(reason),
+        RunError::Timeout(_) => Attempt::Stop(reason.into()),
+        RunError::Exit { .. } if tool.delivery() == Delivery::Chord => Attempt::Retry(reason),
+        // It was given the text, and what it says can repeat it.
+        RunError::Exit { status, .. } => Attempt::Stop(ToolFailure::new(reason, format!("{}: exited with {status}", tool.name()))),
     }
 }
 
@@ -287,7 +288,7 @@ impl ToolchainKeys {
                 Err(e @ (PortalError::Unavailable(_) | PortalError::Broken(_))) => {
                     Attempt::Clipboard(InjectNote::new(FallbackCode::RemoteUnavailable, format!("{name}: {e}")))
                 }
-                Err(e @ PortalError::Lost(_)) => Attempt::Stop(format!("{name}: {e}")),
+                Err(e @ PortalError::Lost(_)) => Attempt::Stop(format!("{name}: {e}").into()),
             };
         }
         if let Some(backend) = enigo_backend(tool) {
@@ -353,10 +354,7 @@ impl ToolchainKeys {
                     tracing::warn!(session = %self.session, %reason, "{what} tool failed; trying the next one");
                     failures.push(reason);
                 }
-                Attempt::Stop(reason) => {
-                    failures.push(reason);
-                    return Err(DeliveryError::Failed(failures.join("; ")));
-                }
+                Attempt::Stop(failure) => return Err(DeliveryError::Failed(failure.after(&failures))),
                 Attempt::Clipboard(mut note) => {
                     tracing::warn!(session = %self.session, reason = %note.detail, code = ?note.code, "{what} not delivered; the text stays on the clipboard");
                     if !failures.is_empty() {
@@ -372,7 +370,7 @@ impl ToolchainKeys {
                 format!("no {what} tool on {} ({}); {}", self.session, skipped.join(", "), install_hint(self.session)),
             )))
         } else {
-            Err(DeliveryError::Failed(failures.join("; ")))
+            Err(DeliveryError::Failed(failures.join("; ").into()))
         }
     }
 }
@@ -882,7 +880,7 @@ mod tests {
 
     #[test]
     fn classify_table() {
-        let exit = RunError::Exit("exited with exit status: 1".into());
+        let exit = RunError::Exit { status: "exit status: 1".into(), said: String::new() };
         let timeout = RunError::Timeout(Duration::from_millis(5));
         let spawn = RunError::Spawn("Permission denied".into());
         assert_eq!(classify(TypingTool::Wtype, &exit), Attempt::Retry("wtype: exited with exit status: 1".into()));

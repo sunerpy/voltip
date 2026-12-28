@@ -256,12 +256,12 @@ pub fn normalize_base_url(raw: &str) -> Result<String, RefineError> {
     if raw.is_empty() {
         return Err(RefineError::InvalidConfig("base_url is empty".into()));
     }
-    let mut url = Url::parse(raw).map_err(|e| RefineError::InvalidConfig(format!("base_url {raw:?}: {e}")))?;
+    let mut url = Url::parse(raw).map_err(|e| RefineError::bad_base_url(raw, &e.to_string()))?;
     if !matches!(url.scheme(), "http" | "https") {
-        return Err(RefineError::InvalidConfig(format!("base_url {raw:?}: scheme must be http or https")));
+        return Err(RefineError::bad_base_url(raw, "scheme must be http or https"));
     }
     if url.host_str().is_none() {
-        return Err(RefineError::InvalidConfig(format!("base_url {raw:?}: missing host")));
+        return Err(RefineError::bad_base_url(raw, "missing host"));
     }
     let mut path = url.path().trim_end_matches('/').to_string();
     let google = url.host_str().is_some_and(|host| host.eq_ignore_ascii_case(GOOGLE_AI_STUDIO_HOST));

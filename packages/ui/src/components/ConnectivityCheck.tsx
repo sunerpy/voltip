@@ -61,7 +61,7 @@ export function ConnectivityCheck({ status, onRun }: ConnectivityCheckProps) {
   return (
     <div className="flex flex-col gap-3" data-testid="connectivity" data-running={status.running}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 flex-1 text-[12px] leading-5 text-fg-muted">
+        <p className="min-w-0 flex-1 text-aux leading-normal text-fg-muted">
           {t("connectivity.intro")}
         </p>
         <Button size="sm" icon="refresh" disabled={status.running} onClick={onRun}>
@@ -69,7 +69,7 @@ export function ConnectivityCheck({ status, onRun }: ConnectivityCheckProps) {
         </Button>
       </div>
       {report !== undefined && (
-        <ul className="flex flex-col gap-2 text-[12px]" aria-label={t("connectivity.results")}>
+        <ul className="flex flex-col gap-2 text-aux" aria-label={t("connectivity.results")}>
           <li data-testid="connectivity-relay">
             {report.relay.result === undefined ? (
               <LampText tone="idle" size="sm">
@@ -93,7 +93,7 @@ export function ConnectivityCheck({ status, onRun }: ConnectivityCheckProps) {
               </LampText>
             </li>
           ))}
-          <li className="text-[11px] text-fg-subtle">
+          <li className="text-caption text-fg-subtle">
             {t("connectivity.checkedAt", {
               at: formatDateTime(locale, report.checked_at, { timeStyle: "medium" }),
             })}

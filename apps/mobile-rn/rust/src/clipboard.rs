@@ -14,13 +14,13 @@ pub struct ClipboardInjector(pub Arc<dyn Host>);
 
 impl Injector for ClipboardInjector {
     fn inject(&self, text: &str) -> Result<Injection, DictationError> {
-        self.0.clipboard_write(text).map_err(DictationError::Inject)?;
+        self.copy(text)?;
         tracing::info!(chars = text.chars().count(), "result copied to the phone clipboard");
         Ok(Injection { via: Via::Clipboard, note: None })
     }
 
     fn copy(&self, text: &str) -> Result<(), DictationError> {
-        self.0.clipboard_write(text).map_err(DictationError::Inject)
+        self.0.clipboard_write(text).inspect_err(|e| tracing::warn!(error = %e, "copy to the phone clipboard failed")).map_err(DictationError::Inject)
     }
 }
 

@@ -1,0 +1,78 @@
+[package]
+name = "voltip-apps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The icon and the name the system knows an application by (docs/dictation.md §18): the shell's image factory, the Start menu and the version resource on Windows, NSWorkspace on macOS, desktop files, icon themes and _NET_WM_ICON on Linux. Kept apart from the desktop shell so CI can run it against real applications on all three systems without building the app."
+
+# The shell, GDI and AppKit are FFI: unsafe is denied, and allowed in those two modules
+# (`#![allow(unsafe_code)]` in src/windows.rs and src/macos.rs), as in voltip-focus.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+
+[dependencies]
+parking_lot.workspace = true
+# Reading an icon theme's PNG files, and writing the icon that is shown: the version tauri's icons
+# already pull.
+png = "=0.18.1"
+tracing.workspace = true
+# The application ids of the foreground probe (`foreground::normalize_app_id`); pure Rust.
+voltip-platform = { path = "../voltip-platform" }
+
+# A window's `_NET_WM_ICON`: the version the desktop shell already pulls.
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "=0.14.0"
+
+# The shell's items and their images, GDI's bitmaps, the windows' processes and their package
+# identity, the App Paths of the registry and the version resources.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "=0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_Storage_FileSystem",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# The application's bundle, its icon, and a bitmap to draw that into: the versions the desktop shell
+# already pulls.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "libc",
+    "NSGraphicsContext",
+    "NSImage",
+    "NSImageRep",
+    "NSRunningApplication",
+    "NSWorkspace",
+    "objc2-core-graphics",
+] }
+objc2-core-graphics = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "CGBitmapContext",
+    "CGColorSpace",
+    "CGContext",
+    "CGImage",
+] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSGeometry", "NSString", "NSURL"] }
+
+[dev-dependencies]
+tempfile.workspace = true

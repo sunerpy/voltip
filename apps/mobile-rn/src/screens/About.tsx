@@ -3,7 +3,7 @@
 // `guide_open`), and 软件更新 (docs/dictation.md §20.9): Google Play updates what it installed, so
 // its install only opens the listing; any other install asks GitHub (检查更新, or at start with
 // 自动检查更新) and opens the newer release's APK in the browser, which Android installs over this
-// one.
+// one. 反馈 has its way in here.
 import {
   APP_LICENSE,
   type ProjectLink,
@@ -16,11 +16,14 @@ import { List, Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
+import { useRootNavigation, useRootRoute } from "../routes";
 import { useShell } from "../shell";
+import { Anchor } from "../ui/anchors";
 import { Button } from "../ui/Button";
 import {
   FactRow,
   Hint,
+  NavRow,
   Page,
   RowDivider,
   Rows,
@@ -98,8 +101,8 @@ function UpdateCard({ fail }: { fail: (e: unknown) => void }) {
   if (update.state === "disabled") return null;
   if (update.state === "store") {
     return (
-      <Section title={t("mobile.about.update.storeTitle")} testID="phone-update" padded>
-        <View style={{ gap: 12 }}>
+      <Section title={t("mobile.about.update.storeTitle")} testID="phone-update">
+        <Anchor id="update_check" style={{ padding: 16, gap: 12 }}>
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
             {t("mobile.about.update.storeBody")}
           </Text>
@@ -108,7 +111,7 @@ function UpdateCard({ fail }: { fail: (e: unknown) => void }) {
               {t("mobile.about.update.openStore")}
             </Button>
           </View>
-        </View>
+        </Anchor>
       </Section>
     );
   }
@@ -120,7 +123,7 @@ function UpdateCard({ fail }: { fail: (e: unknown) => void }) {
   );
   return (
     <Section title={t("mobile.about.update.title")} testID="phone-update">
-      <View style={{ padding: 16, gap: 12 }}>
+      <Anchor id="update_check" style={{ padding: 16, gap: 12 }}>
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
           {t("mobile.about.update.directBody")}
         </Text>
@@ -165,18 +168,20 @@ function UpdateCard({ fail }: { fail: (e: unknown) => void }) {
             {t("mobile.about.update.check")}
           </Button>
         </View>
-      </View>
+      </Anchor>
       <RowDivider />
       <Rows>
-        <SwitchRow
-          title={t("mobile.about.update.auto")}
-          description={t("mobile.about.update.autoHelp")}
-          value={settings.auto_update}
-          onValueChange={(enabled) => {
-            backend.invoke("settings_set_auto_update", { enabled }).catch(fail);
-          }}
-          testID="phone-update-auto"
-        />
+        <Anchor id="auto_update">
+          <SwitchRow
+            title={t("mobile.about.update.auto")}
+            description={t("mobile.about.update.autoHelp")}
+            value={settings.auto_update}
+            onValueChange={(enabled) => {
+              backend.invoke("settings_set_auto_update", { enabled }).catch(fail);
+            }}
+            testID="phone-update-auto"
+          />
+        </Anchor>
       </Rows>
     </Section>
   );
@@ -186,6 +191,7 @@ export function About() {
   const theme = useAppTheme();
   const { backend } = useBackend();
   const shell = useShell();
+  const navigation = useRootNavigation();
   const { t, locale } = useI18n();
   const { app_version: version } = useUiState();
   const fail = (e: unknown) => {
@@ -200,18 +206,22 @@ export function About() {
     backend.projectLinkOpen(link).catch(fail);
   };
   return (
-    <Page testID="phone-about">
+    <Page testID="phone-about" focus={useRootRoute<"About">().params?.focus}>
       <Section>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 16 }}>
           <Logo size={40} />
           <Text variant="titleLarge">Voltip</Text>
         </View>
         <RowDivider />
-        <FactRow label={t("mobile.about.version")} value={version} mono />
+        <Anchor id="version">
+          <FactRow label={t("mobile.about.version")} value={version} mono />
+        </Anchor>
         <RowDivider />
-        <FactRow label={t("mobile.about.license")} value={APP_LICENSE} mono />
+        <Anchor id="licence">
+          <FactRow label={t("mobile.about.license")} value={APP_LICENSE} mono />
+        </Anchor>
         <RowDivider />
-        <View style={{ padding: 16, gap: 12 }}>
+        <Anchor id="source_code" style={{ padding: 16, gap: 12 }}>
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
             {t("mobile.about.licenseBody")}
           </Text>
@@ -244,9 +254,34 @@ export function About() {
               {t("mobile.about.privacy")}
             </Button>
           </View>
-        </View>
+        </Anchor>
       </Section>
       <UpdateCard fail={fail} />
+      <Section>
+        <NavRow
+          icon="message-text-outline"
+          title={t("mobile.title.feedback")}
+          description={t("mobile.settings.feedbackDetail")}
+          onPress={() => {
+            navigation.navigate("Feedback");
+          }}
+          testID="settings-feedback"
+        />
+        <RowDivider />
+        <Anchor id="logs">
+          <NavRow
+            icon="text-box-outline"
+            title={t("settings.brief.about.logs")}
+            description={t("settings.brief.about.logsHelp")}
+            onPress={() => {
+              backend.logsOpen().catch(() => {
+                shell.toast(t("settings.brief.about.logsFailed"), "danger");
+              });
+            }}
+            testID="settings-logs"
+          />
+        </Anchor>
+      </Section>
     </Page>
   );
 }

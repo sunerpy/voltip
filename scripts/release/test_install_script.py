@@ -337,6 +337,95 @@ class MacInstall(unittest.TestCase):
         self.apps = self.root / "Applications"
         self.log = self.root / "mac.log"
 
+    def existing_app(self) -> Path:
+        archive = DMG.removesuffix(".dmg") + ".app.tar.gz"
+        for name in (archive, archive + ".sig"):
+            data = name.encode()
+            (self.fixtures / name).write_bytes(data)
+            with (self.fixtures / "SHA256SUMS").open("a") as sums:
+                sums.write(f"{hashlib.sha256(data).hexdigest()}  {name}\n")
+        binary = self.apps / "Voltip.app/Contents/MacOS/voltip-desktop"
+        binary.parent.mkdir(parents=True)
+        binary.write_text("""#!/bin/sh
+if [ "$1" = --help ]; then
+    [ "${OLD_APP:-}" = yes ] || echo '--install-update PACKAGE'
+    exit 0
+fi
+test "$1" = --install-update && test -s "$2" && test -s "$2.sig" || exit 10
+echo "$1 ${2##*/}" >>"$MAC_LOG"
+exit "${APP_RESULT:-0}"
+""")
+        binary.chmod(0o755)
+        signer = self.bin / "codesign"
+        signer.write_text('#!/bin/sh\nexit "${SIGN_RESULT:-0}"\n')
+        signer.chmod(0o755)
+        return binary
+
+    def upgrade(self, **env: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["sh", str(SCRIPT)],
+            env={
+                **os.environ,
+                "PATH": f"{self.bin}:{os.environ['PATH']}",
+                "FIXTURES": str(self.fixtures),
+                "MAC_LOG": str(self.log),
+                "VOLTIP_VERSION": "0.0.4",
+                "VOLTIP_INSTALL_DIR": str(self.apps),
+                **env,
+            },
+            capture_output=True, text=True, timeout=15,
+        )
+
+    def test_regression_existing_mac_uses_the_updater_instead_of_the_disk_image(self) -> None:
+        # 2026-12-27: directly replacing a signed 0.4.0 with another 0.4.0 prompted three times.
+        binary = self.existing_app()
+        original = binary.read_bytes()
+        done = self.upgrade()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.log.read_text().splitlines(), ["--install-update Voltip_0.0.4_aarch64.app.tar.gz"])
+        self.assertEqual(binary.read_bytes(), original)
+
+    def test_the_installed_app_is_verified_with_the_release_requirement(self) -> None:
+        requirement = json.loads((ROOT / ".github/release-targets.json").read_text())["macos_signing"]["designated_requirement"]
+        self.assertIn(f"requirement='{requirement}'", SCRIPT.read_text())
+
+    def test_an_existing_app_link_is_never_replaced(self) -> None:
+        binary = self.existing_app()
+        original = binary.read_bytes()
+        app = self.apps / "Voltip.app"
+        installed = self.root / "moved.app"
+        app.rename(installed)
+        app.symlink_to(installed, target_is_directory=True)
+        self.assertNotEqual(self.upgrade().returncode, 0)
+        self.assertTrue(app.is_symlink())
+        self.assertEqual(binary.read_bytes(), original)
+        self.assertFalse(self.log.exists())
+
+    def test_mac_never_falls_back_to_a_dmg_after_a_failed_or_unsupported_update(self) -> None:
+        binary = self.existing_app()
+        original = binary.read_bytes()
+        for error in ({"OLD_APP": "yes"}, {"SIGN_RESULT": "1"}, {"APP_RESULT": "1"}):
+            with self.subTest(error=error):
+                result = self.upgrade(**error)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(binary.read_bytes(), original)
+        self.assertNotIn("hdiutil", self.log.read_text())
+
+    def test_mac_update_rejects_a_changed_download_before_invoking_the_app(self) -> None:
+        binary = self.existing_app()
+        original = binary.read_bytes()
+        for ext in (".app.tar.gz", ".app.tar.gz.sig"):
+            with self.subTest(ext=ext):
+                path = self.fixtures / DMG.replace(".dmg", ext)
+                data = path.read_bytes()
+                path.write_bytes(b"changed")
+                result = self.upgrade()
+                path.write_bytes(data)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("checksum mismatch", result.stderr)
+                self.assertEqual(binary.read_bytes(), original)
+                self.assertFalse(self.log.exists())
+
     def test_regression_the_installed_app_is_registered_for_launchpad_and_spotlight(self) -> None:
         # User feedback 2026-09-29: after the one-line install, Launchpad and Spotlight did not
         # find Voltip until `open -a Voltip` ran. Finder registers what it copies with

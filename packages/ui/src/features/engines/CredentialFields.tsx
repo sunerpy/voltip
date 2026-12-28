@@ -17,6 +17,8 @@ export interface CredentialFieldsProps {
   service: ServiceStatus;
   draft: CredentialDraft;
   onChange: (draft: CredentialDraft) => void;
+  /** The first field takes the focus as the drawer around it opens (`Drawer`). */
+  autoFocus?: boolean;
   /** The setup guide's smaller fields. */
   size?: "sm";
 }
@@ -31,6 +33,7 @@ export function CredentialFields({
   service,
   draft,
   onChange,
+  autoFocus = false,
   size,
 }: CredentialFieldsProps) {
   const { t } = useI18n();
@@ -45,7 +48,7 @@ export function CredentialFields({
     <div className="flex flex-col gap-3" data-testid="credential-fields" data-set={set.id}>
       {sets.length > 1 && (
         <div className="flex flex-col gap-1">
-          <span className="text-[12px] text-fg-muted">{t("engines.credential.setLabel")}</span>
+          <span className="text-aux text-fg-muted">{t("engines.credential.setLabel")}</span>
           <Segmented
             size="sm"
             label={t("engines.credential.setLabel")}
@@ -58,7 +61,7 @@ export function CredentialFields({
           />
         </div>
       )}
-      {set.fields.map((field) => {
+      {set.fields.map((field, index) => {
         const visible = !field.secret || shown.includes(field.id);
         return (
           <Input
@@ -66,6 +69,7 @@ export function CredentialFields({
             label={credentialFieldLabel(field.id, t)}
             mono
             {...(size === undefined ? {} : { size })}
+            {...(autoFocus && index === 0 ? { "data-autofocus": "" } : {})}
             type={visible ? "text" : "password"}
             autoComplete="off"
             spellCheck={false}
@@ -92,7 +96,7 @@ export function CredentialFields({
         );
       })}
       {help !== undefined && (
-        <p className="text-[12px] leading-5 text-fg-muted" data-testid="credential-help">
+        <p className="text-aux leading-normal text-fg-muted" data-testid="credential-help">
           {help}
         </p>
       )}

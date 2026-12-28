@@ -3,19 +3,37 @@ import { formatDuration } from "./labels";
 import { MockBackend } from "./mock-backend";
 import type { HistoryEntry } from "./schema";
 import {
+  DESKTOP_HISTORY_FILTERS,
+  HISTORY_FILTERS,
   HISTORY_FILTER_LABELS,
+  HISTORY_RANGES,
+  HISTORY_SHOWS,
+  type HistoryChoice,
   type HistoryFilter,
+  OWN_PHONE_HISTORY_FILTERS,
   SAVED_TIME_FACTOR,
+  SPEED_MIN_SPOKEN_MS,
+  STATS_PERIODS,
+  type StatsPeriod,
+  charsPerMinute,
   clockLabel,
   dayDiff,
   dayLabel,
+  emptyChoiceHint,
   emptyHomeStats,
   entryLatencyMs,
   groupByDay,
+  historyChoice,
+  historyChoiceArgs,
+  historyChoiceLabel,
   historyFilterLabel,
   historyQueryArgs,
+  historyRangeLabel,
   homeStats,
   isHistoryFilter,
+  isStatsPeriod,
+  periodBoundaries,
+  periodStats,
   recentTimeLabel,
   startOfDay,
   startOfMonth,
@@ -114,14 +132,119 @@ describe("history stats", () => {
     expect(await ids("month")).toHaveLength(5);
     expect(await ids("starred")).toEqual([`id-${NOW - HOUR}`]);
     expect(await ids("failed")).toHaveLength(2);
+    // The last 7 and 30 days are the statistics' spans, today included.
+    for (const [filter, period] of [
+      ["last7", "week"],
+      ["last30", "month"],
+    ] as const) {
+      expect(historyQueryArgs(filter, "", NOW)).toEqual({
+        sinceMs: periodBoundaries(period, NOW)[0],
+      });
+      expect(isHistoryFilter(filter)).toBe(true);
+    }
+    expect(await ids("last7")).toHaveLength(4);
+    expect(await ids("last30")).toHaveLength(6);
     expect(historyQueryArgs("today", " abc ", NOW)).toEqual({
       query: " abc ",
       sinceMs: startOfDay(NOW),
     });
     expect(historyQueryArgs("all", "  ", NOW)).toEqual({});
     expect(isHistoryFilter("today")).toBe(true);
+    expect(isHistoryFilter("ask")).toBe(true);
     expect(isHistoryFilter("r1")).toBe(false);
     expect(isHistoryFilter(undefined)).toBe(false);
+    backend.destroy();
+  });
+
+  it("regression: translations and questions can be listed on their own", async () => {
+    const backend = new MockBackend({
+      history: [
+        entry({ at_ms: NOW, id: "dictation" }),
+        entry({ at_ms: NOW - 1, id: "translate", kind: "translate", output_language: "en" }),
+        entry({ at_ms: NOW - 2, id: "ask", kind: "ask", outcome: { kind: "answered" } }),
+      ],
+    });
+    const ids = async (f: HistoryFilter, query = "") => {
+      const page = await backend.historyQuery({ ...historyQueryArgs(f, query, NOW), limit: 100 });
+      return [page.matching, ...page.entries.map((e) => e.id)];
+    };
+    expect(await ids("translate")).toEqual([1, "translate"]);
+    expect(await ids("ask")).toEqual([1, "ask"]);
+    expect(await ids("ask", "不在里面")).toEqual([0]);
+    expect(["translate", "ask"].map((f) => HISTORY_FILTER_LABELS[f as HistoryFilter])).toEqual([
+      "翻译",
+      "AI 助手",
+    ]);
+    // The statistics' spans of whole days are a computer's own history page's, among the spans.
+    expect(DESKTOP_HISTORY_FILTERS).toEqual([
+      ...HISTORY_FILTERS.slice(0, 4),
+      "last7",
+      "last30",
+      ...HISTORY_FILTERS.slice(4),
+    ]);
+    // A phone's own takes are dictations: the two are offered for a computer's history only.
+    expect(HISTORY_FILTERS.slice(-2)).toEqual(["translate", "ask"]);
+    expect(OWN_PHONE_HISTORY_FILTERS).toEqual(HISTORY_FILTERS.slice(0, -2));
+    backend.destroy();
+  });
+
+  it("a span of time and what is shown hold together on the computer's history page", async () => {
+    const backend = new MockBackend({
+      history: [
+        entry({ at_ms: NOW, id: "today" }),
+        entry({ at_ms: NOW - 1, id: "today-star", starred: true }),
+        entry({ at_ms: NOW - 2, id: "today-ask", kind: "ask", outcome: { kind: "answered" } }),
+        entry({ at_ms: NOW - 40 * 24 * HOUR, id: "old-star", starred: true }),
+        entry({ at_ms: NOW - 40 * 24 * HOUR - 1, id: "old-ask", kind: "ask" }),
+      ],
+    });
+    const ids = async (choice: HistoryChoice, query = "") =>
+      (
+        await backend.historyQuery({ ...historyChoiceArgs(choice, query, NOW), limit: 100 })
+      ).entries.map((e) => e.id);
+    expect(await ids({ range: "all", show: "all" })).toHaveLength(5);
+    expect(await ids({ range: "last30", show: "all" })).toEqual([
+      "today",
+      "today-star",
+      "today-ask",
+    ]);
+    expect(await ids({ range: "all", show: "starred" })).toEqual(["today-star", "old-star"]);
+    expect(await ids({ range: "today", show: "starred" })).toEqual(["today-star"]);
+    expect(await ids({ range: "last7", show: "ask" })).toEqual(["today-ask"]);
+    expect(historyChoiceArgs({ range: "today", show: "failed" }, " abc ", NOW)).toEqual({
+      query: " abc ",
+      sinceMs: startOfDay(NOW),
+      failed: true,
+    });
+    // Every filter there was is one of the two, and a name in a route is still understood.
+    expect(new Set([...HISTORY_RANGES, ...HISTORY_SHOWS])).toEqual(
+      new Set(DESKTOP_HISTORY_FILTERS),
+    );
+    expect(historyChoice("last7")).toEqual({ range: "last7", show: "all" });
+    expect(historyChoice("ask")).toEqual({ range: "all", show: "ask" });
+    expect(historyChoice("some-id")).toEqual({ range: "all", show: "all" });
+    expect(historyChoice(undefined)).toEqual({ range: "all", show: "all" });
+    expect(HISTORY_RANGES.map((range) => historyRangeLabel(range))).toEqual([
+      "全部时间",
+      "今天",
+      "本周",
+      "本月",
+      "最近 7 天",
+      "最近 30 天",
+    ]);
+    expect(historyChoiceLabel({ range: "last7", show: "ask" })).toBe("最近 7 天 · AI 助手");
+    expect(historyChoiceLabel({ range: "last7", show: "all" })).toBe("最近 7 天");
+    expect(historyChoiceLabel({ range: "all", show: "starred" })).toBe("已收藏");
+    expect(historyChoiceLabel({ range: "all", show: "all" })).toBe("全部");
+    // What an empty list says: another span where one is chosen, else what the list is for.
+    expect(emptyChoiceHint({ range: "today", show: "ask" })).toBe("可选择其他时间范围。");
+    expect(emptyChoiceHint({ range: "all", show: "ask" })).toBe(
+      "交给 AI 助手的问题和结果会出现在这里。",
+    );
+    expect(emptyChoiceHint({ range: "all", show: "starred" })).toBe("在任意一条上点 ★ 收藏。");
+    expect(emptyChoiceHint({ range: "all", show: "failed" })).toBe(
+      "没有写入应用的结果会出现在这里。",
+    );
     backend.destroy();
   });
 
@@ -143,7 +266,7 @@ describe("history stats", () => {
     expect(groupByDay([], NOW, "en")).toEqual([]);
     expect(historyFilterLabel("starred")).toBe("已收藏");
     expect(historyFilterLabel("starred", createTranslator("en").t)).toBe("Starred");
-    expect(HISTORY_FILTER_LABELS.failed).toBe("未插入");
+    expect(HISTORY_FILTER_LABELS.failed).toBe("未写入");
     expect(recentTimeLabel(NOW - HOUR, NOW)).toBe("11:00:00");
     expect(recentTimeLabel(NOW - DAY, NOW)).toBe("昨天 12:00");
     expect(recentTimeLabel(NOW - 2 * DAY, NOW)).toBe("9-22 12:00");
@@ -166,5 +289,94 @@ describe("history stats", () => {
     expect(startOfMonth(NOW)).toBe(new Date(2026, 8, 1).getTime());
     expect(dayDiff(NOW, NOW - 3 * DAY)).toBe(3);
     expect(dayDiff(NOW - HOUR, NOW)).toBe(0);
+  });
+
+  it("asks for the hours of today, the last 7 and 30 days, and the last 12 months, all inside what the core takes", () => {
+    const local = (ms: number) => {
+      const d = new Date(ms);
+      return `${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}`;
+    };
+    const ends = (period: StatsPeriod) => {
+      const all = periodBoundaries(period, NOW);
+      return [all.length, local(all[0] ?? 0), local(all.at(-2) ?? 0), local(all.at(-1) ?? 0)];
+    };
+    expect(ends("today")).toEqual([25, "9-24 0", "9-24 23", "9-25 0"]);
+    expect(ends("week")).toEqual([8, "9-18 0", "9-24 0", "9-25 0"]);
+    expect(ends("month")).toEqual([31, "8-26 0", "9-24 0", "9-25 0"]);
+    expect(ends("all")).toEqual([13, "10-1 0", "9-1 0", "10-1 0"]);
+    // A day that ends a month, where a month back has no such day.
+    const oct31 = new Date(2026, 9, 31, 9).getTime();
+    expect(periodBoundaries("all", oct31).map((ms) => new Date(ms).getDate())).toEqual(
+      Array.from({ length: 13 }, () => 1),
+    );
+    // The clocks change: whatever the hours of the day are, the boundaries increase.
+    for (let day = 0; day < 366; day += 1) {
+      const all = periodBoundaries("today", new Date(2026, 0, 1 + day, 12).getTime());
+      expect(all.every((ms, i) => i === 0 || ms > (all[i - 1] ?? 0))).toBe(true);
+    }
+    expect(STATS_PERIODS.filter(isStatsPeriod)).toHaveLength(4);
+    expect(isStatsPeriod("year")).toBe(false);
+  });
+
+  it("sums a period from its bars, and the whole history from everything kept", async () => {
+    const at = (month: number, day: number, hour: number) =>
+      new Date(2026, month - 1, day, hour).getTime();
+    const one = (id: number, at_ms: number, duration_ms: number): HistoryEntry =>
+      entry({ id: `00000000-0000-4000-8000-00000000000${id}`, at_ms, duration_ms });
+    const backend = new MockBackend({
+      now: () => NOW,
+      history: [
+        one(1, at(9, 24, 9), 60_000),
+        one(2, at(9, 24, 9), 60_000),
+        one(3, at(9, 18, 8), 60_000),
+        one(4, at(8, 26, 8), 60_000),
+        one(5, at(5, 2, 8), 60_000),
+        // Older than the chart.
+        one(6, new Date(2024, 2, 2).getTime(), 60_000),
+      ],
+    });
+    const read = async (period: StatsPeriod) => {
+      const boundaries = periodBoundaries(period, NOW);
+      return periodStats(period, await backend.historyStats(boundaries), boundaries);
+    };
+    const today = await read("today");
+    expect(today.total.count).toBe(2);
+    expect(today.bars.map((b) => b.count).indexOf(2)).toBe(9);
+    expect(today.total.savedMs).toBe(Math.round(120_000 * SAVED_TIME_FACTOR));
+    expect((await read("week")).total.count).toBe(3);
+    expect((await read("month")).total.count).toBe(4);
+    const all = await read("all");
+    expect(all.total.count).toBe(6);
+    // The chart starts with the first month of the last twelve that has something: May … September
+    // would be five, so April is there too.
+    expect(all.bars.map((b) => [new Date(b.from).getMonth() + 1, b.count])).toEqual([
+      [4, 0],
+      [5, 1],
+      [6, 0],
+      [7, 0],
+      [8, 1],
+      [9, 3],
+    ]);
+  });
+
+  it("an empty history has six empty months, and no speed", () => {
+    const boundaries = periodBoundaries("all", NOW);
+    const none = { count: 0, raw_chars: 0, corrected_chars: 0, spoken_ms: 0, latency_ms: 0 };
+    const stats = periodStats(
+      "all",
+      { buckets: Array.from({ length: 12 }, () => none), total: none },
+      boundaries,
+    );
+    expect(stats.bars).toHaveLength(6);
+    expect(stats.total.count).toBe(0);
+    expect(charsPerMinute(stats.total)).toBeUndefined();
+  });
+
+  it("regression: a few words over a moment of speech are no average speed", () => {
+    // 12 characters in 300 ms would read 2,400 a minute.
+    expect(charsPerMinute({ rawChars: 12, spokenMs: 300 })).toBeUndefined();
+    expect(charsPerMinute({ rawChars: 100, spokenMs: SPEED_MIN_SPOKEN_MS - 1 })).toBeUndefined();
+    expect(charsPerMinute({ rawChars: 120, spokenMs: SPEED_MIN_SPOKEN_MS })).toBe(240);
+    expect(charsPerMinute({ rawChars: 460_000, spokenMs: 32 * 3_600_000 })).toBe(240);
   });
 });

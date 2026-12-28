@@ -11,7 +11,9 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 use super::{CoreEvent, Runtime, now_ms};
-use crate::providers::ProviderId;
+use crate::engines::BuiltIn;
+use crate::logged;
+use crate::providers::{ProviderId, ServiceKind};
 use crate::usage::{Metering, QuotaReport, UsageLedger, UsageNote, UsageNotice, UsageOrigin, UsageProbe, UsageView, beijing_day, next_beijing_midnight_ms};
 
 /// How often the service is asked while nothing else reports.
@@ -59,9 +61,14 @@ pub(super) struct UsageRuntime {
 }
 
 impl UsageRuntime {
-    /// The metering of `device` as `client`, its record in `dir`; the notes come back on the
-    /// returned receiver.
-    pub(super) fn new(dir: &std::path::Path, client: String, tickets: Option<Arc<dyn voltip_access::TicketSource>>) -> (Self, mpsc::Receiver<UsageInbound>) {
+    /// The metering of `device` as `client` on `clock`, its record in `dir`; the notes come back on
+    /// the returned receiver.
+    pub(super) fn new(
+        dir: &std::path::Path,
+        client: String,
+        tickets: Option<Arc<dyn voltip_access::TicketSource>>,
+        clock: crate::closing::Clock,
+    ) -> (Self, mpsc::Receiver<UsageInbound>) {
         let device = crate::usage::device_id(dir).unwrap_or_else(|e| {
             tracing::warn!(error = %e, "the usage id could not be saved; using one for this run");
             uuid::Uuid::new_v4().to_string()
@@ -73,7 +80,8 @@ impl UsageRuntime {
                 tracing::debug!("usage note dropped: the core is behind");
             }
         })
-        .with_tickets(tickets);
+        .with_tickets(tickets)
+        .with_clock(move || clock());
         let runtime = Self {
             metering,
             ledger: UsageLedger::open(dir),
@@ -108,12 +116,14 @@ impl UsageRuntime {
         match inbound {
             UsageInbound::Note(UsageNote::Used(event)) => self.ledger.record(&event),
             UsageInbound::Note(UsageNote::Quota(report)) => self.reported(report, now),
+            // Not use (`Runtime::on_refine_closing`).
+            UsageInbound::Note(UsageNote::Refine(_)) => {}
             UsageInbound::Probed(result) => {
                 self.probing = false;
                 match result {
                     Ok(report) => self.reported(report, now),
                     Err(e) => {
-                        tracing::debug!(error = %e, "the built-in service's usage could not be asked");
+                        tracing::debug!(error = %logged::answer(&e), "the built-in service's usage could not be asked");
                         self.failing_since.get_or_insert(now);
                         self.next_probe_ms = now.saturating_add(ms(USAGE_RETRY));
                     }
@@ -139,7 +149,7 @@ impl UsageRuntime {
     }
 
     /// `UiState.usage` at `now`: a report of a day that ended is today's with nothing used yet.
-    pub(super) fn view(&self, builtin: bool, now: u64) -> UsageView {
+    pub(super) fn view(&self, built_in: &BuiltIn, now: u64) -> UsageView {
         let quota = self.quota.clone().map(|mut q| {
             if now >= q.reset_at.saturating_mul(1000) {
                 q.asr.used_seconds = 0;
@@ -149,24 +159,30 @@ impl UsageRuntime {
             }
             q
         });
-        UsageView { builtin, quota, reported_at: self.reported_at, unavailable: self.unavailable, record: self.ledger.view(now) }
+        // Either service brings the usage card and page (docs/dictation.md §27).
+        let (builtin, builtin_refine) = (built_in.offers(ServiceKind::Asr) || built_in.offers(ServiceKind::Llm), built_in.offers(ServiceKind::Llm));
+        UsageView { builtin, builtin_refine, quota, reported_at: self.reported_at, unavailable: self.unavailable, record: self.ledger.view(now) }
     }
 }
 
 impl Runtime {
-    /// The build has the built-in service: the usage card is there.
-    fn usage_builtin(&self) -> bool {
-        self.built_in.asr_url.is_some() || self.built_in.refine_url.is_some()
-    }
-
     pub(super) fn emit_usage(&mut self) {
-        let view = self.usage.view(self.usage_builtin(), now_ms());
+        let view = self.usage.view(&self.built_in, now_ms());
         self.emit(CoreEvent::Usage(view));
     }
 
     pub(super) fn on_usage(&mut self, inbound: UsageInbound) {
+        let word = super::closing::word_of(&inbound);
+        // What an answer says itself, its client has heard already.
+        if let UsageInbound::Probed(Ok(report)) = &inbound {
+            self.usage.metering.heard(report);
+        }
         self.usage.receive(inbound, now_ms());
         self.emit_usage();
+        // docs/dictation.md §3.19.
+        if let Some(word) = word {
+            self.on_refine_closing(word);
+        }
     }
 
     /// `UsageNoticeDismiss`: closed for the rest of the day.
@@ -196,12 +212,14 @@ impl Runtime {
     }
 
     /// Whom to ask and where: the built-in recognition's endpoint when it recognises, else the
-    /// built-in clean-up's; nothing when neither is in use or the shell cannot ask.
+    /// built-in clean-up's, also while it is only taken to have closed (docs/dictation.md §3.19);
+    /// nothing when neither is in use or the shell cannot ask.
     fn usage_question(&self) -> Option<(Arc<dyn UsageProbe>, &'static str, Option<&'static str>)> {
         let probe = self.config.usage_probe.clone()?;
         let engines = &self.settings.engines;
         let asr = (engines.asr_provider == ProviderId::Builtin).then_some(self.built_in.asr_url).flatten().map(|url| (url, self.built_in.asr_token));
-        let llm = (engines.llm_provider == ProviderId::Builtin).then_some(self.built_in.refine_url).flatten().map(|url| (url, self.built_in.refine_api_key));
+        let refine = self.closing.to_confirm().or((engines.llm_provider == ProviderId::Builtin).then_some(self.built_in));
+        let llm = refine.and_then(|service| service.refine_url.map(|url| (url, service.refine_api_key)));
         let (base, token) = asr.or(llm)?;
         Some((probe, base, token))
     }
@@ -211,13 +229,15 @@ impl Runtime {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::providers::ServiceKind;
     use crate::usage::{AsrQuota, QuotaBasis, QuotaMode, RefineQuota, UsageEvent, UsagePurpose};
 
     /// 2026-10-27 10:00 Beijing time.
     const NOW: u64 = 1_793_066_400_000;
     /// The next Beijing midnight, Unix seconds.
     const RESET: u64 = 1_793_116_800;
+
+    /// A build with both built-in services.
+    const BOTH: BuiltIn = BuiltIn { asr_url: Some("https://asr.test"), refine_url: Some("https://llm.test/v1"), ..BuiltIn::EMPTY };
 
     fn report(reset_at: u64, asr_used: u64) -> QuotaReport {
         QuotaReport {
@@ -226,13 +246,13 @@ mod tests {
             day: beijing_day(NOW),
             reset_at,
             asr: AsrQuota { used_seconds: asr_used, limit_seconds: Some(3600) },
-            refine: RefineQuota { used: 3, limit: Some(100) },
+            refine: RefineQuota { used: 3, limit: Some(100), closed: None },
         }
     }
 
     fn runtime() -> (UsageRuntime, mpsc::Receiver<UsageInbound>, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
-        let (usage, rx) = UsageRuntime::new(dir.path(), "voltip/test (linux)".into(), None);
+        let (usage, rx) = UsageRuntime::new(dir.path(), "voltip/test (linux)".into(), None, Arc::new(now_ms));
         (usage, rx, dir)
     }
 
@@ -259,12 +279,12 @@ mod tests {
         usage.asking();
         usage.receive(UsageInbound::Probed(Err("offline".into())), NOW + 2_000);
         assert_eq!(usage.tick(NOW + 30_000), UsageTick { changed: false, ask: false });
-        assert!(!usage.view(true, NOW + 30_000).unavailable, "not yet a minute");
+        assert!(!usage.view(&BOTH, NOW + 30_000).unavailable, "not yet a minute");
         assert_eq!(usage.tick(NOW + 62_000), UsageTick { changed: true, ask: true }, "a minute later: unavailable, asked again");
         usage.asking();
         usage.receive(UsageInbound::Probed(Err("offline".into())), NOW + 63_000);
         assert_eq!(usage.tick(NOW + 64_000), UsageTick { changed: false, ask: false }, "said once");
-        let view = usage.view(true, NOW + 64_000);
+        let view = usage.view(&BOTH, NOW + 64_000);
         assert!(view.unavailable);
         assert_eq!(view.quota.as_ref().map(|q| q.asr.used_seconds), Some(95), "the last numbers stay");
         assert_eq!(view.reported_at, Some(NOW));
@@ -272,7 +292,7 @@ mod tests {
 
         // A client's answer reports the day too: the numbers are back.
         usage.receive(UsageInbound::Note(UsageNote::Quota(report(RESET, 120))), NOW + 70_000);
-        let view = usage.view(true, NOW + 70_000);
+        let view = usage.view(&BOTH, NOW + 70_000);
         assert!(!view.unavailable);
         assert_eq!((view.quota.map(|q| q.asr.used_seconds), view.reported_at), (Some(120), Some(NOW + 70_000)));
         assert!(!usage.tick(NOW + 200_000).changed, "no failure left to time");
@@ -302,14 +322,21 @@ mod tests {
     #[test]
     fn a_day_that_ended_shows_as_todays_with_nothing_used() {
         let (mut usage, _rx, _dir) = runtime();
-        assert_eq!(usage.view(true, NOW).quota, None, "nothing reported yet");
+        assert_eq!(usage.view(&BOTH, NOW).quota, None, "nothing reported yet");
         usage.receive(UsageInbound::Probed(Ok(report(RESET, 95))), NOW);
-        assert_eq!(usage.view(true, RESET * 1000 - 1).quota.unwrap().asr.used_seconds, 95);
-        let next = usage.view(true, RESET * 1000).quota.unwrap();
+        assert_eq!(usage.view(&BOTH, RESET * 1000 - 1).quota.unwrap().asr.used_seconds, 95);
+        let next = usage.view(&BOTH, RESET * 1000).quota.unwrap();
         assert_eq!((next.asr.used_seconds, next.refine.used), (0, 0));
         assert_eq!((next.day.as_str(), next.reset_at), ("2026-10-28", RESET + 86_400));
         assert_eq!(next.asr.limit_seconds, Some(3600), "the limits stay");
-        assert!(!usage.view(false, NOW).builtin);
+        let builds = [BOTH, BuiltIn { refine_url: None, ..BOTH }, BuiltIn { asr_url: None, ..BOTH }, BuiltIn::EMPTY];
+        let shown = builds.map(|build| {
+            let view = usage.view(&build, NOW);
+            (view.builtin, view.builtin_refine)
+        });
+        // docs/dictation.md §3.19: a build whose built-in clean-up stopped keeps the usage card.
+        assert_eq!(shown, [(true, true), (true, false), (true, true), (false, false)]);
+        assert_eq!(usage.view(&builds[1], NOW).quota.unwrap().refine.used, 3, "the report keeps both parts");
     }
 
     /// The service moves from counting to limits and back (docs/runbook.md: the admin site
@@ -320,7 +347,7 @@ mod tests {
         let (mut usage, mut rx, _dir) = runtime();
         let day = beijing_day(NOW);
         let modes = |usage: &UsageRuntime, at: u64| {
-            let quota = usage.view(true, at).quota.unwrap();
+            let quota = usage.view(&BOTH, at).quota.unwrap();
             (quota.mode, quota.asr.used_seconds, quota.asr.limit_seconds, quota.refine.limit)
         };
         // An answer's header, in the counting period.
@@ -334,15 +361,18 @@ mod tests {
         usage.receive(note, NOW + 1_000);
         assert_eq!(modes(&usage, NOW + 1_000), (QuotaMode::Limit, 120, Some(3600), Some(100)), "counting to limits, from an answer");
         // The quota query finds the counting period again.
-        let counting =
-            QuotaReport { asr: AsrQuota { used_seconds: 130, limit_seconds: None }, refine: RefineQuota { used: 5, limit: None }, ..report(RESET, 130) };
+        let counting = QuotaReport {
+            asr: AsrQuota { used_seconds: 130, limit_seconds: None },
+            refine: RefineQuota { used: 5, limit: None, closed: None },
+            ..report(RESET, 130)
+        };
         usage.receive(UsageInbound::Probed(Ok(counting.clone())), NOW + 2_000);
         assert_eq!(modes(&usage, NOW + 2_000), (QuotaMode::Count, 130, None, None), "limits to counting, from the query");
         // And limits again, from the query.
         let limited = QuotaReport {
             mode: QuotaMode::Limit,
             asr: AsrQuota { used_seconds: 140, limit_seconds: Some(3600) },
-            refine: RefineQuota { used: 6, limit: Some(100) },
+            refine: RefineQuota { used: 6, limit: Some(100), closed: None },
             ..counting
         };
         usage.receive(UsageInbound::Probed(Ok(limited)), NOW + 3_000);
@@ -352,7 +382,7 @@ mod tests {
         let note = rx.recv().await.unwrap();
         usage.receive(note, NOW + 4_000);
         assert_eq!(modes(&usage, NOW + 4_000), (QuotaMode::Count, 150, None, None), "limits to counting, from an answer");
-        assert_eq!(usage.view(true, NOW + 4_000).reported_at, Some(NOW + 4_000));
+        assert_eq!(usage.view(&BOTH, NOW + 4_000).reported_at, Some(NOW + 4_000));
     }
 
     /// The metering's notes reach the runtime's queue; an answered request goes into the record.
@@ -374,7 +404,7 @@ mod tests {
         let inbound = rx.recv().await.unwrap();
         assert!(matches!(&inbound, UsageInbound::Note(UsageNote::Quota(q)) if q.asr.used_seconds == 95));
         usage.receive(inbound, NOW);
-        let view = usage.view(true, NOW);
+        let view = usage.view(&BOTH, NOW);
         assert_eq!(view.quota.map(|q| q.reset_at), Some(RESET));
         assert_eq!(view.record.days.last().map(|d| d.asr_seconds), Some(90), "{:?}", view.record);
     }

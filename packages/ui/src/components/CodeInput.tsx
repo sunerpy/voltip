@@ -46,7 +46,7 @@ export function CodeInput({
               data-cell={i}
               data-filled={i < digits.length ? "true" : "false"}
               className={cx(
-                "mono flex h-14 w-11 items-center justify-center rounded-10 bg-surface text-[28px] hairline",
+                "mono flex h-14 w-11 items-center justify-center rounded-inner bg-surface text-[calc(28px*var(--type-scale))] hairline",
                 i === digits.length && !disabled && "border-fg shadow-[0_0_0_1px_var(--fg)]",
                 error && "border-danger",
               )}>
@@ -74,7 +74,7 @@ export function CodeInput({
         />
       </div>
       {error && (
-        <p role="alert" className="text-center text-[12px] text-danger">
+        <p role="alert" className="text-center text-aux text-danger">
           {error}
         </p>
       )}

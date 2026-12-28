@@ -163,7 +163,7 @@ impl SelectionSource for ClipboardSelection {
             }
         };
         // Cleared first: a selection equal to the old clipboard text still shows up as a change.
-        self.clipboard.clear()?;
+        self.clipboard.clear().inspect_err(|err| tracing::warn!(%err, "the clipboard could not be cleared for the selection copy"))?;
         if let Err(err) = self.keys.press_chord(self.chord, held) {
             self.restore(previous.as_ref(), None);
             tracing::warn!(%err, chord = %self.chord, "the copy chord could not be pressed");

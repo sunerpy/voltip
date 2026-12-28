@@ -197,7 +197,7 @@ async fn wait_for(what: &str, mut cond: impl FnMut() -> bool) {
 }
 
 async fn send_edge(node: &Node, pressed: bool, source: EdgeSource, purpose: TakeKind) {
-    node.handle.send(CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source, purpose, chorded: false }).await.unwrap();
+    node.handle.send(CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source, purpose, chorded: false, joined: None }).await.unwrap();
 }
 
 async fn edge(node: &Node, pressed: bool, purpose: TakeKind) {
@@ -505,7 +505,7 @@ async fn the_home_hotkey_is_one_of_five_distinct_chords() {
     assert_eq!(settings_event(&mut node).await.home_hotkey.as_deref(), Some("Ctrl+Shift+H"), "canonical form");
     for (cmd, needle) in [
         (CoreCommand::SetHomeHotkey(Some("Space+Alt+Ctrl".into())), "home_hotkey: Ctrl+Alt+Space 已用作听写快捷键"),
-        (CoreCommand::SetHomeHotkey(Some("Ctrl+Alt+E".into())), "home_hotkey: Ctrl+Alt+E 已用作「编辑选中文本」的快捷键"),
+        (CoreCommand::SetHomeHotkey(Some("Ctrl+Alt+E".into())), "home_hotkey: Ctrl+Alt+E 已用作「语音编辑」的快捷键"),
         (CoreCommand::SetHomeHotkey(Some("Ctrl+Shift+V".into())), "home_hotkey: Ctrl+Shift+V 已用作「复制上一条结果」的快捷键"),
         (CoreCommand::SetHomeHotkey(Some("Ctrl+Alt+L".into())), "home_hotkey: Ctrl+Alt+L 已用作「从选中文字学习」的快捷键"),
         (CoreCommand::SetHomeHotkey(Some("H".into())), "至少需要一个修饰键"),

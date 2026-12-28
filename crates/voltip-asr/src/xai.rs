@@ -12,9 +12,9 @@ use serde::Deserialize;
 use tokio::sync::mpsc;
 use url::Url;
 
-use crate::client::{Transcript, client_builder, http_error, map_reqwest, retry_after_ms, send, truncate_chars};
-use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
-use crate::error::AsrError;
+use crate::client::{Transcript, client_builder, http_error, map_reqwest, no_client, retry_after_ms, send};
+use crate::config::AsrConfig;
+use crate::error::{AsrError, summary};
 use crate::vendor::{RealtimeEvents, RealtimeInput, VendorAsr, endpoint};
 
 /// Most key terms a request carries (the API's limit).
@@ -49,7 +49,7 @@ impl XaiAsr {
             .timeout(config.timeout)
             .user_agent(concat!("voltip-asr/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|e| AsrError::InvalidConfig(format!("http client: {e}")))?;
+            .map_err(no_client)?;
         Ok(Self { config, key, stt, models, http })
     }
 }
@@ -75,7 +75,7 @@ impl VendorAsr for XaiAsr {
         let language = language.map(str::trim).filter(|l| !l.is_empty());
         let terms = keyterms(glossary);
         let request = || {
-            let file = Part::bytes(wav.to_vec()).file_name("audio.wav").mime_str("audio/wav").map_err(|e| AsrError::InvalidConfig(e.to_string()))?;
+            let file = Part::bytes(wav.to_vec()).file_name("audio.wav").mime_str("audio/wav").map_err(|e| AsrError::InvalidConfig(e.to_string().into()))?;
             let mut form = Form::new().text("model", self.model().to_owned());
             if let Some(language) = language {
                 // Numbers and currency as figures; xAI takes `format` only with a language.
@@ -95,7 +95,7 @@ impl VendorAsr for XaiAsr {
         if !status.is_success() {
             return Err(xai_error(status, retry, &body));
         }
-        let parsed: Answer = serde_json::from_str(&body).map_err(|e| AsrError::BadResponse(format!("{e}: {}", truncate_chars(&body, MAX_ERROR_BODY_CHARS))))?;
+        let parsed: Answer = serde_json::from_str(&body).map_err(|e| AsrError::not_json("", &e, &body))?;
         let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         Ok(Transcript { text: parsed.text.trim().to_owned(), latency_ms, model: self.model().to_owned() })
     }
@@ -135,9 +135,9 @@ fn keyterms(glossary: &[String]) -> Vec<String> {
 /// A refusal of xAI's API: a wrong key is answered with 400 "Incorrect API key provided" (read
 /// 2026-11-30 on `GET /v1/models` and `POST /v1/stt`), not 401; the rest sorts by status.
 fn xai_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
-    let message = voltip_reply::summary(body);
+    let message = summary(body);
     if status == StatusCode::BAD_REQUEST && message.to_ascii_lowercase().contains("incorrect api key") {
-        return AsrError::Unauthorized { message };
+        return AsrError::Unauthorized { message }.answered(status);
     }
     http_error(status, retry_after_ms, body)
 }

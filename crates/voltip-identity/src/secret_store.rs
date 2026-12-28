@@ -1,8 +1,9 @@
 //! Abstraction over where the private key lives.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 use zeroize::Zeroizing;
 
 use crate::{Entries, IdentityError};
@@ -33,7 +34,8 @@ pub trait SecretStore: Send + Sync {
     /// Human-readable backend name for diagnostics (`keychain`, `credential-manager`, `memory`).
     fn backend_name(&self) -> &'static str;
     /// What an update should hand to the next build ([`crate::handoff`]); `None` for a store
-    /// whose items every build reads alike.
+    /// whose items every build reads alike, or when a complete snapshot is unavailable.
+    /// A per-build platform must refuse an update in the latter case.
     fn handoff_state(&self) -> Option<Entries> {
         None
     }
@@ -44,7 +46,13 @@ pub trait SecretStore: Send + Sync {
 pub struct MemorySecretStore {
     entries: Mutex<HashMap<String, Zeroizing<Vec<u8>>>>,
     fail: Mutex<bool>,
+    held: Mutex<bool>,
+    released: Condvar,
 }
+
+/// How long a write or a deletion of a held [`MemorySecretStore`] waits: a test that fails before
+/// it lets the store go must not leave the waiting thread behind.
+const HELD_LIMIT: Duration = Duration::from_secs(30);
 
 impl MemorySecretStore {
     /// Empty store.
@@ -55,6 +63,17 @@ impl MemorySecretStore {
     /// Make every operation fail with `StoreUnavailable` — simulates a locked keychain.
     pub fn set_unavailable(&self, unavailable: bool) {
         *self.fail.lock() = unavailable;
+    }
+
+    /// Make every write and deletion wait until this is called with `false` — simulates a keychain whose dialog
+    /// the user has not answered.
+    pub fn set_held(&self, held: bool) {
+        *self.held.lock() = held;
+        self.released.notify_all();
+    }
+
+    fn wait_released(&self) {
+        self.released.wait_while_for(&mut self.held.lock(), |held| *held, HELD_LIMIT);
     }
 
     fn check(&self) -> Result<(), IdentityError> {
@@ -72,12 +91,14 @@ impl SecretStore for MemorySecretStore {
     }
 
     fn set(&self, entry: &str, value: &[u8]) -> Result<(), IdentityError> {
+        self.wait_released();
         self.check()?;
         self.entries.lock().insert(entry.to_owned(), Zeroizing::new(value.to_vec()));
         Ok(())
     }
 
     fn delete(&self, entry: &str) -> Result<(), IdentityError> {
+        self.wait_released();
         self.check()?;
         self.entries.lock().remove(entry);
         Ok(())

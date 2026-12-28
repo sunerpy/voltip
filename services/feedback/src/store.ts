@@ -5,6 +5,7 @@ import {
   type Diagnostics,
   KINDS,
   type Kind,
+  LOG_TYPE,
 } from "./validate";
 
 /** One stored piece of feedback. The client address is kept only as a salted hash, for the rate
@@ -247,6 +248,9 @@ export function memoryStore(
 
 // ---------------------------------------------------------------------------- attachments
 
+/** What a stored file is: one the user added, or the app's log. */
+export type StoredType = AttachmentType | typeof LOG_TYPE;
+
 /** One declared attachment of a report, kept in the files database (schema-files.sql) so the
  *  reports never share a database size limit with the bytes. `token_hash` is the SHA-256 of the
  *  upload token the report's answer carried; `uploaded_at` is set once every chunk is in. */
@@ -254,7 +258,7 @@ export interface AttachmentRow {
   report_id: string;
   idx: number;
   name: string;
-  type: AttachmentType;
+  type: StoredType;
   size: number;
   sha256: string;
   token_hash: string;
@@ -267,8 +271,10 @@ export interface AttachmentStore {
   insert(rows: AttachmentRow[]): Promise<void>;
   /** Declared bytes from `ipHash` at or after `since` (Unix ms). */
   bytesFrom(ipHash: string, since: number): Promise<number>;
-  /** Declared bytes of every attachment kept. */
+  /** Declared bytes of every attachment kept, the logs not among them. */
   totalBytes(): Promise<number>;
+  /** The same as `bytesFrom` for the logs. */
+  logBytesFrom(ipHash: string, since: number): Promise<number>;
   get(reportId: string, idx: number): Promise<AttachmentRow | undefined>;
   /** Store chunk `seq` (a retried chunk replaces itself); answers how many chunks the attachment
    *  has now. */
@@ -277,14 +283,20 @@ export interface AttachmentStore {
   /** Forget the attachments declared before `before` whose bytes never all arrived, and their
    *  chunks: past the upload window they cannot complete, and must not hold quota. */
   pruneUnfinished(before: number): Promise<void>;
+  /** Forget the logs that came before `before`, then the oldest until the others hold at most
+   *  `keepBytes`, with their chunks. */
+  pruneLogs(before: number, keepBytes: number): Promise<void>;
   /** The attachments of `reportIds`, in report and index order. */
   listFor(reportIds: readonly string[]): Promise<AttachmentRow[]>;
   /** The chunks of one attachment, in order. */
   read(reportId: string, idx: number): Promise<Uint8Array[]>;
 }
 
-function isAttachmentType(value: string | null): value is AttachmentType {
-  return value !== null && (ATTACHMENT_TYPES as readonly string[]).includes(value);
+function isStoredType(value: string | null): value is StoredType {
+  return (
+    value !== null &&
+    (value === LOG_TYPE || (ATTACHMENT_TYPES as readonly string[]).includes(value))
+  );
 }
 
 function number(row: unknown, key: string): number | null {
@@ -302,8 +314,7 @@ function readAttachment(raw: unknown): AttachmentRow | undefined {
   const tokenHash = text(raw, "token_hash");
   const ipHash = text(raw, "ip_hash");
   const created = number(raw, "created_at");
-  if (reportId === null || idx === null || name === null || !isAttachmentType(type))
-    return undefined;
+  if (reportId === null || idx === null || name === null || !isStoredType(type)) return undefined;
   if (size === null || sha256 === null || tokenHash === null || ipHash === null || created === null)
     return undefined;
   return {
@@ -363,14 +374,27 @@ export function d1Files(db: D1Like): AttachmentStore {
     async bytesFrom(ipHash, since) {
       const row = await db
         .prepare(
-          "SELECT COALESCE(SUM(size), 0) AS n FROM attachment WHERE ip_hash = ? AND created_at >= ?",
+          "SELECT COALESCE(SUM(size), 0) AS n FROM attachment WHERE ip_hash = ? AND created_at >= ? AND type <> ?",
         )
-        .bind(ipHash, since)
+        .bind(ipHash, since, LOG_TYPE)
         .first();
       return count(row);
     },
     async totalBytes() {
-      return count(await db.prepare("SELECT COALESCE(SUM(size), 0) AS n FROM attachment").first());
+      const row = await db
+        .prepare("SELECT COALESCE(SUM(size), 0) AS n FROM attachment WHERE type <> ?")
+        .bind(LOG_TYPE)
+        .first();
+      return count(row);
+    },
+    async logBytesFrom(ipHash, since) {
+      const row = await db
+        .prepare(
+          "SELECT COALESCE(SUM(size), 0) AS n FROM attachment WHERE ip_hash = ? AND created_at >= ? AND type = ?",
+        )
+        .bind(ipHash, since, LOG_TYPE)
+        .first();
+      return count(row);
     },
     async get(reportId, idx) {
       const row = await db
@@ -409,6 +433,26 @@ export function d1Files(db: D1Like): AttachmentStore {
       await db
         .prepare("DELETE FROM attachment WHERE uploaded_at IS NULL AND created_at < ?")
         .bind(before)
+        .run();
+    },
+    async pruneLogs(before, keepBytes) {
+      // The newest log that no longer fits, counted from the newest back: it goes with all older.
+      const row = await db
+        .prepare(
+          "SELECT COALESCE(MAX(created_at) + 1, 0) AS n FROM (SELECT created_at, SUM(size) OVER (ORDER BY created_at DESC, report_id DESC) AS held FROM attachment WHERE type = ?) WHERE held > ?",
+        )
+        .bind(LOG_TYPE, keepBytes)
+        .first();
+      const from = Math.max(before, count(row));
+      await db
+        .prepare(
+          "DELETE FROM attachment_chunk WHERE EXISTS (SELECT 1 FROM attachment a WHERE a.report_id = attachment_chunk.report_id AND a.idx = attachment_chunk.idx AND a.type = ? AND a.created_at < ?)",
+        )
+        .bind(LOG_TYPE, from)
+        .run();
+      await db
+        .prepare("DELETE FROM attachment WHERE type = ? AND created_at < ?")
+        .bind(LOG_TYPE, from)
         .run();
     },
     async listFor(reportIds) {
@@ -456,6 +500,14 @@ export function memoryFiles(): AttachmentStore & {
       .filter(([k]) => k.startsWith(`${reportId}/${idx}/`))
       .map(([k, data]) => ({ seq: Number(k.split("/")[2]), data }))
       .toSorted((a, b) => a.seq - b.seq);
+  const forget = (stale: AttachmentRow[]) => {
+    for (const row of stale) {
+      for (const { seq } of own(row.report_id, row.idx))
+        chunks.delete(chunkKey(row.report_id, row.idx, seq));
+      rows.splice(rows.indexOf(row), 1);
+    }
+    return Promise.resolve();
+  };
   return {
     rows,
     chunks,
@@ -466,12 +518,21 @@ export function memoryFiles(): AttachmentStore & {
     bytesFrom(ipHash, since) {
       return Promise.resolve(
         rows
-          .filter((r) => r.ip_hash === ipHash && r.created_at >= since)
+          .filter((r) => r.ip_hash === ipHash && r.created_at >= since && r.type !== LOG_TYPE)
           .reduce((n, r) => n + r.size, 0),
       );
     },
     totalBytes() {
-      return Promise.resolve(rows.reduce((n, r) => n + r.size, 0));
+      return Promise.resolve(
+        rows.filter((r) => r.type !== LOG_TYPE).reduce((n, r) => n + r.size, 0),
+      );
+    },
+    logBytesFrom(ipHash, since) {
+      return Promise.resolve(
+        rows
+          .filter((r) => r.ip_hash === ipHash && r.created_at >= since && r.type === LOG_TYPE)
+          .reduce((n, r) => n + r.size, 0),
+      );
     },
     get(reportId, idx) {
       const row = find(reportId, idx);
@@ -487,13 +548,17 @@ export function memoryFiles(): AttachmentStore & {
       return Promise.resolve();
     },
     pruneUnfinished(before) {
-      const stale = rows.filter((r) => r.uploaded_at === null && r.created_at < before);
-      for (const row of stale) {
-        for (const { seq } of own(row.report_id, row.idx))
-          chunks.delete(chunkKey(row.report_id, row.idx, seq));
-        rows.splice(rows.indexOf(row), 1);
+      return forget(rows.filter((r) => r.uploaded_at === null && r.created_at < before));
+    },
+    pruneLogs(before, keepBytes) {
+      let from = before;
+      let held = 0;
+      const logs = rows.filter((r) => r.type === LOG_TYPE);
+      for (const r of logs.toSorted((a, b) => b.created_at - a.created_at)) {
+        held += r.size;
+        if (held > keepBytes) from = Math.max(from, r.created_at + 1);
       }
-      return Promise.resolve();
+      return forget(logs.filter((r) => r.created_at < from));
     },
     listFor(reportIds) {
       return Promise.resolve(

@@ -154,7 +154,7 @@ pub async fn run(job: TrialJob) -> TrialView {
     }
     let corrected = steps::correct(&job.vocabulary, &recognised.text);
     let cleaned = match (job.refine && !job.live_inject, &job.refiner) {
-        (true, Some(refiner)) => steps::run_refine(refiner.as_ref(), &corrected.text, &job.hints).await,
+        (true, Some(refiner)) => steps::run_refine(refiner.as_ref(), &corrected.text, &job.hints, job.script).await,
         (true, None) => steps::CleanUp::skipped(&corrected.text, Some(RefineFailure::Unconfigured)),
         (false, _) => steps::CleanUp::skipped(&corrected.text, None),
     };

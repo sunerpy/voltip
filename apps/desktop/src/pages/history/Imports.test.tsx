@@ -152,7 +152,7 @@ describe("History · 导入音频或视频", () => {
     expect(backend.peek().history_total).toBe(2);
   });
 
-  it("turns the polish on with the user's own AI model only, and with none leads to AI 模型", async () => {
+  it("turns the polish on with the user's own AI model only, and with none leads to 润色与问答模型", async () => {
     const user = withTimers();
     const backend = core();
     backend.simulateImportPick(["/home/you/Videos/talk.webm"]);
@@ -174,7 +174,7 @@ describe("History · 导入音频或视频", () => {
     expect(entry?.segments?.every((s) => s.refined !== undefined)).toBe(true);
   });
 
-  it("without an AI key of the user's own there is no polish to turn on: the dialog leads to AI 模型", async () => {
+  it("without an AI key of the user's own there is no polish to turn on: the dialog leads to 润色与问答模型", async () => {
     const user = withTimers();
     // A vendor's two services share one key: the recognition here is an installed local model.
     const id = "sense-voice-small";
@@ -194,9 +194,11 @@ describe("History · 导入音频或视频", () => {
     await user.click(within(dialog).getByRole("switch", { name: "AI 润色" }));
     expect(screen.getByTestId("import-start")).toBeEnabled();
     await user.click(within(dialog).getByRole("switch", { name: "AI 润色" }));
-    await user.click(within(dialog).getByRole("button", { name: "管理 AI 模型" }));
+    await user.click(within(dialog).getByRole("button", { name: "管理润色与问答模型" }));
     expect(screen.queryByTestId("import-dialog")).toBeNull();
-    expect(await screen.findByRole("heading", { name: "AI 模型", level: 1 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("tab", { name: "润色与问答模型", selected: true }),
+    ).toBeInTheDocument();
   });
 
   it("with no model of the user's own, says so, leads to 语音模型 and does not start", async () => {
@@ -211,7 +213,9 @@ describe("History · 导入音频或视频", () => {
     expect(screen.getByTestId("import-start")).toBeDisabled();
     await user.click(within(dialog).getByRole("button", { name: "管理语音模型" }));
     expect(screen.queryByTestId("import-dialog")).toBeNull();
-    expect(await screen.findByRole("heading", { name: "语音模型", level: 1 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("tab", { name: "语音模型", selected: true }),
+    ).toBeInTheDocument();
     expect(backend.peek().imports.jobs).toEqual([]);
   });
 
@@ -305,7 +309,7 @@ describe("History · 导入音频或视频", () => {
     expect(backend.importPicks).toEqual([]);
     await user.click(screen.getAllByRole("button", { name: "去设置" })[0] as HTMLElement);
     expect(
-      await screen.findByRole("heading", { name: "隐私与历史", level: 2 }),
+      await screen.findByRole("heading", { name: "隐私与数据", level: 2 }),
     ).toBeInTheDocument();
   });
 
@@ -422,7 +426,7 @@ describe("History · an imported entry", () => {
     const backend = core({ history: [imported()] });
     renderApp({ path: "/history", backend });
     expect(await screen.findByText("耗时 · 导入这个文件")).toBeInTheDocument();
-    expect(screen.queryByText("耗时 · 从松开快捷键到插入")).toBeNull();
+    expect(screen.queryByText("耗时 · 从结束录音到写入")).toBeNull();
   });
 
   it("without polished segments offers no subtitle choice and sends none", async () => {

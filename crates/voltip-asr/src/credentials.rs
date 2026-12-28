@@ -7,12 +7,13 @@
 use serde::de::DeserializeOwned;
 
 use crate::error::AsrError;
+use voltip_reply::reason::Reason;
 
 /// The fields in `token`, read into `T` (whose fields are the set's, `#[serde(default)]` for the
 /// ones that may be missing). The `set` key is ignored here: [`set_of`] reads it.
 pub fn parse<T: DeserializeOwned>(token: Option<&str>) -> Result<T, AsrError> {
     let raw = token.map(str::trim).filter(|t| !t.is_empty()).ok_or_else(|| AsrError::InvalidConfig("the credential is missing".into()))?;
-    serde_json::from_str(raw).map_err(|e| AsrError::InvalidConfig(format!("the credential is incomplete: {}", field_error(&e))))
+    serde_json::from_str(raw).map_err(|e| AsrError::InvalidConfig(Reason::own(format!("the credential is incomplete: {}", field_error(&e)))))
 }
 
 /// The set the credential in `token` names, if it names one.
@@ -25,7 +26,7 @@ pub fn set_of(token: Option<&str>) -> Option<String> {
 pub fn require(value: &str, field: &str) -> Result<String, AsrError> {
     let value = value.trim();
     if value.is_empty() {
-        return Err(AsrError::InvalidConfig(format!("the credential is incomplete: {field} is empty")));
+        return Err(AsrError::InvalidConfig(Reason::own(format!("the credential is incomplete: {field} is empty"))));
     }
     Ok(value.to_owned())
 }

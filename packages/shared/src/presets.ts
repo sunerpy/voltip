@@ -31,12 +31,11 @@ const presetErr = (message: string) => new PresetError(`presets: ${message}`);
 export const BUILTIN_PRESET_NAMES: Readonly<Record<BuiltinPreset, string>> = {
   proofread: "校对",
   prompt: "提示词优化",
-  intent: "意图整理",
+  notes: "要点整理",
+  formal: "书面语",
   chat: "口语聊天",
   translate: "中英互译",
-  notes: "要点纪要",
   punctuation: "只加标点",
-  formal: "书面语",
 };
 
 /** Characters (Unicode scalar values), as Rust's `chars().count()`. */
@@ -110,7 +109,7 @@ export function resolvePreset(
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** What one 试一试 runs: a saved preset, or the instruction being edited. */
+/** What one 试运行 runs: a saved preset, or the instruction being edited. */
 export type PresetTrial = { preset: PresetId } | { prompt: string };
 
 /** The bridge's `preset_trial`: exactly one of a preset id (`PresetId::parse`: a built-in name,
@@ -119,12 +118,13 @@ export function presetTrial(preset: string | null, prompt: string | null): Prese
   if (preset !== null && prompt === null) {
     const id = preset.trim();
     if (id === "default") return { preset: DEFAULT_PRESET };
+    if (id === "intent") return { preset: "notes" };
     if (isBuiltinPreset(id)) return { preset: id };
     if (UUID.test(id)) return { preset: id.toLowerCase() };
     throw presetErr(`没有名为「${preset}」的预设`);
   }
   if (preset === null && prompt !== null) return { prompt: cleanPresetPrompt(prompt) };
-  throw presetErr("试一试需要一个预设或一段预设内容");
+  throw presetErr("试运行需要一个预设或一段预设内容");
 }
 
 /** The bridge's `preset_try_text`: the sample trimmed, 1–`MAX_PRESET_TRY_CHARS` characters. */

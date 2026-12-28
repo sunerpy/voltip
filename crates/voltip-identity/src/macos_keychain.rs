@@ -16,6 +16,7 @@ use zeroize::Zeroizing;
 
 use crate::IdentityError;
 use crate::per_build::{Ask, Keychain, Read, Stored};
+use crate::secret_store::SIGNED_ACCOUNT_SUFFIX;
 
 /// `errSecItemNotFound`.
 const NOT_FOUND: i32 = -25300;
@@ -55,6 +56,26 @@ fn unavailable(e: SecError) -> IdentityError {
 }
 
 impl Keychain for SecurityKeychain {
+    fn services(&self, account: &str) -> Result<Vec<String>, IdentityError> {
+        let _one = self.lock.lock();
+        let _quiet = SecKeychain::disable_user_interaction().map_err(unavailable)?;
+        let mut query = ItemSearchOptions::new();
+        query.class(ItemClass::generic_password()).keychains(std::slice::from_ref(&self.keychain)).account(account).limit(Limit::All);
+        let found = match query.load_attributes(true).search() {
+            Ok(found) => found,
+            Err(e) if e.code() == NOT_FOUND => return Ok(Vec::new()),
+            Err(e) => return Err(unavailable(e)),
+        };
+        found
+            .iter()
+            .map(|item| {
+                item.simplify_dict()
+                    .and_then(|mut attributes| attributes.remove("svce"))
+                    .ok_or_else(|| IdentityError::StoreUnavailable("keychain service name unavailable".into()))
+            })
+            .collect()
+    }
+
     fn items(&self, service: &str) -> Result<Vec<Stored>, IdentityError> {
         let _one = self.lock.lock();
         let found = match self.search(service).load_attributes(true).search() {
@@ -89,7 +110,8 @@ impl Keychain for SecurityKeychain {
             }
             Err(e) => return Err(unavailable(e)),
         }
-        tracing::info!(service, account, "reading the keychain item an earlier build stored; macOS asks once");
+        // Not the account: it begins with the name of the computer's user.
+        tracing::info!(service, signed = account.contains(SIGNED_ACCOUNT_SUFFIX), "reading the keychain item an earlier build stored; macOS asks once");
         match self.keychain.find_generic_password(service, account) {
             Ok((password, _item)) => Ok(Read::Found(Zeroizing::new(password.to_vec()))),
             Err(e) if e.code() == NOT_FOUND => Ok(Read::Missing),
@@ -121,7 +143,7 @@ impl Keychain for SecurityKeychain {
         match self.search(service).account(account).load_refs(true).search() {
             Err(e) if e.code() == NOT_FOUND => Ok(()),
             Ok(left) if left.is_empty() => Ok(()),
-            Ok(_) => Err(IdentityError::StoreUnavailable(format!("the keychain item {service} ({account}) could not be removed"))),
+            Ok(_) => Err(IdentityError::StoreUnavailable(format!("the keychain item {service} could not be removed"))),
             Err(e) => Err(unavailable(e)),
         }
     }

@@ -10,8 +10,8 @@ use parking_lot::Mutex;
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 use voltip_access::TicketSource;
-use voltip_protocol::ProtocolVersion;
 use voltip_protocol::relay::{FEATURE_TICKET, RelayErrorCode, RelayFrame};
+use voltip_protocol::{CodecError, ProtocolVersion};
 
 use crate::{ConnectionMachine, ConnectionState, ReconnectPolicy, RelayEndpoint, StateChange, TransportError};
 
@@ -161,6 +161,84 @@ impl LinkFailure {
     }
 }
 
+/// A failed connection inside the link: what its owner is told, and what the log says of it. The
+/// owner's words can quote the endpoint and what the relay sent, the log's never do.
+#[derive(Debug)]
+struct Failure {
+    told: LinkFailure,
+    logged: String,
+}
+
+impl Failure {
+    /// A failure whose words are the link's own or the socket's.
+    fn new(kind: FailureKind, detail: impl Into<String>) -> Self {
+        LinkFailure::new(kind, detail).into()
+    }
+
+    /// Opening the socket failed. A certificate that is not accepted names the host it was asked
+    /// for and the hosts it is for; the log keeps what is wrong with it.
+    fn opening(error: &OpenError) -> Self {
+        let told = LinkFailure::opening(error);
+        let logged = match certificate_error(error) {
+            Some(refused) => format!("connect: the relay's certificate is not accepted: {}", variant(refused)),
+            None => told.detail.clone(),
+        };
+        Self { told, logged }
+    }
+
+    /// The relay's answer to `asked` is not a frame this version reads.
+    fn undecodable(asked: &str, error: &CodecError) -> Self {
+        Self { told: LinkFailure::new(FailureKind::NotRelay, error.to_string()), logged: format!("the answer to {asked}: {}", codec_cause(error)) }
+    }
+
+    /// Something else than text came where `wanted` was due.
+    fn unexpected(wanted: &str, got: &Message) -> Self {
+        Self {
+            told: LinkFailure::new(FailureKind::NotRelay, format!("unexpected frame before {wanted}: {got:?}")),
+            logged: format!("a {} message before {wanted}", variant(got)),
+        }
+    }
+
+    /// Another frame came where `wanted` was due.
+    fn out_of_turn(wanted: &str, got: &RelayFrame) -> Self {
+        Self {
+            told: LinkFailure::new(FailureKind::NotRelay, format!("expected {wanted}, got {}", got.encode().unwrap_or_default())),
+            logged: format!("expected {wanted}, got {}", variant(got)),
+        }
+    }
+}
+
+impl From<LinkFailure> for Failure {
+    /// The words of `told` are safe to log.
+    fn from(told: LinkFailure) -> Self {
+        let logged = told.detail.clone();
+        Self { told, logged }
+    }
+}
+
+/// The certificate rustls refused, when that is why the socket did not open.
+fn certificate_error(error: &OpenError) -> Option<&rustls::CertificateError> {
+    let OpenError::Handshake(tokio_tungstenite::tungstenite::Error::Io(io)) = error else { return None };
+    match io.get_ref()?.downcast_ref::<rustls::Error>()? {
+        rustls::Error::InvalidCertificate(refused) => Some(refused),
+        _ => None,
+    }
+}
+
+/// What is wrong with a frame, without what stood in it.
+fn codec_cause(error: &CodecError) -> String {
+    match error {
+        CodecError::Malformed(_) => "malformed frame".to_owned(),
+        CodecError::Version(e) => e.to_string(),
+        CodecError::InvalidField { field, .. } => format!("invalid field `{field}`"),
+    }
+}
+
+/// Which case of an enum `value` is: the name its `Debug` begins with, without what it carries.
+fn variant(value: &impl std::fmt::Debug) -> String {
+    format!("{value:?}").chars().take_while(|c| c.is_ascii_alphanumeric()).collect()
+}
+
 impl std::fmt::Display for LinkFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.detail)
@@ -229,7 +307,8 @@ pub enum LinkEvent {
     /// An attempt failed or the connection went down; the link tries again (a `Reconnecting`
     /// transition follows).
     Failed(LinkFailure),
-    /// A non-fatal problem worth surfacing (a frame that does not decode).
+    /// A non-fatal problem worth surfacing (a frame that does not decode), for the owner's log: it
+    /// says what is wrong with the frame, never what stood in it.
     Warning(String),
 }
 
@@ -331,7 +410,8 @@ async fn run(config: LinkConfig, mut cmd_rx: mpsc::Receiver<Cmd>, evt: mpsc::Sen
                 report_state(&evt, change).await;
                 return;
             }
-            Outcome::Lost(failure) => {
+            Outcome::Lost(Failure { told: failure, logged }) => {
+                tracing::debug!(kind = ?failure.kind, cause = %logged, "the connection to the relay ended");
                 let too_old = failure.kind == FailureKind::TooOld;
                 // The state first: `RelayLink::state` is the truth while the reports wait for room.
                 let (change, attempts) = {
@@ -383,7 +463,7 @@ async fn run(config: LinkConfig, mut cmd_rx: mpsc::Receiver<Cmd>, evt: mpsc::Sen
 
 enum Outcome {
     Closed,
-    Lost(LinkFailure),
+    Lost(Failure),
 }
 
 /// Why a [`probe`] did not reach a Voltip relay.
@@ -441,7 +521,7 @@ pub async fn probe(config: &LinkConfig) -> Result<Duration, ProbeFailure> {
 /// Show the relay the current ticket and wait for its answer. Without a ticket, ask for one and
 /// wait up to `config.ticket_wait`; still none, or one the relay refuses, and the connection goes
 /// on unauthenticated (a relay that requires tickets then says `ticket_required`).
-async fn authenticate<S, R>(source: &dyn TicketSource, config: &LinkConfig, sink: &mut S, stream: &mut R) -> Result<(), LinkFailure>
+async fn authenticate<S, R>(source: &dyn TicketSource, config: &LinkConfig, sink: &mut S, stream: &mut R) -> Result<(), Failure>
 where
     S: futures_util::Sink<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
     R: futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
@@ -457,16 +537,16 @@ where
         tracing::info!("no device ticket; connecting without one");
         return Ok(());
     };
-    let text = RelayFrame::auth(ticket.as_str()).encode().map_err(|e| LinkFailure::new(FailureKind::Other, e.to_string()))?;
-    sink.send(Message::Text(text.into())).await.map_err(|e| LinkFailure::new(FailureKind::Lost, format!("send auth: {e}")))?;
+    let text = RelayFrame::auth(ticket.as_str()).encode().map_err(|e| Failure::new(FailureKind::Other, e.to_string()))?;
+    sink.send(Message::Text(text.into())).await.map_err(|e| Failure::new(FailureKind::Lost, format!("send auth: {e}")))?;
     let answer = tokio::time::timeout(config.hello_timeout, async {
         loop {
             match stream.next().await {
-                Some(Ok(Message::Text(t))) => return RelayFrame::decode(&t).map_err(|e| LinkFailure::new(FailureKind::NotRelay, e.to_string())),
+                Some(Ok(Message::Text(t))) => return RelayFrame::decode(&t).map_err(|e| Failure::undecodable("auth", &e)),
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
-                Some(Ok(other)) => return Err(LinkFailure::new(FailureKind::NotRelay, format!("unexpected frame before auth_ack: {other:?}"))),
-                Some(Err(e)) => return Err(LinkFailure::new(FailureKind::Lost, e.to_string())),
-                None => return Err(LinkFailure::new(FailureKind::Lost, "closed before auth_ack")),
+                Some(Ok(other)) => return Err(Failure::unexpected("auth_ack", &other)),
+                Some(Err(e)) => return Err(Failure::new(FailureKind::Lost, e.to_string())),
+                None => return Err(Failure::new(FailureKind::Lost, "closed before auth_ack")),
             }
         }
     })
@@ -478,10 +558,12 @@ where
             source.refresh_now();
             Ok(())
         }
-        Ok(Ok(RelayFrame::Error { code, min_version, .. })) => Err(LinkFailure::refused(code, min_version, format!("relay refused the ticket: {code:?}"))),
-        Ok(Ok(other)) => Err(LinkFailure::new(FailureKind::NotRelay, format!("expected auth_ack, got {}", other.encode().unwrap_or_default()))),
+        Ok(Ok(RelayFrame::Error { code, min_version, .. })) => {
+            Err(Failure::from(LinkFailure::refused(code, min_version, format!("relay refused the ticket: {code:?}"))))
+        }
+        Ok(Ok(other)) => Err(Failure::out_of_turn("auth_ack", &other)),
         Ok(Err(e)) => Err(e),
-        Err(_) => Err(LinkFailure::new(FailureKind::Timeout, "auth_ack timed out")),
+        Err(_) => Err(Failure::new(FailureKind::Timeout, "auth_ack timed out")),
     }
 }
 
@@ -494,25 +576,25 @@ async fn connect_and_run(
     let connected = tokio::time::timeout(config.connect_timeout, open_socket(config)).await;
     let ws = match connected {
         Ok(Ok(ws)) => ws,
-        Ok(Err(e)) => return Outcome::Lost(LinkFailure::opening(&e)),
-        Err(_) => return Outcome::Lost(LinkFailure::new(FailureKind::Timeout, format!("connect timed out after {:?}", config.connect_timeout))),
+        Ok(Err(e)) => return Outcome::Lost(Failure::opening(&e)),
+        Err(_) => return Outcome::Lost(Failure::new(FailureKind::Timeout, format!("connect timed out after {:?}", config.connect_timeout))),
     };
     let (mut sink, mut stream) = ws.split();
     let change = state.lock().authenticating();
     report_state(evt, change).await;
     let hello = RelayFrame::hello(config.client_version.clone());
-    let Ok(text) = hello.encode() else { return Outcome::Lost(LinkFailure::new(FailureKind::Other, "encode hello")) };
+    let Ok(text) = hello.encode() else { return Outcome::Lost(Failure::new(FailureKind::Other, "encode hello")) };
     if let Err(e) = sink.send(Message::Text(text.into())).await {
-        return Outcome::Lost(LinkFailure::new(FailureKind::Lost, format!("send hello: {e}")));
+        return Outcome::Lost(Failure::new(FailureKind::Lost, format!("send hello: {e}")));
     }
     let ack = tokio::time::timeout(config.hello_timeout, async {
         loop {
             match stream.next().await {
-                Some(Ok(Message::Text(t))) => return RelayFrame::decode(&t).map_err(|e| LinkFailure::new(FailureKind::NotRelay, e.to_string())),
+                Some(Ok(Message::Text(t))) => return RelayFrame::decode(&t).map_err(|e| Failure::undecodable("hello", &e)),
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
-                Some(Ok(other)) => return Err(LinkFailure::new(FailureKind::NotRelay, format!("unexpected frame before hello_ack: {other:?}"))),
-                Some(Err(e)) => return Err(LinkFailure::new(FailureKind::Lost, e.to_string())),
-                None => return Err(LinkFailure::new(FailureKind::Lost, "closed before hello_ack")),
+                Some(Ok(other)) => return Err(Failure::unexpected("hello_ack", &other)),
+                Some(Err(e)) => return Err(Failure::new(FailureKind::Lost, e.to_string())),
+                None => return Err(Failure::new(FailureKind::Lost, "closed before hello_ack")),
             }
         }
     })
@@ -520,13 +602,13 @@ async fn connect_and_run(
     let relay_takes_tickets = match ack {
         Ok(Ok(RelayFrame::HelloAck { features, .. })) => features.iter().any(|f| f == FEATURE_TICKET),
         Ok(Ok(RelayFrame::Error { code, min_version, .. })) => {
-            return Outcome::Lost(LinkFailure::refused(code, min_version, format!("relay refused hello: {code:?}")));
+            return Outcome::Lost(Failure::from(LinkFailure::refused(code, min_version, format!("relay refused hello: {code:?}"))));
         }
         Ok(Ok(other)) => {
-            return Outcome::Lost(LinkFailure::new(FailureKind::NotRelay, format!("expected hello_ack, got {}", other.encode().unwrap_or_default())));
+            return Outcome::Lost(Failure::out_of_turn("hello_ack", &other));
         }
         Ok(Err(e)) => return Outcome::Lost(e),
-        Err(_) => return Outcome::Lost(LinkFailure::new(FailureKind::Timeout, "hello_ack timed out")),
+        Err(_) => return Outcome::Lost(Failure::new(FailureKind::Timeout, "hello_ack timed out")),
     };
     // Tickets go only to the build's own relay (`config.ticket` is set for no other), and only when
     // it asks for them. The link reports `Connected` once the relay accepted the ticket, so the
@@ -559,7 +641,7 @@ async fn connect_and_run(
                         None => None,
                     };
                     if let Err(e) = sink.send(Message::Text(text.into())).await {
-                        return Outcome::Lost(LinkFailure::new(FailureKind::Lost, format!("send: {e}")));
+                        return Outcome::Lost(Failure::new(FailureKind::Lost, format!("send: {e}")));
                     }
                 }
                 Some(Cmd::Close) | None => {
@@ -575,7 +657,7 @@ async fn connect_and_run(
                     pong_deadline = Some(pong_deadline.map_or(due, |d| d.min(due)));
                     tracing::debug!(timeout = ?config.probe_timeout, "checking the socket");
                     if let Err(e) = sink.send(Message::Ping(pings.to_be_bytes().to_vec().into())).await {
-                        return Outcome::Lost(LinkFailure::new(FailureKind::Lost, format!("ping: {e}")));
+                        return Outcome::Lost(Failure::new(FailureKind::Lost, format!("ping: {e}")));
                     }
                 }
             },
@@ -591,7 +673,7 @@ async fn connect_and_run(
                     Some(ticket) => {
                         let Ok(text) = RelayFrame::auth(ticket.as_str()).encode() else { continue };
                         if let Err(e) = sink.send(Message::Text(text.into())).await {
-                            return Outcome::Lost(LinkFailure::new(FailureKind::Lost, format!("send: {e}")));
+                            return Outcome::Lost(Failure::new(FailureKind::Lost, format!("send: {e}")));
                         }
                     }
                     // The ticket source went away: nothing more to renew.
@@ -604,7 +686,7 @@ async fn connect_and_run(
                     // The relay raised its minimum while this link was up: it closes the socket
                     // next, and the link waits as it does after a refused `hello`.
                     Ok(RelayFrame::Error { code: code @ voltip_protocol::relay::RelayErrorCode::ClientTooOld, min_version, .. }) => {
-                        return Outcome::Lost(LinkFailure::refused(code, min_version, format!("relay refused the connection: {code:?}")));
+                        return Outcome::Lost(Failure::from(LinkFailure::refused(code, min_version, format!("relay refused the connection: {code:?}"))));
                     }
                     // The relay wants a valid ticket (docs/pairing.md 「设备票据」): ask for a new one
                     // and connect again; the owner attaches again once connected.
@@ -612,7 +694,7 @@ async fn connect_and_run(
                         if let Some(source) = &config.ticket {
                             source.refresh_now();
                         }
-                        return Outcome::Lost(LinkFailure::new(FailureKind::Ticket, format!("relay asked for a ticket: {code:?}")));
+                        return Outcome::Lost(Failure::new(FailureKind::Ticket, format!("relay asked for a ticket: {code:?}")));
                     }
                     // A renewed ticket was taken, or refused while the one before still holds.
                     Ok(RelayFrame::AuthAck { .. }) => {}
@@ -627,7 +709,7 @@ async fn connect_and_run(
                             return Outcome::Closed;
                         }
                     }
-                    Err(e) => report(evt, LinkEvent::Warning(format!("bad frame: {e}"))).await,
+                    Err(e) => report(evt, LinkEvent::Warning(format!("bad frame: {}", codec_cause(&e)))).await,
                 },
                 Some(Ok(Message::Pong(p))) => {
                     if p.as_ref() == pings.to_be_bytes() {
@@ -635,21 +717,21 @@ async fn connect_and_run(
                     }
                 }
                 Some(Ok(Message::Ping(p))) => { let _ = sink.send(Message::Pong(p)).await; }
-                Some(Ok(Message::Close(_))) | None => return Outcome::Lost(LinkFailure::new(FailureKind::Lost, "socket closed by peer")),
+                Some(Ok(Message::Close(_))) | None => return Outcome::Lost(Failure::new(FailureKind::Lost, "socket closed by peer")),
                 Some(Ok(_)) => {}
-                Some(Err(e)) => return Outcome::Lost(LinkFailure::new(FailureKind::Lost, format!("read: {e}"))),
+                Some(Err(e)) => return Outcome::Lost(Failure::new(FailureKind::Lost, format!("read: {e}"))),
             },
             _ = ping.tick() => {
                 if pong_deadline.is_none() {
                     pings += 1;
                     pong_deadline = Some(tokio::time::Instant::now() + config.pong_timeout);
                     if let Err(e) = sink.send(Message::Ping(pings.to_be_bytes().to_vec().into())).await {
-                        return Outcome::Lost(LinkFailure::new(FailureKind::Lost, format!("ping: {e}")));
+                        return Outcome::Lost(Failure::new(FailureKind::Lost, format!("ping: {e}")));
                     }
                 }
             },
             _ = async { match pong_deadline { Some(d) => tokio::time::sleep_until(d).await, None => std::future::pending().await } } => {
-                return Outcome::Lost(LinkFailure::new(FailureKind::Lost, "pong timeout"));
+                return Outcome::Lost(Failure::new(FailureKind::Lost, "pong timeout"));
             }
         }
     }
@@ -698,6 +780,23 @@ mod tests {
         assert_eq!(refusal_kind(RelayErrorCode::RateLimited), FailureKind::Other);
         assert_eq!(refusal_kind(RelayErrorCode::TicketRequired), FailureKind::Ticket);
         assert_eq!(refusal_kind(RelayErrorCode::TicketExpired), FailureKind::Ticket);
+    }
+
+    /// A certificate that is not accepted names hosts: the owner's words keep them, the log's say
+    /// what is wrong with the certificate. Every other failure is logged as it is told.
+    #[test]
+    fn a_refused_certificate_is_logged_without_the_names_in_it() {
+        let refused = |why: rustls::CertificateError| OpenError::Handshake(Ws::Io(Error::new(ErrorKind::InvalidData, rustls::Error::InvalidCertificate(why))));
+        let expected = rustls::pki_types::ServerName::try_from("relay-box").unwrap();
+        let other_host =
+            Failure::opening(&refused(rustls::CertificateError::NotValidForNameContext { expected, presented: vec!["DnsName(\"other-box\")".into()] }));
+        assert_eq!(other_host.told.kind, FailureKind::Tls);
+        assert!(other_host.told.detail.contains("relay-box"), "{}", other_host.told);
+        assert_eq!(other_host.logged, "connect: the relay's certificate is not accepted: NotValidForNameContext");
+        let unknown = Failure::opening(&refused(rustls::CertificateError::UnknownIssuer));
+        assert_eq!(unknown.logged, "connect: the relay's certificate is not accepted: UnknownIssuer");
+        let cut = Failure::opening(&OpenError::Handshake(Ws::Io(Error::new(ErrorKind::UnexpectedEof, "tls handshake eof"))));
+        assert_eq!(cut.logged, cut.told.detail);
     }
 
     /// The kinds go on the wire under their own names (the apps word them).

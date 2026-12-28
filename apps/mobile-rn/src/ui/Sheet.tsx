@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useT } from "../backend/i18n";
 import type { AppTheme } from "../theme/themes";
 import { useAppTheme } from "./kit";
+import { useOccupies } from "./occupied";
 
 /** How far a swipe down on the handle takes the sheet away, or how fast. */
 const DISMISS_DISTANCE = 80;
@@ -83,6 +84,7 @@ export function BottomSheet({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   useBackCloses(open, close);
+  useOccupies(open);
   // Mounted from the open until the closing slide has ended.
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);

@@ -2,10 +2,10 @@ import type { PointerEvent, ReactNode } from "react";
 import { cx } from "../cx";
 import { useT } from "../i18n/I18nProvider";
 import { Icon } from "./Icon";
-import { Keycaps } from "./Keycap";
+import { IconButton } from "./IconButton";
 
-/** Accessible name (and tooltip) of the search field in the default locale; components read it
- *  through `useT()`, this constant stays for callers and tests. */
+/** Accessible name (and tooltip) of the command menu's button in the default locale; components
+ *  read it through `useT()`, this constant stays for callers and tests. */
 export const TITLE_BAR_SEARCH_LABEL = "搜索或输入命令 · Ctrl K";
 
 /** Host platform as the desktop app resolves it (user agent first, core identity as the hint). */
@@ -21,15 +21,15 @@ export interface TitleBarControls {
 
 export interface TitleBarProps {
   title: ReactNode;
-  /** The line under the title (Penpot 「澄空 Glass · Voltip」 board 01): a summary of the page, or
-   *  the speech model and microphone menus. The box does not clip, so a menu that opens from it is
-   *  not cut off; the buttons truncate their own text. */
-  subtitle?: ReactNode;
-  /** Names the subtitle as a group when it holds controls (the switch menus). */
-  subtitleLabel?: string;
-  /** The `Ctrl K` command field: a pill that opens the command palette. */
+  /** A strip just high enough for what is in it: the page says what it is by itself (home), and
+   *  the title is there for assistive technology alone. */
+  slim?: boolean;
+  /** Opens the command menu, from a button before the title: for a window whose sidebar, and the
+   *  search field in it, is hidden. */
   onSearch?: () => void;
-  /** Right of the search field (the AI 润色 chip, the update badge); left of the window controls. */
+  /** At the right end (the update badge, the quick switches, the AI 润色 chip); left of the window controls. It gives
+   *  way before the title does, down to the least that is in it: that says what to leave out, by
+   *  itself or by the width of the header (the size container `titlebar`). */
   right?: ReactNode;
   /** Before the title: the button that brings a hidden sidebar back. */
   left?: ReactNode;
@@ -48,22 +48,25 @@ export interface TitleBarProps {
 /** Elements the touch / pen drag fallback must leave alone (mirrors Tauri's drag.js exclusions). */
 const INTERACTIVE = "a, button, input, select, textarea, label, summary, [role='button']";
 
+/** The room kept for the three window controls beside a strip: 132 px, or what they take with a
+ *  little air where the 字号 setting makes them wider (3 × 2.5 rem). */
+const CONTROLS_ROOM = "pr-[max(132px,8rem)]";
+
 const CONTROL =
   "inline-flex h-full w-10 items-center justify-center text-fg-subtle outline-none transition-colors hover:bg-field hover:text-fg focus-visible:bg-field focus-visible:text-fg";
 
-/** The page header that *is* the window title bar (board 01): the page title over a one-line
- *  subtitle, the `Ctrl K` command field, the right slot (AI 润色) and, on Windows / Linux under
- *  Tauri, the window controls in the top-right corner.
+/** The page header that *is* the window title bar: the page title, the right slot (the quick
+ *  switches, AI 润色) and, on Windows / Linux under Tauri, the window controls in the top-right
+ *  corner; or, `slim`, a strip without the title.
  *
- *  `data-tauri-drag-region="deep"` on the root makes the whole header draggable, title and subtitle
+ *  `data-tauri-drag-region="deep"` on the root makes the whole header draggable, the title
  *  included; Tauri's injected script already excludes buttons and inputs and toggles maximize on
  *  double-click by itself, so there is deliberately no `onDoubleClick` here (a second handler
  *  would flip the window straight back). macOS keeps its native traffic lights
  *  (`titleBarStyle: "Overlay"`), so the controls are hidden there. */
 export function TitleBar({
   title,
-  subtitle,
-  subtitleLabel,
+  slim = false,
   onSearch,
   right,
   left,
@@ -83,45 +86,64 @@ export function TitleBar({
     controls.startDragging();
   };
 
+  const lead =
+    left === undefined && onSearch === undefined ? null : (
+      <div className="flex shrink-0 items-center gap-1">
+        {left}
+        {onSearch !== undefined && (
+          <IconButton
+            icon="search"
+            size={28}
+            label={t("ui.titleBar.search")}
+            data-testid="title-bar-search"
+            onClick={onSearch}
+          />
+        )}
+      </div>
+    );
+
   return (
     <header
       data-tauri-drag-region="deep"
       data-testid="title-bar"
       data-platform={platform}
+      data-slim={slim}
       onPointerDown={onPointerDown}
       className={cx(
-        "relative flex shrink-0 items-start gap-4 pt-[38px] pr-6 select-none",
-        trafficLights ? "pl-[100px]" : left !== undefined ? "pl-3" : "pl-6",
+        "relative flex shrink-0 [container-name:titlebar] [container-type:inline-size] select-none",
+        // A size container may stack by itself: a menu open in it still lies over the page's cards.
+        "has-[button[aria-expanded=true]]:z-[35]",
+        slim
+          ? cx(
+              "items-center gap-3",
+              // As high as the sidebar's brand row beside the traffic lights, the window controls'
+              // height (with a little air) or more for what stands in the strip, else the page's
+              // margin.
+              trafficLights
+                ? "mt-4 h-16"
+                : showControls || lead !== null || right !== undefined
+                  ? "min-h-11"
+                  : "h-4",
+              showControls ? CONTROLS_ROOM : "pr-6",
+            )
+          : "items-center gap-4 pt-[38px] pr-6",
+        trafficLights ? "pl-[100px]" : lead === null ? "pl-6" : "pl-3",
         className,
       )}>
-      {left !== undefined && <div className="mt-1 shrink-0">{left}</div>}
-      <div className="min-w-0 flex-1">
-        <h1 className="truncate text-[26px] leading-[34px] font-bold text-fg">{title}</h1>
-        {subtitle !== undefined && (
-          <div
-            data-testid="title-bar-subtitle"
-            role={subtitleLabel === undefined ? undefined : "group"}
-            aria-label={subtitleLabel}
-            className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] whitespace-nowrap text-fg-muted">
-            {subtitle}
-          </div>
-        )}
-      </div>
-      {onSearch && (
-        <button
-          type="button"
-          data-testid="title-bar-search"
-          aria-label={t("ui.titleBar.search")}
-          title={t("ui.titleBar.search")}
-          onClick={onSearch}
-          className="mt-0.5 flex h-12 w-[clamp(180px,26vw,372px)] min-w-0 shrink items-center gap-2.5 rounded-pill border border-field-edge bg-field pr-3 pl-[18px] text-left text-[14px] text-fg-subtle shadow-field transition-colors hover:border-fg-subtle">
-          <Icon name="search" size={18} className="shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{t("ui.palette.placeholder")}</span>
-          <Keycaps keys="Ctrl K" />
-        </button>
+      {lead}
+      {slim ? (
+        <h1 className="sr-only">{title}</h1>
+      ) : (
+        // The title is the last to give way. (The pixel of padding takes its share of the narrowing,
+        // a few hundredths, which would already cut it.)
+        <h1 className="min-w-0 flex-auto truncate pr-px text-title leading-[1.25] font-semibold text-fg">
+          {title}
+        </h1>
       )}
       {right !== undefined && (
-        <div className="mt-0.5 flex h-12 shrink-0 items-center gap-3">{right}</div>
+        <div className={cx("flex shrink-[999] items-center gap-3", slim ? "ml-auto" : "h-12")}>
+          {right}
+        </div>
       )}
       {showControls && (
         <div

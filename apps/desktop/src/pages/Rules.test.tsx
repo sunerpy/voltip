@@ -96,8 +96,17 @@ describe("Rules page", () => {
     expect(fixedSizeOffenders(page)).toEqual([]);
     const split = page.querySelector(".grid");
     expect(split?.className).toContain("grid-cols-1");
-    expect(split?.className).toMatch(/lg:grid-cols-\[minmax\(0,3fr\)_minmax\(320px,2fr\)\]/);
-    await user.click(screen.getByRole("button", { name: /新规则/ }));
+    expect(split?.className).toMatch(
+      /@min-\[72rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(300px,24rem\)\]/,
+    );
+    // A rule's name, its pattern and its replacement keep a readable width.
+    for (const [name, width] of [
+      ["名称", "96px"],
+      ["匹配", "96px"],
+      ["替换", "72px"],
+    ] as const)
+      expect(screen.getByRole("columnheader", { name }).style.minWidth).toBe(width);
+    await user.click(screen.getByRole("button", { name: /新建规则/ }));
     await user.click(screen.getByRole("button", { name: /运行/ }));
     expect(fixedSizeOffenders(page)).toEqual([]);
     expect(page.textContent).not.toMatch(/bridge|Bridge|MCP/);
@@ -105,7 +114,7 @@ describe("Rules page", () => {
 
   it("regression: the rules page renders the core rules in execution order with hits and no sample data or deferred controls", async () => {
     renderApp({ path: "/rules", backend: seeded() });
-    expect(await screen.findByRole("heading", { name: "替换规则", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "规则", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("3 条")).toBeInTheDocument();
     expect(screen.getByText("2 条启用")).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "规则" });
@@ -113,13 +122,16 @@ describe("Rules page", () => {
     expect(
       rows.map((r) => [...within(r).getAllByRole("cell")].slice(0, 6).map((c) => c.textContent)),
     ).toEqual([
-      ["1", "git push", "字面", "给他push", "git push", "1"],
-      ["2", "PR 编号", "正则", "\\bpr (\\d+)Aa", "PR #$1", "1"],
-      ["3", "filler", "字面", "嗯，", "（删除）", "—"],
+      ["1", "git push", "普通文字", "给他push", "git push", "1"],
+      ["2", "PR 编号", "正则表达式", "\\bpr (\\d+)Aa", "PR #$1", "1"],
+      ["3", "filler", "普通文字", "嗯，", "（删除）", "—"],
     ]);
     expect(screen.getByText("3 / 200 条 · 按此顺序执行")).toBeInTheDocument();
-    for (const name of ["导入 TOML", "导出 TOML"])
-      expect(screen.getByRole("button", { name })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "更多规则操作" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "导入规则",
+      "导出规则",
+    ]);
     expect(screen.queryByTestId("sample-footnote")).toBeNull();
     expect(screen.queryByTestId("deferred-badge")).toBeNull();
     expect(document.body.textContent).not.toMatch(/尚未接入|示例|规则集|timeout_ms|作用域/);
@@ -130,14 +142,14 @@ describe("Rules page", () => {
     const backend = seeded();
     renderApp({ path: "/rules", backend });
     await screen.findByRole("table", { name: "规则" });
-    await user.click(screen.getByRole("button", { name: /新规则/ }));
+    await user.click(screen.getByRole("button", { name: /新建规则/ }));
     const editor = screen.getByTestId("rule-editor");
     expect(within(editor).getByTestId("draft-status")).toHaveTextContent("名称不能为空");
     await user.type(within(editor).getByLabelText("名称"), "git push");
     expect(within(editor).getByTestId("draft-status")).toHaveTextContent("已有同名规则");
     await user.clear(within(editor).getByLabelText("名称"));
     await user.type(within(editor).getByLabelText("名称"), "ticket");
-    await user.click(within(editor).getByRole("radio", { name: "正则" }));
+    await user.click(within(editor).getByRole("radio", { name: "正则表达式" }));
     await user.click(within(editor).getByLabelText("匹配"));
     await user.paste("(ticket");
     // The core compiles the pattern: its refusal is shown and saving is blocked.
@@ -198,7 +210,7 @@ describe("Rules page", () => {
       expect(backend.peek().rules.map((r) => r.name)).toEqual(["PR 编号", "git push", "ticket"]);
     });
     // Kind filter and search.
-    await user.click(screen.getByRole("radio", { name: "字面" }));
+    await user.click(screen.getByRole("radio", { name: "普通文字" }));
     expect(within(screen.getByRole("table", { name: "规则" })).getAllByRole("row")).toHaveLength(2);
     await user.type(screen.getByLabelText("搜索规则"), "zzz");
     expect(screen.getByText("没有匹配的规则")).toBeInTheDocument();
@@ -239,7 +251,7 @@ describe("Rules page", () => {
         .map((li) => li.textContent),
     ).toEqual(["1git push×1", "2PR 编号×1"]);
     // A draft being edited takes part while the switch is on, named as unsaved.
-    await user.click(screen.getByRole("button", { name: /新规则/ }));
+    await user.click(screen.getByRole("button", { name: /新建规则/ }));
     const editor = screen.getByTestId("rule-editor");
     await user.type(within(editor).getByLabelText("名称"), "嗯");
     await user.type(within(editor).getByLabelText("匹配"), "嗯，");
@@ -272,8 +284,9 @@ describe("Rules page", () => {
     const backend = seeded();
     renderApp({ path: "/rules", backend });
     await screen.findByRole("table", { name: "规则" });
-    await user.click(screen.getByRole("button", { name: "导出 TOML" }));
-    const exportDialog = await screen.findByRole("dialog", { name: "导出 TOML" });
+    await user.click(screen.getByRole("button", { name: "更多规则操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "导出规则" }));
+    const exportDialog = await screen.findByRole("dialog", { name: "导出规则" });
     const text = within(exportDialog).getByTestId("rules-export-text");
     expect(text).toHaveValue(await backend.rulesExport());
     expect((text as HTMLTextAreaElement).value).toContain("pattern = '\\bpr (\\d+)'");
@@ -281,8 +294,9 @@ describe("Rules page", () => {
     expect(writeText).toHaveBeenCalledWith(await backend.rulesExport());
     await user.click(within(exportDialog).getByRole("button", { name: "关闭" }));
     // Import: a bad file is refused whole, with the core's words; the list stays.
-    await user.click(screen.getByRole("button", { name: "导入 TOML" }));
-    const importDialog = screen.getByRole("dialog", { name: "导入 TOML" });
+    await user.click(screen.getByRole("button", { name: "更多规则操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "导入规则" }));
+    const importDialog = screen.getByRole("dialog", { name: "导入规则" });
     const area = within(importDialog).getByLabelText("TOML 文本");
     await user.click(area);
     await user.paste('version = 1\n[[rule]]\nname = "x"\npatern = "y"\n');
@@ -306,10 +320,11 @@ describe("Rules page", () => {
       ]);
     });
     expect(screen.getByText("已导入 · 合并")).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "导入 TOML" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "导入规则" })).toBeNull();
     // Replace: the file becomes the whole list.
-    await user.click(screen.getByRole("button", { name: "导入 TOML" }));
-    const again = screen.getByRole("dialog", { name: "导入 TOML" });
+    await user.click(screen.getByRole("button", { name: "更多规则操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "导入规则" }));
+    const again = screen.getByRole("dialog", { name: "导入规则" });
     await user.click(within(again).getByRole("radio", { name: "替换" }));
     expect(within(again).getByText("文件里的规则成为全部规则")).toBeInTheDocument();
     await user.click(within(again).getByLabelText("TOML 文本"));
@@ -318,6 +333,39 @@ describe("Rules page", () => {
     await waitFor(() => {
       expect(backend.peek().rules.map((r) => r.name)).toEqual(["only"]);
     });
+  });
+
+  it("regression: one title and one sentence; the file format and the variables are under 高级, an empty page has one main button", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/rules", mock: { history: [] } });
+    const page = await screen.findByTestId("page-rules");
+    expect(await within(page).findByText("暂无规则")).toBeInTheDocument();
+    expect(within(page).queryByRole("heading", { name: /规则/ })).toBeNull();
+    expect(within(page).queryByText(/^0 条/)).toBeNull();
+    const advanced = within(page).getByTestId("rules-advanced");
+    expect(advanced).not.toHaveAttribute("open");
+    expect(advanced).toHaveTextContent(/TOML/);
+    expect(advanced).toHaveTextContent("${name}");
+    advanced.remove();
+    expect(page.textContent).not.toMatch(/TOML|\$1|\$\{name\}|字面/);
+    const main = () =>
+      [...page.querySelectorAll("button")].filter((b) => b.className.includes("bg-primary"));
+    expect(main().map((b) => b.textContent)).toEqual(["新建规则"]);
+    // The editor names the variables only for a regular expression, which can use them.
+    await user.click(within(page).getByRole("button", { name: "新建规则" }));
+    const editor = screen.getByTestId("rule-editor");
+    expect(main().map((b) => b.textContent)).toEqual(["保存CtrlS"]);
+    expect(editor).toHaveTextContent("留空表示删除匹配的文字。");
+    expect(editor).not.toHaveTextContent("$1");
+    await user.click(within(editor).getByRole("radio", { name: "正则表达式" }));
+    expect(editor).toHaveTextContent("$1");
+  });
+
+  it("regression: the list's tools are the search on the left and the filter on the right", async () => {
+    renderApp({ path: "/rules", backend: seeded() });
+    const search = await screen.findByLabelText("搜索规则");
+    const filter = screen.getByRole("radiogroup", { name: "规则类型" });
+    expect(search.compareDocumentPosition(filter)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("regression: no rules shows the empty state and Ctrl N opens the editor and export failures are reported", async () => {
@@ -332,7 +380,8 @@ describe("Rules page", () => {
     await user.click(screen.getByRole("button", { name: /取消/ }));
     await user.click(screen.getByRole("button", { name: "新建规则" }));
     expect(screen.getByTestId("rule-editor")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "导出 TOML" }));
+    await user.click(screen.getByRole("button", { name: "更多规则操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "导出规则" }));
     expect(await screen.findByText("导出失败：无法导出 TOML")).toBeInTheDocument();
     vi.spyOn(backend, "vocabularyPreview").mockRejectedValueOnce(
       new Error("rules: 试写文本最多 64 KiB"),

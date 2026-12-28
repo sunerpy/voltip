@@ -1,16 +1,21 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type SettingsPageId, isSettingsSection } from "@voltip/shared";
 import {
   AI_ROUTE,
-  SPEECH_ROUTE,
   HOME_ROUTE,
+  PRESETS_ROUTE,
+  SETTINGS_ROUTE,
+  SPEECH_ROUTE,
   RouterProvider,
   currentLocationPath,
   isBackgroundRoute,
   isDialogRoute,
-  isSettingsSection,
   parseRoute,
+  parseSettingsPlace,
   routePath,
+  settingRoute,
+  settingsPlacePath,
   useRouter,
 } from "./router";
 
@@ -28,9 +33,10 @@ describe("parseRoute / routePath", () => {
     expect(routePath({ name: "dictionary", view: "suggestions" })).toBe("/dictionary/suggestions");
     expect(routePath({ name: "dictionary" })).toBe("/dictionary");
     expect(parseRoute("/rules")).toEqual({ name: "rules" });
-    // regression (2026-09-28): 语音模型 and AI 模型 are pages of the main layout, no longer settings
-    // groups; every older link (the `/engines` page, the `/settings/engine`, `/settings/speech`,
-    // `/settings/refine` and `/settings/ai` groups) lands on its page. 反馈 is a dialog like 设置
+    // regression (2026-09-28): 语音模型 and 润色与问答模型 are pages of the main layout, no longer settings
+    // groups; every older link (the `/engines` page, the `/settings/engine`, `/settings/speech` and
+    // `/settings/refine` groups) lands on its page. `/settings/ai`, once such a link too, is the
+    // group AI 与模型 now, which leads to both pages. 反馈 is a dialog like 设置
     // (user decision 2026-09-28), floating over the page it was opened from.
     expect(parseRoute("/speech")).toEqual({ name: "speech" });
     expect(parseRoute("/ai")).toEqual({ name: "ai" });
@@ -39,16 +45,24 @@ describe("parseRoute / routePath", () => {
     expect(AI_ROUTE).toEqual({ name: "ai" });
     for (const legacy of ["/engines", "/settings/engine", "/settings/speech"])
       expect(parseRoute(legacy)).toEqual(SPEECH_ROUTE);
-    for (const legacy of ["/settings/refine", "/settings/ai"])
-      expect(parseRoute(legacy)).toEqual(AI_ROUTE);
+    expect(parseRoute("/settings/refine")).toEqual(AI_ROUTE);
+    expect(parseRoute("/settings/ai")).toEqual({ name: "settings", section: "ai" });
     expect(routePath(SPEECH_ROUTE)).toBe("/speech");
     expect(routePath(AI_ROUTE)).toBe("/ai");
-    // The preset menus' 管理预设… (docs/dictation.md §21); an unknown part is the page itself.
-    expect(parseRoute("/ai/presets")).toEqual({ name: "ai", section: "presets" });
+    // The presets are under 设置 › AI 与模型 (docs/frontend.md §4), which their former address and the
+    // preset menus' 管理预设… (docs/dictation.md §21) open; an unknown part is the page itself.
+    expect(parseRoute("/ai/presets")).toEqual(PRESETS_ROUTE);
+    expect(PRESETS_ROUTE).toEqual({ name: "settings", section: "ai", anchor: "presets" });
     expect(parseRoute("/ai/other")).toEqual(AI_ROUTE);
-    expect(routePath({ name: "ai", section: "presets" })).toBe("/ai/presets");
+    expect(routePath(PRESETS_ROUTE)).toBe("/settings/ai?focus=presets");
+    // docs/dictation.md §3.19: the list of the services, and one provider's form; an id the app
+    // does not know is the page itself.
+    expect(parseRoute("/ai?focus=providers")).toEqual({ name: "ai", anchor: "providers" });
+    expect(parseRoute("/ai/provider/groq")).toEqual({ name: "ai", provider: "groq" });
+    for (const path of ["/ai/provider", "/ai/provider/nobody", "/ai/provider/Groq"])
+      expect(parseRoute(path)).toEqual(AI_ROUTE);
     expect(routePath({ name: "feedback" })).toBe("/feedback");
-    for (const section of ["refine", "engine", "speech", "ai"])
+    for (const section of ["refine", "engine", "speech"])
       expect(isSettingsSection(section)).toBe(false);
     expect(isBackgroundRoute(SPEECH_ROUTE)).toBe(true);
     expect(isBackgroundRoute({ name: "feedback" })).toBe(false);
@@ -63,9 +77,17 @@ describe("parseRoute / routePath", () => {
     expect(isBackgroundRoute({ name: "usage" })).toBe(true);
     expect(parseRoute("/speech/local")).toEqual({ name: "speech", section: "local" });
     expect(parseRoute("/speech/other")).toEqual(SPEECH_ROUTE);
-    expect(parseRoute("/settings")).toEqual({ name: "settings", section: "appearance" });
-    expect(parseRoute("/settings/hotkey")).toEqual({ name: "settings", section: "hotkey" });
-    expect(parseRoute("/settings/bogus")).toEqual({ name: "settings", section: "appearance" });
+    expect(parseRoute("/speech/local?focus=vad_trim")).toEqual({
+      name: "speech",
+      section: "local",
+      anchor: "vad_trim",
+    });
+    expect(parseRoute("/ai?focus=fallback")).toEqual({ name: "ai", anchor: "fallback" });
+    // One default group for `Ctrl ,`, the sidebar, the tray and a link that names none.
+    expect(SETTINGS_ROUTE).toEqual({ name: "settings", section: "general" });
+    expect(parseRoute("/settings")).toEqual(SETTINGS_ROUTE);
+    expect(parseRoute("/settings/speak")).toEqual({ name: "settings", section: "speak" });
+    expect(parseRoute("/settings/bogus")).toEqual(SETTINGS_ROUTE);
     expect(parseRoute("/onboarding")).toEqual({ name: "onboarding", step: 1 });
     expect(parseRoute("/onboarding?step=3")).toEqual({ name: "onboarding", step: 3 });
     expect(parseRoute("/onboarding?step=9")).toEqual({ name: "onboarding", step: 1 });
@@ -86,12 +108,18 @@ describe("parseRoute / routePath", () => {
       "/dictionary",
       "/rules",
       "/devices",
-      "/settings/hotkey",
+      "/settings/speak",
+      "/settings/general?focus=theme",
+      "/settings/connect/service",
+      "/settings/connect/service?focus=service_token",
+      "/settings-window/connect/mcp",
       "/speech",
       "/speech/local",
+      "/speech/local?focus=vad_trim",
       "/usage",
       "/ai",
-      "/ai/presets",
+      "/ai?focus=fallback",
+      "/ai/provider/groq",
       "/feedback",
       "/onboarding",
       "/onboarding?step=2",
@@ -103,6 +131,103 @@ describe("parseRoute / routePath", () => {
     }
     expect(isSettingsSection("about")).toBe(true);
     expect(isSettingsSection("x")).toBe(false);
+  });
+
+  it("regression: every former settings group opens where its settings are now", () => {
+    const moved = {
+      // The groups the settings had before, each at the part that has its settings now.
+      recording: "speak?focus=keys",
+      dictation: "speak?focus=text",
+      polish: "ai?focus=polish",
+      models: "ai?focus=services",
+      scenes: "ai?focus=scenes",
+      privacy: "data?focus=history",
+      devices: "connect?focus=phones",
+      network: "connect?focus=proxy",
+      general: "general",
+      about: "about",
+      // The groups before those, and their second-level pages.
+      hotkey: "speak?focus=keys",
+      microphone: "speak?focus=microphone",
+      scene: "ai?focus=scenes",
+      appearance: "general?focus=theme",
+      service: "connect/service",
+      mcp: "connect/mcp",
+      smart_home: "connect/smart_home",
+      // Their second-level pages; the proxy is a part of 连接 itself now.
+      "network/service": "connect/service",
+      "network/mcp": "connect/mcp",
+      "network/smart_home": "connect/smart_home",
+      "network/proxy": "connect?focus=proxy",
+    };
+    const opened = Object.keys(moved).map((before) => {
+      // 设置's own window takes the same names from the shell.
+      const place = parseSettingsPlace(before);
+      return [
+        before,
+        routePath(parseRoute(`/settings/${before}`)),
+        place && settingsPlacePath(place),
+      ];
+    });
+    expect(opened).toEqual(
+      Object.entries(moved).map(([before, now]) => [before, `/settings/${now}`, now]),
+    );
+    // A link to a row keeps it over the group's own.
+    expect(parseRoute("/settings/appearance?focus=density")).toEqual({
+      name: "settings",
+      section: "general",
+      anchor: "density",
+    });
+    expect(parseSettingsPlace("recording?focus=activation")).toEqual({
+      section: "speak",
+      anchor: "activation",
+    });
+  });
+
+  it("a second-level page belongs to its group", () => {
+    expect(parseRoute("/settings/connect/mcp")).toEqual({
+      name: "settings",
+      section: "connect",
+      page: "mcp",
+    });
+    expect(parseRoute("/settings/connect/bogus")).toEqual({ name: "settings", section: "connect" });
+    expect(parseRoute("/settings/general/mcp")).toEqual(SETTINGS_ROUTE);
+    expect(parseSettingsPlace("connect/service?focus=service_token")).toEqual({
+      section: "connect",
+      page: "service",
+      anchor: "service_token",
+    });
+    // The settings window stays where it is for a group there never was.
+    expect(parseSettingsPlace("")).toBeUndefined();
+    expect(parseSettingsPlace("engines")).toBeUndefined();
+  });
+
+  it("every setting of the catalogue leads to its row, in the settings or on its page", () => {
+    const at = (page: SettingsPageId | undefined) =>
+      settingRoute({
+        part: "services",
+        anchor: "fallback",
+        ...(page === undefined ? {} : { page }),
+      });
+    expect(at(undefined)).toEqual({ name: "settings", section: "ai", anchor: "fallback" });
+    expect(at("speech")).toEqual({ name: "speech", anchor: "fallback" });
+    expect(at("speech_local")).toEqual({ name: "speech", section: "local", anchor: "fallback" });
+    expect(at("ai")).toEqual({ name: "ai", anchor: "fallback" });
+    expect(at("usage")).toEqual({ name: "usage" });
+    expect(at("dictionary")).toEqual({ name: "dictionary" });
+    expect(at("rules")).toEqual({ name: "rules" });
+    expect(at("phones")).toEqual({ name: "devices" });
+    expect(settingRoute({ part: "integrations", page: "mcp", anchor: "mcp_access" })).toEqual({
+      name: "settings",
+      section: "connect",
+      page: "mcp",
+      anchor: "mcp_access",
+    });
+    expect(settingRoute({ part: "proxy", anchor: "proxy" })).toEqual({
+      name: "settings",
+      section: "connect",
+      anchor: "proxy",
+    });
   });
 
   it("prefers the hash route for the overlay window", () => {
@@ -130,7 +255,7 @@ function Probe() {
       </button>
       <button
         onClick={() => {
-          navigate({ name: "settings", section: "hotkey" });
+          navigate({ name: "settings", section: "speak" });
         }}>
         settings
       </button>
@@ -151,7 +276,7 @@ describe("RouterProvider", () => {
     await user.click(screen.getByText("go"));
     expect(screen.getByTestId("path")).toHaveTextContent("/history");
     await user.click(screen.getByRole("button", { name: "settings" }));
-    expect(screen.getByTestId("path")).toHaveTextContent("/settings/hotkey");
+    expect(screen.getByTestId("path")).toHaveTextContent("/settings/speak");
     expect(push).not.toHaveBeenCalled();
   });
 

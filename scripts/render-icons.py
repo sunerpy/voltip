@@ -1,189 +1,149 @@
 #!/usr/bin/env python3
-"""Draw the app mark 「声波光标」 into the raster icons the desktop app and the React Native app ship.
+"""Draw the app mark into the raster icons the desktop app and the React Native app ship.
 
-The mark, on a 1024 canvas (packages/ui/src/components/Logo.tsx): a deep ink rounded square
-(corner radius 232, gradient #0B1220 at the top left to #1B2A4A at the bottom right), three white
-bars 84 wide with fully round ends (left edges 244, 376, 508; heights 220, 420, 300) and a cursor
-72 wide (left edge 708, height 560, gradient #38BDF8 at the top to #22D3EE at the bottom), every
-part centred on the canvas's middle.
-
-At 16-48 px a bar is one to four pixels wide. Drawn as designed its edges fall between pixels and
-each bar smears into a grey band, which is what `cargo tauri icon` produces when it shrinks one big
-image. So every desktop size is drawn from the geometry fitted to that size's pixels (`fit`): the
-bar width, the gaps and the heights are whole pixels, every straight edge lies on a pixel boundary,
-and each part stays centred. Only the round ends and the tile's corners are anti-aliased (16, 8 or
-4 samples per pixel side). At 1024 and 512 the fit is the design itself. The tray icon
-(crates/voltip-platform/src/tray.rs) and the logo in the UI (Logo.tsx) fit the mark the same way.
+The mark is one stroke in black on a white tile (packages/shared/src/logo.ts). Its two outlines are
+read from docs/site/public/voltip-logo.svg, on a 1024 canvas with the corner radius 232. The places
+these files are for do not follow the theme, so they all have the black-on-white one; only the phone
+app's launch screen has a dark appearance, with the colours the other way round.
 
 Writes:
 - apps/desktop/src-tauri/icons/: 32x32.png, 128x128.png, 128x128@2x.png (256 px), icon.png
   (1024 px); icon.ico with the sizes Windows draws at 100-400 % scaling, 32 px first because Tauri
-  takes the first entry as the default window icon; icon.icns, 16 to 1024 px.
-- apps/mobile-rn/assets/: icon.png (the whole mark), adaptive-icon.png (the bars and the cursor at
-  two thirds, inside the 66 dp safe circle of the 108 dp canvas), adaptive-icon-background.png (the
-  ink gradient, full bleed: the launcher masks the shape) and adaptive-icon-monochrome.png (the
-  foreground in white), 1024 px each. Expo resizes them for each density and launchers scale the
-  layers again, so these use the design's own geometry.
+  takes the first entry as the default window icon; icon.icns, 16 to 1024 px. No system masks these,
+  so the tile brings its round corners.
+- apps/mobile-rn/assets/: icon.png (the whole mark), splash-dark.png (the same, white on black, for
+  the dark launch screen), adaptive-icon.png (the stroke at 67 %, inside
+  the 66 dp safe circle of the 108 dp canvas), adaptive-icon-background.png (white, full bleed: the
+  launcher masks the shape) and adaptive-icon-monochrome.png (the stroke alone, which the launcher
+  tints), 1024 px each. Expo resizes them for each density.
 
 The Tauri phone app's launcher icons come from `cargo tauri icon` (apps/mobile/src-tauri/icon-source/).
 
 Needs Python 3 with numpy and Pillow (`pip install numpy pillow`):
 
-    python3 scripts/render-icons.py            # write every file
-    python3 scripts/render-icons.py --fit 16 24 32    # print the fitted geometry
+    python3 scripts/render-icons.py
 """
 
 from __future__ import annotations
 
 import argparse
 import io
-import itertools
-import math
+import re
 import struct
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
+MARK = ROOT / "docs" / "site" / "public" / "voltip-logo.svg"
 DESKTOP = ROOT / "apps" / "desktop" / "src-tauri" / "icons"
 MOBILE_RN = ROOT / "apps" / "mobile-rn" / "assets"
 
-INK, INK_END = (0x0B, 0x12, 0x20), (0x1B, 0x2A, 0x4A)
-WAVE = (0xFF, 0xFF, 0xFF)
-CURSOR_TOP, CURSOR_BOTTOM = (0x38, 0xBD, 0xF8), (0x22, 0xD3, 0xEE)
-# The mark on the 1024 canvas.
+CANVAS = 1024
 TILE_RADIUS = 232
-BAR_WIDTH, BAR_GAP, CURSOR_WIDTH, CURSOR_GAP = 84, 48, 72, 116
-BAR_HEIGHTS = (220, 420, 300)
-CURSOR_HEIGHT = 560
-BAR_LEFTS = (244, 376, 508)
-CURSOR_LEFT = 708
-# The adaptive icon's foreground: two thirds of the mark keep its corners (radius 259.7 on the
-# 1024 canvas) inside the 66 dp safe circle of the 108 dp canvas (radius 312.9).
+WHITE, BLACK = 255, 0
+# The adaptive icon's stroke: at 67 % its farthest point (437 from the centre of the 1024 canvas)
+# stays inside the 66 dp safe circle of the 108 dp canvas (radius 312.9).
 ADAPTIVE_SCALE = 0.67
 # The sizes Windows draws an app icon at, 100-400 % scaling (learn.microsoft.com, "Construct your
 # Windows app's icon"). The first entry is Tauri's default window icon.
 ICO_SIZES = (32, 16, 20, 24, 30, 36, 40, 48, 60, 64, 72, 80, 96, 256)
+# Straight pieces a curve is drawn with.
+CURVE_STEPS = 64
 
-Part = tuple[float, float, float, float]  # left, top, width, height, in pixels
-
-
-def design(size: int, scale: float = 1.0) -> tuple[list[Part], Part]:
-    """The bars and the cursor of a size × size image as designed, scaled about the centre."""
-    px = size / 1024 * scale
-    c = size / 2
-    bars = [(c + (x - 512) * px, c - h * px / 2, BAR_WIDTH * px, h * px) for x, h in zip(BAR_LEFTS, BAR_HEIGHTS)]
-    cursor = (c + (CURSOR_LEFT - 512) * px, c - CURSOR_HEIGHT * px / 2, CURSOR_WIDTH * px, CURSOR_HEIGHT * px)
-    return bars, cursor
+Point = tuple[float, float]
 
 
-def near(target: float) -> list[int]:
-    """The whole numbers on either side of `target`, at least 1."""
-    return sorted({max(1, math.floor(target)), max(1, math.ceil(target))})
+def outlines() -> list[list[Point]]:
+    """The stroke's outlines as polygons on the 1024 canvas."""
+    svg = MARK.read_text(encoding="utf-8")
+    placed = re.search(r'transform="translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)"', svg)
+    assert placed is not None, "the mark's transform"
+    dx, dy, scale = (float(value) for value in placed.groups())
+    polygons = []
+    for path in re.findall(r' d="([^"]+)"', svg):
+        points: list[Point] = []
+        for command, numbers in re.findall(r"([MCL])([-\d. ]+)", path):
+            values = [float(value) for value in numbers.split()]
+            pairs = list(zip(values[::2], values[1::2]))
+            if command != "C":
+                points += pairs
+                continue
+            for i in range(0, len(pairs), 3):
+                a, (b, c, d) = points[-1], pairs[i : i + 3]
+                for step in range(1, CURVE_STEPS + 1):
+                    t = step / CURVE_STEPS
+                    u = 1 - t
+                    weights = (u**3, 3 * u * u * t, 3 * u * t * t, t**3)
+                    points.append(tuple(sum(w * p[axis] for w, p in zip(weights, (a, b, c, d))) for axis in (0, 1)))
+        polygons.append([(x * scale + dx, y * scale + dy) for x, y in points])
+    assert len(polygons) == 2, "the stroke's body and its loop"
+    return polygons
 
 
-def fit(size: int, scale: float = 1.0) -> tuple[list[Part], Part]:
-    """The bars and the cursor of a size × size image on whole pixels, the mark scaled by `scale`
-    about the centre. Keep in step with `Mark::fitted` (tray.rs) and `fitMark` (Logo.tsx)."""
-    px = size / 1024 * scale
-    w_t, g_t, c_t, g2_t = BAR_WIDTH * px, BAR_GAP * px, CURSOR_WIDTH * px, CURSOR_GAP * px
-    span = (3 * BAR_WIDTH + 2 * BAR_GAP + CURSOR_GAP + CURSOR_WIDTH) * px
-    best = None
-    for w, g, wc in itertools.product(near(w_t), near(g_t), near(c_t)):
-        if wc > w:
-            continue
-        low = max(g + 1, math.floor(g2_t) - 1)
-        for g2 in range(low, max(low + 1, math.ceil(g2_t) + 1) + 1):
-            total = 3 * w + 2 * g + g2 + wc
-            if (size - total) % 2:
-                continue  # it could not sit centred on whole pixels
-            # The bar width against its target, the gap and the cursor's width as shares of the
-            # bar width (what the eye compares), the cursor's distance, and the whole span.
-            cost = (
-                3 * ((w - w_t) / w_t) ** 2
-                + 2 * ((g / w - BAR_GAP / BAR_WIDTH) / (BAR_GAP / BAR_WIDTH)) ** 2
-                + ((wc / w - CURSOR_WIDTH / BAR_WIDTH) / (CURSOR_WIDTH / BAR_WIDTH)) ** 2
-                + ((g2 - g2_t) / g2_t) ** 2
-                + 8 * ((total - span) / span) ** 2
-            )
-            if best is None or cost < best[0]:
-                best = (cost, w, g, wc, g2, total)
-    assert best is not None
-    _, w, g, wc, g2, total = best
-    left = (size - total) // 2
-    # Heights take the image's parity, so each part is centred on whole pixels, and keep their
-    # order: short bar < middle bar < tall bar < cursor.
-    order = sorted(BAR_HEIGHTS) + [CURSOR_HEIGHT]
-    targets = [h * px for h in order]
-    floors = [w, w, w, wc]
-    options = [[v for v in range(max(lo, math.floor(t) - 4), math.floor(t) + 6) if (v - size) % 2 == 0] for t, lo in zip(targets, floors)]
-    best_heights = None
-    for heights in itertools.product(*options):
-        if not all(a < b for a, b in zip(heights, heights[1:])):
-            continue
-        cost = sum(((h - t) / t) ** 2 for h, t in zip(heights, targets))
-        if best_heights is None or cost < best_heights[0]:
-            best_heights = (cost, heights)
-    assert best_heights is not None
-    height = dict(zip(order, best_heights[1]))
-    bars = [(left + i * (w + g), (size - height[h]) // 2, w, height[h]) for i, h in enumerate(BAR_HEIGHTS)]
-    hc = height[CURSOR_HEIGHT]
-    cursor = (left + 3 * w + 2 * g + g2, (size - hc) // 2, wc, hc)
-    return bars, cursor
+OUTLINES = outlines()
 
 
-def render(size: int, parts: tuple[list[Part], Part], *, tile: str | None = "rounded", white: bool = False) -> Image.Image:
-    """Draw the mark: `tile` "rounded" (the icon), "full" (the adaptive background, no parts) or
-    None (the adaptive foreground); `white` draws the parts in white (the monochrome layer)."""
-    bars, cursor = parts
-    ss = 16 if size <= 64 else 8 if size <= 256 else 4
-    radius = TILE_RADIUS / 1024 * size
-    xs = (np.arange(size * ss) + 0.5) / ss
-    out = np.zeros((size, size, 4))
-    rows = max(1, 2_000_000 // (size * ss * ss))  # output rows per strip: about 2 M samples
-    for y0 in range(0, size, rows):
-        y1 = min(size, y0 + rows)
-        ys = (np.arange(y0 * ss, y1 * ss) + 0.5) / ss
-        x, y = np.meshgrid(xs, ys)
-        colour = np.zeros(x.shape + (3,))
-        alpha = np.zeros(x.shape)
-        if tile is not None:
-            if tile == "rounded":
-                dx = np.maximum(np.maximum(radius - x, x - (size - radius)), 0)
-                dy = np.maximum(np.maximum(radius - y, y - (size - radius)), 0)
-                inside = dx * dx + dy * dy <= radius * radius
-            else:
-                inside = np.ones(x.shape, dtype=bool)
-            # The gradient runs along the diagonal, as SVG's x1=0 y1=0 x2=1 y2=1 does.
-            t = np.clip((x + y) / (2 * size), 0, 1)[..., None]
-            colour = np.where(inside[..., None], np.array(INK) * (1 - t) + np.array(INK_END) * t, colour)
-            alpha = np.where(inside, 1.0, alpha)
-        if tile != "full":
-            for part, paint in [(b, None) for b in bars] + [(cursor, "cursor")]:
-                left, top, width, height = part
-                r = width / 2
-                cy = np.clip(y, top + r, top + height - r)
-                inside = (x - (left + r)) ** 2 + (y - cy) ** 2 <= r * r
-                if white or paint is None:
-                    fill = np.broadcast_to(np.array(WAVE, dtype=float), colour.shape)
-                else:
-                    t = np.clip((y - top) / height, 0, 1)[..., None]
-                    fill = np.array(CURSOR_TOP) * (1 - t) + np.array(CURSOR_BOTTOM) * t
-                colour = np.where(inside[..., None], fill, colour)
-                alpha = np.where(inside, 1.0, alpha)
-        # Each pixel is the average of its samples: premultiplied colour, then straight again.
-        n = y1 - y0
-        premultiplied = (colour * alpha[..., None]).reshape(n, ss, size, ss, 3).mean(axis=(1, 3))
-        coverage = alpha.reshape(n, ss, size, ss).mean(axis=(1, 3))
-        out[y0:y1, :, :3] = np.where(coverage[..., None] > 0, premultiplied / np.maximum(coverage[..., None], 1e-12), 0)
-        out[y0:y1, :, 3] = coverage * 255
-    return Image.fromarray(np.clip(np.rint(out), 0, 255).astype(np.uint8), "RGBA")
+def spans(outline: list[Point], y: float) -> list[Point]:
+    """Where the row `y` runs inside an outline, by the nonzero rule SVG fills with: the loop crosses
+    itself, and the even-odd rule would leave a hole there."""
+    crossings = []
+    for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]):
+        if (y0 <= y) != (y1 <= y):
+            crossings.append((x0 + (y - y0) * (x1 - x0) / (y1 - y0), 1 if y1 > y0 else -1))
+    inside, winding, start = [], 0, 0.0
+    for x, turn in sorted(crossings):
+        if winding == 0:
+            start = x
+        winding += turn
+        if winding == 0:
+            inside.append((start, x))
+    return inside
 
 
-def icon(size: int) -> Image.Image:
-    """The whole mark at `size` px, fitted to its pixels."""
-    return render(size, fit(size))
+def stroke(size: int, scale: float = 1.0) -> np.ndarray:
+    """How much of each pixel of a size x size image the stroke covers, 0 to 1, scaled about the
+    centre of the canvas: exact along a row, and the average of several rows a pixel."""
+    rows = max(4, 2048 // size)
+    left = np.arange(size, dtype=float)
+    k = size / CANVAS
+    placed = [[tuple((CANVAS / 2 + (c - CANVAS / 2) * scale) * k for c in point) for point in outline] for outline in OUTLINES]
+    out = np.zeros((size, size))
+    for row in range(size * rows):
+        y = (row + 0.5) / rows
+        end = -1.0
+        for x0, x1 in sorted(span for outline in placed for span in spans(outline, y)):
+            # The outlines overlap: what the one before covered is not counted twice.
+            x0, end = max(x0, end), max(x1, end)
+            if end > x0:
+                out[row // rows] += np.clip(end - left, 0, 1) - np.clip(x0 - left, 0, 1)
+    return np.clip(out / rows, 0, 1)
+
+
+def tile(size: int) -> np.ndarray:
+    """The coverage of the tile with its round corners."""
+    ss = 32 if size <= 64 else 16 if size <= 256 else 8 if size <= 512 else 4
+    side = size * ss
+    mask = Image.new("L", (side, side), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, side - 1, side - 1), TILE_RADIUS * side / CANVAS, fill=255)
+    return np.asarray(mask, dtype=float).reshape(size, ss, size, ss).mean(axis=(1, 3)) / 255
+
+
+def image(grey: np.ndarray, alpha: np.ndarray) -> Image.Image:
+    channels = [np.clip(np.rint(channel), 0, 255).astype(np.uint8) for channel in (grey, grey, grey, alpha * 255)]
+    return Image.fromarray(np.dstack(channels), "RGBA")
+
+
+def icon(size: int, ground: int = WHITE, mark: int = BLACK) -> Image.Image:
+    """The whole mark at `size` px."""
+    return image(ground + (mark - ground) * stroke(size), tile(size))
+
+
+def adaptive_stroke(size: int) -> Image.Image:
+    """The stroke alone on transparency, for the adaptive icon."""
+    alpha = stroke(size, ADAPTIVE_SCALE)
+    return image(np.full_like(alpha, BLACK), alpha)
 
 
 def png(image: Image.Image) -> bytes:
@@ -247,14 +207,7 @@ def write(path: Path, data: bytes) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--fit", type=int, nargs="+", metavar="SIZE", help="print the fitted geometry and exit")
-    args = parser.parse_args()
-    if args.fit:
-        for size in args.fit:
-            print(size, fit(size))
-        return
-
+    argparse.ArgumentParser(description=__doc__.split("\n\n")[0]).parse_args()
     frames = {size: icon(size) for size in sorted({16, 32, 64, 128, 256, 512, 1024, *ICO_SIZES})}
     write(DESKTOP / "32x32.png", png(frames[32]))
     write(DESKTOP / "128x128.png", png(frames[128]))
@@ -263,11 +216,11 @@ def main() -> None:
     write(DESKTOP / "icon.ico", ico([frames[size] for size in ICO_SIZES]))
     write(DESKTOP / "icon.icns", icns(frames))
 
-    foreground = design(1024, ADAPTIVE_SCALE)
     write(MOBILE_RN / "icon.png", png(frames[1024]))
-    write(MOBILE_RN / "adaptive-icon.png", png(render(1024, foreground, tile=None)))
-    write(MOBILE_RN / "adaptive-icon-background.png", png(render(1024, foreground, tile="full")))
-    write(MOBILE_RN / "adaptive-icon-monochrome.png", png(render(1024, foreground, tile=None, white=True)))
+    write(MOBILE_RN / "splash-dark.png", png(icon(1024, ground=BLACK, mark=WHITE)))
+    write(MOBILE_RN / "adaptive-icon.png", png(adaptive_stroke(1024)))
+    write(MOBILE_RN / "adaptive-icon-background.png", png(Image.new("RGBA", (1024, 1024), (WHITE, WHITE, WHITE, 255))))
+    write(MOBILE_RN / "adaptive-icon-monochrome.png", png(adaptive_stroke(1024)))
 
 
 if __name__ == "__main__":

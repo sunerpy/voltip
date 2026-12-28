@@ -16,10 +16,9 @@ You can help Voltip get there sooner by joining the closed test: join the [commu
 
 ## Planned
 
-- Streaming recognition with other cloud services. With the built-in service, text while you speak comes from the service itself; with another provider it still needs the local live transcription model.
-- A check that the field in focus accepts text before pasting.
+- A check, before pasting, that the field in focus accepts text. Voltip already [checks after the paste](/dictation/output#checking-that-the-text-arrived) whether the text arrived.
 - More local models, such as Whisper, and measurements on AMD and Intel graphics cards.
-- Exporting and importing all data, and a diagnostics bundle.
+- A diagnostics bundle made in one click.
 - Code signing for the Windows packages.
 - An iOS app, with the phone as a microphone and keyboard as on Android. Planned for a later release.
 

@@ -63,7 +63,8 @@ impl AudioSource for PhoneMicrophone {
             on_ready,
         )
         .map_err(|e| DictationError::Audio(e.to_string()))?;
-        tracing::info!(device = %recorder.device().name, live = options.live, "phone microphone open");
+        // Without the device's name: a headset's is often its owner's.
+        tracing::info!(live = options.live, "phone microphone open");
         Ok(Box::new(PhoneCapture { recorder }))
     }
 }

@@ -145,12 +145,25 @@ fn mirror(tag: &str) -> (tokio::runtime::Runtime, MockServer) {
     (runtime, server)
 }
 
-/// An address nothing listens on.
-fn refused() -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    format!("http://127.0.0.1:{port}/updates")
+/// An address nothing listens on, for as long as the returned socket lives: bound without
+/// `listen`, it refuses every connection and keeps the port from other tests' servers.
+fn refused() -> (String, tokio::net::TcpSocket) {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    (format!("http://{}/updates", socket.local_addr().unwrap()), socket)
+}
+
+/// Regression (`make verify` 2026-12-22): the port was freed by dropping a listener, and the
+/// GitHub stand-in of `automatic_checks_follow_the_setting` took it. That test counted a request it
+/// had not made, and `when_no_source_answers_the_check_names_the_mirror` read a 404 instead of a
+/// refused connection.
+#[test]
+fn regression_a_refused_address_is_not_taken_by_another_server() {
+    let (url, socket) = refused();
+    let addr = socket.local_addr().unwrap();
+    assert!(url.contains(&addr.to_string()), "{url}");
+    assert!(std::net::TcpListener::bind(addr).is_err(), "the port is held");
+    assert_eq!(std::net::TcpStream::connect(addr).unwrap_err().kind(), std::io::ErrorKind::ConnectionRefused);
 }
 
 fn requests(runtime: &tokio::runtime::Runtime, server: &MockServer) -> usize {
@@ -237,7 +250,8 @@ fn regression_the_mirror_answers_before_github() {
 #[test]
 fn regression_github_answers_when_the_mirror_cannot() {
     let (gh, server) = github("v0.0.52");
-    let sources = vec![format!("{}/android.json", refused()), format!("{}/repos/sunerpy/voltip/releases/latest", server.uri())];
+    let (mirror, _refusing) = refused();
+    let sources = vec![format!("{mirror}/android.json"), format!("{}/repos/sunerpy/voltip/releases/latest", server.uri())];
     let phone = Phone::start_with(None, Settings::default(), sources);
     phone.wait_source().unwrap_err();
     phone.invoke("update_check").unwrap();
@@ -251,7 +265,8 @@ fn regression_github_answers_when_the_mirror_cannot() {
 /// With no source answering, the check fails with the mirror's reason, the one the network decides.
 #[test]
 fn when_no_source_answers_the_check_names_the_mirror() {
-    let sources = vec![format!("{}/android.json", refused()), format!("{}/repos/sunerpy/voltip/releases/latest", refused())];
+    let ((mirror, _mirror_refusing), (github, _github_refusing)) = (refused(), refused());
+    let sources = vec![format!("{mirror}/android.json"), format!("{github}/repos/sunerpy/voltip/releases/latest")];
     let phone = Phone::start_with(None, Settings::default(), sources);
     phone.wait_source().unwrap_err();
     phone.invoke("update_check").unwrap();

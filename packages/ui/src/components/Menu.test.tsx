@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Dialog } from "./Dialog";
 import { Menu, type MenuSection } from "./Menu";
 
 /** A box as `getBoundingClientRect()` reports it. */
@@ -41,8 +42,8 @@ function renderMenu(onSelect = vi.fn(), onOuterKey = vi.fn()) {
       }}>
       <Menu
         trigger="提示词优化"
-        label="AI 预设"
-        triggerLabel="AI 预设：提示词优化"
+        label="润色预设"
+        triggerLabel="润色预设：提示词优化"
         sections={SECTIONS}
         onSelect={onSelect}
         data-testid="presets"
@@ -53,7 +54,7 @@ function renderMenu(onSelect = vi.fn(), onOuterKey = vi.fn()) {
   return {
     onSelect,
     onOuterKey,
-    trigger: screen.getByRole("button", { name: "AI 预设：提示词优化" }),
+    trigger: screen.getByRole("button", { name: "润色预设：提示词优化" }),
   };
 }
 
@@ -65,7 +66,7 @@ describe("Menu", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     await user.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
-    const menu = screen.getByRole("menu", { name: "AI 预设" });
+    const menu = screen.getByRole("menu", { name: "润色预设" });
     expect(trigger).toHaveAttribute("aria-controls", menu.id);
     expect(
       within(menu)
@@ -114,6 +115,29 @@ describe("Menu", () => {
     await user.tab();
     expect(screen.queryByRole("menu")).toBeNull();
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  // A dialog listens on `document` in the capture phase, before the key reaches the menu.
+  it("regression: Esc with a menu open in a dialog closes the menu alone", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <Dialog
+        open
+        title="t"
+        onClose={onClose}
+        actions={<Menu trigger="选择" label="选择" sections={SECTIONS} onSelect={vi.fn()} />}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "选择" });
+    await user.click(trigger);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("skips rows that cannot be chosen, names why, and picks nothing when one is clicked", async () => {
@@ -221,14 +245,14 @@ describe("Menu", () => {
       <div data-testid="page" style={{ overflowY: "auto" }}>
         <Menu
           trigger="校对"
-          label="AI 预设"
+          label="润色预设"
           sections={SECTIONS}
           onSelect={vi.fn()}
           data-testid="presets"
         />
       </div>,
     );
-    const trigger = screen.getByRole("button", { name: "AI 预设" });
+    const trigger = screen.getByRole("button", { name: "润色预设" });
     const page = screen.getByTestId("page");
     const content = { width: 157, height: 290 };
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(960);

@@ -29,6 +29,7 @@ use crate::backup::auto::{
 };
 use crate::backup::{BackupError, ExportInput, ExportSummary};
 use crate::dictation::DictationPhase;
+use crate::logged;
 use crate::presets::CustomPreset;
 use crate::scenes::Scene;
 use crate::vocabulary::{DictionaryEntry, ReplacementRule};
@@ -119,7 +120,7 @@ fn take_notice(data_dir: &Path) -> Option<AutoBackupFailure> {
     if let Err(e) = std::fs::remove_file(&path) {
         tracing::warn!(error = %e, "the notice of a failed backup before the update could not be removed");
     }
-    serde_json::from_slice(&bytes).map_err(|e| tracing::warn!(error = %e, "the notice of a failed backup before the update is damaged")).ok()
+    serde_json::from_slice(&bytes).map_err(|e| tracing::warn!(error = %logged::json(&e), "the notice of a failed backup before the update is damaged")).ok()
 }
 
 /// Leave `failure` for the next start: on disk before the shell hears of it, since the update

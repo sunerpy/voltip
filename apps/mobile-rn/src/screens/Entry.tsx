@@ -5,7 +5,6 @@
 // its original text as words to pick, and what to make of them (features/QuickFix.tsx).
 import { usePreventRemove } from "@react-navigation/native";
 import {
-  BUILTIN_PRESETS,
   type ExportFormat,
   type PhoneTextView,
   type FixKind,
@@ -13,12 +12,14 @@ import {
   type TextRange,
   type WordPiece,
   dayLabel,
+  entryExcerpt,
   errorText,
   fixScope,
   fixTarget,
   formatCount,
   formatDuration,
   outcomeLabel,
+  outputLanguageName,
   phoneHistoryText,
   prefillFor,
   presetLabel,
@@ -33,10 +34,11 @@ import {
   textMarks,
   wordPieces,
   wordSegmenter,
+  listedPresets,
 } from "@voltip/shared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { ProgressBar, SegmentedButtons, Text } from "react-native-paper";
+import { ProgressBar, Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
@@ -53,7 +55,7 @@ import {
 import { exportName, isLongEntry, useHistoryProcess } from "../hooks/useHistoryProcess";
 import { useRootNavigation, useRootRoute } from "../routes";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { ActionButton, Button } from "../ui/Button";
 import {
   EmptyState,
   FactRow,
@@ -66,6 +68,7 @@ import {
   StateLine,
   labelTone,
   useAppTheme,
+  Segmented,
 } from "../ui/kit";
 import { SelectField } from "../ui/Select";
 
@@ -125,6 +128,24 @@ export function EntryText({ text, testID }: { text: string; testID: string }) {
   );
 }
 
+/** 「配置 AI 服务」, while no service can polish (docs/dictation.md §3.19). */
+function ConfigureAi({ testID }: { testID: string }) {
+  const { t } = useI18n();
+  const navigation = useRootNavigation();
+  const { engines } = useUiState();
+  if (engines.refine_ready) return null;
+  return (
+    <ActionButton
+      testID={testID}
+      style={{ alignSelf: "flex-start" }}
+      onPress={() => {
+        navigation.navigate("Ai");
+      }}>
+      {t("polish.configure")}
+    </ActionButton>
+  );
+}
+
 function LongTools({
   entry,
   process,
@@ -157,7 +178,10 @@ function LongTools({
         value={preset}
         disabled={running}
         options={[
-          ...BUILTIN_PRESETS.map((id) => ({ value: id, label: presetLabel(id, presets, locale) })),
+          ...listedPresets(settings.engines.refine_preset, preset).map((id) => ({
+            value: id,
+            label: presetLabel(id, presets, locale),
+          })),
           ...presets.map((p) => ({ value: p.id, label: p.name })),
         ]}
         onChange={setPreset}
@@ -185,7 +209,10 @@ function LongTools({
         </View>
       )}
       {view.state === "failed" && (
-        <Hint tone="danger">{t("history.long.failed", { reason: view.reason })}</Hint>
+        <>
+          <Hint tone="danger">{t("history.long.failed", { reason: view.reason })}</Hint>
+          <ConfigureAi testID="entry-long-configure-ai" />
+        </>
       )}
       {view.state === "cancelled" && <Hint>{t("history.long.cancelled")}</Hint>}
       <Text variant="bodySmall" style={{ color: theme.voltip.subtle }}>
@@ -298,6 +325,10 @@ export function Entry() {
   // A take a computer delivered: the phone has the text the computer reported and the length of the
   // audio; the models and timings are in the computer's history.
   const sent = entry.origin?.kind === "sent";
+  // docs/dictation.md §3.19: no service could polish it. Said beside the text, with the way on,
+  // instead of among the facts.
+  const failure = sent || entry.refined ? undefined : entry.refine_failure;
+  const unconfigured = failure === "unconfigured";
   const fail = (e: unknown) => {
     shell.toast(t("mobile.toast.error", { message: errorText(e) }), "danger");
   };
@@ -317,7 +348,7 @@ export function Entry() {
       title: t("history.confirm.deleteTitle"),
       body: t("history.confirm.deleteBody", {
         when: `${dayLabel(entry.at_ms, now, locale)} ${shortClockLabel(entry.at_ms)}`,
-        excerpt: `${entry.text.slice(0, 40)}${entry.text.length > 40 ? "…" : ""}`,
+        excerpt: entryExcerpt(entry),
       }),
       confirmLabel: t("common.delete"),
       onConfirm: () => {
@@ -393,12 +424,13 @@ export function Entry() {
     <Page testID="phone-entry">
       {header}
       {views.length > 1 && (
-        <SegmentedButtons
+        <Segmented
+          label={t("history.view.label")}
           value={shown}
-          onValueChange={(v) => {
+          onChange={(v) => {
             setView(v);
           }}
-          buttons={views}
+          options={views}
         />
       )}
       {shown === "processed" && processed !== undefined && (
@@ -418,7 +450,7 @@ export function Entry() {
           {t("mobile.recent.share")}
         </Button>
         <Button
-          mode={entry.starred ? "contained" : "outlined"}
+          mode={entry.starred ? "contained-tonal" : "outlined"}
           icon={entry.starred ? "star" : "star-outline"}
           accessibilityState={{ selected: entry.starred }}
           onPress={() =>
@@ -444,6 +476,15 @@ export function Entry() {
           {t("common.delete")}
         </Button>
       </View>
+      {/* The built-in polish had closed: the same, and its own words stay among the facts. */}
+      {(unconfigured || failure === "closed") && (
+        <View style={{ gap: 8 }} testID="entry-unpolished">
+          <Hint>
+            {unconfigured ? t("mobile.entry.unpolished") : t("history.refineNote.closed")}
+          </Hint>
+          <ConfigureAi testID="entry-configure-ai" />
+        </View>
+      )}
       {tooLarge && <Hint>{t("mobile.entry.tooLarge")}</Hint>}
       {scope?.kind === "note" && (
         <Hint testID="entry-fix-note">{t(`history.fix.notHere.${scope.note}`)}</Hint>
@@ -465,7 +506,7 @@ export function Entry() {
           {!sent && <FactRow label={t("history.detail.asrModel")} value={entry.asr_model} mono />}
           {!sent && (
             <FactRow
-              label={t("history.detail.refineModel")}
+              label={t("history.llm.polish.model")}
               value={
                 entry.refine_model === undefined
                   ? refineModelText(entry, locale)
@@ -474,7 +515,7 @@ export function Entry() {
               mono={entry.refine_model !== undefined}
             />
           )}
-          {!sent && !entry.refined && entry.refine_error !== undefined && (
+          {!sent && !entry.refined && !unconfigured && entry.refine_error !== undefined && (
             // docs/dictation.md §3.12: why the polish failed, with what the service said.
             <FactRow
               label={t("history.refineNote.reasonLabel")}
@@ -490,6 +531,13 @@ export function Entry() {
             <FactRow
               label={t("history.detail.preset")}
               value={presetRefLabel(entry.preset, locale)}
+            />
+          )}
+          {/* docs/dictation.md §21.7: the polish wrote the take in this language. */}
+          {!sent && entry.output_language !== undefined && (
+            <FactRow
+              label={t("history.detail.outputLanguage")}
+              value={outputLanguageName(entry.output_language, t)}
             />
           )}
           {!sent && entry.scene !== undefined && (

@@ -100,6 +100,7 @@ export const EMPTY: UiState = {
   },
   devices: [],
   hotkey: emptyHotkeyStatus(),
+  recommended_keys: true,
   dictation: idleDictation(),
   sent_texts: [],
   history_recent: [],

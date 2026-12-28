@@ -242,3 +242,14 @@ export const HOME_NOT_SET_UP_CORE_TEXT = "home: 没有设置 Home Assistant";
 export function homeAnswerFailed(answer: HomeAnswer): boolean {
   return answer.kind.type === "error" || (answer.failed.length > 0 && answer.success.length === 0);
 }
+
+/** How a home take came out, as its card and the home page show it (docs/dictation.md §36): carried
+ *  out, carried out in part (some targets failed), waiting for the user's answer
+ *  (`continue_conversation`), or not carried out. */
+export type HomeOutcome = "done" | "partial" | "asking" | "failed";
+
+export function homeAnswerOutcome(answer: HomeAnswer): HomeOutcome {
+  if (homeAnswerFailed(answer)) return "failed";
+  if (answer.continue_conversation) return "asking";
+  return answer.failed.length > 0 ? "partial" : "done";
+}

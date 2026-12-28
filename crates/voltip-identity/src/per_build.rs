@@ -53,10 +53,16 @@ pub struct Stored {
 }
 
 /// The keychain operations [`PerBuildStore`] needs. `service` is the item's service attribute
-/// (`dev.voltip.desktop/voltip.identity.x25519`).
+/// (`dev.voltip.desktop/voltip.identity.x25519`). An error names an item by its service alone:
+/// errors are logged, and the account begins with the name of the computer's user.
 pub trait Keychain: Send + Sync {
     /// The items of `service`, without their values (listing never asks).
     fn items(&self, service: &str) -> Result<Vec<Stored>, IdentityError>;
+    /// Service names for this exact build account, without retrieving any value.
+    /// A backend that cannot enumerate them cannot promise a complete update.
+    fn services(&self, _account: &str) -> Result<Vec<String>, IdentityError> {
+        Err(IdentityError::StoreUnavailable("keychain enumeration unavailable".into()))
+    }
     /// Read one item.
     fn read(&self, service: &str, account: &str, ask: Ask) -> Result<Read, IdentityError>;
     /// Create or overwrite an item of this build's.
@@ -105,6 +111,26 @@ impl<K: Keychain> PerBuildStore<K> {
         let mut entries: Entries = all.into_iter().collect();
         entries.sort_by(|a, b| a.0.cmp(&b.0));
         entries
+    }
+
+    /// The cache does not include every provider key after a relaunch. Leaving one
+    /// behind would make a later use of the new build ask to read the old item.
+    /// Only list this build's account, and only open items with our service prefix.
+    fn snapshot(&self) -> Result<Entries, IdentityError> {
+        let account = self.own_account();
+        let prefix = self.item_service("");
+        let mut entries: std::collections::BTreeMap<_, _> = self.known().into_iter().collect();
+        for service in self.keychain.services(&account)? {
+            let Some(entry) = service.strip_prefix(&prefix) else { continue };
+            if entry.is_empty() || entries.contains_key(entry) {
+                continue;
+            }
+            let Read::Found(value) = self.keychain.read(&service, &account, Ask::Never)? else {
+                return Err(IdentityError::StoreUnavailable("an update item became unavailable".into()));
+            };
+            entries.insert(entry.to_owned(), Some(value));
+        }
+        Ok(entries.into_iter().collect())
     }
 
     /// Persist a staged update's authenticated hand-over in this build's own items, without
@@ -209,7 +235,8 @@ impl<K: Keychain> PerBuildStore<K> {
     /// Remove every other copy of `entry`, never asking; one that cannot go stays, unused.
     fn remove_others(&self, entry: &str) {
         for account in self.others(entry) {
-            if let Err(e) = self.keychain.remove(&self.item_service(entry), &account) {
+            let slot = self.slot(entry, account, Ask::Never);
+            if let Err(e) = slot.remove() {
                 tracing::warn!(error = %e, entry, "an older keychain item could not be removed; it stays, unused");
             }
         }
@@ -314,7 +341,7 @@ impl<K: Keychain> SecretStore for PerBuildStore<K> {
     }
 
     fn handoff_state(&self) -> Option<Entries> {
-        Some(self.known())
+        self.snapshot().map_err(|_| tracing::warn!("the complete keychain hand-over is unavailable")).ok()
     }
 }
 
@@ -331,9 +358,7 @@ impl<K: Keychain> Slot for KeychainSlot<'_, K> {
         match self.keychain.read(&self.service, &self.account, self.ask)? {
             Read::Found(value) => Ok(Some(value)),
             Read::Missing => Ok(None),
-            Read::WouldAsk => {
-                Err(IdentityError::StoreUnavailable(format!("the keychain item {} ({}) needs the user's permission", self.service, self.account)))
-            }
+            Read::WouldAsk => Err(IdentityError::StoreUnavailable(format!("the keychain item {} needs the user's permission", self.service))),
         }
     }
 
@@ -400,6 +425,13 @@ mod tests {
     }
 
     impl Keychain for Fake {
+        fn services(&self, account: &str) -> Result<Vec<String>, IdentityError> {
+            if self.fail_list {
+                return Err(IdentityError::StoreUnavailable("keychain list failed".into()));
+            }
+            Ok(self.login.items.lock().keys().filter(|(_, a)| a == account).map(|(s, _)| s.clone()).collect())
+        }
+
         fn items(&self, service: &str) -> Result<Vec<Stored>, IdentityError> {
             if self.fail_list {
                 return Err(IdentityError::StoreUnavailable("keychain list failed".into()));
@@ -451,6 +483,52 @@ mod tests {
 
     fn read(store: &PerBuildStore<Fake>, entry: &str) -> Option<Vec<u8>> {
         store.get(entry).unwrap().map(|v| v.to_vec())
+    }
+
+    /// 2026-12-27: two 0.4.0 Mac builds had the same certificate but different cdhashes.
+    /// Three reads of the previous build's items asked. A key not loaded since the old
+    /// build last started must go along too, without reading another account or service.
+    #[test]
+    fn regression_an_update_carries_cold_items_without_keychain_dialogs() {
+        let login = Login::default();
+        let old = store(&login, "aaaa", Entries::new());
+        old.set(SECRET_KEY_ENTRY, b"key").unwrap();
+        old.set(META, b"meta").unwrap();
+        old.set("provider", b"stored").unwrap();
+        login.put("bbbb", "foreign", "someone.signed.aaaa", b"other user");
+        login.as_build("aaaa").write("unrelated/app", "mac.signed.aaaa", b"other app").unwrap();
+        let running = store(&login, "aaaa", Entries::new());
+        assert_eq!(read(&running, META).as_deref(), Some(&b"meta"[..]));
+        let entries = running.handoff_state().unwrap();
+        assert_eq!(entries.len(), 3);
+        store(&login, "cccc", Entries::new()).persist_handoff(&entries).unwrap();
+        let installed = store(&login, "cccc", Entries::new());
+        for (name, value) in [(SECRET_KEY_ENTRY, "key"), (META, "meta"), ("provider", "stored")] {
+            assert_eq!(read(&installed, name).as_deref(), Some(value.as_bytes()));
+        }
+        assert!(login.asked().is_empty());
+    }
+
+    /// A locked item must not turn a complete hand-over into a partial one.
+    #[test]
+    fn regression_an_update_refuses_an_unreadable_current_item_without_asking() {
+        let login = Login::default();
+        login.put("other", "restricted", "mac.signed.aaaa", b"locked");
+        let running = store(&login, "aaaa", Entries::new());
+        assert!(running.handoff_state().is_none());
+        assert!(login.asked().is_empty());
+        assert_eq!(login.accounts("restricted"), ["mac.signed.aaaa"]);
+    }
+
+    #[test]
+    fn an_incomplete_service_list_must_not_send_only_the_cached_items() {
+        let login = Login::default();
+        let mut running = store(&login, "aaaa", Entries::new());
+        running.set(META, b"meta").unwrap();
+        running.keychain.fail_list = true;
+        assert!(running.handoff_state().is_none());
+        assert!(login.asked().is_empty());
+        assert_eq!(login.accounts(META), ["mac.signed.aaaa"]);
     }
 
     /// Regression (user report 2026-09-30: 0.0.12 → 0.0.14 asked again for

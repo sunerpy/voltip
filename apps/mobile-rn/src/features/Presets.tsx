@@ -1,9 +1,8 @@
-// 预设 on the AI 模型 page (docs/dictation.md §21), `@voltip/ui`'s PresetsSection, PresetEditor and
+// The presets of the AI polish (docs/dictation.md §21), `@voltip/ui`'s PresetsSection, PresetEditor and
 // usePresetTrial on native views: the built-in presets (use, 复制为自定义) and the custom ones (use,
 // edit, delete after a confirmation), and the editor as a full-screen dialog with 试运行 on a
 // sample text (`presets_try`, nothing saved). The checks are `@voltip/shared`'s and the core's.
 import {
-  BUILTIN_PRESETS,
   type BuiltinPreset,
   type CustomPreset,
   MAX_PRESETS,
@@ -20,17 +19,20 @@ import {
   presetLabel,
   presetProblems,
   sampleProblem,
+  isOfferedPreset,
+  listedPresets,
 } from "@voltip/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { Icon, IconButton, Text, TextInput, TouchableRipple } from "react-native-paper";
+import { Icon, Text, TouchableRipple } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n, useT } from "../backend/i18n";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { FullScreenDialog } from "../ui/FullScreenDialog";
-import { Hint, Mono, RowDivider, Section, SectionTitle, useAppTheme } from "../ui/kit";
+import { Hint, INNER_RADIUS, Mono, RowDivider, Section, useAppTheme } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 
 /** How long the editor waits for a `preset_try` answer before it gives up. */
 export const PRESET_TRY_WAIT_MS = 60_000;
@@ -203,7 +205,7 @@ function PresetEditor({
       </View>
       <Section title={t("presets.editor.trial.title")} padded testID="preset-trial">
         <Hint>
-          {ready ? t("presets.editor.trial.help") : t("presets.editor.trial.unavailable")}
+          {ready ? t("presets.editor.trial.help") : t("mobile.settings.trialUnavailable")}
         </Hint>
         <TextInput
           mode="outlined"
@@ -243,7 +245,7 @@ function PresetEditor({
             <View
               style={{
                 padding: 12,
-                borderRadius: 12,
+                borderRadius: INNER_RADIUS,
                 backgroundColor: theme.colors.surfaceVariant,
               }}>
               <Text variant="bodyMedium" selectable>
@@ -348,7 +350,7 @@ export function PresetsSection() {
   };
   const use = (id: PresetId) => {
     if (id !== current)
-      run(backend.invoke("settings_set_engines", { engines: { ...engines, refine_preset: id } }));
+      run(backend.invoke("settings_patch_engines", { patch: { refine_preset: id } }));
   };
   const copy = (id: BuiltinPreset) => {
     backend.presetsBuiltin().then(
@@ -376,20 +378,23 @@ export function PresetsSection() {
   };
   return (
     <View style={{ gap: 12 }} testID="presets-section">
-      <View style={{ gap: 4, paddingHorizontal: 4 }}>
-        <SectionTitle>{t("presets.section.title")}</SectionTitle>
+      <View style={{ gap: 4 }}>
         <Hint>{t("presets.section.note")}</Hint>
-        <Text variant="bodySmall" testID="presets-current">
+        <Text variant="bodySmall" testID="presets-current" style={{ paddingHorizontal: 4 }}>
           {t("presets.section.current", { name: presetLabel(current, custom, locale) })}
         </Text>
       </View>
       <Section title={t("presets.section.builtin")}>
-        {BUILTIN_PRESETS.map((id, i) => (
+        {listedPresets(current).map((id, i) => (
           <View key={id}>
             {i > 0 && <RowDivider />}
             <PresetRow
               title={t(`presets.${id}.name`)}
-              description={presetDescription(id, locale)}
+              description={
+                isOfferedPreset(id)
+                  ? presetDescription(id, locale)
+                  : `${presetDescription(id, locale)} ${t("presets.section.kept")}`
+              }
               selected={current === id}
               onSelect={() => {
                 use(id);

@@ -13,10 +13,10 @@ import {
   localFallbackModels,
   modelDisplayName,
   modelOptions,
-  moveFallback,
+  moveEntry,
   providersFor,
   realtimeModel,
-  withFallback,
+  fallbackPatch,
 } from "@voltip/shared";
 import { type ReactNode, useEffect, useState } from "react";
 import { useBackend, useUiState } from "../../backend/BackendProvider";
@@ -32,6 +32,7 @@ import { StatusRow } from "../../components/StatusRow";
 import { Toggle } from "../../components/Toggle";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useFeatureShell } from "../shell";
+import { ClosingTag } from "./ClosingTag";
 import { useModelRefresh } from "./useModelRefresh";
 
 /** The model select's last option: type any other model id. */
@@ -67,19 +68,19 @@ export interface FallbackSectionProps {
   kind: ServiceKind;
   /** Extra classes for the switch (the phone's touch size). */
   toggleClassName?: string;
-  /** 服务出错时也改用候补 and the models of this computer in the recognition chain
+  /** 服务出错时也改用备用模型 and the models of this computer in the recognition chain
    *  (docs/dictation.md §3.14): the desktop's pages; the phone offers neither. */
   outage?: boolean;
 }
 
-/** 额度用完后改用其他模型 (docs/dictation.md §3.5) for one service: the switch, the chain — the
+/** 额度用完后改用备用模型 (docs/dictation.md §3.5) for one service: the switch, the chain — the
  *  selected model first, then the fallback models in order with what became of each (in use,
  *  available, out of quota until a time, a provider problem, skipped) — moving and removing them,
  *  adding one (a provider offering the service, one of its models), 重新检查 once a model ran out,
  *  and Model Studio's note on its 免费额度用完即停. With `outage` (the desktop, §3.14) also the switch
  *  that moves on when a service fails, failed models skipped for now, and the models of this
  *  computer for the recognition: added from the library, the only ones a selected model of this
- *  computer moves on to. Every change goes through `settings_set_engines`; the desktop's two
+ *  computer moves on to. Every change goes through `settings_patch_engines`; the desktop's two
  *  engines pages and the phone's use it. */
 export function FallbackSection({ kind, toggleClassName, outage = false }: FallbackSectionProps) {
   const { backend } = useBackend();
@@ -98,9 +99,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
     return row !== undefined && row.provider === config.models[i]?.provider ? row : undefined;
   };
   const save = (next: FallbackSettings) => {
-    void backend.invoke("settings_set_engines", {
-      engines: withFallback(settings, kind, next),
-    });
+    void backend.invoke("settings_patch_engines", { patch: fallbackPatch(kind, next) });
   };
   const name = (provider: ProviderId) => t(`engines.provider.${provider}`);
   // A model of this computer by its name in the library (§3.14); an id the library lost as it is.
@@ -119,7 +118,10 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
       case "not_for_local":
         return t("fallbackOutage.state.notForLocal");
       case "issue":
-        return t(`engines.issue.${row.issue ?? "unavailable"}`);
+        // docs/dictation.md §3.19: the row can only be removed, no key or address brings it back.
+        return row.issue === "builtin_retired"
+          ? t("engines.fallback.state.retired")
+          : t(`engines.issue.${row.issue ?? "unavailable"}`);
       default:
         return t(`engines.fallback.state.${row.state}`);
     }
@@ -150,6 +152,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
           ? t(`fallbackOutage.description.${kind}`)
           : t(`engines.fallback.description.${kind}`)
       }
+      anchor="fallback"
       data-testid={`fallback-${kind}`}
       data={{
         "data-enabled": String(config.enabled),
@@ -185,7 +188,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
       )}
       {notInUse !== undefined && (
         <p
-          className="text-[12px] leading-5 text-fg-muted"
+          className="text-aux leading-normal text-fg-muted"
           data-testid={`fallback-${kind}-not-in-use`}>
           {notInUse}
         </p>
@@ -204,6 +207,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
                 : shown(selected.model)
             }
             badge={t("engines.fallback.selected")}
+            closing={kind === "llm" && <ClosingTag provider={selected.provider} />}
             tone={TONE[selected.state]}
             status={label(selected)}
             state={selected.state}
@@ -218,6 +222,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
               n={i + (selected === undefined ? 1 : 2)}
               provider={name(entry.provider)}
               model={model}
+              closing={kind === "llm" && <ClosingTag provider={entry.provider} />}
               tone={row === undefined ? "idle" : TONE[row.state]}
               status={row === undefined ? undefined : label(row)}
               state={row?.state}
@@ -230,7 +235,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
                     onClick={() => {
                       save({
                         ...config,
-                        models: moveFallback(config.models, i, -1),
+                        models: moveEntry(config.models, i, -1),
                       });
                     }}
                   />
@@ -241,7 +246,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
                     onClick={() => {
                       save({
                         ...config,
-                        models: moveFallback(config.models, i, 1),
+                        models: moveEntry(config.models, i, 1),
                       });
                     }}
                   />
@@ -268,7 +273,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
         })}
       </ol>
       {config.models.length === 0 && (
-        <p className="text-[12px] text-fg-muted" data-testid={`fallback-${kind}-empty`}>
+        <p className="text-aux text-fg-muted" data-testid={`fallback-${kind}-empty`}>
           {t("engines.fallback.empty")}
         </p>
       )}
@@ -299,7 +304,7 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
           {studio && (
             <div className="flex flex-col items-start gap-1">
               <p
-                className="text-[12px] leading-5 text-fg-muted"
+                className="text-aux leading-normal text-fg-muted"
                 data-testid={`fallback-${kind}-aliyun`}>
                 {t("engines.fallback.aliyunNote")}
               </p>
@@ -326,6 +331,7 @@ function Row({
   provider,
   model,
   badge,
+  closing,
   tone,
   status,
   state,
@@ -335,6 +341,8 @@ function Row({
   provider: string;
   model: string;
   badge?: string;
+  /** When the service closes (`ClosingTag`). */
+  closing: ReactNode;
   tone: LampTone;
   status?: string;
   state?: FallbackRowView["state"];
@@ -344,11 +352,12 @@ function Row({
     <li
       className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
       data-state={state ?? "pending"}>
-      <span className="mono w-4 text-[12px] text-fg-subtle">{n}</span>
+      <span className="tabular-nums w-4 text-aux text-fg-subtle">{n}</span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-[13px] text-fg">{provider}</span>
-        <span className="mono min-w-0 truncate text-[12px] text-fg-muted">{model}</span>
+        <span className="text-body text-fg">{provider}</span>
+        <span className="mono min-w-0 truncate text-aux text-fg-muted">{model}</span>
         {badge !== undefined && <Badge>{badge}</Badge>}
+        {closing}
       </div>
       {status !== undefined && (
         <LampText tone={tone} size="sm">
@@ -517,7 +526,7 @@ function AddFallback({
         </Button>
       </div>
       {problem !== undefined && (
-        <span role="alert" className="text-[12px] text-danger">
+        <span role="alert" className="text-aux text-danger">
           {problem}
         </span>
       )}

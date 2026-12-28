@@ -135,6 +135,18 @@ fn windows_bundle_installs_per_user_refuses_downgrades_and_names_the_webview_mod
     }
 }
 
+/// Without a path of their own the installer and the uninstaller carry NSIS's generic icon.
+#[test]
+fn the_windows_installer_and_uninstaller_carry_the_app_icon() {
+    let config = merged(Target::Windows);
+    let nsis = config.bundle.windows.nsis.as_ref().expect("bundle.windows.nsis");
+    let icon = config.bundle.icon.iter().find(|icon| icon.ends_with(".ico")).expect("an .ico in bundle.icon");
+    for path in [&nsis.installer_icon, &nsis.uninstaller_icon] {
+        assert_eq!(path.as_deref(), Some(Path::new(icon)));
+    }
+    assert!(tauri_dir().join(icon).is_file());
+}
+
 /// docs/dictation.md §9 (user request 2026-10-17): an in-app update showed the installer's window.
 /// The Windows bundle builds its hooks into the installer, and they hide the window of a passive run
 /// the updater started (`/P` with `/UPDATE`, what 0.1.6 and earlier ask for) at GUI initialisation,

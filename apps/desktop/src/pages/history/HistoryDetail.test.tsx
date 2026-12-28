@@ -180,7 +180,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     // Selected, the words fill only the heard-as field: nothing comes from a polish.
     selectWord("非书");
     await user.keyboard("d");
-    expect(within(card()).getByLabelText("曾听成")).toHaveValue("非书");
+    expect(within(card()).getByLabelText("可能被听成")).toHaveValue("非书");
     expect(within(card()).getByLabelText("正确写法")).toHaveValue("");
     expect(within(card()).queryByTestId("fix-term-from")).toBeNull();
     await user.keyboard("{Escape}");
@@ -228,11 +228,15 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     const [mark] = screen.getAllByTestId("fix-mark");
     await user.click(mark ?? document.body);
     const dialog = screen.getByRole("dialog", { name: "加入词典" });
-    expect(within(dialog).getByLabelText("曾听成")).toHaveValue("维他命");
+    expect(within(dialog).getByLabelText("可能被听成")).toHaveValue("维他命");
     const term = within(dialog).getByLabelText("正确写法");
     expect(term).toHaveValue("Voltip");
     expect(term).toHaveFocus();
     expect(within(dialog).getByTestId("fix-term-from")).toHaveTextContent("来自润色结果");
+    expect(within(dialog).getByTestId("fix-term-from").querySelector("svg")).toHaveAttribute(
+      "data-icon",
+      "sparkles",
+    );
     // The words stay selected while the focus is in the card.
     expect(
       screen.getByTestId("entry-text").querySelector("[data-fix-highlight]"),
@@ -245,10 +249,15 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
       within(dialog).getByText("其中 1 条的最终文本仍为「维他命」，可能是正确用法。"),
     ).toBeInTheDocument();
     expect(within(dialog).getByTestId("fix-status")).toHaveAttribute("data-tone", "warn");
-    await user.click(within(dialog).getByRole("button", { name: "查看" }));
+    // 明亮 and 暗黑 write the accent's words in the ink: a link in a sentence is underlined, and the
+    // changed words have a ground of their own.
+    const show = within(dialog).getByRole("button", { name: "查看" });
+    expect(show).toHaveClass("underline");
+    await user.click(show);
     const examples = within(dialog).getByTestId("fix-examples");
     expect(within(examples).getAllByRole("listitem")).toHaveLength(2);
     expect(examples).toHaveTextContent("维他命的安装包发给我");
+    for (const lit of within(examples).getAllByText("维他命")) expect(lit).toHaveClass("bg-mark");
     await user.click(within(dialog).getByRole("button", { name: "收起" }));
     expect(within(dialog).queryByTestId("fix-examples")).toBeNull();
     // docs/dictation.md §30.6: only the recognition services that take a glossary get it.
@@ -283,7 +292,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     const dialog = card();
     expect(
       await within(dialog).findByText(
-        "「Voltip」已在词典中，将把「维他命」加入它的曾听成写法（现有 1 个）。",
+        "「Voltip」已在词典中，将把「维他命」加入它的误识别写法（现有 1 个）。",
       ),
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "添加到「Voltip」" }));
@@ -316,6 +325,10 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     selectWord("非书");
     const toolbar = screen.getByRole("toolbar", { name: "选中文字的操作" });
     expect(within(toolbar).getByRole("button", { name: "加入词典" })).toBeEnabled();
+    // A rule has the icon of the rules page; the sparkles are the AI polish.
+    expect(
+      within(toolbar).getByRole("button", { name: "新建规则" }).querySelector("svg"),
+    ).toHaveAttribute("data-icon", "sliders");
     expect(within(toolbar).getByRole("button", { name: "新建规则" })).toHaveAttribute(
       "aria-keyshortcuts",
       "R",
@@ -372,7 +385,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     expect(
       await within(dialog).findByText("除本条外，最近 3 条记录都不会被改动。"),
     ).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("radio", { name: "正则" }));
+    await user.click(within(dialog).getByRole("radio", { name: "正则表达式" }));
     await user.clear(find);
     await user.type(find, "(");
     expect(await within(dialog).findByText(/正则无法编译/)).toBeInTheDocument();
@@ -416,7 +429,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     expect(within(dialog).getByText("已有同名规则")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("radio", { name: "词典" }));
     const back = screen.getByRole("dialog", { name: "加入词典" });
-    expect(within(back).getByLabelText("曾听成")).toHaveValue("维他命");
+    expect(within(back).getByLabelText("可能被听成")).toHaveValue("维他命");
     expect(within(back).getByLabelText("正确写法")).toHaveValue("Voltip");
   });
 
@@ -465,7 +478,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     selectWord("非书");
     await user.keyboard("d");
     const dict = screen.getByRole("dialog", { name: "加入词典" });
-    expect(within(dict).getByLabelText("曾听成")).toHaveValue("非书");
+    expect(within(dict).getByLabelText("可能被听成")).toHaveValue("非书");
     expect(within(dict).getByLabelText("正确写法")).toHaveValue("");
     expect(within(dict).queryByTestId("fix-term-from")).toBeNull();
   });
@@ -492,14 +505,14 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
       name: "「Voltip」（润色后）· 识别有误，把「维他命」加入词典",
     });
     expect(polished).toBeChecked();
-    expect(within(dialog).getByLabelText("曾听成")).toHaveValue("维他命");
+    expect(within(dialog).getByLabelText("可能被听成")).toHaveValue("维他命");
     expect(within(dialog).getByLabelText("正确写法")).toHaveValue("Voltip");
     await user.click(
       within(dialog).getByRole("radio", { name: "「维他命」（原文）· 润色改错了，保留原来的写法" }),
     );
     expect(within(dialog).getByLabelText("正确写法")).toHaveValue("维他命");
     expect(within(dialog).getByTestId("fix-term-from")).toHaveTextContent("来自原文");
-    expect(within(dialog).getByLabelText("曾听成（可选）")).toHaveValue("");
+    expect(within(dialog).getByLabelText("可能被听成（可选）")).toHaveValue("");
     expect(within(dialog).getByTestId("fix-note")).toHaveTextContent(
       "正确写法会作为术语发送给 AI 润色，之后润色会保留这个写法。",
     );
@@ -549,7 +562,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     await user.click(screen.getAllByTestId("fix-mark")[0] ?? document.body);
     const dialog = card();
     expect(
-      within(dialog).getByText("「维他命」已是词条「维生素」的曾听成写法。"),
+      within(dialog).getByText("「维他命」已是词条「维生素」的误识别写法。"),
     ).toBeInTheDocument();
     expect(within(dialog).getByTestId("fix-status")).toHaveAttribute("data-tone", "error");
     expect(within(dialog).getByRole("button", { name: "加入词典" })).toBeDisabled();
@@ -564,17 +577,17 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     await showRaw(user);
     await user.click(screen.getAllByTestId("fix-mark")[0] ?? document.body);
     const dialog = card();
-    const heard = within(dialog).getByLabelText("曾听成");
+    const heard = within(dialog).getByLabelText("可能被听成");
     const term = within(dialog).getByLabelText("正确写法");
     await user.clear(heard);
     await user.type(heard, "qwen");
     expect(
-      within(dialog).getByText("「qwen」是另一个词条的正确写法，不能作为曾听成写法。"),
+      within(dialog).getByText("「qwen」是另一个词条的正确写法，不能作为误识别写法。"),
     ).toBeInTheDocument();
     await user.clear(heard);
     await user.type(heard, "沃尔提普");
     expect(
-      within(dialog).getByText("「沃尔提普」已是词条「Voltip」的曾听成写法。"),
+      within(dialog).getByText("「沃尔提普」已是词条「Voltip」的误识别写法。"),
     ).toBeInTheDocument();
     await user.clear(heard);
     expect(within(dialog).getByText("「Voltip」已是词典中的正确写法。")).toBeInTheDocument();
@@ -597,7 +610,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     expect(
       await within(dialog).findByText("写法只有 1 个字，容易误改其他词语。"),
     ).toBeInTheDocument();
-    const heard = within(dialog).getByLabelText("曾听成");
+    const heard = within(dialog).getByLabelText("可能被听成");
     await user.clear(heard);
     await user.type(heard, "ab");
     expect(
@@ -619,7 +632,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     expect(card()).toBeInTheDocument();
     // Another mark does not replace it either.
     await user.click(screen.getAllByTestId("fix-mark")[1] ?? document.body);
-    expect(within(card()).getByLabelText("曾听成")).toHaveValue("维他命");
+    expect(within(card()).getByLabelText("可能被听成")).toHaveValue("维他命");
     await user.click(within(card()).getByRole("button", { name: "取消" }));
     expect(screen.queryByTestId("fix-card")).toBeNull();
     expect(first).toHaveFocus();
@@ -663,7 +676,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
     await user.click(known ?? document.body);
     const dialog = screen.getByRole("dialog", { name: "已加入词典" });
     expect(dialog).toHaveTextContent("正确写法Voltip");
-    expect(dialog).toHaveTextContent("曾听成维他命");
+    expect(dialog).toHaveTextContent("可能被听成维他命");
     expect(within(dialog).getByText(/次$/)).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "已加入词典" })).toBeNull();
@@ -708,7 +721,7 @@ describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
       .getAllByRole("button", { name: "加入词典" })
       .find((b) => !b.hasAttribute("aria-keyshortcuts"));
     await user.click(own ?? document.body);
-    expect(within(card()).getByLabelText("曾听成")).toHaveValue("非书");
+    expect(within(card()).getByLabelText("可能被听成")).toHaveValue("非书");
     expect(screen.queryByRole("toolbar")).toBeNull();
   });
 
@@ -794,10 +807,10 @@ describe("History detail · technical details", () => {
     const older = take(3, "第三条", "第三条。");
     const { user } = setup({ history: [outage, selected, older] });
     expect(await screen.findByTestId("history-asr-provider")).toHaveTextContent(
-      "Groq · 候补模型 · 所选模型出错",
+      "Groq · 备用模型 · 所选模型出错",
     );
     expect(screen.getByTestId("history-refine-provider")).toHaveTextContent(
-      "阿里云百炼 · 候补模型 · 所选模型额度已用完",
+      "阿里云百炼 · 备用模型 · 所选模型额度已用完",
     );
     const rows = within(screen.getByRole("list", { name: "听写记录" })).getAllByRole("button", {
       pressed: false,
@@ -852,5 +865,100 @@ describe("history detail · the user's correction (docs/dictation.md §35)", () 
     setup();
     expect(await screen.findByTestId("entry-text")).toBeInTheDocument();
     expect(screen.queryByTestId("history-corrected")).toBeNull();
+  });
+});
+
+describe("History detail · what to do with an entry", () => {
+  const foot = () => screen.getByTestId("history-detail-actions");
+
+  it("regression: the polished text and the comparison do not repeat the original under it", async () => {
+    const { user } = setup();
+    const text = await screen.findByTestId("entry-text");
+    expect(text.textContent).toBe(TEXT);
+    await user.click(screen.getByRole("radio", { name: "对比" }));
+    expect(text).not.toHaveTextContent("原始结果");
+    // The original keeps its own view.
+    await user.click(screen.getByRole("radio", { name: "原文" }));
+    expect(text).toHaveTextContent(RAW);
+  });
+
+  // At 1440 × 900 the actions of an entry that was not written were below the card's edge.
+  it("regression: the actions stay in sight at the foot of a detail that scrolls", async () => {
+    setup();
+    await screen.findByTestId("entry-text");
+    expect(foot()).toHaveClass("lg:sticky", "lg:bottom-[calc(-1*var(--card-pad))]");
+  });
+
+  it("regression: a text that did not reach a window says why in one line, and 再次粘贴 is the main button", async () => {
+    const lost = take(1, "发给产品", "发给产品。", {
+      outcome: { kind: "failed", reason: "目标窗口已关闭" },
+    });
+    const missed = take(2, "写进输入框", "写进输入框。", {
+      outcome: { kind: "inserted", via: "paste", check: "not_written" },
+    });
+    const copied = take(3, "切换了窗口", "切换了窗口。", {
+      outcome: { kind: "clipboard", reason: "the window changed", code: "target_changed" },
+    });
+    const { backend, user } = setup({
+      history: [lost, missed, copied, take(4, "写好了", "写好了。")],
+    });
+    expect(await screen.findByTestId("history-not-written")).toHaveTextContent(
+      "文字没有写入：目标窗口已关闭。",
+    );
+    const again = within(foot()).getByRole("button", { name: "再次粘贴" });
+    expect(again).toHaveClass("bg-primary");
+    await user.click(again);
+    await waitFor(() => {
+      expect(backend.pastes).toEqual(["发给产品。"]);
+    });
+    expect(await screen.findByText("已粘贴到上一个窗口")).toBeInTheDocument();
+
+    const log = screen.getByRole("list", { name: "听写记录" });
+    await user.click(within(log).getByText("写进输入框。"));
+    expect(screen.getByTestId("history-not-written")).toHaveTextContent(
+      "文字没有写入：光标可能不在输入框中。",
+    );
+    expect(within(foot()).getByRole("button", { name: "再次粘贴" })).toHaveClass("bg-primary");
+
+    // The clipboard's own note already gives the reason: one line, not two.
+    await user.click(within(log).getByText("切换了窗口。"));
+    expect(screen.getByTestId("history-clipboard-note")).toHaveTextContent(
+      "处理期间切换到了其他窗口",
+    );
+    expect(screen.queryByTestId("history-not-written")).toBeNull();
+    expect(within(foot()).getByRole("button", { name: "再次粘贴" })).toHaveClass("bg-primary");
+
+    // A text that went in can be pasted again as well; nothing asks for it.
+    await user.click(within(log).getByText("写好了。"));
+    expect(screen.queryByTestId("history-not-written")).toBeNull();
+    expect(within(foot()).getByRole("button", { name: "再次粘贴" })).not.toHaveClass("bg-primary");
+    expect(screen.queryByTestId("history-report")).toBeNull();
+
+    // Where the text did not arrive, the way to report it is beside the reason.
+    await user.click(within(log).getByText("写进输入框。"));
+    await user.click(screen.getByTestId("history-report"));
+    expect(await screen.findByRole("dialog", { name: "反馈" })).toBeInTheDocument();
+  });
+
+  it("regression: 再次粘贴 takes the text on the screen, as 复制 does", async () => {
+    const { backend, user } = setup();
+    await user.click(await screen.findByRole("radio", { name: "原文" }));
+    await user.click(within(foot()).getByRole("button", { name: "再次粘贴" }));
+    await waitFor(() => {
+      expect(backend.pastes).toEqual([RAW]);
+    });
+  });
+
+  it("regression: the entry's id is not among its facts; 更多 copies it", async () => {
+    const { user } = setup();
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await screen.findByTestId("entry-text");
+    expect(screen.queryByText("记录 ID")).toBeNull();
+    expect(screen.queryByText(SAMPLE.id)).toBeNull();
+    await user.click(within(foot()).getByRole("button", { name: "更多操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "复制记录 ID" }));
+    expect(writeText).toHaveBeenCalledWith(SAMPLE.id);
+    expect(await screen.findByText("已复制记录 ID")).toBeInTheDocument();
   });
 });

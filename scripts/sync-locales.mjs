@@ -148,6 +148,7 @@ const rust = rows((l) => {
     "copyLast",
     "settings",
     "checkUpdate",
+    "feedback",
     "quit",
     "polish",
     "polishToggle",

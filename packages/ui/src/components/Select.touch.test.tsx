@@ -120,21 +120,21 @@ describe("Select under the touch presentation", () => {
     const trigger = screen.getByRole("button", { name: "模型" });
     expect(trigger).toHaveClass(
       "border",
-      "border-field-edge",
+      "border-line",
       "rounded-control",
-      "bg-field",
-      "h-7",
-      "text-[12px]",
+      "bg-float",
+      "h-control-sm",
+      "text-aux",
       "mono",
     );
-    expect(trigger).toHaveClass("pr-7", "pl-2.5", "w-full", "col-start-1", "row-start-1");
+    expect(trigger).toHaveClass("pr-8", "pl-3", "w-full", "col-start-1", "row-start-1");
     // The same hidden copy of every label sets the width, sharing the trigger's grid cell.
     const sizer = container.querySelector("[data-select-sizer]");
     expect(sizer?.parentElement).toBe(trigger.parentElement);
     expect([...(sizer?.children ?? [])].map((line) => line.textContent)).toEqual(
       LANGUAGES.map((o) => o.label),
     );
-    expect(sizer).toHaveClass("text-[12px]", "mono", "min-w-max");
+    expect(sizer).toHaveClass("text-aux", "mono", "min-w-max");
     expect(container.querySelector('[data-icon="chevronDown"]')).not.toBeNull();
     await user.click(trigger);
     const list = screen.getByRole("listbox");
@@ -143,7 +143,7 @@ describe("Select under the touch presentation", () => {
       "border-raised-edge",
       "bg-raised",
       "shadow-pop",
-      "rounded-10",
+      "rounded-inner",
       "overflow-y-auto",
     );
     for (const option of within(list).getAllByRole("option")) {
@@ -154,8 +154,8 @@ describe("Select under the touch presentation", () => {
       <Select aria-label="大小" options={LANGUAGES} value="en" onChange={vi.fn()} />,
     );
     expect(within(md.container).getByRole("button", { name: "大小" })).toHaveClass(
-      "h-8",
-      "text-[13px]",
+      "h-control",
+      "text-control",
     );
   });
 
@@ -592,9 +592,9 @@ describe("Select under the touch presentation", () => {
     );
     expect(container.querySelector("[data-select-sizer]")).toBeNull();
     const trigger = screen.getByRole("button", { name: "模型" });
-    for (const cls of ["break-all", "whitespace-normal", "min-h-8", "mono"])
+    for (const cls of ["break-all", "whitespace-normal", "min-h-control ", "mono"])
       expect(trigger.className).toContain(cls);
-    expect(trigger.className).not.toContain(" h-8");
+    expect(trigger.className).not.toContain(" h-control ");
     const value = trigger.querySelector("span");
     expect(value).toHaveTextContent(long);
     expect(value?.className).not.toContain("truncate");

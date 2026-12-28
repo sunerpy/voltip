@@ -106,7 +106,6 @@ version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8e7549eeb03c580838eb31a569a6784b55e81411c04e33de4e2756369c04f8f9"
 dependencies = [
- "android_log-sys",
  "base64 0.22.1",
  "jni 0.21.1",
  "keyring-core",
@@ -117,7 +116,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -7760,6 +7758,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "voltip-apps"
+version = "0.0.0"
+dependencies = [
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "parking_lot 0.13.0",
+ "png",
+ "tempfile",
+ "tracing",
+ "voltip-platform",
+ "windows 0.101.0",
+ "x11rb 0.14.0",
+]
+
+[[package]]
 name = "voltip-asr"
 version = "0.0.0"
 dependencies = [
@@ -7781,6 +7796,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",
+ "tracing-subscriber",
  "url",
  "uuid",
  "voltip-net",
@@ -7810,6 +7826,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "transcribe-cpp",
  "voltip-core",
  "voltip-media",
@@ -7847,11 +7864,13 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",
+ "tracing-subscriber",
  "uuid",
  "voltip-access",
  "voltip-asr",
  "voltip-core",
  "voltip-identity",
+ "voltip-logs",
  "voltip-net",
  "voltip-refine",
  "voltip-reply",
@@ -7933,6 +7952,7 @@ dependencies = [
  "directories",
  "flate2",
  "futures-util",
+ "gtk",
  "json-patch 6.0.0",
  "libc",
  "objc2",
@@ -7961,6 +7981,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "voltip-apps",
  "voltip-asr",
  "voltip-asr-local",
  "voltip-audio",
@@ -7971,6 +7992,7 @@ dependencies = [
  "voltip-hooks",
  "voltip-identity",
  "voltip-inject",
+ "voltip-logs",
  "voltip-mcp",
  "voltip-media",
  "voltip-net",
@@ -8050,6 +8072,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "tracing-subscriber",
  "voltip-crypto",
  "voltip-protocol",
  "zeroize",
@@ -8072,9 +8095,25 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+ "tracing-subscriber",
  "voltip-platform",
  "xkbcommon",
  "zbus 6.2.1",
+]
+
+[[package]]
+name = "voltip-logs"
+version = "0.0.0"
+dependencies = [
+ "android_log-sys",
+ "chrono",
+ "gethostname",
+ "parking_lot 0.13.0",
+ "regex",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "windows-registry",
 ]
 
 [[package]]
@@ -8125,12 +8164,12 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "uuid",
  "voltip-audio",
  "voltip-cloud",
  "voltip-core",
  "voltip-identity",
+ "voltip-logs",
  "voltip-net",
  "voltip-pairing",
  "voltip-platform",
@@ -8157,6 +8196,7 @@ dependencies = [
  "voltip-cloud",
  "voltip-core",
  "voltip-identity",
+ "voltip-logs",
  "voltip-net",
  "voltip-pairing",
  "voltip-platform",
@@ -8189,7 +8229,9 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "tao",
  "tracing",
+ "voltip-platform",
  "windows-sys 0.101.0",
  "x11rb 0.14.0",
 ]
@@ -8241,6 +8283,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "url",
  "voltip-net",
  "voltip-reply",
@@ -8296,7 +8339,10 @@ name = "voltip-reply"
 version = "0.0.0"
 dependencies = [
  "regex",
+ "rustls",
+ "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -8318,6 +8364,7 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "tracing-subscriber",
  "uuid",
  "voltip-core",
 ]
@@ -8383,6 +8430,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",
+ "tracing-subscriber",
  "url",
  "voltip-access",
  "voltip-crypto",

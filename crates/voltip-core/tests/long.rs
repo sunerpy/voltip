@@ -21,8 +21,9 @@ use voltip_core::dictation::fakes::{
 use voltip_core::dictation::long::{self, REFINE_SKIPPED, TOO_LONG_TO_PASTE};
 use voltip_core::dictation::{ClipboardCode, SegmentProgress, Via};
 use voltip_core::{
-    AppCore, AudioCacheSettings, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, DictationStatus, EngineSettings, FailureCode, FallbackModel,
-    FallbackSettings, HistoryEntry, Outcome, OutputMode, ProviderId, RecordingSettings, RecordingSource, Segment, Settings, SettingsStore,
+    Activation, AppCore, AudioCacheSettings, CoreCommand, CoreConfig, CoreEvent, CoreHandle, DictationPhase, DictationStatus, EdgeSource, EngineSettings,
+    FailureCode, FallbackModel, FallbackSettings, HistoryEntry, Outcome, OutputMode, ProviderId, RecordingSettings, RecordingSource, Segment, Settings,
+    SettingsStore, SwitchRefusal, TakeKind, now_ms,
 };
 use voltip_identity::MemorySecretStore;
 
@@ -722,7 +723,7 @@ async fn a_long_live_inject_take_that_falls_back_pastes_the_rest_from_the_file()
 }
 
 /// 用 AI 预设处理 on a long take's entry (docs/dictation.md §22): its 2100 characters in two parts
-/// through 要点纪要 and a summary of their points, the progress counted, the result stored beside the
+/// through 要点整理 and a summary of their points, the progress counted, the result stored beside the
 /// entry's own text; a cancel stores nothing, and a request without an AI service or for an entry
 /// that is gone fails at once.
 #[tokio::test]
@@ -881,4 +882,43 @@ async fn a_long_takes_segment_moves_on_when_its_model_fails() {
     );
     wait_no_recordings(node.dir.path()).await;
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+// ---------------- the second key (docs/dictation.md §39.4) ----------------
+
+/// A second key a long recording cannot follow, or one pressed once 边说边输入 wrote a sentence,
+/// used to be ignored without a word: whoever pressed it went on speaking, and read a dictation
+/// where a translation was meant. The interface is told why with a code, the recording goes on, and
+/// the take ends as the dictation it was.
+#[tokio::test]
+async fn regression_a_second_key_a_long_or_typed_take_refuses_says_why() {
+    let long = start(FakeAudio::speech().long(150), FakeTranscriber::numbered(0, &[], Duration::ZERO), FakeInjector::paste(), 10);
+    let typed = start_streaming(FakeAudio::speech(), FakeTranscriber::ok("你好，世界。"), FakeStreaming::script(), OutputMode::LiveInject);
+    for (mut node, reason) in [(long, SwitchRefusal::Long), (typed, SwitchRefusal::Typed)] {
+        ready(&mut node).await;
+        node.handle.send(CoreCommand::SetActivation { activation: Activation::Toggle, hold_threshold_ms: 300, extra_recording_ms: 0 }).await.unwrap();
+        node.handle.send(edge(true, None)).await.unwrap();
+        statuses_until(&mut node, |s| match (&s.phase, reason) {
+            (DictationPhase::Listening { .. }, SwitchRefusal::Long) => s.segments.is_some_and(|c| c.done >= 1),
+            (DictationPhase::Listening { live: Some(live), .. }, _) => live.injected >= 1,
+            _ => false,
+        })
+        .await;
+        node.handle.send(edge(true, Some(TakeKind::Translate))).await.unwrap();
+        let told = wait(&mut node, |e| match e {
+            CoreEvent::SwitchRefused { reason, message } => Some(Ok((*reason, message.clone()))),
+            CoreEvent::Dictation(s) if s.phase.is_terminal() => Some(Err(s.clone())),
+            _ => None,
+        })
+        .await;
+        assert_eq!(told, Ok((reason, reason.text().to_owned())));
+        let (done, seen) = stop(&mut node).await;
+        assert!(matches!(done, DictationPhase::Done { .. }), "{reason:?}: {done:?}");
+        assert!(seen.iter().all(|s| s.kind == TakeKind::Dictation), "{reason:?}: {seen:?}");
+    }
+}
+
+/// The main key goes down, or, with `joined`, a second key while it is down.
+fn edge(pressed: bool, joined: Option<TakeKind>) -> CoreCommand {
+    CoreCommand::HotkeyEdge { pressed, at_ms: now_ms(), source: EdgeSource::Hotkey, purpose: TakeKind::Dictation, chorded: false, joined }
 }

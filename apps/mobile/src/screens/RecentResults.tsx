@@ -66,7 +66,7 @@ export function RecentResults() {
         right={
           <Button
             variant="text"
-            className="-my-3 h-11 font-ui text-[13px]"
+            className="-my-3 h-11 font-ui text-body"
             onClick={() => {
               shell.go("history");
             }}>
@@ -89,13 +89,13 @@ export function RecentResults() {
                   shell.go("entry", entry.id);
                 }}>
                 <span
-                  className="line-clamp-3 text-[14px] leading-[22px] break-words whitespace-pre-wrap text-fg"
+                  className="line-clamp-3 text-body leading-[22px] break-words whitespace-pre-wrap text-fg"
                   data-user-text>
                   {entry.text}
                 </span>
               </button>
               <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-11 items-center pr-1 pl-4">
-                <span className="mono flex-1 text-[11px] text-fg-subtle">
+                <span className="mono flex-1 text-caption text-fg-subtle">
                   {relativeTime(Math.floor(entry.at_ms / 1000), now, locale)}
                 </span>
                 <IconButton
@@ -121,7 +121,7 @@ export function RecentResults() {
           ))}
         </ul>
       </Card>
-      <p className="px-1 text-[12px] leading-5 text-fg-subtle">{t("mobile.recent.body")}</p>
+      <p className="px-1 text-aux leading-normal text-fg-subtle">{t("mobile.recent.body")}</p>
     </section>
   );
 }

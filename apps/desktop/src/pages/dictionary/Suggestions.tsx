@@ -105,7 +105,7 @@ function BatchNotices({ view }: { view: SuggestionsView }) {
   const { t } = useI18n();
   if (view.batches.length === 0) return null;
   return (
-    <div className="mb-2 flex flex-col gap-1.5 text-[12px] leading-[18px]">
+    <div className="mb-2 flex flex-col gap-1.5 text-aux leading-normal">
       {view.batches.map((notice) => {
         if (notice.kind === "failed") {
           return (
@@ -157,7 +157,7 @@ function SelectionBar({ view }: { view: SuggestionsView }) {
   if (n === 0) return null;
   return (
     <div
-      className="mb-2 flex flex-wrap items-center gap-2 rounded-6 bg-inset px-3 py-1.5 text-[12px]"
+      className="mb-2 flex flex-wrap items-center gap-2 rounded-control bg-inset px-3 py-1.5 text-aux"
       data-testid="suggestions-selection">
       <span className="text-fg">{t("dictionary.suggestions.selection.count", { n })}</span>
       <Button
@@ -195,7 +195,7 @@ function Example({ snippet, heard }: { snippet: string; heard: string }) {
   return (
     <>
       {snippet.slice(0, at)}
-      <span className="font-medium text-accent-text">{heard}</span>
+      <span className="rounded-[0.3em] bg-mark px-[0.15em] font-medium text-fg">{heard}</span>
       {snippet.slice(at + heard.length)}
     </>
   );
@@ -318,22 +318,22 @@ function RowButtons({
   const decided =
     action?.kind === "accepted" ? (
       <>
-        <span className="text-[12px] text-ok-text">{t("dictionary.suggestions.accepted")}</span>
+        <span className="text-aux text-ok-text">{t("dictionary.suggestions.accepted")}</span>
         {undo(action.busy)}
       </>
     ) : action?.kind === "kept" ? (
-      <span className="text-[12px] text-ok-text">{t("dictionary.suggestions.accepted")}</span>
+      <span className="text-aux text-ok-text">{t("dictionary.suggestions.accepted")}</span>
     ) : action?.kind === "ignored" ? (
       <>
-        <span className="text-[12px] text-fg-muted">{t("dictionary.suggestions.ignored")}</span>
+        <span className="text-aux text-fg-muted">{t("dictionary.suggestions.ignored")}</span>
         {undo(action.busy)}
       </>
     ) : action?.kind === "batched" ? (
       // 撤销 is the batch's, over the list.
       action.what === "accept" ? (
-        <span className="text-[12px] text-ok-text">{t("dictionary.suggestions.accepted")}</span>
+        <span className="text-aux text-ok-text">{t("dictionary.suggestions.accepted")}</span>
       ) : (
-        <span className="text-[12px] text-fg-muted">{t("dictionary.suggestions.ignored")}</span>
+        <span className="text-aux text-fg-muted">{t("dictionary.suggestions.ignored")}</span>
       )
     ) : undefined;
   const busy = action?.kind === "busy" ? action.what : undefined;
@@ -412,7 +412,6 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
       ),
       width: 32,
       align: "center",
-      mono: false,
       cell: (s) => {
         const key = suggestionKey(s);
         const action = actions.get(key);
@@ -445,7 +444,6 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
     {
       id: "pair",
       header: t("dictionary.suggestions.column.pair"),
-      mono: false,
       // The header and a short pair stay whole when the window is narrow.
       minWidth: 160,
       cell: (s) => (
@@ -458,10 +456,10 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
               <Badge>{t("dictionary.suggestions.source.polish")}</Badge>
             )}
             {s.from_edits > 0 && (
-              <Badge tone="info">{t("dictionary.suggestions.source.edit")}</Badge>
+              <Badge tone="accent">{t("dictionary.suggestions.source.edit")}</Badge>
             )}
             {s.from_follow > 0 && (
-              <Badge tone="info">{t("dictionary.suggestions.source.follow")}</Badge>
+              <Badge tone="accent">{t("dictionary.suggestions.source.follow")}</Badge>
             )}
           </span>
         </span>
@@ -472,13 +470,12 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
       header: t("dictionary.suggestions.column.count"),
       width: 56,
       align: "right",
-      cell: (s) => ({ type: "mono", text: String(s.count) }),
+      cell: (s) => ({ type: "text", text: String(s.count) }),
     },
     {
       id: "last",
       header: t("dictionary.suggestions.column.last"),
       fit: true,
-      mono: false,
       cell: (s) => ({
         type: "text",
         text: relativeTime(Math.floor(s.last_at_ms / 1000), now, locale),
@@ -490,7 +487,6 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
       header: "",
       fit: true,
       align: "right",
-      mono: false,
       cell: (s) => {
         const key = suggestionKey(s);
         return (
@@ -562,17 +558,19 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
     ) : load.kind === "failed" ? (
       <EmptyState
         compact
+        icon="alert"
         title={t("dictionary.suggestions.loadFailed", { message: load.message })}
       />
     ) : load.answer.status === "history_off" ? (
       <EmptyState
+        icon="history"
         title={t("dictionary.suggestions.empty.historyOffTitle")}
         actions={
           <Button
             size="sm"
             variant="primary"
             onClick={() => {
-              navigate({ name: "settings", section: "privacy" });
+              navigate({ name: "settings", section: "data", anchor: "history_record" });
             }}>
             {t("dictionary.suggestions.empty.openPrivacy")}
           </Button>
@@ -580,11 +578,12 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
         {t("dictionary.suggestions.empty.historyOff")}
       </EmptyState>
     ) : load.answer.refined === 0 && load.answer.edited === 0 ? (
-      <EmptyState title={t("dictionary.suggestions.empty.noPolishedTitle")}>
+      <EmptyState icon="sparkles" title={t("dictionary.suggestions.empty.noPolishedTitle")}>
         {t("dictionary.suggestions.empty.noPolished")}
       </EmptyState>
     ) : load.answer.total > 0 && view.filter === "repeated" ? (
       <EmptyState
+        icon="book"
         title={t("dictionary.suggestions.empty.noneRepeatedTitle")}
         actions={
           <Button
@@ -598,7 +597,7 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
         {t("dictionary.suggestions.empty.noneRepeated", { n: load.answer.total })}
       </EmptyState>
     ) : (
-      <EmptyState title={t("dictionary.suggestions.empty.noneTitle")}>
+      <EmptyState icon="book" title={t("dictionary.suggestions.empty.noneTitle")}>
         {load.answer.edited === 0
           ? t("dictionary.suggestions.empty.none", { n: load.answer.refined })
           : load.answer.refined === 0
@@ -653,14 +652,14 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
 
   return (
     <>
-      <Card padding="sm" className="flex flex-col" data-testid="suggestions-explain">
-        <div className="text-[13px] font-medium text-fg">
+      <Card className="flex flex-col" data-testid="suggestions-explain">
+        <div className="text-body font-medium text-fg">
           {t("dictionary.suggestions.explainTitle")}
         </div>
-        <div className="text-[12px] leading-5 text-fg-muted">
+        <div className="text-aux leading-normal text-fg-muted">
           {t("dictionary.suggestions.explain")}
         </div>
-        <div className="mt-1 text-[11px] text-fg-subtle">
+        <div className="mt-1 text-caption text-fg-subtle">
           {t("dictionary.suggestions.filterNote")} {t("dictionary.suggestions.undoNote")}
         </div>
         {/* docs/dictation.md §35: how the user's corrections get here, while no shortcut is set. */}
@@ -668,26 +667,27 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
           <div
             className="mt-2 flex flex-wrap items-center gap-2"
             data-testid="suggestions-learn-hint">
-            <span className="text-[12px] leading-5 text-fg-muted">
+            <span className="text-aux leading-normal text-fg-muted">
               {t("dictionary.suggestions.hint")}
             </span>
             <Button
               size="sm"
               onClick={() => {
-                navigate({ name: "settings", section: "hotkey" });
+                navigate({ name: "settings", section: "speak", anchor: "learn_hotkey" });
               }}>
               {t("dictionary.suggestions.hintSet")}
             </Button>
           </div>
         )}
       </Card>
-      <Panel eyebrow={t("dictionary.suggestions.list")} padding="sm" right={tools}>
+      <Panel eyebrow={t("dictionary.suggestions.list")} right={tools}>
         <SelectionBar view={view} />
         <BatchNotices view={view} />
         {visible.length === 0 ? (
           empty
         ) : (
           <Table
+            bleed
             label={t("dictionary.suggestions.table")}
             columns={columns}
             rows={visible}
@@ -696,7 +696,9 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
           />
         )}
         {footer !== undefined && (
-          <div className="mono mt-2 text-[11px] text-fg-subtle" data-testid="suggestions-footer">
+          <div
+            className="tabular-nums mt-2 text-caption text-fg-subtle"
+            data-testid="suggestions-footer">
             {footer}
           </div>
         )}

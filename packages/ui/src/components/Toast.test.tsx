@@ -30,6 +30,27 @@ describe("Toast", () => {
     expect(screen.getByRole("alert")).toHaveAttribute("data-tone", "danger");
   });
 
+  // A card of one width cut the sentence that says where the setup guide is opened later:
+  // 「以后可以在「设置 › 通用与外观」中…」, on a window with room for all of it.
+  it("regression: a long message widens the card up to the window instead of being cut", () => {
+    render(
+      <Toast
+        toast={{
+          id: "1",
+          message: "以后可以在「设置 › 通用与外观」中打开设置向导",
+          duration: 5000,
+        }}
+        onDismiss={vi.fn()}
+      />,
+    );
+    const card = screen.getByRole("status");
+    expect(card).toHaveClass("w-max", "min-w-80");
+    expect(card).not.toHaveClass("w-80");
+    // Never wider than the window it is in; what does not fit there still ends in an ellipsis.
+    expect(card.className).toMatch(/max-w-\[min\(\d+rem,calc\(100vw-\d+rem\)\)\]/);
+    expect(screen.getByText(/打开设置向导/)).toHaveClass("truncate");
+  });
+
   it("viewport shows the newest three and nothing when empty", () => {
     const { container, rerender } = render(<ToastViewport toasts={[]} onDismiss={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();

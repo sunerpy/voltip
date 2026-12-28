@@ -40,6 +40,7 @@ use voltip_protocol::Platform;
 
 use super::{BACKUP_EXTENSION, BACKUP_FORMAT, BACKUP_VERSION, Backup, BackupCounts, BackupError, BackupManifest, MAX_BACKUP_BYTES, count};
 use crate::history::HistoryEntry;
+use crate::logged;
 use crate::presets::CustomPreset;
 use crate::scenes::Scene;
 use crate::vocabulary::{DictionaryEntry, ReplacementRule};
@@ -243,7 +244,7 @@ fn history(out: &mut impl Write, db: &Path) -> Result<u32, BackupError> {
                     let mut entry: HistoryEntry = match serde_json::from_str(json) {
                         Ok(entry) => entry,
                         Err(e) => {
-                            tracing::warn!(error = %e, "history entry unreadable; left out of the backup");
+                            tracing::warn!(error = %logged::json(&e), "history entry unreadable; left out of the backup");
                             continue;
                         }
                     };

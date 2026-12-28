@@ -6,8 +6,8 @@
 //! names the host. A report carries the user's words, an optional contact, diagnostics that name no
 //! host, no key and no dictation, and the screenshots or screen recordings the user attached: the
 //! page stages them in the shell (`feedback_attachment_add`), the report declares them, and their
-//! bytes follow in chunks with the upload token the endpoint answered. Moved here from
-//! `apps/desktop/src-tauri/src/feedback.rs`.
+//! bytes follow in chunks with the upload token the endpoint answered. The app's own log
+//! (`voltip-logs`) goes the same way unless the user leaves it out.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -120,6 +120,38 @@ pub struct FeedbackInfo {
 pub struct Receipt {
     /// The report's id.
     pub id: String,
+    /// Whether the log it was to carry arrived; `true` as well for a report without one.
+    pub log: bool,
+}
+
+/// `feedback_log`: the log a report would carry, as the page shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FeedbackLog {
+    /// The lines, exactly as they would go out.
+    pub text: String,
+    /// Their size in bytes.
+    pub size: usize,
+    /// When the first of them was written, in milliseconds since 1970.
+    pub from_ms: i64,
+    /// When the last one was.
+    pub to_ms: i64,
+}
+
+/// One report as it goes out.
+#[derive(Clone, Copy, Debug)]
+pub struct Report<'a> {
+    /// What it is.
+    pub kind: FeedbackKind,
+    /// The user's words, checked ([`check`]).
+    pub message: &'a str,
+    /// How to reach them, if they left it.
+    pub contact: Option<&'a str>,
+    /// The facts the page showed.
+    pub diagnostics: &'a Diagnostics,
+    /// The files the user added.
+    pub attachments: &'a [Staged],
+    /// The log the page showed, unless the user left it out.
+    pub log: Option<&'a str>,
 }
 
 /// The endpoint's answer, with the upload ticket of a report that declared attachments.
@@ -134,6 +166,9 @@ struct Answer {
 struct Ticket {
     token: String,
     chunk_bytes: usize,
+    /// Where the log goes, from an endpoint that takes one now.
+    #[serde(default)]
+    log: Option<usize>,
 }
 
 /// Why an attachment was not staged; the wire form is the name the page words.
@@ -199,14 +234,28 @@ impl Staged {
     }
 }
 
-/// The files staged for the next report (managed state). Only what the user picked on the 反馈
-/// page, in memory, until the report went out or the page removed them.
+/// What goes along with the next report (managed state): the files the user picked on the 反馈 page,
+/// in memory, until the report went out or the page removed them, and the log the page showed last.
 #[derive(Default)]
 pub struct Attachments {
     staged: Mutex<Vec<Staged>>,
+    log: Mutex<Option<Arc<str>>>,
 }
 
 impl Attachments {
+    /// The end of `logs` for the page, kept so that the report carries the very lines the page
+    /// showed; none while nothing was logged.
+    pub fn show_log(&self, logs: Option<&voltip_logs::Logs>) -> Option<FeedbackLog> {
+        let recent = logs.and_then(voltip_logs::Logs::recent);
+        *self.log.lock() = recent.as_ref().map(|log| Arc::from(log.text.as_str()));
+        recent.map(|log| FeedbackLog { size: log.text.len(), text: log.text, from_ms: log.from_ms, to_ms: log.to_ms })
+    }
+
+    /// The log the page showed last.
+    pub fn log(&self) -> Option<Arc<str>> {
+        self.log.lock().clone()
+    }
+
     /// Stage `bytes` as `name` (`mime`) within the limits.
     pub fn add(&self, name: &str, mime: &str, bytes: Vec<u8>) -> Result<StagedAttachment, AttachError> {
         let name = clean_name(name)?;
@@ -387,6 +436,10 @@ struct Payload<'a> {
     diagnostics: &'a Diagnostics,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<Declared<'a>>,
+    /// Beside the attachments, not among them: an endpoint that does not know it yet takes the
+    /// report all the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    log: Option<DeclaredLog>,
 }
 
 /// An attachment as the report declares it; the bytes follow.
@@ -399,24 +452,30 @@ struct Declared<'a> {
     sha256: &'a str,
 }
 
-/// Post one report to `url` as `user_agent` (`voltip-desktop/0.0.23`), then the `attachments`'
-/// bytes in the chunks the endpoint asks for. Errors carry no host: the endpoint is a build secret.
-#[allow(clippy::too_many_arguments)]
+/// The log as the report declares it.
+#[derive(Serialize)]
+struct DeclaredLog {
+    size: usize,
+    sha256: String,
+}
+
+/// Post one report to `url` as `user_agent` (`voltip-desktop/0.0.23`), then the attachments' and
+/// the log's bytes in the chunks the endpoint asks for. Errors carry no host: the endpoint is a
+/// build secret. A log that does not arrive is no error; the receipt says so.
 pub async fn send(
     url: &str,
     token: Option<&str>,
     user_agent: &str,
-    kind: FeedbackKind,
-    message: &str,
-    contact: Option<&str>,
-    diagnostics: &Diagnostics,
-    attachments: &[Staged],
+    report: Report<'_>,
     network: &std::sync::Arc<voltip_net::Network>,
 ) -> Result<Receipt, SendError> {
     let http = crate::http_client_builder(network).user_agent(user_agent).build().map_err(|_| SendError::Network)?;
     let token = token.filter(|t| !t.is_empty());
+    let Report { kind, message, contact, diagnostics, attachments, log } = report;
     let declared = attachments.iter().map(|a| Declared { name: &a.name, mime: &a.mime, size: a.bytes.len(), sha256: &a.sha256 }).collect();
-    let mut request = http.post(url).timeout(SEND_TIMEOUT).json(&Payload { kind, message, contact, diagnostics, attachments: declared });
+    let declared_log = log.map(|text| DeclaredLog { size: text.len(), sha256: hex::encode(Sha256::digest(text)) });
+    let payload = Payload { kind, message, contact, diagnostics, attachments: declared, log: declared_log };
+    let mut request = http.post(url).timeout(SEND_TIMEOUT).json(&payload);
     if let Some(token) = token {
         request = request.bearer_auth(token);
     }
@@ -429,20 +488,35 @@ pub async fn send(
         507 => return Err(SendError::StorageFull),
         _ => return Err(SendError::Server),
     };
-    if attachments.is_empty() {
-        return Ok(Receipt { id: answer.id });
-    }
     // The id goes into the upload paths: only what the endpoint hands out (a UUID) is taken.
     let safe_id = !answer.id.is_empty() && answer.id.len() <= 64 && answer.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-    let ticket = answer.upload.filter(|t| safe_id && (1..=MAX_CHUNK_BYTES).contains(&t.chunk_bytes)).ok_or(SendError::Attachments)?;
-    let base = url.trim_end_matches('/');
-    for (idx, attachment) in attachments.iter().enumerate() {
-        for (seq, chunk) in attachment.bytes.chunks(ticket.chunk_bytes).enumerate() {
-            let target = format!("{base}/{}/attachments/{idx}/{seq}", answer.id);
+    let ticket = answer.upload.filter(|t| safe_id && (1..=MAX_CHUNK_BYTES).contains(&t.chunk_bytes));
+    let upload = async |idx: usize, bytes: &[u8]| {
+        let ticket = ticket.as_ref().ok_or(SendError::Attachments)?;
+        for (seq, chunk) in bytes.chunks(ticket.chunk_bytes).enumerate() {
+            let target = format!("{}/{}/attachments/{idx}/{seq}", url.trim_end_matches('/'), answer.id);
             put_chunk(&http, &target, token, &ticket.token, chunk).await?;
         }
+        Ok::<_, SendError>(())
+    };
+    let mut attached = Ok(());
+    for (idx, attachment) in attachments.iter().enumerate() {
+        attached = upload(idx, &attachment.bytes).await;
+        if attached.is_err() {
+            break;
+        }
     }
-    Ok(Receipt { id: answer.id })
+    // The log goes out whether or not the attachments did: it is what tells why they did not.
+    let log = match (log, ticket.as_ref().and_then(|t| t.log)) {
+        (None, _) => true,
+        // The user waits for the report, not for its log.
+        (Some(text), Some(idx)) if idx < 10 => tokio::time::timeout(CHUNK_TIMEOUT, upload(idx, text.as_bytes())).await.is_ok_and(|sent| sent.is_ok()),
+        (Some(_), _) => false,
+    };
+    if !log {
+        tracing::warn!("the report went out without the log");
+    }
+    attached.map(|()| Receipt { id: answer.id, log })
 }
 
 /// One chunk, tried [`CHUNK_ATTEMPTS`] times on a network failure or a 5xx; a chunk the endpoint
@@ -491,6 +565,11 @@ mod tests {
         state.engines.llm_provider = Some(ProviderId::Builtin);
         state.engines.local_model = Some("qwen3-asr-0.6b".into());
         state
+    }
+
+    /// A report of a problem with nothing but `message`.
+    fn report<'a>(message: &'a str, diagnostics: &'a Diagnostics) -> Report<'a> {
+        Report { kind: FeedbackKind::Bug, message, contact: None, diagnostics, attachments: &[], log: None }
     }
 
     #[test]
@@ -567,9 +646,16 @@ mod tests {
             .await;
         let d = diagnostics(&state(), "en", None, VERSION);
         let url = format!("{}/v1/feedback", server.uri());
-        let receipt =
-            send(&url, Some("app-token"), AGENT, FeedbackKind::Bug, "no paste", Some("me@example.test"), &d, &[], &voltip_net::Network::new()).await.unwrap();
-        assert_eq!(receipt, Receipt { id: "f-1".into() });
+        let receipt = send(
+            &url,
+            Some("app-token"),
+            AGENT,
+            Report { kind: FeedbackKind::Bug, contact: Some("me@example.test"), ..report("no paste", &d) },
+            &voltip_net::Network::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(receipt, Receipt { id: "f-1".into(), log: true });
         let seen = server.received_requests().await.unwrap();
         let body: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
         assert_eq!(body["kind"], "bug");
@@ -593,19 +679,30 @@ mod tests {
         ] {
             let server = MockServer::start().await;
             Mock::given(method("POST")).respond_with(ResponseTemplate::new(status)).mount(&server).await;
-            let got = send(&server.uri(), None, AGENT, FeedbackKind::Idea, "x", None, &d, &[], &voltip_net::Network::new()).await;
+            let got = send(&server.uri(), None, AGENT, Report { kind: FeedbackKind::Idea, ..report("x", &d) }, &voltip_net::Network::new()).await;
             assert_eq!(got, Err(want), "HTTP {status}");
         }
         // A 201 that is not a receipt is the endpoint's failure.
         let server = MockServer::start().await;
         Mock::given(method("POST")).respond_with(ResponseTemplate::new(201).set_body_string("ok")).mount(&server).await;
-        assert_eq!(send(&server.uri(), None, AGENT, FeedbackKind::Other, "x", None, &d, &[], &voltip_net::Network::new()).await, Err(SendError::Server));
-        // Nothing listening: a network failure, and no request went out without the token check.
-        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = closed.local_addr().unwrap().port();
-        drop(closed);
         assert_eq!(
-            send(&format!("http://127.0.0.1:{port}/v1/feedback"), Some(""), AGENT, FeedbackKind::Other, "x", None, &d, &[], &voltip_net::Network::new()).await,
+            send(&server.uri(), None, AGENT, Report { kind: FeedbackKind::Other, ..report("x", &d) }, &voltip_net::Network::new()).await,
+            Err(SendError::Server)
+        );
+        // Nothing listening: a network failure, and no request went out without the token check.
+        // Bound without `listen`, so no other test's server takes the port.
+        let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+        refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let port = refusing.local_addr().unwrap().port();
+        assert_eq!(
+            send(
+                &format!("http://127.0.0.1:{port}/v1/feedback"),
+                Some(""),
+                AGENT,
+                Report { kind: FeedbackKind::Other, ..report("x", &d) },
+                &voltip_net::Network::new()
+            )
+            .await,
             Err(SendError::Network)
         );
     }
@@ -681,7 +778,10 @@ mod tests {
         let files = staged.pick(&[shot.id, clip.id]).unwrap();
         let d = diagnostics(&state(), "en", None, VERSION);
         let url = format!("{}/v1/feedback", server.uri());
-        let receipt = send(&url, Some("app-token"), AGENT, FeedbackKind::Bug, "look", None, &d, &files, &voltip_net::Network::new()).await.unwrap();
+        let receipt =
+            send(&url, Some("app-token"), AGENT, Report { kind: FeedbackKind::Bug, attachments: &files, ..report("look", &d) }, &voltip_net::Network::new())
+                .await
+                .unwrap();
         assert_eq!(receipt.id, "f-2");
         let seen = server.received_requests().await.unwrap();
         let report: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
@@ -717,7 +817,9 @@ mod tests {
             let server = MockServer::start().await;
             Mock::given(method("POST")).respond_with(ResponseTemplate::new(201).set_body_json(answer.clone())).mount(&server).await;
             Mock::given(method("PUT")).respond_with(ResponseTemplate::new(chunk_status)).mount(&server).await;
-            let got = send(&format!("{}/v1/feedback", server.uri()), None, AGENT, FeedbackKind::Bug, "x", None, &d, &files, &voltip_net::Network::new()).await;
+            let got =
+                send(&format!("{}/v1/feedback", server.uri()), None, AGENT, Report { attachments: &files, ..report("x", &d) }, &voltip_net::Network::new())
+                    .await;
             assert_eq!(got, Err(SendError::Attachments), "{answer}");
         }
         // A chunk the endpoint already has counts as sent.
@@ -728,7 +830,93 @@ mod tests {
             .await;
         Mock::given(method("PUT")).respond_with(ResponseTemplate::new(409)).mount(&server).await;
         assert!(
-            send(&format!("{}/v1/feedback", server.uri()), None, AGENT, FeedbackKind::Bug, "x", None, &d, &files, &voltip_net::Network::new()).await.is_ok()
+            send(&format!("{}/v1/feedback", server.uri()), None, AGENT, Report { attachments: &files, ..report("x", &d) }, &voltip_net::Network::new())
+                .await
+                .is_ok()
         );
+    }
+
+    /// The log goes where the endpoint says, after the attachments and as the page showed it.
+    #[tokio::test]
+    async fn the_log_follows_the_report_to_the_place_the_endpoint_names() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({ "id": "f-5", "upload": { "token": "up", "chunk_bytes": 8, "log": 3 } })))
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT")).and(header("x-upload-token", "up")).respond_with(ResponseTemplate::new(200)).mount(&server).await;
+        let staged = Attachments::default();
+        let shot = staged.add("shot.png", "image/png", b"0123".to_vec()).unwrap();
+        let files = staged.pick(&[shot.id]).unwrap();
+        let d = diagnostics(&state(), "en", None, VERSION);
+        let url = format!("{}/v1/feedback", server.uri());
+        let log = "Voltip\n一行\n";
+        let receipt = send(&url, None, AGENT, Report { attachments: &files, log: Some(log), ..report("look", &d) }, &voltip_net::Network::new()).await.unwrap();
+        assert_eq!(receipt, Receipt { id: "f-5".into(), log: true });
+        let seen = server.received_requests().await.unwrap();
+        let declared: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
+        assert_eq!(declared["log"], serde_json::json!({ "size": log.len(), "sha256": hex::encode(Sha256::digest(log)) }));
+        assert_eq!(declared["attachments"].as_array().unwrap().len(), 1, "the log is not among what the user added");
+        let puts: Vec<(&str, &[u8])> = seen[1..].iter().map(|r| (r.url.path().rsplit_once("/attachments/").unwrap().1, r.body.as_slice())).collect();
+        assert_eq!(puts, [("0/0", b"0123".as_slice()), ("3/0", &log.as_bytes()[..8]), ("3/1", &log.as_bytes()[8..])]);
+    }
+
+    /// An attachment the connection does not carry says nothing about the log, which still goes.
+    #[tokio::test]
+    async fn the_log_goes_out_when_an_attachment_does_not() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({ "id": "f-7", "upload": { "token": "up", "chunk_bytes": 8, "log": 3 } })))
+            .mount(&server)
+            .await;
+        Mock::given(method("PUT")).and(path("/f-7/attachments/3/0")).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
+        Mock::given(method("PUT")).respond_with(ResponseTemplate::new(400)).expect(1).mount(&server).await;
+        let staged = Attachments::default();
+        let shots = ["a.png", "b.png"].map(|name| staged.add(name, "image/png", b"0123".to_vec()).unwrap().id);
+        let files = staged.pick(&shots).unwrap();
+        let d = diagnostics(&state(), "en", None, VERSION);
+        let sent = send(&server.uri(), None, AGENT, Report { attachments: &files, log: Some("line"), ..report("look", &d) }, &voltip_net::Network::new()).await;
+        assert_eq!(sent, Err(SendError::Attachments), "the page says what of the user's own did not arrive");
+        server.verify().await;
+    }
+
+    /// An endpoint that does not know the log yet, or cannot keep it, has the report all the same.
+    #[tokio::test]
+    async fn a_log_that_does_not_arrive_is_no_error_and_the_receipt_says_so() {
+        let d = diagnostics(&state(), "en", None, VERSION);
+        for (answer, chunk_status) in [
+            (serde_json::json!({ "id": "f-6" }), 200),
+            (serde_json::json!({ "id": "f-6", "upload": { "token": "up", "chunk_bytes": 4 } }), 200),
+            (serde_json::json!({ "id": "f-6", "upload": { "token": "up", "chunk_bytes": 4, "log": 3 } }), 410),
+            (serde_json::json!({ "id": "f-6", "upload": { "token": "up", "chunk_bytes": 4, "log": 44 } }), 200),
+        ] {
+            let server = MockServer::start().await;
+            Mock::given(method("POST")).respond_with(ResponseTemplate::new(201).set_body_json(answer.clone())).mount(&server).await;
+            Mock::given(method("PUT")).respond_with(ResponseTemplate::new(chunk_status)).mount(&server).await;
+            let got = send(&server.uri(), None, AGENT, Report { log: Some("line"), ..report("x", &d) }, &voltip_net::Network::new()).await;
+            assert_eq!(got, Ok(Receipt { id: "f-6".into(), log: false }), "{answer}");
+        }
+    }
+
+    /// The page shows the end of the log, and the report carries those lines, not later ones.
+    #[test]
+    fn a_report_carries_the_log_the_page_showed() {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        let staged = Attachments::default();
+        assert_eq!((staged.show_log(None), staged.log()), (None, None));
+        let dir = tempfile::tempdir().unwrap();
+        let logs = voltip_logs::Logs::default();
+        logs.open(dir.path(), "Voltip 1.0", voltip_logs::Scrubber::default()).unwrap();
+        assert_eq!(staged.show_log(Some(&logs)), None, "nothing was logged yet");
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(logs.layer()), || {
+            tracing::info!(target: "voltip", "first");
+            let shown = staged.show_log(Some(&logs)).unwrap();
+            assert!(shown.text.starts_with("Voltip 1.0\n") && shown.text.ends_with("first\n"), "{shown:?}");
+            assert_eq!(shown.size, shown.text.len());
+            assert!(shown.from_ms > 0 && shown.from_ms <= shown.to_ms);
+            tracing::info!(target: "voltip", "second");
+            assert_eq!(staged.log().as_deref(), Some(shown.text.as_str()));
+        });
+        assert!(staged.show_log(Some(&logs)).unwrap().text.ends_with("second\n"));
     }
 }

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Dialog } from "./Dialog";
+import { Menu } from "./Menu";
 import { Popover } from "./Popover";
 
 /** A box as `getBoundingClientRect()` reports it. */
@@ -124,5 +125,103 @@ describe("Popover", () => {
     size.width = 1200;
     fireEvent(window, new Event("resize"));
     expect(panel.style.transform).toBe("");
+  });
+
+  it("a panel of controls keeps the focus inside while Tab moves through it, and closes once it has left", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <Popover trigger="麦克风" label="麦克风" panel onOpenChange={onOpenChange}>
+          {(close) => (
+            <>
+              <button type="button">测试麦克风</button>
+              <button type="button" onClick={close}>
+                更多设置
+              </button>
+            </>
+          )}
+        </Popover>
+        <button type="button">外面</button>
+      </>,
+    );
+    const trigger = screen.getByRole("button", { name: "麦克风" });
+    await user.click(trigger);
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    const panel = screen.getByRole("dialog", { name: "麦克风" });
+    await user.tab();
+    expect(screen.getByRole("button", { name: "测试麦克风" })).toHaveFocus();
+    await user.tab();
+    expect(panel).toBeInTheDocument();
+    // What the panel was given closes it, and the focus goes back to the button.
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(trigger).toHaveFocus();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    await user.keyboard("{Enter}");
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "外面" })).toHaveFocus();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a list open inside the panel takes its own Esc; the next one closes the panel", async () => {
+    const user = userEvent.setup();
+    render(
+      <Popover trigger="AI 润色" label="AI 润色" panel>
+        <Menu
+          trigger="校对"
+          label="润色预设"
+          sections={[{ items: [{ kind: "action", id: "manage", label: "管理预设…" }] }]}
+          onSelect={vi.fn()}
+        />
+      </Popover>,
+    );
+    await user.click(screen.getByRole("button", { name: "AI 润色" }));
+    await user.click(screen.getByRole("button", { name: "润色预设" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "AI 润色" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a panel with fields starts in the first one, Tab goes through it, and it closes when the focus leaves or it is told to", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Popover fields trigger="自定义颜色" label="自定义颜色">
+          {(close) => (
+            <>
+              <input aria-label="颜色值" />
+              <button type="button" onClick={close}>
+                使用
+              </button>
+            </>
+          )}
+        </Popover>
+        <button type="button">elsewhere</button>
+      </>,
+    );
+    const button = screen.getByRole("button", { name: "自定义颜色" });
+    await user.click(button);
+    expect(screen.getByRole("textbox", { name: "颜色值" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "使用" })).toHaveFocus();
+    // Told to close: the focus goes back to what opened it.
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(button).toHaveFocus();
+
+    await user.click(button);
+    // The window losing the focus is not leaving the panel.
+    fireEvent.blur(screen.getByRole("textbox", { name: "颜色值" }), { relatedTarget: null });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.tab();
+    await user.tab();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "elsewhere" })).toHaveFocus();
   });
 });

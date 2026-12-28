@@ -10,6 +10,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::logged;
 use crate::models::ModelState;
 
 /// The file under the data directory.
@@ -89,7 +90,7 @@ fn read(data_dir: &Path) -> TermsFile {
             TermsFile::default()
         }
         Err(e) => {
-            tracing::warn!(error = %e, "the models' terms are not valid; reading as not agreed");
+            tracing::warn!(error = %logged::json(&e), "the models' terms are not valid; reading as not agreed");
             TermsFile::default()
         }
     }

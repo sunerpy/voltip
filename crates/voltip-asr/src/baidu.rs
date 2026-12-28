@@ -25,13 +25,14 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::{self, Message};
 use url::Url;
 
-use crate::client::{Transcript, truncate_chars};
-use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
+use crate::client::Transcript;
+use crate::config::AsrConfig;
 use crate::credentials;
 use crate::dashscope::wav_format;
 use crate::error::AsrError;
 use crate::realtime::{self, BYTES_PER_MS, Pace, Socket};
 use crate::vendor::{self, RealtimeEvent, RealtimeEvents, RealtimeInput, VendorAsr};
+use voltip_reply::reason::Reason;
 
 /// Bytes of one audio frame of a recorded take and of the probe: 160 ms of 16 kHz 16-bit mono, the
 /// size the service suggests. A live take goes in 100 ms frames ([`realtime::LIVE_PACKET_BYTES`],
@@ -92,7 +93,9 @@ impl BaiduAsr {
             .map_err(|_| AsrError::InvalidConfig("the credential is incomplete: app_id is not a number".into()))?;
         let api_key = credentials::require(&credential.api_key, "api_key")?;
         let model = config.model.trim().to_owned();
-        let dev_pid = model.parse::<u64>().map_err(|_| AsrError::InvalidConfig(format!("model {model:?} is not a dev_pid")))?;
+        let dev_pid = model
+            .parse::<u64>()
+            .map_err(|_| AsrError::InvalidConfig(Reason::new(format!("model {model:?} is not a dev_pid"), "the model is not a dev_pid")))?;
         Ok(Self { config, model, endpoint, app_id, api_key, dev_pid })
     }
 
@@ -286,8 +289,7 @@ enum BaiduReply {
 
 /// A message of the service; an `err_no` that concerns the request is the error it names.
 fn parse_baidu(text: &str) -> Result<BaiduReply, AsrError> {
-    let value: Value = serde_json::from_str(text)
-        .map_err(|e| AsrError::BadResponse(format!("realtime recognition answer: {e}: {}", truncate_chars(text, MAX_ERROR_BODY_CHARS))))?;
+    let value: Value = serde_json::from_str(text).map_err(|e| AsrError::not_json("realtime recognition answer", &e, text))?;
     let err_no = scalar(value.get("err_no")).parse::<i64>().unwrap_or(0);
     if err_no != 0 {
         let err_msg = scalar(value.get("err_msg"));
@@ -309,13 +311,14 @@ fn parse_baidu(text: &str) -> Result<BaiduReply, AsrError> {
 
 /// A request-level `err_no` as the error it is.
 fn baidu_error(err_no: i64, err_msg: &str) -> AsrError {
-    let said = || voltip_reply::clean(&format!("{err_no}: {err_msg}"));
+    let code = err_no.to_string();
+    let said = || Reason::said(voltip_reply::clean(&format!("{code}: {err_msg}")), &code);
     match err_no {
         // The AppID and API Key were refused; the service closes the connection.
         -3004 => AsrError::Unauthorized { message: said() },
         // The service could not read the audio from the connection.
         -3001 => AsrError::Network(said()),
-        _ => AsrError::Service { code: err_no.to_string(), message: voltip_reply::clean(err_msg) },
+        _ => AsrError::Service { code, message: voltip_reply::clean(err_msg).into() },
     }
 }
 
@@ -342,7 +345,7 @@ async fn said_before(socket: &mut Socket, failed: tungstenite::Error) -> AsrErro
 fn pcm_of(wav: &[u8]) -> Result<&[u8], AsrError> {
     let format = wav_format(wav)?;
     if format.sample_rate != realtime::SAMPLE_RATE {
-        return Err(AsrError::Audio(format!("{} Hz audio: the service takes 16 kHz", format.sample_rate)));
+        return Err(AsrError::Audio(Reason::own(format!("{} Hz audio: the service takes 16 kHz", format.sample_rate))));
     }
     let pcm = &wav[format.data.0..format.data.1];
     Ok(&pcm[..pcm.len() - pcm.len() % 2])

@@ -1,12 +1,12 @@
 // The provider cards' editing logic, shared by the desktop's engines pane and the phone's settings
 // (user decision 2026-10-01: the phone configures its own providers): what a card's draft holds,
-// how it folds into `EngineSettings` (`settings_set_engines` is all or nothing), the model choices,
-// the checks before a save and the probe's answer as a line. Moved here from
+// how it folds into `EngineSettings` (`enginePatch` works out what is sent from it), the model
+// choices, the checks before a save and the probe's answer as a line. Moved here from
 // `apps/desktop/src/pages/settings/engines/helpers.ts`, which re-exports it.
 import { zhT, type Messages, type TFunction } from "./i18n";
 import type { Backend } from "./backend";
 import { asrStreams, glossaryRoute } from "./providers";
-import { isStreamingOutputMode } from "./schema";
+import { isStreamingOutputMode, OUTPUT_LANGUAGE_SOURCE } from "./schema";
 import type {
   ChatOptions,
   ChatThinking,
@@ -343,7 +343,7 @@ export function providerDraft(
   return draft;
 }
 
-/** Fold one card's draft into the full `EngineSettings` (`settings_set_engines` is all or nothing).
+/** Fold one card's draft into the full `EngineSettings`; `enginePatch` names what it changed.
  *  Empty fields remove the override; a provider left without overrides leaves the map. */
 export function applyProviderDraft(
   settings: EngineSettings,
@@ -730,6 +730,86 @@ export function providerBadges(
   return out;
 }
 
+/** What a service still needs before it can run, as the field of its form that takes it: the key,
+ *  the address, a model, or, for the on-device provider, a downloaded one. */
+export type MissingField = "key" | "url" | "model" | "local_model";
+
+/** The field to fill in before `service` can serve; `undefined` when it can, or when nothing in its
+ *  form would help (a service this build does not carry). */
+export function missingField(
+  service: Pick<ServiceStatus, "issue"> | undefined,
+): MissingField | undefined {
+  switch (service?.issue) {
+    case "key_missing":
+      return "key";
+    case "url_missing":
+      return "url";
+    case "model_missing":
+      return "model";
+    case "model_not_installed":
+      return "local_model";
+    case "unavailable":
+    case "no_provider":
+    case "builtin_retired":
+    case undefined:
+      return undefined;
+  }
+}
+
+/** Where a provider stands for one service: the one in use, a fallback model's, one the user has
+ *  filled something in for (or that needs nothing), or one never set up. */
+export type ProviderStanding = "in_use" | "listed" | "set_up" | "untouched";
+
+export function providerStanding(
+  provider: ProviderStatus,
+  kind: ServiceKind,
+  settings: EngineSettings,
+): ProviderStanding {
+  const service = provider[kind];
+  if (service?.active === true) return "in_use";
+  const fallback = kind === "asr" ? settings.asr_fallback : settings.llm_fallback;
+  if (fallback?.models.some((m) => m.provider === provider.id) === true) return "listed";
+  const saved = settings.providers?.[provider.id];
+  const filled =
+    kind === "asr"
+      ? [saved?.asr_model, saved?.asr_url]
+      : [saved?.llm_model, saved?.llm_url, saved?.llm_api];
+  // The app's own models need nothing filled in: they are downloaded.
+  return provider.id === "local" ||
+    service?.issue === undefined ||
+    service.key.source === "user" ||
+    filled.some((value) => value !== undefined)
+    ? "set_up"
+    : "untouched";
+}
+
+/** A card's badge: `muted` is plain text, for what asks nothing of the user. */
+export type ProviderCardBadge = { tone: ProviderBadgeTone | "neutral" | "muted"; text: string };
+
+/** What a card among many says of its service: only the provider in use and the fallback models'
+ *  warn about what is missing; one that is set up says it quietly, and one never set up is 未配置. */
+export function providerCardBadges(
+  provider: ProviderStatus,
+  kind: ServiceKind,
+  settings: EngineSettings,
+  t: TFunction = zhT.t,
+): ProviderCardBadge[] {
+  const service = provider[kind];
+  if (service === undefined) return [];
+  const badges = providerBadges(service, t);
+  switch (providerStanding(provider, kind, settings)) {
+    case "in_use":
+    case "listed":
+      return badges;
+    case "set_up":
+      return badges.map((b) => (b.tone === "warn" ? { ...b, tone: "neutral" } : b));
+    case "untouched":
+      return missingField(service) === undefined
+        ? badges.map((b) => (b.tone === "warn" ? { ...b, tone: "muted" } : b))
+        : [{ tone: "muted", text: t("engines.notSetUp") }];
+  }
+}
+
 export const LANGUAGE_CODES = ["", "zh", "en", "yue", "ja", "ko"] as const;
 
 /** Recognition language hints: the auto-detect label is localized, the language names are their own. */
@@ -738,6 +818,52 @@ export function languageOptions(t: TFunction = zhT.t): { value: string; label: s
     value,
     label: value === "" ? t("language.auto") : t(`language.${value}`),
   }));
+}
+
+/** The languages 输出语言 offers (docs/dictation.md §21.7), in the list's order. */
+export const OUTPUT_LANGUAGE_CODES = ["zh", "en", "ja", "ko", "fr", "de", "es"] as const;
+export type OutputLanguageCode = (typeof OUTPUT_LANGUAGE_CODES)[number];
+
+/** An output language's name: the language's own for the listed codes (中文 · zh, English · en),
+ *  跟随原文 for none or `source`, the code itself for anything else the core accepted. */
+export function outputLanguageName(code: string | null | undefined, t: TFunction = zhT.t): string {
+  if (code == null || code === "" || code === OUTPUT_LANGUAGE_SOURCE)
+    return t("engines.outputLanguage.source");
+  for (const known of OUTPUT_LANGUAGE_CODES) if (known === code) return t(`language.${known}`);
+  return code;
+}
+
+/** The same name inside a sentence or a label, without its code: 中文, English. */
+export function outputLanguageShortName(
+  code: string | null | undefined,
+  t: TFunction = zhT.t,
+): string {
+  return outputLanguageName(code, t).split(" · ")[0] ?? "";
+}
+
+/** 输出语言 choices: 跟随原文 (`""`, no setting), then the listed languages, and `current` when the
+ *  settings hold another code (a settings file edited by hand) so the select still shows it. */
+export function outputLanguageOptions(
+  t: TFunction = zhT.t,
+  current = "",
+): { value: string; label: string }[] {
+  const out = [
+    { value: "", label: t("engines.outputLanguage.source") },
+    ...OUTPUT_LANGUAGE_CODES.map((value) => ({ value, label: t(`language.${value}`) })),
+  ];
+  if (current !== "" && current !== OUTPUT_LANGUAGE_SOURCE && !out.some((o) => o.value === current))
+    out.push({ value: current, label: current });
+  return out;
+}
+
+/** `settings` with 输出语言 set to `code` (docs/dictation.md §21.7); `""` or `source` removes the
+ *  key: following the speaker is the default, which the core does not write. */
+export function withOutputLanguage(settings: EngineSettings, code: string): EngineSettings {
+  const { output_language: _old, ...rest } = settings;
+  const clean = code.trim();
+  return clean.length > 0 && clean !== OUTPUT_LANGUAGE_SOURCE
+    ? { ...rest, output_language: clean }
+    : rest;
 }
 
 /** The steps of `provider`'s 配置方法 in the language of `messages` (docs/dictation.md §3.16), in

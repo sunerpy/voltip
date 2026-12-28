@@ -16,6 +16,7 @@ use voltip_protocol::Platform;
 
 use super::{BuiltinScene, Scene, SceneDraft, SceneError, check_scenes, has_builtin_scenes, scenes_need_apps, validate_scene_draft_with};
 use crate::list_file::{ListFile, permute};
+use crate::logged;
 
 /// File name of the scene list inside the app data directory.
 pub const SCENES_FILE_NAME: &str = "scenes.json";
@@ -119,7 +120,7 @@ impl SceneStore {
         match self.commit(scenes.clone()) {
             Ok(()) => tracing::info!(?names, "built-in scenes added"),
             Err(e) => {
-                tracing::warn!(error = %e, ?names, "built-in scenes could not be saved; they are kept for this run");
+                tracing::warn!(error = %logged::scene(&e), ?names, "built-in scenes could not be saved; they are kept for this run");
                 self.scenes = scenes;
             }
         }

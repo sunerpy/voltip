@@ -1,6 +1,5 @@
 // Pure helpers of the history pages and the desktop's home page, shared by the desktop and the
-// phone (user decision 2026-10-01: the phone has the desktop's history): the home statistics from
-// the core's `history_stats` (docs/dictation.md §4.5), the list filters as
+// phone (whose history is the desktop's): the home statistics from the core's `history_stats` (docs/dictation.md §4.5), the list filters as
 // `history_query` arguments, the day grouping and the labels. Every calendar boundary is the local
 // one, computed with `Date` so the numbers match what the user sees on the clock; `now` is
 // injected so tests stay deterministic. Moved here from
@@ -56,8 +55,21 @@ export interface HomeStats {
   total: HistoryBucket;
 }
 
-export type HistoryFilter = "today" | "week" | "month" | "all" | "starred" | "failed";
-export const HISTORY_FILTERS: readonly HistoryFilter[] = [
+/** The last 7 and the last 30 days, today included: the spans of the home page's statistics. */
+export type HistorySpanFilter = "last7" | "last30";
+/** The takes the history lists on their own besides the dictations (docs/dictation.md §39). */
+export type HistoryKindFilter = "translate" | "ask";
+export type HistoryFilter =
+  | "today"
+  | "week"
+  | "month"
+  | "all"
+  | "starred"
+  | "failed"
+  | HistorySpanFilter
+  | HistoryKindFilter;
+/** The filters of a phone's own history: its takes are all dictations. */
+export const OWN_PHONE_HISTORY_FILTERS: readonly HistoryFilter[] = [
   "all",
   "today",
   "week",
@@ -65,6 +77,54 @@ export const HISTORY_FILTERS: readonly HistoryFilter[] = [
   "starred",
   "failed",
 ];
+/** The filters of a computer's history, there and in its copy on a phone. */
+export const HISTORY_FILTERS: readonly HistoryFilter[] = [
+  ...OWN_PHONE_HISTORY_FILTERS,
+  "translate",
+  "ask",
+];
+/** The filters the computer's own history page can be opened with; the statistics lead to a span. */
+export const DESKTOP_HISTORY_FILTERS: readonly HistoryFilter[] = HISTORY_FILTERS.flatMap(
+  (filter): HistoryFilter[] => (filter === "month" ? [filter, "last7", "last30"] : [filter]),
+);
+/** That page's filter is two choices which hold together: how far back the list goes… */
+export const HISTORY_RANGES = ["all", "today", "week", "month", "last7", "last30"] as const;
+export type HistoryRange = (typeof HISTORY_RANGES)[number];
+/** …and which of the entries it shows. */
+export const HISTORY_SHOWS = ["all", "starred", "failed", "translate", "ask"] as const;
+export type HistoryShow = (typeof HISTORY_SHOWS)[number];
+export interface HistoryChoice {
+  range: HistoryRange;
+  show: HistoryShow;
+}
+
+/** The choice a filter in a route stands for; everything for anything else (an entry's id). */
+export function historyChoice(filter: string | undefined): HistoryChoice {
+  return {
+    range: HISTORY_RANGES.find((range) => range === filter) ?? "all",
+    show: HISTORY_SHOWS.find((show) => show === filter) ?? "all",
+  };
+}
+
+export function historyRangeLabel(range: HistoryRange, t: TFunction = zhT.t): string {
+  return range === "all" ? t("history.filter.allTime") : historyFilterLabel(range, t);
+}
+
+/** The choice in words: `最近 7 天 · AI 助手`, or the one of the two that leaves something out. */
+export function historyChoiceLabel({ range, show }: HistoryChoice, t: TFunction = zhT.t): string {
+  if (range === "all") return historyFilterLabel(show, t);
+  if (show === "all") return historyFilterLabel(range, t);
+  return `${historyFilterLabel(range, t)} · ${historyFilterLabel(show, t)}`;
+}
+
+/** What an empty list says under a choice: another span to look in where one is chosen, else what
+ *  the list is for. */
+export function emptyChoiceHint({ range, show }: HistoryChoice, t: TFunction = zhT.t): string {
+  if (range !== "all" || show === "all") return t("history.empty.rangeHint");
+  if (show === "starred") return t("history.empty.starHint");
+  if (show === "failed") return t("history.empty.failedHint");
+  return t(`history.empty.kindHint.${show}`);
+}
 export function historyFilterLabel(filter: HistoryFilter, t: TFunction = zhT.t): string {
   return t(`history.filter.${filter}`);
 }
@@ -75,12 +135,23 @@ export const HISTORY_FILTER_LABELS: Readonly<Record<HistoryFilter, string>> = {
   today: historyFilterLabel("today"),
   week: historyFilterLabel("week"),
   month: historyFilterLabel("month"),
+  last7: historyFilterLabel("last7"),
+  last30: historyFilterLabel("last30"),
   starred: historyFilterLabel("starred"),
   failed: historyFilterLabel("failed"),
+  translate: historyFilterLabel("translate"),
+  ask: historyFilterLabel("ask"),
 };
 
+/** What an empty list says under a filter: another span to look in, or what the list is for. */
+export function emptyFilterHint(filter: HistoryFilter, t: TFunction = zhT.t): string {
+  return filter === "translate" || filter === "ask"
+    ? t(`history.empty.kindHint.${filter}`)
+    : t("history.empty.rangeHint");
+}
+
 export function isHistoryFilter(value: string | undefined): value is HistoryFilter {
-  return value !== undefined && (HISTORY_FILTERS as readonly string[]).includes(value);
+  return value !== undefined && (DESKTOP_HISTORY_FILTERS as readonly string[]).includes(value);
 }
 
 const DAY_MS = 86_400_000;
@@ -106,6 +177,13 @@ export function startOfWeek(ms: number): number {
 export function startOfMonth(ms: number): number {
   const d = new Date(startOfDay(ms));
   d.setDate(1);
+  return d.getTime();
+}
+
+/** Local midnight `days` days before the day containing `ms`. */
+function startOfDaysAgo(ms: number, days: number): number {
+  const d = new Date(startOfDay(ms));
+  d.setDate(d.getDate() - days);
   return d.getTime();
 }
 
@@ -176,6 +254,95 @@ function toBucketPart(): HistoryStatsBucket {
   return { count: 0, raw_chars: 0, corrected_chars: 0, spoken_ms: 0, latency_ms: 0 };
 }
 
+/** The spans the home page's statistics offer: the calendar day so far, the last 7 and the last 30
+ *  days with today in them, and everything the history keeps. */
+export type StatsPeriod = "today" | "week" | "month" | "all";
+export const STATS_PERIODS: readonly StatsPeriod[] = ["today", "week", "month", "all"];
+
+export function isStatsPeriod(value: unknown): value is StatsPeriod {
+  return STATS_PERIODS.some((period) => period === value);
+}
+
+/** What one bar of a period's chart stands for. */
+export const STATS_BAR_SPAN: Readonly<Record<StatsPeriod, "hour" | "day" | "month">> = {
+  today: "hour",
+  week: "day",
+  month: "day",
+  all: "month",
+};
+
+/** How many months the chart of the whole history goes back, this one included, and how many it
+ *  shows of a history that is younger. */
+const CHART_MONTHS = 12;
+const CHART_MONTHS_MIN = 6;
+
+/** The spans `history_stats` is asked for to draw `period`: the hours of today, one local day for
+ *  each of the last 7 or 30, or the last 12 months. A clock change leaves out the hour that does
+ *  not exist, so that the boundaries always increase. */
+export function periodBoundaries(period: StatsPeriod, now: number): number[] {
+  const at = (step: number): number => {
+    const d = new Date(startOfDay(now));
+    switch (period) {
+      case "today":
+        d.setHours(step);
+        break;
+      case "week":
+        d.setDate(d.getDate() - 6 + step);
+        break;
+      case "month":
+        d.setDate(d.getDate() - 29 + step);
+        break;
+      case "all":
+        d.setDate(1);
+        d.setMonth(d.getMonth() - (CHART_MONTHS - 1) + step);
+        break;
+    }
+    return d.getTime();
+  };
+  const spans = { today: 24, week: 7, month: 30, all: CHART_MONTHS }[period];
+  return Array.from({ length: spans + 1 }, (_, step) => at(step)).filter(
+    (ms, i, all) => i === 0 || ms > (all[i - 1] ?? 0),
+  );
+}
+
+export interface PeriodStats {
+  period: StatsPeriod;
+  /** The period as a whole: for `all` every entry kept, older than the chart or not. */
+  total: HistoryBucket;
+  /** One per bar, oldest first; `from` is where its hour, day or month starts. */
+  bars: (HistoryBucket & { from: number })[];
+}
+
+/** A period's numbers from the core's answer for `boundaries = periodBoundaries(period, now)`. The
+ *  whole history's chart starts with the first month that has something, and shows six at least. */
+export function periodStats(
+  period: StatsPeriod,
+  stats: HistoryStats,
+  boundaries: readonly number[],
+): PeriodStats {
+  const bars = stats.buckets.map((bucket, i) => ({
+    ...toBucket([bucket]),
+    from: boundaries[i] ?? 0,
+  }));
+  const total = toBucket(period === "all" ? [stats.total] : stats.buckets);
+  if (period !== "all") return { period, total, bars };
+  const first = bars.findIndex((bar) => bar.count > 0);
+  const start = Math.min(first < 0 ? bars.length : first, bars.length - CHART_MONTHS_MIN);
+  return { period, total, bars: bars.slice(Math.max(start, 0)) };
+}
+
+/** The least speech an average speed is read from: a few words over a second or two say nothing
+ *  about how fast someone speaks, and a number from them can be absurd. */
+export const SPEED_MIN_SPOKEN_MS = 30_000;
+
+/** Characters recognised per minute of speech; `undefined` while there is too little of it. */
+export function charsPerMinute(
+  bucket: Pick<HistoryBucket, "rawChars" | "spokenMs">,
+): number | undefined {
+  if (bucket.spokenMs < SPEED_MIN_SPOKEN_MS) return undefined;
+  return Math.round(bucket.rawChars / (bucket.spokenMs / 60_000));
+}
+
 /** A home tile or sidebar filter, and the search text, as `history_query` arguments. */
 export function historyQueryArgs(
   filter: HistoryFilter,
@@ -192,11 +359,27 @@ export function historyQueryArgs(
       return { ...q, sinceMs: startOfWeek(now) };
     case "month":
       return { ...q, sinceMs: startOfMonth(now) };
+    case "last7":
+      return { ...q, sinceMs: startOfDaysAgo(now, 6) };
+    case "last30":
+      return { ...q, sinceMs: startOfDaysAgo(now, 29) };
     case "starred":
       return { ...q, starred: true };
     case "failed":
       return { ...q, failed: true };
+    case "translate":
+    case "ask":
+      return { ...q, kind: filter };
   }
+}
+
+/** Both parts of a choice, and the search text, as `history_query` arguments. */
+export function historyChoiceArgs(
+  { range, show }: HistoryChoice,
+  query: string,
+  now: number,
+): Omit<HistoryQueryArgs, "offset" | "limit"> {
+  return { ...historyQueryArgs(range, query, now), ...historyQueryArgs(show, query, now) };
 }
 
 /** `14:32:07` in local time. */

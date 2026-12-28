@@ -202,7 +202,7 @@ gate() {
     real) args="test -p voltip-asr-local --test real -- --ignored --nocapture --test-threads=1${2:+ $2}" ;;
     # The lone-key trigger's low-level hooks (docs/dictation.md §13.1), fed with SendInput: they need
     # the interactive session the scheduled task runs in, never an SSH one.
-    hooks) args='test -p voltip-hooks --lib -- --ignored --nocapture --test-threads=1' ;;
+    hooks) args='test -p voltip-hooks --lib -- --include-ignored --nocapture --test-threads=1' ;;
     # The clipboard of the logged-on user's session (docs/dictation.md §14.3), as hooks above.
     clipboard) args='test -p voltip-inject --test real_clipboard -- --ignored --nocapture --test-threads=1' ;;
     # Recording the computer's sound (docs/dictation.md §22): WASAPI loopback of the default output,

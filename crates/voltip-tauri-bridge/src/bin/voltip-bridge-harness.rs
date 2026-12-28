@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(serde_json::to_string(&Response::ok(1, Value::Null)).unwrap(), r#"{"id":1,"ok":null}"#);
         assert_eq!(serde_json::to_string(&Response::ok(2, serde_json::json!({"a": 1}))).unwrap(), r#"{"id":2,"ok":{"a":1}}"#);
         assert_eq!(serde_json::to_string(&Response::err(3, "boom")).unwrap(), r#"{"id":3,"err":"boom"}"#);
-        let ev = UiEvent::Error { message: "x".into() };
+        let ev = UiEvent::Error { message: "x".into(), switch_refused: None };
         assert_eq!(serde_json::to_string(&EventLine { event: &ev }).unwrap(), r#"{"event":{"type":"error","message":"x"}}"#);
     }
 

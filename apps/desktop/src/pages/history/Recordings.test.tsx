@@ -489,6 +489,50 @@ describe("History · an entry's kept recording and 重新润色", () => {
     });
     const note = await screen.findByTestId("history-refine-note");
     expect(within(note).queryByRole("button", { name: "重新润色" })).toBeNull();
+    expect(within(note).getByRole("button", { name: "配置 AI 服务" })).toBeInTheDocument();
+  });
+
+  it("docs/dictation.md §3.19: without an AI service the 重新识别 pickers say so and lead to one, until another model is chosen for the take", async () => {
+    const user = userEvent.setup();
+    const recognised = entry(1);
+    const backend = new MockBackend({
+      now: () => Date.now(),
+      history: [recognised],
+      audioCache: [
+        recording("r-failed", { kind: "failed", code: "asr", message: "asr: 503" }),
+        recording("r-linked", { kind: "recognized", entry: recognised.id }),
+      ],
+      builtinRefine: false,
+      providerKeys: [{ provider: "groq", kind: "llm" }],
+    });
+    renderApp({ path: "/history", backend });
+    const kept = await screen.findByTestId("history-kept-recording");
+    const picker = within(kept).getByTestId("retake-polish");
+    expect(picker).toHaveTextContent("待配置");
+    expect(picker.title).toContain("内置 AI 润色已停止提供，语音识别不受影响");
+    expect(within(kept).getByRole("button", { name: "配置 AI 服务" })).toBeInTheDocument();
+    // Groq's key is there: chosen for the retake alone, it polishes this one.
+    await user.click(within(kept).getByTestId("retake-polish"));
+    await user.click(nth(within(screen.getByRole("menu")).getAllByRole("menuitemradio"), 1));
+    expect(within(kept).queryByRole("button", { name: "配置 AI 服务" })).toBeNull();
+    const list = screen.getByTestId("history-recordings");
+    await user.click(within(list).getByRole("button", { name: "配置 AI 服务" }));
+    expect(await screen.findByTestId("polish-service")).toBeInTheDocument();
+  });
+
+  it("with the polish off by the user's choice the pickers ask for no service", async () => {
+    renderApp({
+      path: "/history",
+      backend: new MockBackend({
+        now: () => Date.now(),
+        audioCache: [recording("r-failed", { kind: "cancelled" })],
+        builtinRefine: false,
+        settings: { engines: { ...defaultEngineSettings(), refine_enabled: false } },
+      }),
+    });
+    const list = await screen.findByTestId("history-recordings");
+    expect(within(list).getByTestId("retake-polish")).toHaveTextContent("不润色");
+    expect(within(list).queryByRole("button", { name: "配置 AI 服务" })).toBeNull();
   });
 });
 

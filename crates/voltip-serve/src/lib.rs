@@ -187,6 +187,16 @@ async fn transcriptions(State(app): State<Arc<App>>, multipart: Result<Multipart
     }
 }
 
+/// The `model` of a request as the log has it: one the service lists, or `other`. A program can write
+/// anything there, a scene's name too, which is the user's.
+fn logged_model(service: &dyn SpeechService, asked: Option<&str>) -> String {
+    match asked {
+        None | Some("") => String::new(),
+        Some(model) if service.models().iter().any(|listed| listed.id == model) => model.to_owned(),
+        Some(_) => "other".to_owned(),
+    }
+}
+
 async fn transcribe(app: &Arc<App>, id: u64, multipart: Multipart) -> Result<Response, ApiError> {
     let started = Instant::now();
     // The permit first: a request waiting for one has not read a byte of its body.
@@ -204,7 +214,8 @@ async fn transcribe(app: &Arc<App>, id: u64, multipart: Multipart) -> Result<Res
         upload = upload::read(multipart, &app.uploads, app.max_samples) => upload?,
         () = cancel.cancelled() => return Err(ApiError::unavailable("shutting_down", "服务正在停止")),
     };
-    let (service, format, model) = (app.service.clone(), upload.format, upload.request.model.clone());
+    let model = logged_model(app.service.as_ref(), upload.request.model.as_deref());
+    let (service, format) = (app.service.clone(), upload.format);
     let pcm = upload.pcm;
     let audio = PcmFile { path: pcm.path().to_path_buf(), samples: pcm.samples() };
     let request = upload.request;
@@ -220,7 +231,7 @@ async fn transcribe(app: &Arc<App>, id: u64, multipart: Multipart) -> Result<Res
     let outcome = result?;
     tracing::info!(
         request = id,
-        model = model.as_deref().unwrap_or(""),
+        model,
         audio_ms = outcome.duration_ms,
         segments = outcome.segments,
         asr_model = outcome.asr_model.as_deref().unwrap_or(""),

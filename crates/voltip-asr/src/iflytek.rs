@@ -41,13 +41,14 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::{self, Message, Utf8Bytes};
 use url::Url;
 
-use crate::client::{Transcript, truncate_chars};
-use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
+use crate::client::Transcript;
+use crate::config::AsrConfig;
 use crate::dashscope::{join_sentences, wav_format};
 use crate::error::AsrError;
 use crate::realtime::{self, BYTES_PER_MS, Pace, Socket};
 use crate::vendor::{self, RealtimeEvent, RealtimeEvents, RealtimeInput, VendorAsr};
 use crate::{credentials, split};
+use voltip_reply::reason::Reason;
 
 /// Bytes of one audio frame: 40 ms of 16 kHz 16-bit mono, what both services ask for.
 const FRAME_BYTES: usize = 1280;
@@ -529,18 +530,18 @@ fn parse_iat(text: &str) -> Result<IatReply, AsrError> {
 
 /// A dictation error code as the error it is (the 错误码 table of the dictation API).
 fn iat_error(code: &str, message: &str) -> AsrError {
-    let said = || voltip_reply::clean(&format!("{code}: {message}"));
+    let said = || Reason::said(voltip_reply::clean(&format!("{code}: {message}")), code);
     match code {
         // The app id is wrong or missing (10313 also when it is not the key's app).
         "10005" | "10313" => AsrError::Unauthorized { message: said() },
         // The package's calls are used up, not licensed or expired; the day's calls are used up;
         // the licence expired.
-        "11200" | "11201" | "11203" => AsrError::QuotaExhausted { code: code.to_owned(), message: voltip_reply::clean(message), retry_at_ms: None },
+        "11200" | "11201" | "11203" => AsrError::QuotaExhausted { code: code.to_owned(), message: voltip_reply::clean(message).into(), retry_at_ms: None },
         // Too many requests in a second.
         "11202" => AsrError::RateLimited { retry_after_ms: None, message: said() },
         // The service's network failed.
         "10222" => AsrError::Network(said()),
-        _ => AsrError::Service { code: code.to_owned(), message: voltip_reply::clean(message) },
+        _ => AsrError::Service { code: code.to_owned(), message: voltip_reply::clean(message).into() },
     }
 }
 
@@ -801,7 +802,7 @@ fn parse_rtasr(text: &str) -> Result<RtasrReply, AsrError> {
 /// A realtime transcription error code as the error it is (the 错误码 table and the 常见问题 of
 /// the realtime transcription API).
 fn rtasr_error(code: &str, desc: &str) -> AsrError {
-    let said = || voltip_reply::clean(&format!("{code}: {desc}"));
+    let said = || Reason::said(voltip_reply::clean(&format!("{code}: {desc}")), code);
     // The service names a signature it could not verify in the description, whatever the code.
     let signature = desc.contains("signa") || desc.contains("authorization");
     match code {
@@ -810,12 +811,12 @@ fn rtasr_error(code: &str, desc: &str) -> AsrError {
         "10110" if signature => AsrError::Unauthorized { message: said() },
         // No licence: the hours are used up, the licence expired or every licensed connection is
         // in use.
-        "10110" => AsrError::QuotaExhausted { code: code.to_owned(), message: voltip_reply::clean(desc), retry_at_ms: None },
+        "10110" => AsrError::QuotaExhausted { code: code.to_owned(), message: voltip_reply::clean(desc).into(), retry_at_ms: None },
         // More connections than licensed.
         "10800" => AsrError::RateLimited { retry_after_ms: None, message: said() },
         // The service's WebSocket failed.
         "10202" | "10204" | "10205" => AsrError::Network(said()),
-        _ => AsrError::Service { code: code.to_owned(), message: voltip_reply::clean(desc) },
+        _ => AsrError::Service { code: code.to_owned(), message: voltip_reply::clean(desc).into() },
     }
 }
 
@@ -850,7 +851,7 @@ async fn said_before(socket: &mut Socket, failed: tungstenite::Error, read: fn(&
 fn pcm_of(wav: &[u8]) -> Result<&[u8], AsrError> {
     let format = wav_format(wav)?;
     if format.sample_rate != realtime::SAMPLE_RATE {
-        return Err(AsrError::Audio(format!("{} Hz audio: the service takes 16 kHz", format.sample_rate)));
+        return Err(AsrError::Audio(Reason::own(format!("{} Hz audio: the service takes 16 kHz", format.sample_rate))));
     }
     let pcm = &wav[format.data.0..format.data.1];
     Ok(&pcm[..pcm.len() - pcm.len() % 2])
@@ -880,7 +881,7 @@ fn number(value: Option<&Value>) -> Option<u64> {
 }
 
 fn bad_answer(service: &str, error: &serde_json::Error, text: &str) -> AsrError {
-    AsrError::BadResponse(format!("{service} answer: {error}: {}", truncate_chars(text, MAX_ERROR_BODY_CHARS)))
+    AsrError::not_json(&format!("{service} answer"), error, text)
 }
 
 /// `host[:port]` of `url`, as its handshake's `Host` header names it.
@@ -1382,8 +1383,8 @@ pub(crate) mod tests {
 
     #[test]
     fn iat_codes_sort_into_the_error_kinds() {
-        let quota = |code: &str, message: &str| AsrError::QuotaExhausted { code: code.into(), message: message.into(), retry_at_ms: None };
-        let service = |code: &str, message: &str| AsrError::Service { code: code.into(), message: message.into() };
+        let quota = |code: &str, message: &'static str| AsrError::QuotaExhausted { code: code.into(), message: message.into(), retry_at_ms: None };
+        let service = |code: &str, message: &'static str| AsrError::Service { code: code.into(), message: message.into() };
         let cases = [
             ("10005", "licc failed", AsrError::Unauthorized { message: "10005: licc failed".into() }),
             ("10313", "invalid appid", AsrError::Unauthorized { message: "10313: invalid appid".into() }),
@@ -1427,9 +1428,10 @@ pub(crate) mod tests {
         let (result, events) = live(&iat_at(&base), None, take()).await;
         assert!(matches!(&result, Err(AsrError::Network(_))), "{result:?}");
         assert!(!events.contains(&RealtimeEvent::Finished));
-        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = closed.local_addr().unwrap().port();
-        drop(closed);
+        // Nobody listening: bound without `listen`, so no other test's server takes the port.
+        let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+        refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let port = refusing.local_addr().unwrap().port();
         let (result, _) = live(&iat_at(&format!("http://127.0.0.1:{port}")), None, take()).await;
         assert!(matches!(&result, Err(AsrError::Network(m)) if !m.contains("127.0.0.1")), "{result:?}");
     }
@@ -1709,7 +1711,7 @@ pub(crate) mod tests {
 
     #[test]
     fn rtasr_codes_sort_into_the_error_kinds() {
-        let service = |code: &str, desc: &str| AsrError::Service { code: code.into(), message: desc.into() };
+        let service = |code: &str, desc: &'static str| AsrError::Service { code: code.into(), message: desc.into() };
         let cases = [
             (
                 "10105",

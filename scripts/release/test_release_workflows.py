@@ -353,6 +353,9 @@ class CandidateBuild(unittest.TestCase):
         self.assertNotIn("versionCode", app["android"])
         self.assertEqual(app["android"]["package"], "dev.voltip.mobile")
         self.assertEqual(app["name"], "Voltip")
+        # The history holds what was said: it stays out of the system's cloud backup. Expo's
+        # default is to back the data folder up.
+        self.assertIs(app["android"].get("allowBackup"), False)
 
     def test_regression_the_release_apk_starts_on_a_device_before_it_is_sealed(self) -> None:
         # 2026-10-01: 0.0.18 and 0.0.19 closed at once on the user's phone although every package
@@ -377,6 +380,31 @@ class CandidateBuild(unittest.TestCase):
                 body = self.jobs[leg]
                 self.assertIn("VOLTIP_FEEDBACK_URL: ${{ secrets.VOLTIP_FEEDBACK_URL }}", body)
                 self.assertIn("VOLTIP_FEEDBACK_TOKEN: ${{ secrets.VOLTIP_FEEDBACK_TOKEN }}", body)
+
+    def test_the_packages_carry_every_built_in_engine(self) -> None:
+        # docs/dictation.md §3.19: the built-in clean-up is part of the packages until it closes, beside
+        # the recognition, the relay and the device tickets.
+        baked_in = (
+            "VOLTIP_ASR_URL", "VOLTIP_ASR_TOKEN", "VOLTIP_ASR_MODEL", "VOLTIP_REFINE_URL", "VOLTIP_REFINE_API_KEY", "VOLTIP_REFINE_MODEL",
+            "VOLTIP_RELAY_URL", "VOLTIP_AUTH_URL",
+        )
+        for leg in self.LEGS:
+            for name in baked_in:
+                with self.subTest(leg=leg, name=name):
+                    self.assertIn(f"{name}: ${{{{ secrets.{name} }}}}", self.jobs[leg])
+        # A package without one of them is refused before anything is built.
+        prepare = self.jobs["prepare"]
+        required = re.search(r"for name in ((?:VOLTIP_\w+ ?)+); do", prepare)
+        assert required is not None
+        self.assertEqual(set(required.group(1).split()), {*baked_in, "VOLTIP_ACCESS_MASTER"})
+        for name in required.group(1).split():
+            with self.subTest(required=name):
+                self.assertIn(f"{name}_PRESENT: ${{{{ secrets.{name} != '' }}}}", prepare)
+        # Every desktop package and the server is still searched for a provider's key.
+        self.assertIn("voltip_scan_provider_keys", self.jobs["bundle-linux"])
+        self.assertIn("voltip_scan_provider_keys", self.jobs["bundle-macos"])
+        for script in ("build-windows-x64.sh", "build-android-rn.sh"):
+            self.assertIn("voltip_scan_provider_keys", (ROOT / "scripts" / script).read_text(encoding="utf-8"))
 
     def test_every_leg_bakes_in_the_build_key_and_auth_url(self) -> None:
         # docs/pairing.md 「设备票据」: an official build proves its version with the build key and

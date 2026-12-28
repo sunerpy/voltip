@@ -338,13 +338,17 @@ pub(crate) fn scan(dictionary: &[DictionaryEntry], rules: &[ReplacementRule], hi
     let mut out = Scan::default();
     let mut cells = 0usize;
     for (index, take) in history.iter().enumerate().filter(|(_, t)| since_ms.is_none_or(|since| t.at_ms >= since)) {
-        let corrected = if edits { take.corrected.as_deref() } else { None };
-        if !take.refined && corrected.is_none() {
-            // Not polished and not corrected: every change in it is a correction's or a rule's.
+        // §21.7: a translation replaced the recognised words with another language's, which is no
+        // misrecognition, and a correction of it corrects the translation: neither teaches.
+        let corrected = if edits && !take.translated { take.corrected.as_deref() } else { None };
+        let polished = take.refined && !take.translated;
+        if !polished && corrected.is_none() {
+            // Not polished and not corrected (or translated): every change in it is a correction's
+            // or a rule's.
             out.scanned = out.scanned.saturating_add(1);
             continue;
         }
-        let polish = take.refined.then(|| cells_of(&take.raw_text, &take.text));
+        let polish = polished.then(|| cells_of(&take.raw_text, &take.text));
         let edit = corrected.map(|c| (cells_of(&take.text, c), cells_of(&take.raw_text, &take.text)));
         if polish.is_some_and(|size| size > MAX_DIFF_CELLS) || edit.is_some_and(|(a, b)| a > MAX_DIFF_CELLS || b > MAX_DIFF_CELLS) {
             out.scanned = out.scanned.saturating_add(1);
@@ -370,7 +374,7 @@ pub(crate) fn scan(dictionary: &[DictionaryEntry], rules: &[ReplacementRule], hi
             out.edited = out.edited.saturating_add(1);
         }
         let Some(replay) = Replay::of(take, dictionary, rules) else { continue };
-        if take.refined {
+        if polished {
             let Some(found) = replacements(&take.raw_text, &take.text) else {
                 out.skipped = out.skipped.saturating_add(1);
                 continue;

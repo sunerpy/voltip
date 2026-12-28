@@ -17,6 +17,7 @@ use crate::client::Transcript;
 use crate::dashscope::{join_sentences, service_error};
 use crate::error::AsrError;
 use crate::vendor::{RealtimeEvent, RealtimeEvents, RealtimeInput, VendorAsr};
+use voltip_reply::reason::{Reason, connection_cause};
 
 /// Deadline of the TCP connection and the WebSocket handshake.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -42,14 +43,14 @@ pub async fn connect(request: Request, network: &voltip_net::NetworkRef) -> Resu
 }
 
 async fn open(request: Request, network: &voltip_net::NetworkRef) -> Result<(Socket, Response), AsrError> {
-    let url = url::Url::parse(&request.uri().to_string()).map_err(|e| AsrError::InvalidConfig(format!("realtime endpoint: {e}")))?;
-    let stream = network.connect(&url, CONNECT_TIMEOUT).await.map_err(|e| AsrError::Network(format!("realtime connection: {e}")))?;
+    let url = url::Url::parse(&request.uri().to_string()).map_err(|e| bad_endpoint(&e))?;
+    let stream = network.connect(&url, CONNECT_TIMEOUT).await.map_err(|e| no_connection(&e))?;
     tokio_tungstenite::client_async_tls_with_config(request, stream, None, None).await.map_err(map_ws)
 }
 
 /// The handshake request of `url` with the user agent every client sends.
 pub fn request(url: &url::Url) -> Result<Request, AsrError> {
-    let mut request = url.as_str().into_client_request().map_err(|e| AsrError::InvalidConfig(format!("realtime endpoint: {e}")))?;
+    let mut request = url.as_str().into_client_request().map_err(|e| bad_endpoint(&e))?;
     request.headers_mut().insert("user-agent", tungstenite::http::HeaderValue::from_static(concat!("voltip-asr/", env!("CARGO_PKG_VERSION"))));
     Ok(request)
 }
@@ -63,11 +64,35 @@ pub fn map_ws(error: tungstenite::Error) -> AsrError {
             let body = response.body().as_deref().map(String::from_utf8_lossy).unwrap_or_default().into_owned();
             service_error(response.status(), None, &body)
         }
-        E::Url(e) => AsrError::InvalidConfig(format!("realtime endpoint: {e}")),
+        E::Url(e) => bad_endpoint(&e),
         E::ConnectionClosed | E::AlreadyClosed => closed_early(),
-        E::Io(e) => AsrError::Network(e.to_string()),
-        E::Tls(e) => AsrError::Network(format!("TLS: {e}")),
-        other => AsrError::Network(other.to_string()),
+        E::Io(e) => AsrError::Network(Reason::new(e.to_string(), connection_cause(&e))),
+        E::Tls(e) => AsrError::Network(Reason::new(format!("TLS: {e}"), "TLS")),
+        other => AsrError::Network(Reason::new(other.to_string(), socket_fault(&other))),
+    }
+}
+
+/// The realtime endpoint is not one a connection can be opened to.
+pub(crate) fn bad_endpoint(error: &dyn std::error::Error) -> AsrError {
+    AsrError::InvalidConfig(Reason::new(format!("realtime endpoint: {error}"), "realtime endpoint: not a usable URL"))
+}
+
+/// No TCP stream to the service.
+pub(crate) fn no_connection(error: &voltip_net::ConnectError) -> AsrError {
+    let text = format!("realtime connection: {error}");
+    AsrError::Network(Reason::new(text, format!("realtime connection: {}", connection_cause(error))))
+}
+
+/// What went wrong with a WebSocket, without the frame or the header it went wrong with.
+pub(crate) fn socket_fault(error: &tungstenite::Error) -> &'static str {
+    use tungstenite::Error as E;
+    match error {
+        E::Capacity(_) => "WebSocket: a message larger than allowed",
+        E::Protocol(_) => "WebSocket: a broken protocol",
+        E::WriteBufferFull(_) => "WebSocket: the send buffer is full",
+        E::Utf8(_) => "WebSocket: a text message that is not UTF-8",
+        E::HttpFormat(_) => "WebSocket: a broken handshake",
+        _ => "WebSocket failure",
     }
 }
 

@@ -38,7 +38,7 @@ describe("the built-in AI polish service's notice (docs/dictation.md §3.6)", ()
     });
     expect(await screen.findByText("内置 AI 润色服务当前繁忙")).toBeInTheDocument();
     expect(screen.getByTestId("refine-notice")).toHaveTextContent("例如申请一个免费的 Groq 密钥");
-    fireEvent.click(screen.getByRole("button", { name: "打开 AI 模型" }));
+    fireEvent.click(screen.getByRole("button", { name: "打开 AI 与模型" }));
     expect(opened).toEqual(["ai"]);
 
     act(() => {
@@ -62,7 +62,7 @@ describe("the built-in AI polish service's notice (docs/dictation.md §3.6)", ()
       backend.simulateRefineNotice("rate_limited");
     });
     expect(await screen.findByText("The built-in AI polish service is busy")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Open AI models" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open AI and models" })).toBeInTheDocument();
     unmount();
   });
 });

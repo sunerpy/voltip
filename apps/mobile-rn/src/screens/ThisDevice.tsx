@@ -3,14 +3,16 @@
 import { platformLabel, shortKey } from "@voltip/shared";
 import { useState } from "react";
 import { View } from "react-native";
-import { Text, TextInput } from "react-native-paper";
+import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
-import { useRootNavigation } from "../routes";
+import { backToTalk, useRootNavigation, useRootRoute } from "../routes";
 import { useShell } from "../shell";
+import { Anchor } from "../ui/anchors";
 import { Button } from "../ui/Button";
 import { FactRow, Lede, Mono, Page, RowDivider, Section, StateLine, useAppTheme } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 
 const NAME_MAX = 64;
 
@@ -26,63 +28,65 @@ export function ThisDevice() {
   const dirty = identity !== null && name.trim() !== identity.name;
 
   return (
-    <Page testID="phone-device">
-      <Section padded>
-        {identity === null ? (
-          <StateLine tone="idle" pulse>
-            {t("mobile.device.generating")}
-          </StateLine>
-        ) : editing ? (
-          <View style={{ gap: 12 }}>
-            <TextInput
-              mode="outlined"
-              label={t("mobile.device.name")}
-              value={name}
-              maxLength={NAME_MAX}
-              autoFocus
-              onChangeText={setName}
-              right={<TextInput.Affix text={`${Array.from(name).length} / ${NAME_MAX}`} />}
-            />
-            <View style={{ flexDirection: "row", gap: 8 }}>
+    <Page testID="phone-device" focus={useRootRoute<"ThisDevice">().params?.focus}>
+      <Section>
+        <Anchor id="device_name" style={{ padding: 16 }}>
+          {identity === null ? (
+            <StateLine tone="idle" pulse>
+              {t("mobile.device.generating")}
+            </StateLine>
+          ) : editing ? (
+            <View style={{ gap: 12 }}>
+              <TextInput
+                mode="outlined"
+                label={t("mobile.device.name")}
+                value={name}
+                maxLength={NAME_MAX}
+                autoFocus
+                onChangeText={setName}
+                right={<TextInput.Affix text={`${Array.from(name).length} / ${NAME_MAX}`} />}
+              />
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <Button
+                  mode="contained"
+                  disabled={!dirty || name.trim().length === 0}
+                  onPress={() => {
+                    void backend.invoke("device_rename", { name: name.trim() });
+                    setEditing(false);
+                    shell.toast(t("mobile.device.renamed"));
+                  }}>
+                  {t("mobile.device.save")}
+                </Button>
+                <Button
+                  onPress={() => {
+                    setName(identity.name);
+                    setEditing(false);
+                  }}>
+                  {t("mobile.device.cancel")}
+                </Button>
+              </View>
+            </View>
+          ) : (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="labelSmall" style={{ color: theme.voltip.subtle }}>
+                  {t("mobile.device.name")}
+                </Text>
+                <Text variant="headlineSmall" testID="device-name">
+                  {identity.name}
+                </Text>
+              </View>
               <Button
-                mode="contained"
-                disabled={!dirty || name.trim().length === 0}
-                onPress={() => {
-                  void backend.invoke("device_rename", { name: name.trim() });
-                  setEditing(false);
-                  shell.toast(t("mobile.device.renamed"));
-                }}>
-                {t("mobile.device.save")}
-              </Button>
-              <Button
+                icon="pencil-outline"
                 onPress={() => {
                   setName(identity.name);
-                  setEditing(false);
+                  setEditing(true);
                 }}>
-                {t("mobile.device.cancel")}
+                {t("mobile.device.rename")}
               </Button>
             </View>
-          </View>
-        ) : (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="labelSmall" style={{ color: theme.voltip.subtle }}>
-                {t("mobile.device.name")}
-              </Text>
-              <Text variant="headlineSmall" testID="device-name">
-                {identity.name}
-              </Text>
-            </View>
-            <Button
-              icon="pencil-outline"
-              onPress={() => {
-                setName(identity.name);
-                setEditing(true);
-              }}>
-              {t("mobile.device.rename")}
-            </Button>
-          </View>
-        )}
+          )}
+        </Anchor>
       </Section>
       {identity !== null && (
         <Section>
@@ -119,7 +123,7 @@ export function ThisDevice() {
       <Button
         mode="outlined"
         onPress={() => {
-          navigation.navigate("Tabs", { screen: "Talk" });
+          backToTalk(navigation);
         }}>
         {t("mobile.device.viewDevices")}
       </Button>

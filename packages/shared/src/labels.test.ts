@@ -1,6 +1,8 @@
 import {
+  compactCount,
   notRefinedText,
   serviceReasonText,
+  llmWork,
   refineModelText,
   activationChip,
   activationDescription,
@@ -27,6 +29,7 @@ import {
   joinLiveText,
   liveCaptionParts,
   livePreviewTag,
+  recognitionName,
   livePreviewText,
   previewSourceName,
   liveTextGap,
@@ -64,7 +67,7 @@ import {
   homeReasonText,
 } from "./labels";
 import type { DictationFailureCode, DictationPhase, HomeAnswer } from "./schema";
-import { MESSAGES } from "./i18n";
+import { MESSAGES, translate } from "./i18n";
 import { type MessageTree, leafPaths, lookup } from "./i18n/runtime";
 
 /** Every text of a dictionary (plural forms both). */
@@ -75,6 +78,16 @@ function leafTexts(tree: MessageTree): string[] {
     return typeof leaf === "string" ? [leaf] : [leaf.one, leaf.other];
   });
 }
+
+describe("compactCount", () => {
+  it("writes a count in full below ten thousand and in the language's short form from there on", () => {
+    expect([0, 1384, 9999].map((n) => compactCount(n))).toEqual(["0", "1,384", "9,999"]);
+    expect(compactCount(10_000)).toBe("1万");
+    expect(compactCount(462_300)).toBe("46.2万");
+    expect(compactCount(462_300, "zh-TW")).toBe("46.2萬");
+    expect(compactCount(462_300, "en")).toBe("462.3K");
+  });
+});
 
 describe("coreMessageText", () => {
   it("regression: a core refusal shows without its machine prefix (docs/frontend.md §8)", () => {
@@ -319,7 +332,7 @@ describe("labels", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("labels dictation phases with elapsed time, insertion route and failure text", () => {
+  it("labels dictation phases with elapsed time, what went in or was copied, and failure text", () => {
     const now = 1_000_000;
     expect(dictationPhaseLabel({ phase: "idle" }, now)).toEqual({ text: "就绪", tone: "idle" });
     expect(
@@ -334,13 +347,13 @@ describe("labels", () => {
     expect(
       dictationPhaseLabel({ phase: "processing", stage: "transcribing", started_at: now }, now)
         .text,
-    ).toBe("识别中…");
+    ).toBe("正在识别…");
     expect(
       dictationPhaseLabel({ phase: "processing", stage: "refining", started_at: now }, now).text,
-    ).toBe("润色中…");
+    ).toBe("正在润色…");
     expect(
       dictationPhaseLabel({ phase: "processing", stage: "inserting", started_at: now }, now).text,
-    ).toBe("插入中…");
+    ).toBe("正在写入…");
     expect(
       dictationPhaseLabel({ phase: "processing", stage: "finalizing", started_at: now }, now).text,
     ).toBe("补齐最后一句…");
@@ -357,26 +370,26 @@ describe("labels", () => {
       mode: "whole_take" as const,
     };
     expect(dictationPhaseLabel(done, now)).toEqual({
-      text: "已插入 42 字 · 粘贴 · 已润色",
+      text: "已写入 42 字 · 已润色",
       tone: "ok",
     });
     expect(dictationPhaseLabel({ ...done, via: "clipboard", refined: false }, now).text).toBe(
-      "已复制 42 字 · 剪贴板",
+      "已复制 42 字",
     );
     // docs/dictation.md §3.6: a clean-up that was asked for and not used says so.
     expect(
       dictationPhaseLabel({ ...done, refined: false, refine_failure: "rate_limited" }, now).text,
-    ).toBe("已插入 42 字 · 粘贴 · 未润色");
+    ).toBe("已写入 42 字 · 未润色");
     expect(
       dictationPhaseLabel({ ...done, refined: false, refine_failure: "quota" }, now, "en").text,
-    ).toBe("Inserted 42 chars · Paste · not polished");
+    ).toBe("Inserted 42 chars · not polished");
     expect(dictationPhaseLabel({ phase: "failed", message: "没有听到声音" }, now)).toEqual({
       text: "失败 · 没有听到声音",
       tone: "danger",
     });
     expect(
       dictationPhaseLabel({ phase: "failed", message: "粘贴超时", text: "abc" }, now).text,
-    ).toBe("未插入 · 粘贴超时");
+    ).toBe("未写入 · 粘贴超时");
     expect(dictationPhaseLabel({ phase: "cancelled", injected_chars: 0 }, now)).toEqual({
       text: "已取消",
       tone: "idle",
@@ -401,17 +414,17 @@ describe("labels", () => {
     };
     const copied = { ...whole, rest: "今天天气很好。" };
     expect(takePhaseLabel({ phase: copied, kind: "dictation" }, 0)).toEqual({
-      text: "已复制 7 字 · 剪贴板",
+      text: "已复制 7 字",
       tone: "ok",
     });
-    expect(dictationPhaseLabel(copied, 0, "en").text).toBe("Copied 7 chars · Clipboard");
+    expect(dictationPhaseLabel(copied, 0, "en").text).toBe("Copied 7 chars");
     // Without a rest the whole take counts, as before.
-    expect(dictationPhaseLabel(whole, 0).text).toBe("已复制 13 字 · 剪贴板");
+    expect(dictationPhaseLabel(whole, 0).text).toBe("已复制 13 字");
   });
 
   it("labels history outcomes, secrets, routes and formats durations", () => {
     expect(outcomeLabel({ kind: "inserted", via: "paste" })).toEqual({
-      text: "已插入 · 粘贴",
+      text: "已写入",
       tone: "ok",
     });
     // The reason is explained under the history entry, never in the label (docs/dictation.md §4.2).
@@ -426,27 +439,27 @@ describe("labels", () => {
       ),
     ).toEqual({ text: "Copied to clipboard", tone: "warn" });
     expect(outcomeLabel({ kind: "failed", reason: "ASR 401" })).toEqual({
-      text: "失败 · ASR 401",
+      text: "未写入 · ASR 401",
       tone: "danger",
     });
     // docs/dictation.md §28: a paste the field never received says so; one the check could not
     // confirm reads as inserted, and only the entry's detail says it was not confirmed.
     expect(outcomeLabel({ kind: "inserted", via: "paste", check: "not_written" })).toEqual({
-      text: "没有写进去",
+      text: "未写入",
       tone: "warn",
     });
     expect(outcomeLabel({ kind: "inserted", via: "paste", check: "unconfirmed" })).toEqual({
-      text: "已插入 · 粘贴",
+      text: "已写入",
       tone: "ok",
     });
     expect(outcomeDetailText({ kind: "inserted", via: "paste", check: "unconfirmed" })).toBe(
-      "已插入 · 粘贴 · 未确认是否写入",
+      "已写入 · 粘贴 · 未确认是否写入",
     );
     expect(outcomeDetailText({ kind: "inserted", via: "paste", check: "written" }, "en")).toBe(
       "Inserted · Paste",
     );
     expect(outcomeDetailText({ kind: "inserted", via: "paste", check: "not_written" }, "en")).toBe(
-      "Not written",
+      "Not inserted",
     );
     expect(secretStateLabel({ set: true, source: "builtin" })).toEqual({
       text: "已内置",
@@ -565,7 +578,8 @@ describe("labels in English", () => {
       "Reconnecting · attempt 3",
     );
     expect(themeName("light")).toBe("明亮");
-    expect(themeSubtitle("light")).toBe("白瓷");
+    expect(themeSubtitle("light")).toBe("浅色 · 不透明");
+    expect(themeSubtitle("dusk")).toBe("深色 · 玻璃");
     expect(processingStageLabel("inserting", "en")).toBe("Inserting…");
   });
 });
@@ -625,20 +639,46 @@ describe("live preview text (docs/dictation.md §11)", () => {
 });
 
 describe("whose words the live preview shows (docs/dictation.md §11.10)", () => {
-  it("the pill's tag names the service by its short name, or the local model", () => {
-    expect(livePreviewTag({ source: "stream", provider: "volcengine_speech" })).toBe(
-      "预览 · 豆包语音",
-    );
-    expect(livePreviewTag({ source: "local" })).toBe("预览 · 本地模型");
-    expect(livePreviewTag({ source: "cloud", provider: "builtin" })).toBe("预览 · 内置服务");
+  it("the pill names the service that recognises by its short name, or this computer", () => {
+    expect(recognitionName("builtin")).toBe("内置服务");
+    expect(recognitionName("volcengine_speech")).toBe("豆包语音");
+    expect(recognitionName("local")).toBe("本机");
+    expect(recognitionName("local", "en")).toBe("This computer");
+  });
+
+  it("the preview's service is named beside it only where it is another one", () => {
+    expect(
+      livePreviewTag({ source: "stream", provider: "volcengine_speech" }, { recognition: "groq" }),
+    ).toBe("预览 豆包语音");
+    expect(livePreviewTag({ source: "local" }, { recognition: "builtin" })).toBe("预览 本机");
     // A model of this device standing in for the built-in service.
-    expect(livePreviewTag({ source: "cloud", provider: "local" })).toBe("预览 · 本地模型");
-    // A core that does not say whose words they are.
-    expect(livePreviewTag({})).toBe("预览");
-    expect(livePreviewTag({ source: "stream", provider: "tencent" }, "en")).toBe(
-      "Preview · Tencent Cloud",
+    expect(livePreviewTag({ source: "cloud", provider: "local" }, { recognition: "builtin" })).toBe(
+      "预览 本机",
     );
-    expect(livePreviewTag({ source: "local" }, "en")).toBe("Preview · Local model");
+    // The same service writes both: it is named once, and the words are still a preview.
+    expect(
+      livePreviewTag({ source: "cloud", provider: "builtin" }, { recognition: "builtin" }),
+    ).toBe("预览");
+    expect(livePreviewTag({ source: "local" }, { recognition: "local" })).toBe("预览");
+    // The selected service's words are none where they are the take's text; another one is named.
+    expect(
+      livePreviewTag(
+        { source: "stream", provider: "aliyun", streaming: true },
+        { recognition: "aliyun" },
+      ),
+    ).toBe("");
+    expect(livePreviewTag({ source: "local", streaming: true }, { recognition: "builtin" })).toBe(
+      "预览 本机",
+    );
+    // Whose text it is, by itself, and a core that does not say it.
+    expect(livePreviewTag({ source: "cloud", provider: "builtin" })).toBe("预览 内置服务");
+    expect(livePreviewTag({}, { recognition: "builtin" })).toBe("预览");
+    expect(livePreviewTag({ source: "stream", provider: "tencent" }, { locale: "en" })).toBe(
+      "Preview: Tencent Cloud",
+    );
+    expect(livePreviewTag({ source: "local" }, { recognition: "groq", locale: "en" })).toBe(
+      "Preview: This computer",
+    );
   });
 
   it("the 实时预览 status names the service in full, or the local model", () => {
@@ -698,7 +738,7 @@ describe("output modes and activation labels (docs/dictation.md §12–§13)", (
     expect(outputModeLabel("whole_take")).toBe("整段输出");
     expect(outputModeLabel("streaming_final")).toBe("边说边识别");
     expect(outputModeLabel("live_inject")).toBe("边说边输入");
-    expect(outputModeDescription("whole_take")).toBe("松开快捷键后一次性完成识别、润色和插入。");
+    expect(outputModeDescription("whole_take")).toBe("录音结束后一次性完成识别、润色和写入。");
     expect(outputModeDescription("live_inject")).toMatch(/不进行润色/);
     expect(outputModeDescription("streaming_final")).toMatch(/只补最后一句/);
     expect(outputModeLabel("live_inject", "en")).toBe("Type as you speak");
@@ -714,7 +754,7 @@ describe("output modes and activation labels (docs/dictation.md §12–§13)", (
     expect(activationShortcut("toggle")).toBe("按一下听写");
     expect(activationShortcut("hold_or_toggle")).toBe("按住或按一下听写");
     // The hint spells the chord with spaces, whatever the mode.
-    expect(activationHint("hold", "Ctrl+Alt+Space")).toBe("按住 Ctrl Alt Space 说一句，松开即插入");
+    expect(activationHint("hold", "Ctrl+Alt+Space")).toBe("按住 Ctrl Alt Space 说一句，松开即写入");
     expect(activationHint("toggle", "Ctrl+Alt+Space")).toBe(
       "按一下 Ctrl Alt Space 开始，再按一下结束",
     );
@@ -780,24 +820,24 @@ describe("long take labels (section 22)", () => {
       "12 of 20 segments recognised",
     );
     // A short take has no count; after the recognition the stage reads as before.
-    expect(takePhaseLabel(take(transcribing), now).text).toBe("识别中…");
+    expect(takePhaseLabel(take(transcribing), now).text).toBe("正在识别…");
     expect(takePhaseLabel(take({ ...transcribing, stage: "refining" }, 20), now).text).toBe(
-      "润色中…",
+      "正在润色…",
     );
     expect(recordingSourceLabel("microphone")).toBe("麦克风");
-    expect(recordingSourceLabel("mixed")).toBe("混合");
-    expect(recordingSourceLabel("system", "en")).toBe("Computer audio");
+    expect(recordingSourceLabel("mixed")).toBe("麦克风 + 系统音频");
+    expect(recordingSourceLabel("system", "en")).toBe("System audio");
   });
 
   it("says why the computer's sound cannot be recorded, and an audio failure names what failed to record", () => {
     expect(systemAudioNote({ state: "available" })).toBeUndefined();
     expect(systemAudioNote({ state: "macos_too_old", version: "14.5" })).toBe(
-      "录制电脑声音需要 macOS 14.6 或更高版本，当前为 14.5。",
+      "录制系统音频需要 macOS 14.6 或更高版本，当前为 14.5。",
     );
     expect(systemAudioNote({ state: "no_sound_server" }, "en")).toBe(
-      "Recording computer audio needs a PulseAudio or PipeWire sound server, and none was found.",
+      "Recording system audio needs a PulseAudio or PipeWire sound server, and none was found.",
     );
-    expect(systemAudioNote({ state: "unsupported" })).toBe("此设备不支持录制电脑声音。");
+    expect(systemAudioNote({ state: "unsupported" })).toBe("此设备不支持录制系统音频。");
     const failed = {
       phase: "failed",
       code: "audio",
@@ -808,13 +848,13 @@ describe("long take labels (section 22)", () => {
       "麦克风采集失败",
     );
     expect(takeFailureText({ phase: failed, kind: "dictation", source: "system" })).toBe(
-      "电脑声音录制失败",
+      "系统音频录制失败",
     );
     expect(takeFailureText({ phase: failed, kind: "dictation", source: "mixed" }, "en")).toBe(
       "Recording failed",
     );
     expect(takePhaseLabel({ phase: failed, kind: "dictation", source: "system" }, 0).text).toBe(
-      "失败 · 电脑声音录制失败",
+      "失败 · 系统音频录制失败",
     );
   });
 });
@@ -831,11 +871,11 @@ describe("voice edit labels (section 19)", () => {
     ).toBe("正在听编辑指令… 00:03");
     expect(
       takePhaseLabel(edit({ phase: "processing", stage: "refining", started_at: now }), now).text,
-    ).toBe("改写中…");
+    ).toBe("正在改写…");
     expect(
       takePhaseLabel(edit({ phase: "processing", stage: "transcribing", started_at: now }), now)
         .text,
-    ).toBe("识别中…");
+    ).toBe("正在识别…");
     const done: DictationPhase = {
       phase: "done",
       text: "各位同事：会议改至周四上午十点。",
@@ -848,11 +888,11 @@ describe("voice edit labels (section 19)", () => {
       refine_ms: 900,
       mode: "whole_take",
     };
-    expect(takePhaseLabel(edit(done), now)).toEqual({ text: "已替换 16 字 · 粘贴", tone: "ok" });
+    expect(takePhaseLabel(edit(done), now)).toEqual({ text: "已替换 16 字", tone: "ok" });
     expect(takePhaseLabel(edit({ ...done, via: "clipboard" }), now).text).toBe(
-      "改写结果已复制 16 字 · 剪贴板",
+      "改写结果已复制 16 字",
     );
-    expect(takePhaseLabel(edit(done), now, "en").text).toBe("Replaced with 16 chars · Paste");
+    expect(takePhaseLabel(edit(done), now, "en").text).toBe("Replaced with 16 chars");
     // The same phases under `dictation` keep their wording (no rewrite, polished suffix).
     expect(takePhaseLabel({ phase: done, kind: "dictation" }, now)).toEqual(
       dictationPhaseLabel(done, now),
@@ -872,7 +912,7 @@ describe("voice edit labels (section 19)", () => {
       "内置服务最多改写 2000 字，可切换到自己的 AI 服务",
     );
     expect(takeFailureText(edit(failed("edit_unavailable")))).toBe(
-      "编辑需要 AI 润色服务，请先配置润色密钥",
+      "编辑需要 AI 服务，请在「AI 与模型」的「润色与问答模型」页配置",
     );
     expect(
       takeFailureText(edit(failed("selection", "selection: keystroke: no copy tool on Wayland"))),
@@ -972,16 +1012,24 @@ describe("home take labels (section 36)", () => {
       speech: "已打开",
       targets: "成功：客厅、吸顶灯、灯带",
       title: "打开客厅灯\n已打开\n成功：客厅、吸顶灯、灯带",
-      failed: false,
+      outcome: "done",
     });
     // All failed: the error style, the not-done names.
     const none = homeAnswerCard(answered({ speech: "没有打开", failed: [target("卧室灯")] }));
-    expect([none.targets, none.failed]).toEqual(["未成功：卧室灯", true]);
-    // Some failed: both parts, the ordinary style.
+    expect([none.targets, none.failedTargets, none.outcome]).toEqual([
+      undefined,
+      "未成功：卧室灯",
+      "failed",
+    ]);
+    // Some failed: both parts, what failed in a row of its own.
     const some = homeAnswerCard(
       answered({ speech: "已打开部分灯", success: [target("客厅灯")], failed: [target("书房")] }),
     );
-    expect([some.targets, some.failed]).toEqual(["成功：客厅灯 · 未成功：书房", false]);
+    expect([some.targets, some.failedTargets, some.outcome]).toEqual([
+      "成功：客厅灯",
+      "未成功：书房",
+      "partial",
+    ]);
     // No targets: no summary at all.
     expect(homeAnswerCard(answered({ speech: "好的" })).targets).toBeUndefined();
     // No sentence: the card's own words, the summary still after them.
@@ -1009,7 +1057,10 @@ describe("home take labels (section 36)", () => {
         failed: ["X", "Y", "Z", "W"].map(target),
       }),
     );
-    expect(many.targets).toBe("成功：A、B、C 等 5 个 · 未成功：X、Y、Z 等 4 个");
+    expect([many.targets, many.failedTargets]).toEqual([
+      "成功：A、B、C 等 5 个",
+      "未成功：X、Y、Z 等 4 个",
+    ]);
     expect(many.title).toBe("打开客厅灯\n已关闭全部灯\n成功：A、B、C、D、E\n未成功：X、Y、Z、W");
     expect(
       homeAnswerTargets(answered({ success: ["A", "B", "C", "D"].map(target) }).answer, "en"),
@@ -1039,6 +1090,32 @@ describe("home take labels (section 36)", () => {
     expect(HOME_CARD_NAMES).toBe(3);
   });
 
+  it("regression: a home take done only in part, or one Home Assistant asks back about, is not simply done", () => {
+    // 「已打开部分灯 · 未成功：卧室灯、书房」 and 「要调到多少度？」 both read 已完成 in green.
+    const some = answered({
+      speech: "已打开部分灯",
+      success: [target("客厅灯")],
+      failed: [target("卧室灯"), target("书房")],
+    });
+    expect(takePhaseLabel(home(some), now)).toEqual({
+      text: "已打开部分灯 · 成功：客厅灯 · 未成功：卧室灯、书房",
+      tone: "warn",
+    });
+    const asks = answered({
+      kind: { type: "query_answer" },
+      speech: "要调到多少度？",
+      continue_conversation: true,
+    });
+    expect(takePhaseLabel(home(asks), now)).toEqual({ text: "要调到多少度？", tone: "accent" });
+    const card = homeAnswerCard(asks, "zh-CN", "Ctrl+Alt+H");
+    expect([card.outcome, card.reply]).toEqual(["asking", "再按 Ctrl+Alt+H 回答"]);
+    // What Home Assistant did not carry out stays a failure, whatever else it says.
+    expect(
+      homeAnswerCard(answered({ kind: { type: "error", code: "x" }, continue_conversation: true }))
+        .outcome,
+    ).toBe("failed");
+  });
+
   it("regression: an English answer without Home Assistant's sentence says Completed, not Done twice", () => {
     // Code review 2026-11-29: homeAnswerLine of an action_done without speech whose target was
     // done read "Done · Done: Lamp" in English, the fallback and the targets' label one word.
@@ -1052,7 +1129,7 @@ describe("home take labels (section 36)", () => {
     const failed = (code: DictationFailureCode, message: string) =>
       home({ phase: "failed", code, message } as const);
     expect(takeFailureText(failed("home_unavailable", "home: 没有设置 Home Assistant"))).toBe(
-      "没有设置 Home Assistant：请在「设置 › 智能家居」中填写地址和令牌",
+      "没有设置 Home Assistant：请在设置的「智能家居」中填写地址和令牌",
     );
     expect(takeFailureText(failed("home", "home: 连不上 Home Assistant：connection refused"))).toBe(
       "连不上 Home Assistant：connection refused",
@@ -1078,6 +1155,25 @@ describe("home take labels (section 36)", () => {
 });
 
 describe("refineModelText", () => {
+  // The history detail called the model that answered a question 「润色模型」.
+  it("regression: a question's model answered it and a translation's translated it", () => {
+    const kinds = ["dictation", "edit", "translate", "ask"] as const;
+    expect(kinds.map((kind) => translate("zh-CN", `history.llm.${llmWork(kind)}.model`))).toEqual([
+      "润色模型",
+      "润色模型",
+      "翻译模型",
+      "回答模型",
+    ]);
+    expect(refineModelText({ kind: "translate", refined: false, refine_failure: "failed" })).toBe(
+      "未翻译 · 请求失败",
+    );
+    expect(refineModelText({ kind: "ask", refined: false })).toBe("未回答");
+    expect(notRefinedText("truncated", "zh-CN", "translate")).toBe("译文不完整，没有采用");
+    expect(notRefinedText("truncated", "en", "ask")).toBe(
+      "The answer was incomplete and was not used",
+    );
+  });
+
   it("names the model, or why the clean-up's text was not used (docs/dictation.md §3.6)", () => {
     expect(refineModelText({ refined: true, refine_model: "qwen/qwen3.8-27b" })).toBe(
       "qwen/qwen3.8-27b",

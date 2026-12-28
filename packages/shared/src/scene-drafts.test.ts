@@ -8,6 +8,7 @@ import {
   sceneEditorDraftFrom,
   sceneEditorProblems,
   sceneLanguageChoices,
+  sceneOutputLanguageChoices,
   sceneOutputModeChoices,
   sceneOverrideSummary,
   scenePresetChoices,
@@ -33,6 +34,7 @@ const SCENE: Scene = {
     language: "auto",
     chinese_script: "as_is",
     prompt: "书面语",
+    output_language: "en",
   },
   created_at_ms: 1,
   updated_at_ms: 2,
@@ -51,6 +53,7 @@ describe("the scene editor helpers, desktop and phone (docs/dictation.md section
       outputMode: "whole_take",
       language: "auto",
       script: "as_is",
+      outputLanguage: "en",
       prompt: "书面语",
     });
     expect(sceneDraftOf(form)).toEqual({
@@ -128,12 +131,17 @@ describe("the scene editor helpers, desktop and phone (docs/dictation.md section
       "Follow global",
       "Proofread",
       "Prompt optimizer",
-      "Clarify intent",
-      "Casual chat",
-      "Chinese ⇄ English",
       "Key points",
-      "Punctuation only",
       "Formal",
+    ]);
+    // A scene that names a built-in preset no longer offered shows it until another is chosen.
+    expect(scenePresetChoices([], "chat", en).map((c) => c.label)).toEqual([
+      "Follow global",
+      "Proofread",
+      "Prompt optimizer",
+      "Key points",
+      "Formal",
+      "Casual chat",
     ]);
     // Custom presets follow the built-in ones; one that was deleted stays selectable, named so.
     const weekly = {
@@ -217,10 +225,11 @@ describe("the scene editor helpers, desktop and phone (docs/dictation.md section
   it("summarises the overrides a scene sets, in the editor's order and the UI language", () => {
     expect(sceneOverrideSummary(SCENE.overrides)).toEqual([
       "AI 润色 开",
-      "AI 预设：书面语",
+      "润色预设：书面语",
       "输出：整段输出",
       "语言：自动检测",
       "字形：保持原样",
+      "输出语言：English · en",
       "有补充要求",
     ]);
     expect(sceneOverrideSummary({ refine_enabled: false, language: "en" }, en, "en")).toEqual([
@@ -228,5 +237,32 @@ describe("the scene editor helpers, desktop and phone (docs/dictation.md section
       "Language: English · en",
     ]);
     expect(sceneOverrideSummary({})).toEqual([]);
+  });
+
+  it("offers 跟随全局, 跟随原文 and the output languages, keeping an unknown code (section 21.7)", () => {
+    expect(sceneOutputLanguageChoices("").map((c) => c.value)).toEqual([
+      "",
+      "source",
+      "zh",
+      "en",
+      "ja",
+      "ko",
+      "fr",
+      "de",
+      "es",
+    ]);
+    expect(
+      sceneOutputLanguageChoices("", en)
+        .slice(0, 3)
+        .map((c) => c.label),
+    ).toEqual(["Follow global", "Same as spoken", "中文 · zh"]);
+    expect(sceneOutputLanguageChoices("eo").at(-1)).toEqual({ value: "eo", label: "eo" });
+    expect(sceneOverrideSummary({ output_language: "source" })).toEqual(["输出语言：跟随原文"]);
+    expect(sceneOverrideSummary({ output_language: "eo" }, en, "en")).toEqual([
+      "Output language: eo",
+    ]);
+    const form = { ...sceneEditorDraftFrom(), name: "a", outputLanguage: " source " };
+    expect(sceneDraftOf(form).overrides).toEqual({ output_language: "source" });
+    expect(sceneDraftOf({ ...form, outputLanguage: " " }).overrides).toEqual({});
   });
 });

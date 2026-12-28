@@ -50,7 +50,7 @@ function draftOf(rule: ReplacementRule): RuleDraft {
 }
 
 /** Creates or edits one rule. The core checks the draft itself (`vocabulary_preview` with it), so
- *  a regex is judged by the Rust dialect the pipeline runs; 试一试 shows a text after the
+ *  a regex is judged by the Rust dialect the pipeline runs; 试运行 shows a text after the
  *  dictionary and every enabled rule, this draft included. An existing rule also moves in the
  *  order or is deleted after a confirm. */
 function RuleDialog({ rule, onClose }: { rule?: ReplacementRule; onClose: () => void }) {
@@ -153,7 +153,7 @@ function RuleDialog({ rule, onClose }: { rule?: ReplacementRule; onClose: () => 
           }}
         />
         <div className="flex flex-col gap-1">
-          <span className="text-[12px] text-fg-muted">{t("rules.editor.kind")}</span>
+          <span className="text-aux text-fg-muted">{t("rules.editor.kind")}</span>
           <Segmented
             label={t("rules.editor.kind")}
             value={draft.kind}
@@ -196,7 +196,7 @@ function RuleDialog({ rule, onClose }: { rule?: ReplacementRule; onClose: () => 
           }}
         />
         <span
-          className={`mono text-[11px] ${status === undefined ? "text-fg-muted" : "text-danger"}`}
+          className={`mono text-caption ${status === undefined ? "text-fg-muted" : "text-danger"}`}
           role="status"
           data-testid="rule-status">
           {status ??
@@ -217,9 +217,9 @@ function RuleDialog({ rule, onClose }: { rule?: ReplacementRule; onClose: () => 
           }}
         />
         {sample.length > 0 && check.kind === "ok" && (
-          <div className="rounded-6 bg-inset p-3" data-testid="rule-test-result">
+          <div className="rounded-control bg-inset p-3" data-testid="rule-test-result">
             <div className="eyebrow">{t("rules.dryRun.after")}</div>
-            <div className="mono text-[13px] text-fg" data-user-text>
+            <div className="mono text-body text-fg" data-user-text>
               {check.preview.output}
             </div>
           </div>
@@ -248,7 +248,7 @@ function RuleDialog({ rule, onClose }: { rule?: ReplacementRule; onClose: () => 
                 move(1);
               }}
             />
-            <span className="ml-2 text-[12px] text-fg-subtle">
+            <span className="ml-2 text-aux text-fg-subtle">
               {t("mobile.dictionary.order", { n: index + 1, total: rules.length })}
             </span>
           </div>
@@ -342,7 +342,7 @@ export function Rules() {
                   }}>
                   <span className="flex min-w-0 items-center gap-2">
                     <span
-                      className={`truncate text-[14px] font-medium ${rule.enabled ? "text-fg" : "text-fg-subtle"}`}
+                      className={`truncate text-body font-medium ${rule.enabled ? "text-fg" : "text-fg-subtle"}`}
                       data-user-text>
                       {rule.name}
                     </span>
@@ -350,7 +350,7 @@ export function Rules() {
                       {t(`rules.kind.${rule.kind}`)}
                     </Badge>
                   </span>
-                  <span className="mono truncate text-[12px] text-fg-muted" data-user-text>
+                  <span className="mono truncate text-aux text-fg-muted" data-user-text>
                     {rule.pattern} →{" "}
                     {rule.replacement.length === 0 ? t("rules.column.emptyTo") : rule.replacement}
                   </span>
@@ -368,7 +368,7 @@ export function Rules() {
           </ul>
         </Card>
       )}
-      <p className="mono px-1 text-[11px] text-fg-subtle">
+      <p className="mono px-1 text-caption text-fg-subtle">
         {t("rules.footer", { n: rules.length, limit: MAX_RULES })}
       </p>
       {editing !== undefined && (

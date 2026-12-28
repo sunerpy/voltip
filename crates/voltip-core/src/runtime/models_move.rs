@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use super::{CoreEvent, ModelProgress, Runtime};
 use crate::CoreError;
+use crate::logged;
 use crate::models::{CancelToken, RelocateCommit, RelocateProgress, Relocated};
 use crate::models_location::{self, ModelsLocationView, ModelsMove, ModelsMoveOutcome};
 
@@ -131,7 +132,7 @@ impl Runtime {
             let result = manager.relocate(&task_to, progress, task_cancel.clone(), commit).await;
             let _ = tx.send(ModelProgress::Moved { result, cancelled: task_cancel.is_cancelled() }).await;
         });
-        tracing::info!(from = %from.display(), to = %to.display(), "moving the models");
+        tracing::info!(from = logged::folder(&from, &default), to = logged::folder(&to, &default), "moving the models");
         self.moves.running = Some(Relocation { cancel, from, progress: ModelsMove { to: to.to_string_lossy().into_owned(), moved_bytes: 0, total_bytes: 0 } });
         self.emit_models_location();
         Ok(())
@@ -173,15 +174,15 @@ impl Runtime {
                     let _ = std::fs::remove_dir(&default);
                 }
                 let dir = self.models.as_ref().map(|m| m.root()).unwrap_or_default();
-                tracing::info!(dir = %dir.display(), deferred = relocated.leftovers.len(), "the models moved");
+                tracing::info!(to = logged::folder(&dir, &default), deferred = relocated.leftovers.len(), "the models moved");
                 ModelsMoveOutcome::Moved { dir: dir.to_string_lossy().into_owned(), deferred: u32::try_from(relocated.leftovers.len()).unwrap_or(u32::MAX) }
             }
-            Err(e) if cancelled => {
-                tracing::info!(reason = %e, "moving the models was cancelled");
+            Err(_) if cancelled => {
+                tracing::info!("moving the models was cancelled");
                 ModelsMoveOutcome::Cancelled
             }
             Err(message) => {
-                tracing::warn!(error = %message, "moving the models failed");
+                tracing::warn!(error = %logged::relocation(&message), "moving the models failed");
                 ModelsMoveOutcome::Failed { message }
             }
         };

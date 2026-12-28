@@ -1,11 +1,11 @@
-// 额度用完后改用其他模型 on the phone's 语音模型 and AI 模型 pages (docs/dictation.md §3.5): the switch,
+// 额度用完后改用备用模型 on the phone's 语音模型 and 润色与问答模型 pages (docs/dictation.md §3.5): the switch,
 // the chain with what became of each model, moving, removing and adding models, 重新检查 once the
 // selected model ran out, and why the chain is not used.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { type FallbackSettings, type ServiceKind } from "@voltip/shared";
 import { MockBackend, type MockBackendOptions } from "@voltip/shared/mock";
 
-import { openTab, renderApp } from "../test/render";
+import { openSettingsRow, openTab, renderApp } from "../test/render";
 
 const PAGE: Record<ServiceKind, string> = { asr: "settings-speech", llm: "settings-ai" };
 
@@ -31,7 +31,7 @@ async function core(
 async function open(kind: ServiceKind, backend: MockBackend) {
   await renderApp({ backend });
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId(PAGE[kind]));
+  await openSettingsRow(PAGE[kind]);
   return within(await screen.findByTestId(`fallback-${kind}`));
 }
 
@@ -50,14 +50,14 @@ async function choose(testID: string, option: string) {
   );
 }
 
-describe("额度用完后改用其他模型", () => {
+describe("额度用完后改用备用模型", () => {
   it("switches on, adds a provider's model or another by id, and refuses a repeat or a blank one", async () => {
     const backend = new MockBackend({
       role: "phone",
       providerKeys: [{ provider: "aliyun", kind: "asr" }],
     });
     const section = await open("asr", backend);
-    expect(section.getByText("尚未添加候补模型。")).toBeOnTheScreen();
+    expect(section.getByText("尚未添加备用模型。")).toBeOnTheScreen();
     expect(section.getByText("当前选择")).toBeOnTheScreen();
     await fireEvent.press(section.getByTestId("fallback-asr-toggle"));
     await waitFor(() => {
@@ -210,7 +210,7 @@ describe("额度用完后改用其他模型", () => {
     const list = within(section.getByTestId("fallback-asr-list"));
     expect(await list.findByText("使用中")).toBeOnTheScreen();
     // The phone offers no switch for failures.
-    expect(section.queryByText("服务出错时也改用候补")).toBeNull();
+    expect(section.queryByText("服务出错时也改用备用模型")).toBeNull();
     await act(async () => {
       backend.simulateServiceFailed("asr", new Date(2026, 9, 5, 14, 6).getTime());
       await Promise.resolve();
@@ -254,7 +254,7 @@ describe("额度用完后改用其他模型", () => {
     const section = await open("asr", backend);
     expect(
       await section.findByText(
-        "当前选择不可用。候补模型只在额度用完时启用，不替代未配置好的服务商。",
+        "当前选择不可用。备用模型只在额度用完时启用，不替代未配置好的服务商。",
       ),
     ).toBeOnTheScreen();
   });

@@ -251,7 +251,7 @@ async fn builtin_scenes_through_the_core() {
 }
 
 /// regression (docs/dictation.md §30.2, completion review 2026-11-01): the release settles a
-/// take's scene. A probe that answers while 松开后继续录音 keeps the microphone open applies no
+/// take's scene. A probe that answers while 停止后继续录音 keeps the microphone open applies no
 /// scene, as it applies none when the stop comes before the answer without the extra window.
 #[tokio::test]
 async fn regression_a_probe_answering_during_the_extra_recording_applies_no_scene() {

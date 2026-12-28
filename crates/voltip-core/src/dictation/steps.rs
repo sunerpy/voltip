@@ -6,13 +6,13 @@
 use super::RefineFailure;
 use super::long;
 use super::ports::{AsrNote, DictationError, RefineHints, Refiner, SwitchReason, Transcriber};
-use crate::engines::ChineseScript;
+use crate::engines::{ChineseScript, models_page};
 use crate::providers::ProviderId;
-use crate::script::normalized;
-use crate::vocabulary::{Step, Vocabulary};
+use crate::script::{has_kana, normalized};
+use crate::vocabulary::{Step, StepFallback, Vocabulary};
 
 /// Why a requested clean-up did not run: no clean-up service is configured.
-pub const REFINE_UNCONFIGURED: &str = "润色未配置：缺少 API 密钥";
+pub const REFINE_UNCONFIGURED: &str = concat!("尚未配置 AI 服务，已保留原文。请在", models_page!("润色与问答模型"), "添加并设为当前");
 /// Why a clean-up's text was not used: the service answered with nothing.
 pub const REFINE_EMPTY: &str = "润色返回空文本，已使用原文";
 /// Why a clean-up's text was not used, when no explanation came with the failure.
@@ -63,8 +63,8 @@ pub async fn recognize(
 
 /// Log a vocabulary step that fell back to its input (docs/dictation.md §16.3); the take goes on.
 pub fn note_fallback(step: &Step, what: &str) {
-    if let Some(reason) = &step.error {
-        tracing::warn!(step = what, %reason, "vocabulary step fell back to the unmodified text");
+    if let Some(StepFallback { reason, rule }) = step.fallback {
+        tracing::warn!(step = what, rule = rule.map(tracing::field::display), reason, "vocabulary step fell back to the unmodified text");
     }
 }
 
@@ -107,17 +107,18 @@ pub fn plan_refine(refiner_present: bool, requested: bool, long_take: bool, text
     plan_refine_for(None, refiner_present, requested, long_take, text)
 }
 
-/// Only the built-in service skips the clean-up of a long recording over its limit (§22).
-/// `provider` is the selected LLM of this particular job, including a one-off retake.
+/// Without a refiner the reason is that none is set up, at any length (§3.19). With one, only the
+/// built-in service skips the clean-up of a long recording over its limit (§22). `provider` is the
+/// selected LLM of this particular job, including a one-off retake.
 pub(crate) fn plan_refine_for(provider: Option<ProviderId>, refiner_present: bool, requested: bool, long_take: bool, text: &str) -> RefinePlan {
+    if !refiner_present {
+        return RefinePlan::Skip { failure: requested.then_some(RefineFailure::Unconfigured) };
+    }
     let too_long = long_take && !personal_llm(provider) && text.chars().count() > long::REFINE_MAX_CHARS;
     if too_long {
         return RefinePlan::Skip { failure: requested.then_some(RefineFailure::TooLong) };
     }
-    if refiner_present {
-        return RefinePlan::Run;
-    }
-    RefinePlan::Skip { failure: requested.then_some(RefineFailure::Unconfigured) }
+    RefinePlan::Run
 }
 
 /// What the clean-up did to a text.
@@ -150,15 +151,74 @@ impl CleanUp {
             RefineFailure::Empty => REFINE_EMPTY,
             RefineFailure::Unconfigured => REFINE_UNCONFIGURED,
             // A failed request carries the service's own explanation (`run_refine`).
-            RefineFailure::RateLimited | RefineFailure::Quota | RefineFailure::Truncated | RefineFailure::Failed => REFINE_FAILED,
+            RefineFailure::RateLimited | RefineFailure::Quota | RefineFailure::Truncated | RefineFailure::Closed | RefineFailure::Failed => REFINE_FAILED,
         };
         Self { text: text.to_owned(), refine_error: failure.map(|f| reason(f).to_owned()), refine_failure: failure, ..Self::default() }
     }
+
+    /// `text` kept as it is because the built-in clean-up closed before it was asked (docs/dictation.md
+    /// §3.19). No request went out, so there is no explanation of the service's to keep: the kind says it.
+    pub fn closed(text: &str) -> Self {
+        Self { text: text.to_owned(), refine_failure: Some(RefineFailure::Closed), ..Self::default() }
+    }
 }
 
-/// Ask `refiner` to clean `text` (already corrected by the dictionary) up with `hints`. A failure
-/// or an empty answer keeps `text`: the clean-up never stops a take (§2).
-pub async fn run_refine(refiner: &dyn Refiner, text: &str, hints: &RefineHints) -> CleanUp {
+/// Whether the clean-up was asked to write Chinese the speaker may not have said
+/// (docs/dictation.md §21.7): an output language of Chinese, or 中英互译 with the speaker's own
+/// language. Other clean-ups work on text already in the take's script, and a scene instruction
+/// asking for the other script outranks the setting there.
+fn translates_into_chinese(hints: &RefineHints) -> bool {
+    match hints.output_language.as_deref() {
+        Some(code) => matches!(code.split('-').next(), Some("zh" | "cmn" | "yue")),
+        None => hints.preset == crate::presets::TakePreset::Builtin(crate::presets::BuiltinPreset::Translate),
+    }
+}
+
+/// A term of a built-in scene's pack (§18.10): written once, in Simplified, for every user.
+fn is_pack_term(term: &str) -> bool {
+    crate::scenes::BuiltinScene::ALL.iter().any(|scene| crate::vocabulary::packs::terms(*scene).contains(&term))
+}
+
+/// The clean-up's answer in the take's `script` (docs/dictation.md §17, §21.7): a translation into
+/// Chinese has no recogniser before it, and a model writes Chinese in its own script, so its Chinese
+/// is brought to the script like the recogniser's. The dictionary's terms keep the spelling the
+/// user gave them (§16.3); a built-in scene's pack does not, and Japanese text is left as it came.
+pub fn refined_in_script(script: ChineseScript, hints: &RefineHints, text: &str) -> String {
+    if script == ChineseScript::AsIs || !translates_into_chinese(hints) || has_kana(text) {
+        return text.to_owned();
+    }
+    normalized_keeping(script, text, &hints.glossary)
+}
+
+/// `text` in `script`, except where one of the user's `terms` stands: a term the conversion would
+/// change is copied as it is, the text around it converted.
+fn normalized_keeping(script: ChineseScript, text: &str, terms: &[String]) -> String {
+    let mut kept: Vec<&str> = terms.iter().map(|t| t.trim()).filter(|t| !t.is_empty() && !is_pack_term(t) && normalized(script, t) != *t).collect();
+    if kept.is_empty() {
+        return normalized(script, text);
+    }
+    kept.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    let (mut out, mut start, mut at) = (String::with_capacity(text.len()), 0, 0);
+    while at < text.len() {
+        match kept.iter().find(|t| text[at..].starts_with(**t)) {
+            Some(term) => {
+                out.push_str(&normalized(script, &text[start..at]));
+                out.push_str(term);
+                at += term.len();
+                start = at;
+            }
+            None => at += text[at..].chars().next().map_or(1, char::len_utf8),
+        }
+    }
+    out.push_str(&normalized(script, &text[start..]));
+    out
+}
+
+/// Ask `refiner` to clean `text` (already corrected by the dictionary) up with `hints`, and bring
+/// its answer to the take's `script` ([`refined_in_script`]). A failure or an empty answer keeps
+/// `text`: the clean-up never stops a take (§2), and a take it would have translated stays in the
+/// speaker's language.
+pub async fn run_refine(refiner: &dyn Refiner, text: &str, hints: &RefineHints, script: ChineseScript) -> CleanUp {
     match refiner.refine(text, hints).await {
         Ok(out) => {
             let cleaned = out.text.trim();
@@ -166,7 +226,7 @@ pub async fn run_refine(refiner: &dyn Refiner, text: &str, hints: &RefineHints) 
                 CleanUp { refine_ms: Some(out.latency_ms), ..CleanUp::skipped(text, Some(RefineFailure::Empty)) }
             } else {
                 CleanUp {
-                    text: cleaned.to_owned(),
+                    text: refined_in_script(script, hints, cleaned),
                     refined: true,
                     refine_ms: Some(out.latency_ms),
                     refine_error: None,
@@ -201,6 +261,50 @@ mod tests {
         assert_eq!(as_is.text, "這個測試");
     }
 
+    /// docs/dictation.md §21.7: the clean-up's Chinese gets the take's script when it was asked to
+    /// write Chinese (an output language of Chinese, 中英互译 following the speaker); a dictionary
+    /// term keeps its own spelling wherever it stands, the longer of two overlapping terms first,
+    /// and a built-in scene's pack does not; other clean-ups, text in another language and
+    /// Japanese are left as the model wrote them.
+    #[test]
+    fn the_clean_ups_chinese_gets_the_script_and_the_terms_their_spelling() {
+        use crate::presets::{BuiltinPreset, TakePreset};
+        let hints = |glossary: &[&str], output: Option<&str>| RefineHints {
+            glossary: glossary.iter().map(|t| (*t).to_owned()).collect(),
+            output_language: output.map(str::to_owned),
+            ..RefineHints::default()
+        };
+        let (simplified, traditional) = (ChineseScript::Simplified, ChineseScript::Traditional);
+        assert_eq!(refined_in_script(traditional, &hints(&[], Some("zh")), "开会时间"), "開會時間");
+        assert_eq!(refined_in_script(traditional, &hints(&[], Some("yue")), "开会"), "開會");
+        assert_eq!(refined_in_script(ChineseScript::AsIs, &hints(&[], Some("zh")), "开會"), "开會");
+        assert_eq!(refined_in_script(simplified, &hints(&[], Some("en")), "Meet in 會議室"), "Meet in 會議室");
+        assert_eq!(refined_in_script(simplified, &hints(&[], Some("zh")), "会議を開きます"), "会議を開きます");
+        // Following the speaker: a scene instruction asking for the other script keeps it…
+        assert_eq!(refined_in_script(simplified, &hints(&[], None), "明天下午三點開會"), "明天下午三點開會");
+        // …and 中英互译's Chinese, translated from English, gets the script.
+        let translate = RefineHints { preset: TakePreset::Builtin(BuiltinPreset::Translate), ..hints(&[], None) };
+        assert_eq!(refined_in_script(traditional, &translate, "我们明天开会。"), "我們明天開會。");
+        let terms = hints(&["臺北", "臺北車站", "  ", "Voltip"], Some("zh-cn"));
+        assert_eq!(refined_in_script(simplified, &terms, "從臺北車站到臺北市開會"), "从臺北車站到臺北市开会");
+        assert_eq!(refined_in_script(simplified, &terms, "臺北"), "臺北");
+        assert_eq!(refined_in_script(simplified, &terms, "Voltip 開會"), "Voltip 开会", "a term the script leaves alone changes nothing");
+        // regression (review 2026-12-22): a built-in pack's Simplified terms were kept as typed by
+        // the user, and a Traditional user got 「請明天交周报」.
+        let pack = crate::vocabulary::packs::terms(crate::scenes::BuiltinScene::Office);
+        assert!(pack.contains(&"周报"));
+        assert_eq!(refined_in_script(traditional, &hints(pack, Some("zh")), "请明天交周报"), "請明天交週報");
+    }
+
+    #[tokio::test]
+    async fn the_clean_ups_answer_comes_back_in_the_script() {
+        let hints = RefineHints { output_language: Some("zh".into()), ..RefineHints::default() };
+        let done = run_refine(&FakeRefiner::ok("開會。"), "开会", &hints, ChineseScript::Simplified).await;
+        assert_eq!((done.text.as_str(), done.refined), ("开会。", true));
+        let failed = run_refine(&FakeRefiner::err("down"), "開會", &hints, ChineseScript::Simplified).await;
+        assert_eq!(failed.text, "開會", "a failure keeps the input as it is");
+    }
+
     #[test]
     fn the_plan_follows_the_request_the_refiner_and_the_length() {
         assert_eq!(plan_refine(true, true, false, "短"), RefinePlan::Run);
@@ -208,8 +312,19 @@ mod tests {
         assert_eq!(plan_refine(false, false, false, "短"), RefinePlan::Skip { failure: None });
         let long_text = "字".repeat(long::REFINE_MAX_CHARS + 1);
         assert_eq!(plan_refine(true, true, true, &long_text), RefinePlan::Skip { failure: Some(RefineFailure::TooLong) });
-        assert_eq!(plan_refine(false, true, true, &long_text), RefinePlan::Skip { failure: Some(RefineFailure::TooLong) });
+        assert_eq!(plan_refine(false, true, true, &long_text), RefinePlan::Skip { failure: Some(RefineFailure::Unconfigured) });
         assert_eq!(plan_refine(true, true, false, &long_text), RefinePlan::Run, "only a long take has the limit");
+    }
+
+    /// docs/dictation.md §3.19: the length was looked at before whether anything could clean the
+    /// text up, so a long take with no service was told of the built-in service's limit.
+    #[test]
+    fn regression_without_a_service_a_long_text_is_unconfigured_not_too_long() {
+        let over = "字".repeat(long::REFINE_MAX_CHARS + 1);
+        for provider in [None, Some(ProviderId::Builtin), Some(ProviderId::Groq)] {
+            assert_eq!(plan_refine_for(provider, false, true, true, &over), RefinePlan::Skip { failure: Some(RefineFailure::Unconfigured) }, "{provider:?}");
+            assert_eq!(plan_refine_for(provider, false, false, true, &over), RefinePlan::Skip { failure: None }, "{provider:?}: nothing was asked for");
+        }
     }
 
     // Issue #299: the same corrected text is admitted for a personal provider. A personal
@@ -232,22 +347,22 @@ mod tests {
     #[tokio::test]
     async fn a_failed_or_empty_clean_up_keeps_the_text() {
         let hints = RefineHints::default();
-        let ok = run_refine(&FakeRefiner::ok("整理好了。"), "整理好了", &hints).await;
+        let ok = run_refine(&FakeRefiner::ok("整理好了。"), "整理好了", &hints, ChineseScript::Simplified).await;
         assert!(ok.refined && ok.text == "整理好了。" && ok.refine_model.is_some() && ok.refine_error.is_none());
-        let empty = run_refine(&FakeRefiner::ok("  "), "原文", &hints).await;
+        let empty = run_refine(&FakeRefiner::ok("  "), "原文", &hints, ChineseScript::Simplified).await;
         assert_eq!((empty.text.as_str(), empty.refined, empty.refine_error.as_deref()), ("原文", false, Some(REFINE_EMPTY)));
-        let failed = run_refine(&FakeRefiner::err("down"), "原文", &hints).await;
+        let failed = run_refine(&FakeRefiner::err("down"), "原文", &hints, ChineseScript::Simplified).await;
         assert_eq!((failed.text.as_str(), failed.refined, failed.refine_ms), ("原文", false, None));
         assert!(failed.refine_error.is_some());
         // docs/dictation.md §3.6: each kept text says why by kind, the detail stays the sentence.
         assert_eq!((ok.refine_failure, empty.refine_failure, failed.refine_failure), (None, Some(RefineFailure::Empty), Some(RefineFailure::Failed)));
-        let busy = run_refine(&FakeRefiner::rate_limited(), "原文", &hints).await;
+        let busy = run_refine(&FakeRefiner::rate_limited(), "原文", &hints, ChineseScript::Simplified).await;
         assert_eq!((busy.text.as_str(), busy.refined, busy.refine_failure), ("原文", false, Some(RefineFailure::RateLimited)));
         assert!(busy.refine_error.as_deref().is_some_and(|e| e.starts_with("请求过于频繁")), "{busy:?}");
-        let quota = run_refine(&FakeRefiner::quota(), "原文", &hints).await;
+        let quota = run_refine(&FakeRefiner::quota(), "原文", &hints, ChineseScript::Simplified).await;
         assert_eq!(quota.refine_failure, Some(RefineFailure::Quota));
         // §3.12: a cut-off answer is not used; the raw text goes on with its own kind.
-        let cut = run_refine(&FakeRefiner::truncated(), "原文", &hints).await;
+        let cut = run_refine(&FakeRefiner::truncated(), "原文", &hints, ChineseScript::Simplified).await;
         assert_eq!((cut.text.as_str(), cut.refined, cut.refine_failure), ("原文", false, Some(RefineFailure::Truncated)));
         let skipped = CleanUp::skipped("原文", Some(RefineFailure::TooLong));
         assert_eq!((skipped.refine_error.as_deref(), skipped.refine_failure), (Some(long::REFINE_SKIPPED), Some(RefineFailure::TooLong)));

@@ -4,7 +4,10 @@
 import {
   type MirrorProfile,
   localeLabel,
+  mirrorPolishStatus,
   mirrorStateText,
+  polishNeedsSetup,
+  polishStatusText,
   presetLabel,
   sceneLabel,
 } from "@voltip/shared";
@@ -83,6 +86,26 @@ function Items({
   ));
 }
 
+/** Whether the computer polishes: on, off, or on with a service that cannot run, and why. */
+function PolishRow({ profile }: { profile: MirrorProfile }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const status = mirrorPolishStatus(profile);
+  const gap = polishNeedsSetup(status);
+  const text = polishStatusText(status, i18n);
+  return (
+    <FactRow
+      label={t("mirror.settings.polishState")}
+      value={
+        gap
+          ? text.label
+          : t(status.state === "off" ? "mirror.settings.polishOff" : "mirror.settings.polishOn")
+      }
+      note={gap ? text.detail : undefined}
+    />
+  );
+}
+
 export function ComputerSettings() {
   const { t, locale } = useI18n();
   const now = useNow();
@@ -129,14 +152,7 @@ export function ComputerSettings() {
           </Section>
           <Section title={t("mirror.settings.polish")}>
             <Rows>
-              <FactRow
-                label={t("mirror.settings.polishState")}
-                value={
-                  profile.refine_enabled
-                    ? t("mirror.settings.polishOn")
-                    : t("mirror.settings.polishOff")
-                }
-              />
+              <PolishRow profile={profile} />
               <FactRow
                 label={t("mirror.settings.polishModel")}
                 value={t("mobile.settings.serviceDetail", {

@@ -242,12 +242,15 @@ export function suggestVocabulary(
   let edited = 0;
   let cells = 0;
   for (const [index, take] of takes.entries()) {
-    const corrected = take.corrected?.text;
-    if (!take.refined && corrected === undefined) {
+    // docs/dictation.md §21.7, as the core: a translated take teaches nothing, polish or correction.
+    const translated = take.output_language !== undefined;
+    const corrected = translated ? undefined : take.corrected?.text;
+    const polished = take.refined && !translated;
+    if (!polished && corrected === undefined) {
       scanned += 1;
       continue;
     }
-    const polish = take.refined ? cellsOf(take.raw_text, take.text) : undefined;
+    const polish = polished ? cellsOf(take.raw_text, take.text) : undefined;
     const edit =
       corrected === undefined
         ? undefined
@@ -341,7 +344,8 @@ export function suggestVocabulary(
   return {
     status: "ready",
     scanned,
-    refined: takes.slice(0, scanned).filter((t) => t.refined).length,
+    refined: takes.slice(0, scanned).filter((t) => t.refined && t.output_language === undefined)
+      .length,
     skipped,
     total: pairs.length,
     repeated: pairs.filter(

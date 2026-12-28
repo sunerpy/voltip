@@ -74,6 +74,9 @@ use voltip_core::ui::{UiEvent, UpdateStatus};
 use voltip_identity::Entries;
 use voltip_tauri_bridge::Bridge;
 
+#[cfg(any(target_os = "macos", test))]
+pub(crate) mod local;
+
 /// Compile-time environment variable carrying the manifest URL (`https://host/updates/latest.json`).
 pub const UPDATE_URL_ENV: &str = "VOLTIP_UPDATE_URL";
 /// Compile-time environment variable carrying the base of a mirror of the release's update files
@@ -615,44 +618,86 @@ async fn run<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, slot: &Arc<UpdateS
     if let Some(ready) = ready {
         slot.publish(bridge, ready);
     }
-    slot.publish(bridge, UpdateStatus::Installing { version: version.clone() });
     let Pending { update, bytes } = pending;
-    let bytes = bytes.unwrap_or_default();
-    #[cfg(target_os = "macos")]
-    let entries = app.try_state::<crate::restart::Restart>().and_then(|restart| restart.handoff_state());
-    #[cfg(not(target_os = "macos"))]
-    let entries = None;
+    install_verified(app, bridge, slot, update, bytes.ok_or("missing verified package")?).await?;
+    crate::restart::after_update(app);
+    Ok(None)
+}
+
+/// The online updater and the Mac installation command arrive here with verified
+/// bytes. The caller can acknowledge a successful installation before the restart.
+async fn install_verified<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, slot: &UpdateSlot, update: Update, bytes: Vec<u8>) -> Result<(), String> {
+    let version = update.version.clone();
+    slot.publish(bridge, UpdateStatus::Installing { version: version.clone() });
+    // On Windows the installer ends this process: no line after this one is certain.
+    tracing::info!(version, "installing the update");
+    let handle = app.clone();
     // Windows: the installer is launched and the process exits inside `install`; macOS / Linux: the
     // bundle is replaced and the app has to relaunch itself. The automatic backup goes first.
     let backup = bridge.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        backup_then_install(
+        install_steps(
+            bytes,
             || backup.backup_auto(AutoKind::Update),
-            || {
-                prepare_then_install(
-                    bytes,
-                    entries,
-                    |package, entries| {
-                        #[cfg(target_os = "macos")]
-                        {
-                            crate::keychain_handoff::prepare_update(package, entries)?;
-                            tracing::info!(entries = entries.len(), "staged update persisted the keychain hand-over");
-                        }
-                        #[cfg(not(target_os = "macos"))]
-                        let _ = (package, entries);
-                        Ok(())
-                    },
-                    |package| update.install(package).map_err(|e| describe(&e)),
-                )
+            || keychain_entries(&handle),
+            |package, entries| {
+                #[cfg(target_os = "macos")]
+                {
+                    if !local::idle(&backup) {
+                        return Err(BUSY.to_owned());
+                    }
+                    crate::keychain_handoff::prepare_update(package, entries)?;
+                    // Extracting and starting the new app can take seconds. A recording
+                    // may have started or a credential may have changed in the meantime.
+                    if !local::idle(&backup) || keychain_entries(&handle)?.as_ref() != Some(entries) {
+                        return Err("the Mac changed during the update; try again when idle".to_owned());
+                    }
+                    tracing::info!(entries = entries.len(), "staged update persisted the keychain hand-over");
+                }
+                #[cfg(not(target_os = "macos"))]
+                let _ = (package, entries);
+                Ok(())
             },
+            |package| update.install(package).map_err(|e| describe(&e)),
         )
     })
     .await
     .map_err(|e| describe(&e))??;
     slot.clear_marker();
     tracing::info!(version, "update installed; restarting");
-    crate::restart::after_update(app);
+    Ok(())
+}
+
+/// What the staged build must have in its own keychain items before it is installed
+/// ([`crate::restart::Restart::handoff_state`]).
+#[cfg(target_os = "macos")]
+fn keychain_entries<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Entries>, String> {
+    require_handoff(app.try_state::<crate::restart::Restart>().and_then(|restart| restart.handoff_state()))
+}
+
+// A missing Mac snapshot must never take the shared-store shortcut.
+#[cfg(any(target_os = "macos", test))]
+fn require_handoff(entries: Option<Entries>) -> Result<Option<Entries>, String> {
+    entries.filter(|snapshot| !snapshot.is_empty()).map(Some).ok_or_else(|| "macOS keychain hand-over unavailable".to_owned())
+}
+
+/// Every build reads the same store: nothing to hand over.
+#[cfg(not(target_os = "macos"))]
+fn keychain_entries<R: Runtime>(_app: &AppHandle<R>) -> Result<Option<Entries>, String> {
     Ok(None)
+}
+
+/// The steps of an install, in their order: the automatic backup, the hand-over of what the
+/// keychain keeps (`entries`, on macOS) to the staged build, and the installer. The entries are read
+/// after the backup, which takes as long as the history does: a key saved meanwhile goes along.
+fn install_steps(
+    package: Vec<u8>,
+    backup: impl FnOnce() -> AutoOutcome,
+    entries: impl FnOnce() -> Result<Option<Entries>, String>,
+    prepare: impl FnOnce(&[u8], &Entries) -> Result<(), String>,
+    install: impl FnOnce(Vec<u8>) -> Result<(), String>,
+) -> Result<(), String> {
+    backup_then_install(backup, || prepare_then_install(package, entries()?, prepare, install))
 }
 
 /// The automatic backup before an update (docs/dictation.md §4.6.1), then `install`. The backup
@@ -841,6 +886,46 @@ mod tests {
             ),
             Err("persistence failed".into())
         );
+    }
+
+    /// On 2026-12-27 a replacement without a hand-over prompted for three items.
+    /// Losing the Mac store must not look like an update on a shared-store platform.
+    #[test]
+    fn regression_a_missing_mac_snapshot_stops_before_installation() {
+        for snapshot in [None, Some(Entries::new())] {
+            let result = install_steps(
+                vec![7],
+                written,
+                || require_handoff(snapshot),
+                |_, _| panic!("no complete snapshot to prepare"),
+                |_| panic!("must keep the original app"),
+            );
+            assert!(result.is_err());
+        }
+        assert!(require_handoff(Some(vec![("entry".into(), None)])).unwrap().is_some());
+    }
+
+    /// The backup takes as long as the history does, and the window stays usable meanwhile: a key
+    /// saved in that time is the one the new version has to start with.
+    #[test]
+    fn regression_a_key_saved_while_the_backup_is_written_is_handed_over() {
+        let kept = std::sync::Mutex::new("old key");
+        let handed_over = std::sync::Mutex::new(Vec::new());
+        install_steps(
+            vec![7],
+            || {
+                *kept.lock().unwrap() = "new key";
+                written()
+            },
+            || Ok(Some(vec![("provider-key.openai".into(), Some(kept.lock().unwrap().as_bytes().to_vec().into()))])),
+            |_, entries| {
+                handed_over.lock().unwrap().extend(entries.iter().filter_map(|(_, value)| value.as_ref().map(|value| value.to_vec())));
+                Ok(())
+            },
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(*handed_over.lock().unwrap(), [b"new key".to_vec()]);
     }
 
     fn written() -> AutoOutcome {

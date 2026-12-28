@@ -1,10 +1,10 @@
 ---
-description: Let other programs on this computer, such as Paseo's dictation from a phone, use Voltip's recognition, dictionary and AI presets through an OpenAI-compatible API, from the app or from a server without a desktop.
+description: Let other programs on this computer, such as Paseo's dictation from a phone, use Voltip's recognition, dictionary and polish presets through an OpenAI-compatible API, from the app or from a server without a desktop.
 ---
 
 # Local service
 
-The local service lets other programs on this computer use Voltip's speech recognition, dictionary, scenes and AI presets through an OpenAI-compatible API. A program sends a recording and gets the text back, processed the same way as a dictation in the app: recognition, the dictionary, AI polish with a preset, then the rules. Nothing is inserted at the cursor, and nothing is added to the history.
+The local service lets other programs on this computer use Voltip's speech recognition, dictionary, scenes and polish presets through an OpenAI-compatible API. A program sends a recording and gets the text back, processed the same way as a dictation in the app: recognition, the dictionary, AI polish with a preset, then the rules. Nothing is inserted at the cursor, and nothing is added to the history.
 
 There are two ways to run it, with the same API:
 
@@ -13,7 +13,7 @@ There are two ways to run it, with the same API:
 
 ## In the app
 
-Open **Settings → Local service**:
+Open **Settings → Connections → Local service**:
 
 - **Turn on the local service** starts it; **Status** shows **Running** and the **API address**, for example `http://127.0.0.1:47840/v1`. Enter that address as the OpenAI base URL in the other program.
 - **Port** changes the port (1024–65535); the service restarts on the new one. When the port is taken, the status says **Could not start** with the reason.
@@ -43,8 +43,9 @@ voltip-server --scene coding --preset prompt --language zh
 The service runs in the foreground and stops on Ctrl+C or `SIGTERM`, after the requests in progress have finished (at most 30 seconds). All options are listed under [Command line](/reference/cli#voltip-server).
 
 - **Settings**: `voltip-server` reads the same data folder as the app, `~/.local/share/voltip`. To use your presets, scenes, dictionary and rules, copy the app's `settings.json`, `presets.json`, `scenes.json`, `dictionary.json` and `rules.json` into it. The server only reads these files and picks up changes before the next request.
-- **Services**: release builds include the built-in recognition and AI polish service, which needs no key. A local model works too: `voltip-server --download-model qwen3-asr-0.6b`, then `voltip-server --local-model qwen3-asr-0.6b`.
-- **Certificates**: cloud recognition and AI polish, the built-in service included, check the server's certificate with the system's CA certificates. Minimal systems such as container images may not have them; then `--check` reports recognition as unavailable and the service does not start until `ca-certificates` is installed.
+- **Recognition**: release builds include the built-in service, which needs no key. A local model works too: `voltip-server --download-model qwen3-asr-0.6b`, then `voltip-server --local-model qwen3-asr-0.6b`.
+- **AI polish**: the built-in service polishes without a key until January 15, 2027 (`--llm builtin`, the default); from then on it needs an AI service of your own, see [Built-in AI polish closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027). Name the provider with `--llm`, for example `voltip-server --llm groq`, or set it in the app and copy `settings.json`; then give its key as described under **Keys**. [Free AI polish with Groq](/recognition/groq) shows how to get a free key. Without an AI service, `--check` shows AI polish as not set up, recognition works as usual, and requests get the recognised text without polish.
+- **Certificates**: cloud recognition, the built-in service included, and AI polish check the server's certificate with the system's CA certificates. Minimal systems such as container images may not have them; then `--check` reports recognition as unavailable and the service does not start until `ca-certificates` is installed.
 - **Keys**: keys for other providers are read from the system keychain, without changing it. A server without a desktop session usually has no keychain; there a key can come from the environment instead, and the environment wins over the keychain: `VOLTIP_KEY_OPENAI`, `VOLTIP_KEY_GROQ`, `VOLTIP_KEY_SILICONFLOW`, `VOLTIP_KEY_ALIYUN`, `VOLTIP_KEY_DEEPSEEK`, `VOLTIP_KEY_CUSTOM_ASR`, `VOLTIP_KEY_CUSTOM_LLM`. `--check` names the variables a key came from, never the key. A provider that needs a key and gets none from either is shown as not configured.
   As a systemd user service, keep the keys in a file only you can read and point a drop-in at it:
 
@@ -111,7 +112,7 @@ Paseo can use the local service for dictation from its phone app. In Paseo's `~/
 
 ## Limits
 
-- **Audio**: WAV only, at 8 to 192 kHz, with 1 to 8 channels. One request takes up to 2 hours of audio (`voltip-server --max-minutes` lowers this). Recordings longer than 2 minutes are recognised in segments, as long recordings in the app are; the built-in service skips AI polish for long recordings over 2,000 characters. Your own AI service can receive longer texts in full.
+- **Audio**: WAV only, at 8 to 192 kHz, with 1 to 8 channels. One request takes up to 2 hours of audio (`voltip-server --max-minutes` lowers this). Recordings longer than 2 minutes are recognised in segments, as long recordings in the app are; an AI service of your own receives the whole text for polish, subject to its model's limits; the built-in service polishes up to 2,000 characters, and longer texts are returned without polish.
 - **Requests**: 2 are processed at a time and up to 4 more wait; when every place is taken, the service answers `503` and the program should try again a few seconds later. `voltip-server --concurrency` allows up to 8 at a time, with twice as many waiting.
 - **Answers**: the text comes in one piece when processing has finished. There are no timestamps or subtitle formats.
 - **MedASR**: while the speech model is [Medical dictation](/recognition/local#medical-dictation), the service refuses recognition requests and the settings page says why: Google's terms for MedASR do not allow serving it to other programs. `voltip-server` does not list or download it.

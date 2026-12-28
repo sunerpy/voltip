@@ -15,14 +15,14 @@ import {
   relayTooOld,
 } from "@voltip/shared";
 import { View } from "react-native";
-import { IconButton, Text } from "react-native-paper";
+import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n, useT } from "../backend/i18n";
 import { useNow } from "../backend/useNow";
 import { useRootNavigation } from "../routes";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { Mono, Notice, Section, StateLine, type Tone, useAppTheme } from "../ui/kit";
 
 /** Detail cells of a device card; the labels come from `mobile.devices.column.*`. */
@@ -116,12 +116,12 @@ export function DeviceCard({ view }: { view: DeviceView }) {
           accessibilityLabel={t("mobile.devices.forget", { name: view.device.name })}
           onPress={() => {
             shell.confirm({
-              title: t("mobile.devices.forgetTitle", { name: view.device.name }),
+              title: t("devices.confirm.forgetTitle", { name: view.device.name }),
               body: t("mobile.devices.forgetBody"),
-              confirmLabel: t("mobile.devices.forgetConfirm"),
+              confirmLabel: t("devices.confirm.forget"),
               onConfirm: () => {
                 void backend.invoke("device_forget", { publicKey: view.device.public_key });
-                shell.toast(t("mobile.devices.forgotten", { name: view.device.name }));
+                shell.toast(t("devices.confirm.forgotten", { name: view.device.name }));
               },
             });
           }}

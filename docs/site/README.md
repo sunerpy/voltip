@@ -50,7 +50,9 @@ a word from the lists below.
   the internal terms of `packages/shared/src/i18n/copy.test.ts`; keep its lists in step
   with that test.
 - One word per concept, the word the app uses: 首页, 历史记录, 词典, 规则, 语音模型,
-  AI 模型, 手机, 悬浮窗, 快捷键, 插入. 「本地」 is processing on this computer (本地模型,
+  润色与问答模型, AI 服务, 润色预设, 备用模型, 手机, 悬浮窗, 快捷键, 系统音频, 写入 (the text
+  goes to the cursor), 说话 / 翻译 / AI 助手 (the three ways to speak), 语音提问 /
+  语音编辑 (the assistant's two uses). 「本地」 is processing on this computer (本地模型,
   本地识别), 「本机」 is this device.
 - Chinese pages keep English only for product names, model names and keys, with a space
   between Chinese and Latin text. Headings end without a full stop.
@@ -119,47 +121,56 @@ A few fields take marks; every other character is shown as written:
   `faq.items[].a`, `flow.note`, `more.items[].body`, `more.items[].guide` and `more.note`.
 
 A result marked `actual` is what Voltip inserted in a screen recording, word for word. The
-`scene` comes from such a recording too: its overlays are frames of it and its `result` is
-the text it inserted. Anything written for the page is an `example` and says so. The home
+`scene` comes from such a recording too: its `result` is the text it inserted, and its overlays
+show the words of that recording (Screenshots, step 5). Anything written for the page is an `example` and says so. The home
 pages carry no version number: the install line links to the releases page.
 
 ## Screenshots
 
 Screenshots are WebP files in `public/screens/`, named `<page>-<lang>-<theme>.webp`. They come
-from the desktop front end running on the mock backend, which shows no real host, except the
-hero's overlay frames, which come from a screen recording (step 5):
+from the desktop front end running on the mock backend, which shows no real host:
 
 ```bash
 pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
 ```
 
-1. Open it at 1440 × 900 and navigate inside the app: a full reload resets the mock.
-   Switch the theme with the sidebar's theme button — 澄空 (Clear Sky) for the `light`
-   captures, 夜空 (Night Sky) for the `dark` ones — and the language in 设置 › 通用. The
+1. Open it at 1440 × 900 as `/?refine=retired&keys=groq&llm=groq` — Groq polishes and the
+   built-in AI polish has closed — and navigate inside the app: a full reload resets the mock.
+   Until the closing, the Groq page's card and key pictures are taken at
+   `/?refine=announced&reminder=dismissed` instead; retake those two after it.
+   Switch the theme with the sidebar's theme button — 明亮 (Light) for the `light` captures,
+   暗黑 (Dark) for the `dark` ones, the pair a new install starts with — and the language in
+   设置 › 通用与外观. The
    overlay sheet has no sidebar: go back home to switch, then return to `/overlay`. For the
-   dictionary's learning suggestions, open it at `/?history=suggestions`: the sample history
+   dictionary's learning suggestions, add `&history=suggestions`: the sample history
    then has older polished takes, so some pairs are seen twice or more, and takes the user
    corrected, two with Learn from selection and one tracked in the input field, so all three
-   sources show.
+   sources show. The home page's captures show a longer history, with several kinds of takes
+   and applications: hand it to the mock backend's `setHistory` first.
 2. Page captures are viewport screenshots at device pixel ratio 1, saved as WebP at
    quality 85.
 3. The overlay pills, `overlay-<state>-<lang>-<theme>.webp`, come from `/overlay` at device
    pixel ratio 2; firlab's `og.svg` uses `overlay-inserted-en-light.webp`. The result card of
    the output page, `overlay-card-<lang>-<theme>.webp`, is the sheet's result-card tile. For
    each language and theme, save a viewport screenshot as `<dir>/overlay-<lang>-<theme>.png`
-   (scroll the card into view first if the viewport ends above it), and the rectangles as
-   `<dir>/overlay-<lang>-<theme>.json` from the page:
+   (scroll the card into view first if the viewport ends above it), and the pills' surfaces as
+   `<dir>/overlay-<lang>-<theme>.json` from the page. A pill is one surface or two, the box of
+   text and the capsule: `[data-pill-surface]` marks each, and each has a corner radius of its
+   own.
 
    ```js
    JSON.stringify({
      dpr: devicePixelRatio,
-     rects: Object.fromEntries([
-       ...['listening', 'processing', 'inserted'].map((state) => [state, `[data-state="${state}"].rounded-pill`]),
-       ['card', '[data-testid="overlay-card"] .rounded-pill'],
-     ].map(([state, selector]) => {
-       const r = document.querySelector(selector).getBoundingClientRect();
-       return [state, { x: r.x, y: r.y, w: r.width, h: r.height }];
-     })),
+     surfaces: Object.fromEntries([
+       ...['listening', 'processing', 'inserted'].map((state) => [state, `[data-layout][data-state="${state}"]`]),
+       ['card', '[data-testid="overlay-card"]'],
+     ].map(([state, selector]) => [
+       state,
+       [...document.querySelector(selector).querySelectorAll('[data-pill-surface]')].map((surface) => {
+         const r = surface.getBoundingClientRect();
+         return { x: r.x, y: r.y, w: r.width, h: r.height, r: parseFloat(getComputedStyle(surface).borderTopLeftRadius) };
+       }),
+     ])),
    })
    ```
 
@@ -182,7 +193,7 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    once the caption reads 把这段逻辑抽成一个 helper call `clearLiveTimers()` so it stays.
    For English, first replace the caption through
    `emitPhase({ ...phase, live: { ...phase.live, current: "Pull this logic out into a helper" } })`.
-   Save the rectangle of `.rounded-pill` as `live`, then:
+   Save the surfaces of `[data-testid="overlay-window"]` as `live`, then:
 
    ```bash
    python3 docs/site/tools/crop-overlay.py --states live --width 688 --pad 20 --out docs/site/public/screens <dir>/overlay-*-*.png
@@ -191,9 +202,9 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    The smart home page's answer card, `overlay-answer-<lang>-<theme>.webp`, is the sheet's first
    answer tile (`[data-testid="overlay-answer-card"][data-sample="done"]`: a corrected command
    whose three targets were all done). It sits below the result card, so save its own viewport
-   screenshot with the tile in view, in another `<dir>`, and the rectangle of
-   `[data-testid="overlay-answer-card"][data-sample="done"] .rounded-pill` as `answer`; cut it
-   like the card and set the printed size on both languages' `dictation/smart-home.md`:
+   screenshot with the tile in view, in another `<dir>`, and the surfaces of that tile as
+   `answer`; cut it like the card and set the printed size on both languages'
+   `dictation/smart-home.md`:
 
    ```bash
    python3 docs/site/tools/crop-overlay.py --states answer --width 688 --pad 20 --out docs/site/public/screens <dir>/overlay-*-*.png
@@ -203,26 +214,23 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    `phone-mic-<lang>-<theme>.webp`, are the pairing card and the phone microphone card of
    the 手机 page, where the mock has a paired phone online. Capture the page at device pixel
    ratio 2 as `<dir>/phone-<lang>-<theme>.png`, read each card's `getBoundingClientRect()`,
-   double it, and cut the card with its 24 px corners:
+   double it, and cut the card with its corners, whose radius (12 px in these two themes) is
+   doubled as well:
 
    ```bash
-   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --radius 48 \
+   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --radius 24 \
        <dir>/phone-zh-light.png docs/site/public/screens/phone-pair-zh-light.webp
    ```
 
    Update `width` and `height` under `phone.figure` in that language's home page when a
    card changes size.
-5. The hero's overlay frames, `hero-live-<lang>.webp` and `hero-inserted-<lang>.webp`, are
-   frames of a screen recording of a real dictation at 2× scale, the kind the tutorial
-   videos are made from: one while the overlay shows the words being said, one after it
-   reports the text inserted. Save a frame with
-   `ffmpeg -ss <seconds> -i <recording> -frames:v 1 <dir>/frame.png` and cut the overlay as
-   a capsule:
-
-   ```bash
-   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --pill \
-       <dir>/frame.png docs/site/public/screens/hero-live-en.webp
-   ```
+5. The hero's overlays, `hero-live-<lang>.webp` and `hero-inserted-<lang>.webp`, show the words
+   of a real dictation from a screen recording, the kind the tutorial videos are made from: the
+   overlay while they are being said, and after the text was inserted. Take them like the live
+   pill of step 3, in the light theme, with the recording's own words as the caption; for the
+   second one send a `done` phase with the inserted text and `via: "paste"`. Cut both without
+   `--width` and `--pad` into a directory of their own (`--out <dir>`), because the tool names
+   them like the pictures of step 3, and copy them to `public/screens/` under the names above.
 
    Then update `scene.live` and `scene.inserted` (size and `alt`) in that language's home
    page, and make `scene.result` and the first `actual` pair the text that recording
@@ -230,8 +238,8 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
 6. Look at every image before committing it. The host guard does not read images.
 
 Capture again when the interface's text or layout changes. The READMEs show
-`home-en-light.webp` and `home-zh-light.webp` too: a new capture updates them as well, and a
-rename has to change both READMEs.
+`home-en-light.webp` and `home-zh-light.webp` too, and the `dark` ones to a reader whose GitHub
+is dark: a new capture updates them as well, and a rename has to change both READMEs.
 
 ## Videos and QR codes
 

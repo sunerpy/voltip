@@ -1,0 +1,388 @@
+/* Frost only the three obscured areas. On some WebKit compositors a supported
+   backdrop-filter still lets the text of the page show through. The sheet and
+   every other dialog must stay outside the filtered layers. */
+#root:has(.settings-scrim) {
+  overflow: hidden;
+}
+.app-canvas:has(.settings-scrim > [data-material="glass"]) > div > nav[data-collapsed],
+.app-canvas:has(.settings-scrim > [data-material="glass"]) > div > :is(header, main[inert]) {
+  filter: blur(15px) saturate(1.16);
+  opacity: 0.78;
+  pointer-events: none;
+}
+.settings-scrim:has(> [data-material="glass"]) {
+  background: color-mix(in srgb, var(--canvas) 50%, transparent);
+}
+:root[data-theme="glass"] .settings-scrim:has(> [data-material="glass"]) {
+  background:
+    radial-gradient(ellipse at 2% 98%, #8ecafe77, transparent 50%),
+    radial-gradient(ellipse at 94% 0, #beceffb0, transparent 45%),
+    linear-gradient(148deg, #c8dafb6e, #bdcfe544 61%, #d4dcff70);
+}
+:root[data-theme="glass_dark"] .settings-scrim:has(> [data-material="glass"]) {
+  background:
+    radial-gradient(ellipse at 0% 95%, #347bbb52, transparent 52%),
+    radial-gradient(ellipse at 98% -4%, #535bca48, transparent 65%), #03081966;
+}
+
+/* Six glass themes share the finish. The colour of the other four surfaces,
+   button states and accent overrides is always the user's own. */
+.settings-panel[data-material="glass"] {
+  --selected: color-mix(in srgb, var(--accent-text) 92%, var(--fg));
+  --shell-radius: 27px;
+  --nav-radius: 18px;
+  --r-panel: 18px;
+  --r-row: 13px;
+  --r-control: 10px;
+  --r-float: 20px;
+  --edge: color-mix(in srgb, var(--fg-muted) 24%, transparent);
+  --nav-ink: color-mix(in srgb, var(--fg) 46%, var(--fg-muted));
+  --hover: color-mix(in srgb, var(--accent-soft) 58%, transparent);
+  --shine: rgb(255 255 255 / 0.93);
+  --glint: rgb(255 255 255 / 0.78);
+  --splash: var(--canvas-image);
+  --card: color-mix(in srgb, var(--surface) 40%, var(--panel));
+  --side: linear-gradient(
+    168deg,
+    #ffffff95,
+    color-mix(in srgb, var(--inset) 47%, transparent) 66%,
+    #ffffff8a
+  );
+  --field: #ffffffad;
+  --field-edge: var(--edge);
+  --lens: linear-gradient(152deg, #fffffffa, #ffffffab 55%, #eff8ffc2);
+  --lens-shadow:
+    inset 0 1px 1px white, inset 0 -1px 2px #f6faff, 0 3px 6px #29498b12, 0 7px 16px #264b9512,
+    0 0 0 1px #a2bcea40;
+  --panel-shadow:
+    0 1px 2px #17316c0a, 0 4px 12px #16387709, 0 0 0 1px #4f6ea50e, inset 0 1px 0 #fff9;
+  --shadow-win:
+    0 38px 100px -34px #243e7747, 0 12px 36px -15px #142b5d27, 0 0 0 1px #677ba018,
+    inset 0 1px 2px var(--shine), inset 0 -1px 2px var(--shine);
+  --key-top: white;
+  --key-bottom: color-mix(in srgb, var(--inset) 75%, white);
+  --key-rim-color: var(--border-strong);
+  --key-base-color: var(--border-strong);
+  --key-ink: color-mix(in srgb, var(--fg) 80%, var(--accent-text));
+  --tint: color-mix(in srgb, var(--canvas) 74%, transparent);
+  background: var(--tint);
+}
+.settings-panel[data-material="glass"][data-tone="dark"] {
+  --selected: var(--fg);
+  --shine: rgb(223 242 255 / 0.22);
+  --glint: rgb(163 199 255 / 0.17);
+  --hover: rgb(147 189 255 / 0.11);
+  --card: color-mix(in srgb, var(--inset) clamp(72%, 84% * var(--glass-k), 98%), transparent);
+  --field: rgb(168 196 255 / 0.1);
+  --side: linear-gradient(161deg, var(--panel), #0e19304d 52%, var(--panel));
+  --lens: linear-gradient(148deg, #9acbff48, #89baff20 58%, #6cb5fb36);
+  --lens-shadow:
+    inset 0 1px 1px #d1ebff40, inset 0 -1px 2px #a7f5ff2b, inset 0 0 9px #aed5ff18,
+    0 3px 8px #050f245e, 0 5px 14px #00112c38, 0 0 0 1px #aeceff38;
+  --panel-shadow: 0 3px 10px #04102a1c, 0 9px 24px #08152b17, inset 0 1px 0 #f2f7ff09;
+  --shadow-win:
+    0 38px 112px -14px #0206177a, 0 10px 27px -10px #02071880, 0 0 0 1px #5f7aaf29,
+    inset 0 1px 1px #f3faff24, inset 0 -1px 2px #dae8ff0e;
+  --key-top: color-mix(in srgb, var(--inset2) 84%, var(--fg));
+  --key-bottom: var(--inset2);
+  --key-rim-color: color-mix(in srgb, var(--inset2) 75%, var(--fg));
+  --key-base-color: var(--canvas);
+  --key-ink: var(--fg);
+}
+/* The blue pair has its own pools of light. The other pairs use the
+   gradients in their theme so Dawn stays warm and Mint stays green. */
+:root:is([data-theme="glass"], [data-theme="glass_dark"]) .settings-panel[data-material="glass"] {
+  --splash:
+    radial-gradient(
+      ellipse 34% 45% at 6% 80%,
+      color-mix(in srgb, var(--sky) 49%, transparent),
+      transparent 96%
+    ),
+    radial-gradient(
+      ellipse 30% 47% at 22% 110%,
+      color-mix(in srgb, var(--violet) 38%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 49% 49% at 99% -2%,
+      color-mix(in srgb, var(--sky) 27%, transparent),
+      transparent 94%
+    ),
+    radial-gradient(
+      ellipse 34% 41% at 95% 108%,
+      color-mix(in srgb, var(--aqua) 37%, transparent),
+      transparent 92%
+    ),
+    radial-gradient(
+      ellipse 28% 30% at 15% 9%,
+      color-mix(in srgb, var(--aqua) 27%, transparent),
+      transparent
+    );
+}
+:root[data-theme="glass"] .settings-panel[data-material="glass"] {
+  --sky: #85bfff;
+  --aqua: #99efd4;
+  --violet: #d2baff;
+  --fg: #152440;
+  --fg-muted: #495b75;
+  --fg-subtle: #52637b;
+  --nav-ink: #31486b;
+  --border: rgb(56 86 143 / 0.14);
+  --edge: rgb(42 77 142 / 0.16);
+  --panel-edge: #fffffff0;
+  --key-ink: #22385c;
+  --key-base-color: #cfdaed;
+  --key-rim-color: #cfd8e9;
+  --side: linear-gradient(168deg, #f9fcff94, #e6f1ff6b 42%, #e0ebff4d 73%, #fafcff8a);
+  --tint: linear-gradient(127deg, #fafeff8f, #f5faffb0 20%, #f7faffc2 51%, #eff6ffb3);
+}
+:root[data-theme="glass_dark"] .settings-panel[data-material="glass"] {
+  --sky: #267fe7;
+  --aqua: #4bbdda;
+  --violet: #7f68d9;
+  --fg: #f2f6ff;
+  --fg-muted: #bdcbe3;
+  --fg-subtle: #bbc9e2;
+  --nav-ink: #ccd9f3;
+  --border: rgb(185 209 252 / 0.144);
+  --edge: rgb(184 204 242 / 0.21);
+  --panel-edge: rgb(210 229 255 / 0.135);
+  --key-ink: #f0f5ff;
+  --key-top: #394961;
+  --key-bottom: #293953;
+  --key-rim-color: #51627e;
+  --key-base-color: #192439;
+  --card: rgb(31 43 66 / clamp(0.72, 0.83 * var(--glass-k), 0.98));
+  --side: linear-gradient(161deg, #233c5c80, #0e193085 52%, #1729464a 73%, #2e415d45);
+  --tint: linear-gradient(131deg, #1728469c, #10203ace 35%, #0e172bce 69%, #182640ca);
+}
+.settings-panel[data-material="glass"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: var(--splash);
+}
+.settings-panel[data-frame="window"] {
+  background-color: var(--canvas);
+}
+.settings-light,
+.settings-rim,
+.settings-edge,
+.settings-art,
+.settings-selection {
+  position: absolute;
+  pointer-events: none;
+}
+.settings-rim {
+  inset: 0;
+  z-index: 3;
+  padding: 1.5px;
+  border-radius: inherit;
+  mask:
+    linear-gradient(white 0 0) content-box,
+    linear-gradient(white 0 0);
+  mask-composite: exclude;
+  background: linear-gradient(
+    136deg,
+    var(--shine),
+    transparent 27%,
+    var(--glint) 40%,
+    transparent 69%,
+    var(--shine)
+  );
+}
+@supports not (mask-composite: exclude) {
+  .settings-rim {
+    display: none;
+  }
+}
+.settings-light,
+.settings-edge {
+  left: 0;
+  top: 0;
+  transform: translate(135px, 150px);
+  width: 640px;
+  height: 530px;
+  margin: -265px -320px;
+  z-index: -1;
+  opacity: 0.64;
+  background: radial-gradient(closest-side, var(--glint), transparent);
+}
+.settings-edge {
+  width: 450px;
+  height: 450px;
+  margin: -225px;
+  z-index: auto;
+  opacity: 1;
+  background: radial-gradient(closest-side, white, #ffffff65 60%, transparent);
+}
+
+/* Light and Dark remain opaque. Separate the navigation, canvas and cards
+   with neutral surfaces while keeping functional colours and the user's accent. */
+:root[data-theme="light"] .settings-panel {
+  --page-ground: #f1f2f4;
+  --nav-ground: #fcfcfd;
+  --nav-edge: #dcdde1;
+  --rib-ink: #4c4e55;
+  --key-top: #fff;
+  --key-bottom: #f4f5f7;
+  --key-rim-color: #d2d4da;
+  --key-base-color: #c6c9cf;
+  --panel-edge: #dadce0;
+  --control-top: #fff;
+  --control-bottom: #f7f8f9;
+  --field-edge: #d7d9de;
+  --hover: #eeeff2;
+  --field: #f3f4f6;
+  --nav-ink: #373941;
+  --shine: rgb(255 255 255 / 0.92);
+  --glint: #ffffff40;
+  --border: #e5e6e9;
+}
+:root[data-theme="dark"] .settings-panel {
+  --page-ground: #141517;
+  --nav-ground: #202124;
+  --nav-edge: #393a3e;
+  --rib-ink: #d1d4dc;
+  --key-top: #414348;
+  --key-bottom: #33353a;
+  --key-rim-color: #52555b;
+  --key-base-color: #17181b;
+  --panel-edge: #3c3d42;
+  --control-top: #38393e;
+  --control-bottom: #303135;
+  --field-edge: #4c4e53;
+  --hover: #35363a;
+  --field: #2c2d31;
+  --nav-ink: #d5d6dd;
+  --shine: rgb(255 255 255 / 0.09);
+  --glint: #ffffff75;
+  --border: #3b3d41;
+}
+:root:is([data-theme="light"], [data-theme="dark"]) .settings-panel {
+  background-color: var(--page-ground);
+  --nav-radius: 16px;
+  --r-row: 10px;
+  --shell-radius: 18px;
+  --r-control: 9px;
+  /* The text accent already contrasts with the canvas in every palette.
+     Reverse the pair here, including for pale accents such as yellow. */
+  --lens: var(--accent-text);
+  --selected: var(--canvas);
+  --key-ink: var(--fg);
+
+  & .settings-nav {
+    background: var(--nav-ground);
+    border-color: var(--nav-edge);
+    box-shadow:
+      inset 0 1px var(--shine),
+      0 1px 2px #00000008;
+  }
+  /* Change both colours together. During the slide, keep a solid backing
+     behind the new selection and a translucent highlight behind the other labels. */
+  & .settings-tab {
+    transition: none;
+  }
+  & .settings-tab:is([aria-selected="true"], [aria-current="page"]) {
+    background: var(--lens);
+    box-shadow:
+      0 2px 4px #00000010,
+      inset 0 1px 1px #ffffff26;
+  }
+  & .settings-version [aria-current] .tabular-nums {
+    color: inherit;
+  }
+  & .settings-selection {
+    opacity: 0.14;
+  }
+  & .settings-find div:has(> input):not(:focus-within) {
+    border-color: var(--border);
+    box-shadow: inset 0 1px 2px #00000008;
+  }
+  /* Reuse the vector as an alpha mask. Only spare space below the tabs
+     belongs to the wave, so wrapping labels never collide with it. */
+  & .settings-wave::before {
+    background: linear-gradient(
+      160deg,
+      transparent 5%,
+      var(--rib-ink) 47%,
+      var(--rib-ink) 62%,
+      transparent 88%
+    );
+    mask: url("./voice-ribbon.svg") center/100% 100% no-repeat;
+  }
+  @media (width >= 700px) and (height > 635px) {
+    & .settings-nav:has(.settings-art) [role="tablist"] {
+      flex: 0 1 auto;
+    }
+    & .settings-art {
+      position: relative;
+      inset: auto;
+      flex: 1 1 0;
+      min-height: 0;
+      margin-inline: calc(-1 * var(--nav-pad));
+      opacity: 0.69;
+    }
+  }
+  &
+    :is(
+      .settings-disclosure,
+      .settings-jump,
+      button[data-variant="outline"],
+      select,
+      .settings-close
+    ) {
+    background: linear-gradient(var(--control-top), var(--control-bottom));
+    border: 1px solid var(--field-edge);
+    color: var(--fg);
+    box-shadow:
+      inset 0 1px 0 var(--shine),
+      0 1px 2px #0000000b;
+  }
+  &
+    :is(.settings-jump, button[data-variant="outline"], select, .settings-close):enabled:is(
+      :hover,
+      [aria-expanded="true"]
+    ),
+  & summary:hover .settings-disclosure {
+    border-color: color-mix(in srgb, var(--fg) 50%, var(--field-edge));
+    background: var(--surface);
+  }
+  & details[open] > summary[data-setting-row] .settings-disclosure {
+    background: var(--lens);
+    color: var(--selected);
+    border-color: transparent;
+  }
+  & details[open] > summary[data-setting-row] .settings-disclosure svg {
+    color: inherit;
+  }
+  & details[open] > summary[data-setting-row] {
+    background: linear-gradient(90deg, transparent, var(--hover), transparent);
+  }
+  & .settings-content [data-jump] button[aria-haspopup="dialog"] {
+    background: var(--surface);
+    border: 1px solid var(--panel-edge);
+    border-radius: 99px;
+    padding-inline: 11px;
+  }
+}
+
+/* This line reflects the pointer only over the active summary. Its position
+   stays unset on touch screens and while Reduce motion is enabled. */
+.settings-panel summary[data-setting-row] {
+  position: relative;
+}
+.settings-panel summary[data-setting-row]:hover::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: auto 0 -1px;
+  height: 1.5px;
+  background: radial-gradient(
+    ellipse 125px 2px at var(--shine-x) 0,
+    color-mix(in srgb, var(--accent-text) 52%, transparent),
+    transparent
+  );
+}

@@ -646,7 +646,7 @@ interface StandIn {
 /** Mirrors `fallback_plan` + `FallbackPlan::status` without a ledger (docs/dictation.md §3.5,
  *  §3.14): one row per settings entry, its problem or why it is skipped; `selected` is the model in
  *  use when it is ready. With recognition on this device (`onDevice`) every service is left out,
- *  and the chain runs only with 服务出错时也改用候补 on and a model of this device ready. */
+ *  and the chain runs only with 服务出错时也改用备用模型 on and a model of this device ready. */
 function fallbackStatus(
   kind: ServiceKind,
   input: EngineResolveInput,
@@ -682,7 +682,10 @@ function fallbackStatus(
     const r = target(entry.provider, kind, input, asked);
     let row: FallbackModelStatus;
     if (!("ok" in r)) {
-      row = { provider: entry.provider, model: asked ?? r.model, issue: r.issue };
+      const retired =
+        kind === "llm" && entry.provider === "builtin" && refineRetired(input.builtIn);
+      const issue = retired ? ("builtin_retired" as const) : r.issue;
+      row = { provider: entry.provider, model: asked ?? r.model, issue };
     } else {
       const model = r.ok.model;
       row = place(keyOf(entry.provider, r.ok), entry.provider, model) ?? {
@@ -779,6 +782,12 @@ export function livePlan(
   return { ...(text === undefined ? {} : { text }), ...(shown === undefined ? {} : { shown }) };
 }
 
+/** `BuiltIn::refine_retired` (docs/dictation.md §3.19): the build carries the built-in recognition
+ *  and no built-in clean-up; one without either never had it to stop. */
+export function refineRetired(builtIn: EngineResolveInput["builtIn"]): boolean {
+  return builtIn.asr !== undefined && builtIn.llm === undefined;
+}
+
 /** `ResolvedEngines::resolve_with_models(..).status()` for the browser preview. */
 export function resolveEngineStatus(input: EngineResolveInput): EngineStatus {
   const { settings } = input;
@@ -815,7 +824,7 @@ export function resolveEngineStatus(input: EngineResolveInput): EngineStatus {
   let refineModel = "";
   let refineTarget: Target | undefined;
   if (llmProvider === undefined) {
-    refineIssue = "no_provider";
+    refineIssue = refineRetired(input.builtIn) ? "builtin_retired" : "no_provider";
   } else {
     const r = target(llmProvider, "llm", input);
     if ("ok" in r) {

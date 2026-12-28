@@ -92,6 +92,8 @@ interface Setup {
   history?: HistoryEntry[];
   dictionary?: DictionaryEntry[];
   rules?: ReplacementRule[];
+  /** `false`: a build without the built-in AI polish. */
+  builtinRefine?: boolean;
 }
 
 /** The app on the phone's in-memory core, at the first entry of 记录. */
@@ -102,6 +104,7 @@ async function openEntry(options: Setup = {}) {
     history: options.history ?? [SAMPLE, ...OTHERS],
     dictionary: options.dictionary ?? [],
     rules: options.rules ?? [],
+    ...(options.builtinRefine === undefined ? {} : { builtinRefine: options.builtinRefine }),
   });
   await renderApp({ backend });
   await openTab("history");
@@ -281,6 +284,13 @@ describe("纠正识别错误 on the phone", () => {
     const examples = within(sheet).getByTestId("fix-examples");
     expect(examples).toHaveTextContent(/今天用维他命跑了一遍回归/);
     expect(examples).toHaveTextContent(/维他命的安装包发给我/);
+    // The accent is the ink in some themes: the changed words have a ground of their own, and a link
+    // in a sentence is underlined.
+    for (const lit of within(examples).getAllByText("维他命"))
+      expect(lit).toHaveStyle({ backgroundColor: "#ffefb0" });
+    expect(within(sheet).getByTestId("fix-status-show")).toHaveStyle({
+      textDecorationLine: "underline",
+    });
     expect(within(sheet).getByTestId("fix-status-show")).toHaveTextContent("收起");
 
     await fireEvent.press(within(sheet).getByTestId("fix-save"));
@@ -428,7 +438,7 @@ describe("纠正识别错误 on the phone", () => {
     const sheet = await screen.findByTestId("fix-sheet-sheet");
     expect(statusTexts(sheet)).toHaveLength(1);
     expect(statusTexts(sheet)[0]).toHaveTextContent(
-      "「维他命」已是词条「维生素」的曾听成写法。 打开词典",
+      "「维他命」已是词条「维生素」的误识别写法。 打开词典",
     );
     expect(within(sheet).getByTestId("fix-save")).toBeDisabled();
     await fireEvent.press(within(sheet).getByTestId("fix-status-openDictionary"));
@@ -556,6 +566,74 @@ describe("a take whose polish failed", () => {
   });
 });
 
+describe("a take no AI service could polish (docs/dictation.md §3.19)", () => {
+  const UNCONFIGURED =
+    "尚未配置 AI 服务，已保留原文。请在「设置 › AI 与模型」的「润色与问答模型」页添加并设为当前";
+  const NOTE = "这次识别时没有可用的 AI 服务，保留了识别原文。";
+  const unpolished = (extra: Partial<HistoryEntry> = {}) =>
+    take(1, RAW, RAW, {
+      refined: false,
+      refine_ms: undefined,
+      refine_failure: "unconfigured",
+      refine_error: UNCONFIGURED,
+      ...extra,
+    });
+
+  it("says why beside the text and leads to the AI services", async () => {
+    await openEntry({ builtinRefine: false, history: [unpolished()] });
+    expect(within(screen.getByTestId("entry-unpolished")).getByText(NOTE)).toBeOnTheScreen();
+    // Once, not again among the facts.
+    expect(screen.queryByText("润色失败原因")).toBeNull();
+    expect(screen.getByTestId("phone-entry-text")).toHaveTextContent(RAW);
+    await fireEvent.press(screen.getByRole("button", { name: "配置 AI 服务" }));
+    expect(await screen.findByTestId("phone-ai")).toBeOnTheScreen();
+  });
+
+  it("names the built-in polish that had closed, what it said, and leads to the AI services", async () => {
+    await openEntry({
+      builtinRefine: false,
+      history: [
+        unpolished({
+          refine_failure: "closed",
+          refine_error: "内置 AI 润色已关闭：refine service closed: 已停止服务",
+        }),
+      ],
+    });
+    const note = within(screen.getByTestId("entry-unpolished"));
+    expect(note.getByText("内置 AI 润色已关闭，本次使用了识别原文。")).toBeOnTheScreen();
+    expect(screen.getByText("内置 AI 润色已关闭：已停止服务")).toBeOnTheScreen();
+    await fireEvent.press(note.getByRole("button", { name: "配置 AI 服务" }));
+    expect(await screen.findByTestId("phone-ai")).toBeOnTheScreen();
+  });
+
+  it("offers nothing to set up once a service can polish", async () => {
+    await openEntry({ history: [unpolished()] });
+    expect(screen.getByText(NOTE)).toBeOnTheScreen();
+    expect(screen.queryByTestId("entry-configure-ai")).toBeNull();
+  });
+
+  it.each([
+    [
+      "the polish was off for",
+      take(1, RAW, RAW, { refined: false, refine_ms: undefined, refine_failure: undefined }),
+    ],
+    ["a computer delivered", unpolished({ origin: { kind: "sent", device: "Studio" } })],
+  ])("says nothing of it for a take %s", async (_name, entry) => {
+    await openEntry({ builtinRefine: false, history: [entry] });
+    expect(screen.queryByTestId("entry-unpolished")).toBeNull();
+  });
+
+  it("leads there from a long entry whose preset could not run", async () => {
+    await openEntry({ builtinRefine: false, history: [unpolished({ duration_ms: 180_000 })] });
+    const tools = within(screen.getByTestId("phone-entry-long"));
+    expect(tools.queryByTestId("entry-long-configure-ai")).toBeNull();
+    await fireEvent.press(tools.getByText("开始处理"));
+    expect(await tools.findByText(/尚未配置 AI 服务，无法用预设处理/)).toBeOnTheScreen();
+    await fireEvent.press(tools.getByTestId("entry-long-configure-ai"));
+    expect(await screen.findByTestId("phone-ai")).toBeOnTheScreen();
+  });
+});
+
 /** The app on `backend`, at the first entry of 记录 (or where its row leads). */
 async function openOn(backend: MockBackend) {
   await renderApp({ backend });
@@ -591,7 +669,7 @@ describe("the entry page", () => {
     expect(screen.getByTestId("phone-entry-text")).toHaveTextContent("用 Voltip 听写。");
     await fireEvent.press(screen.getByText("复制"));
     await waitFor(() => expect(backend.phoneClipboard).toBe("用 Voltip 听写。"));
-    await fireEvent.press(screen.getByText("插入文本"));
+    await fireEvent.press(screen.getByText("结果"));
     expect(screen.getByTestId("phone-entry-text")).toHaveTextContent(long.text);
   });
 
@@ -610,19 +688,19 @@ describe("the entry page", () => {
 
   it("shows the polished, original and processed texts with their facts; copies, shares and stars", async () => {
     const entry = take(1, RAW, TEXT, {
-      processed: { text: PROCESSED, preset: { id: "notes", name: "要点纪要" }, at_ms: T },
+      processed: { text: PROCESSED, preset: { id: "notes", name: "要点整理" }, at_ms: T },
       preset: { id: "proofread", name: "校对" },
       scene: { id: "s-chat", name: "chat", builtin: "chat" },
     });
     const { backend } = await openEntry({ history: [entry] });
     const text = () => screen.getByTestId("phone-entry-text");
     expect(text()).toHaveTextContent(TEXT);
-    expect(screen.getByTestId("entry-outcome")).toHaveTextContent("已插入 · 粘贴");
+    expect(screen.getByTestId("entry-outcome")).toHaveTextContent("已写入");
     await fireEvent.press(screen.getByText("原文"));
     expect(text()).toHaveTextContent(RAW);
     await fireEvent.press(screen.getByText("处理后"));
     expect(text()).toHaveTextContent(PROCESSED);
-    expect(screen.getByText("由「要点纪要」处理 · 原文保留")).toBeOnTheScreen();
+    expect(screen.getByText("由「要点整理」处理 · 原文保留")).toBeOnTheScreen();
     for (const fact of ["Qwen/Qwen3-ASR-1.7B", "校对", "即时聊天", "总计 1,186 ms"]) {
       expect(screen.getByText(fact)).toBeOnTheScreen();
     }
@@ -713,7 +791,7 @@ describe("the entry page", () => {
     expect(tools.queryByText("导出文本时使用处理后文本。")).toBeNull();
     expect(screen.queryByText("原文")).toBeNull();
     await fireEvent.press(tools.getByLabelText("预设"));
-    await fireEvent.press(await screen.findByRole("radio", { name: "要点纪要" }));
+    await fireEvent.press(await screen.findByRole("radio", { name: "要点整理" }));
     await fireEvent.press(tools.getByText("开始处理"));
     expect(invoke).toHaveBeenCalledWith("history_process", {
       requestId: expect.any(Number),
@@ -724,12 +802,12 @@ describe("the entry page", () => {
     expect(tools.getByText("已处理 1/2 部分")).toBeOnTheScreen();
     await answer({
       state: "done",
-      processed: { text: "要点：流式识别。", preset: { id: "notes", name: "要点纪要" }, at_ms: T },
+      processed: { text: "要点：流式识别。", preset: { id: "notes", name: "要点整理" }, at_ms: T },
     });
     expect(await tools.findByText("重新处理")).toBeOnTheScreen();
     expect(tools.getByText("导出文本时使用处理后文本。")).toBeOnTheScreen();
     expect(screen.getByText("原文")).toBeOnTheScreen();
-    expect(screen.queryByText("插入文本")).toBeNull();
+    expect(screen.queryByText("结果")).toBeNull();
     await fireEvent.press(screen.getByText("处理后"));
     expect(screen.getByTestId("phone-entry-text")).toHaveTextContent("要点：流式识别。");
 
@@ -757,7 +835,9 @@ describe("the entry page", () => {
     expect(tools.getByRole("button", { name: /分享字幕（SRT）$/ })).toBeDisabled();
     await fireEvent.press(tools.getByText("开始处理"));
     expect(
-      await tools.findByText("处理失败：尚未配置 AI 润色服务，无法用预设处理"),
+      await tools.findByText(
+        "处理失败：尚未配置 AI 服务，无法用预设处理。请在「设置 › AI 与模型」的「润色与问答模型」页添加并设为当前",
+      ),
     ).toBeOnTheScreen();
     jest
       .spyOn(backend, "historyExport")

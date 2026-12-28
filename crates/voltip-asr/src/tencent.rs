@@ -29,14 +29,15 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::client::Request;
 use url::Url;
 
-use crate::client::{self, Transcript, client_builder, map_reqwest, retry_after_ms, truncate_chars};
-use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
+use crate::client::{self, Transcript, client_builder, map_reqwest, no_client, retry_after_ms};
+use crate::config::AsrConfig;
 use crate::credentials;
 use crate::dashscope::{join_sentences, service_error, wav_format};
 use crate::error::AsrError;
 use crate::realtime::{self, BYTES_PER_MS, Pace, Socket};
 use crate::split;
 use crate::vendor::{self, RealtimeEvent, RealtimeEvents, RealtimeInput, VendorAsr};
+use voltip_reply::reason::Reason;
 
 /// One audio frame of a recorded take (Hy-ASR's, over the WebSocket): 200 ms of 16 kHz 16-bit
 /// mono, what the doc recommends sending every 200 ms (建议每 200ms 发送 200ms 时长的数据包, 6400
@@ -127,7 +128,7 @@ impl TencentAsr {
             .timeout(config.timeout)
             .user_agent(concat!("voltip-asr/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|e| AsrError::InvalidConfig(format!("http client: {e}")))?;
+            .map_err(no_client)?;
         Ok(Self { config, model, secret_id, secret_key, live_url, flash_url, http, piece_ms: PIECE_MS })
     }
 
@@ -159,7 +160,7 @@ impl TencentAsr {
         let (socket, _) = realtime::connect(self.live_request(glossary)?, &self.config.network).await?;
         let (outgoing, mut incoming) = socket.split();
         tokio::time::timeout(realtime::CONNECT_TIMEOUT, next_message(&mut incoming)).await.map_err(|_| AsrError::Timeout)??;
-        tracing::debug!(path = self.live_url.path(), model = %self.model, "Tencent Cloud realtime session started");
+        tracing::debug!(model = %self.model, "Tencent Cloud realtime session started");
         Ok((outgoing, incoming))
     }
 
@@ -180,7 +181,7 @@ impl TencentAsr {
         let request = || {
             Ok(self.http.post(url.clone()).header(AUTHORIZATION, authorization.as_str()).header(CONTENT_TYPE, "application/octet-stream").body(wav.to_vec()))
         };
-        tracing::debug!(path = self.flash_url.path(), model = %self.model, bytes = wav.len(), "Tencent Cloud flash recognition");
+        tracing::debug!(model = %self.model, bytes = wav.len(), "Tencent Cloud flash recognition");
         let response = client::send(request).await?;
         let status = response.status();
         let retry = retry_after_ms(response.headers());
@@ -362,8 +363,7 @@ async fn next_message(incoming: &mut Incoming) -> Result<Value, AsrError> {
             Some(Ok(_)) => continue,
             Some(Err(e)) => return Err(realtime::map_ws(e)),
         };
-        let value: Value = serde_json::from_str(text.as_str())
-            .map_err(|e| AsrError::BadResponse(format!("Tencent Cloud message: {e}: {}", truncate_chars(text.as_str(), MAX_ERROR_BODY_CHARS))))?;
+        let value: Value = serde_json::from_str(text.as_str()).map_err(|e| AsrError::not_json("Tencent Cloud message", &e, text.as_str()))?;
         return match value.get("code").and_then(Value::as_i64) {
             Some(0) | None => Ok(value),
             Some(code) => Err(tencent_error(code, value.get("message").and_then(Value::as_str).unwrap_or_default(), Api::Realtime)),
@@ -384,11 +384,7 @@ fn flash_text(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> Re
     if !status.is_success() {
         return Err(service_error(status, retry_after_ms, body));
     }
-    let results = answer
-        .as_ref()
-        .and_then(|a| a.get("flash_result"))
-        .and_then(Value::as_array)
-        .ok_or_else(|| AsrError::BadResponse(format!("no flash_result: {}", truncate_chars(body, MAX_ERROR_BODY_CHARS))))?;
+    let results = answer.as_ref().and_then(|a| a.get("flash_result")).and_then(Value::as_array).ok_or_else(|| AsrError::without("flash_result", body))?;
     Ok(join_sentences(&results.iter().filter_map(|r| r.get("text").and_then(Value::as_str)).collect::<Vec<_>>()))
 }
 
@@ -400,10 +396,10 @@ fn flash_text(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> Re
 /// service not enabled, `4010`, `4012` empty audio, `6001` calls from abroad).
 fn tencent_error(code: i64, message: &str, api: Api) -> AsrError {
     let said = voltip_reply::clean(message);
-    let with_code = || if said.is_empty() { code.to_string() } else { format!("{code}: {said}") };
+    let with_code = || Reason::said(if said.is_empty() { code.to_string() } else { format!("{code}: {said}") }, &code.to_string());
     match code {
         4002 => AsrError::Unauthorized { message: with_code() },
-        4004 | 4005 => AsrError::QuotaExhausted { code: code.to_string(), message: said, retry_at_ms: None },
+        4004 | 4005 => AsrError::QuotaExhausted { code: code.to_string(), message: said.into(), retry_at_ms: None },
         4000 | 4006 => AsrError::RateLimited { retry_after_ms: None, message: with_code() },
         4007 | 4011 => AsrError::Audio(with_code()),
         4008 => AsrError::Timeout,
@@ -413,7 +409,7 @@ fn tencent_error(code: i64, message: &str, api: Api) -> AsrError {
         5002 if api == Api::Flash => AsrError::Server { status: 500, body: with_code() },
         5000..=5002 => AsrError::Server { status: 503, body: with_code() },
         5003..=5999 => AsrError::Server { status: 500, body: with_code() },
-        _ => AsrError::Service { code: code.to_string(), message: said },
+        _ => AsrError::Service { code: code.to_string(), message: said.into() },
     }
 }
 
@@ -489,7 +485,7 @@ fn takes_flash(model: &str) -> bool {
 fn pcm_of(wav: &[u8]) -> Result<&[u8], AsrError> {
     let format = wav_format(wav)?;
     if format.sample_rate != realtime::SAMPLE_RATE {
-        return Err(AsrError::Audio(format!("the take is {} Hz; Tencent Cloud's 16k engines take 16 kHz", format.sample_rate)));
+        return Err(AsrError::Audio(Reason::own(format!("the take is {} Hz; Tencent Cloud's 16k engines take 16 kHz", format.sample_rate))));
     }
     Ok(&wav[format.data.0..format.data.1])
 }
@@ -900,10 +896,10 @@ mod tests {
     #[test]
     fn error_codes_are_sorted_as_the_docs_describe() {
         use Api::{Flash, Realtime};
-        let quota = |code: &str, message: &str| AsrError::QuotaExhausted { code: code.into(), message: message.into(), retry_at_ms: None };
-        let service = |code: &str, message: &str| AsrError::Service { code: code.into(), message: message.into() };
-        let limited = |message: &str| AsrError::RateLimited { retry_after_ms: None, message: message.into() };
-        let server = |status: u16, body: &str| AsrError::Server { status, body: body.into() };
+        let quota = |code: &str, message: &'static str| AsrError::QuotaExhausted { code: code.into(), message: message.into(), retry_at_ms: None };
+        let service = |code: &str, message: &'static str| AsrError::Service { code: code.into(), message: message.into() };
+        let limited = |message: &'static str| AsrError::RateLimited { retry_after_ms: None, message: message.into() };
+        let server = |status: u16, body: &'static str| AsrError::Server { status, body: body.into() };
         let cases = [
             (4000, Realtime, "音频数据发送过多", limited("4000: 音频数据发送过多")),
             (4001, Realtime, "参数不合法", service("4001", "参数不合法")),
@@ -1079,10 +1075,10 @@ mod tests {
         );
         assert_eq!(flash_text(ok, None, r#"{"code":5003,"message":"音频识别超时"}"#), Err(AsrError::Timeout));
         assert_eq!(flash_text(StatusCode::BAD_GATEWAY, None, "bad gateway"), Err(AsrError::Server { status: 502, body: "bad gateway".into() }));
-        assert_eq!(flash_text(StatusCode::UNAUTHORIZED, None, ""), Err(AsrError::Unauthorized { message: String::new() }));
+        assert_eq!(flash_text(StatusCode::UNAUTHORIZED, None, ""), Err(AsrError::Unauthorized { message: Reason::default() }));
         assert_eq!(
             flash_text(StatusCode::TOO_MANY_REQUESTS, Some(2000), ""),
-            Err(AsrError::RateLimited { retry_after_ms: Some(2000), message: String::new() })
+            Err(AsrError::RateLimited { retry_after_ms: Some(2000), message: Reason::default() })
         );
         assert!(matches!(flash_text(ok, None, "not json"), Err(AsrError::BadResponse(_))));
         assert!(matches!(flash_text(ok, None, r#"{"code":0,"message":""}"#), Err(AsrError::BadResponse(m)) if m.contains("flash_result")));

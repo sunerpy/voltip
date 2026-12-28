@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MOCK_FEEDBACK_MS, MockBackend, sampleDevices } from "@voltip/shared/mock";
-import { FEEDBACK_MAX_VIDEO_BYTES } from "@voltip/shared";
+import { MOCK_FEEDBACK_MS, MOCK_LOG, MockBackend, sampleDevices } from "@voltip/shared/mock";
+import { FEEDBACK_MAX_VIDEO_BYTES, logSpan } from "@voltip/shared";
 import { renderApp } from "../test/render";
 
 /** A file of `size` bytes; the bytes are only read when the page stages it. */
@@ -85,6 +85,7 @@ describe("the 反馈 dialog", () => {
         message: "希望支持鼠标侧键说话",
         contact: "me@example.test",
         locale: "zh-CN",
+        log: true,
       },
     ]);
     // It no longer opens the repository page: the report goes to the feedback endpoint.
@@ -107,6 +108,9 @@ describe("the 反馈 dialog", () => {
         .closest("[data-tauri-drag-region]"),
     ).toBe(header);
     const close = within(page).getByRole("button", { name: "关闭" });
+    // × is the way out on screen; its tip names the key. The header has no second 关闭 beside it.
+    expect(close).toHaveAttribute("title", "关闭（Esc）");
+    expect(close.closest("header")).toHaveTextContent(/^反馈$/);
     expect(close.tagName).toBe("BUTTON");
     // Nothing else drags: not the scrim, the panel or the form.
     expect(screen.getByTestId("feedback-scrim")).not.toHaveAttribute("data-tauri-drag-region");
@@ -223,6 +227,7 @@ describe("the 反馈 dialog", () => {
         contact: null,
         locale: "zh-CN",
         attachments: ["attachment-1", "attachment-3"],
+        log: true,
       },
     ]);
     // Sent: the dialog closed, and the next one starts without the files.
@@ -344,5 +349,156 @@ describe("the 反馈 dialog", () => {
     expect(within(page).getByRole("textbox", { name: "描述" })).toHaveValue("");
     expect(within(page).queryByTestId("feedback-attachment")).toBeNull();
     expect(core.feedbackSent).toHaveLength(1);
+  });
+
+  it("closed while the report is on its way, it is not sent twice and its end does not lead away", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const core = backend();
+    renderApp({ backend: core });
+    const { user, page } = await openFeedback();
+    await within(page).findByTestId("feedback-log");
+    await user.type(within(page).getByRole("textbox", { name: "描述" }), "按键没有反应");
+    await user.click(within(page).getByTestId("feedback-send"));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByTestId("sidebar-feedback"));
+    const again = await screen.findByRole("dialog", { name: "反馈" });
+    expect(within(again).getByTestId("feedback-send")).toBeDisabled();
+    expect(within(again).getByTestId("feedback-send")).toHaveTextContent("发送中…");
+    // What is typed now would be cleared with the draft, unsent.
+    await user.type(within(again).getByRole("textbox", { name: "描述" }), "，还有一点");
+    expect(within(again).getByRole("textbox", { name: "描述" })).toHaveValue("按键没有反应");
+    await user.keyboard("{Escape}");
+    await user.click(within(screen.getByRole("navigation", { name: "主导航" })).getByText("词典"));
+    act(() => {
+      vi.advanceTimersByTime(MOCK_FEEDBACK_MS);
+    });
+    expect(await screen.findByText("反馈已发送，谢谢")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "词典", level: 1 })).toBeInTheDocument();
+    expect(core.feedbackSent).toHaveLength(1);
+  });
+
+  it("closed while the report is on its way, a failure is said on the page and the words are kept", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderApp({ backend: backend({ feedback: "network" }) });
+    const { user, page } = await openFeedback();
+    await within(page).findByTestId("feedback-log");
+    await user.type(within(page).getByRole("textbox", { name: "描述" }), "按键没有反应");
+    await user.click(within(page).getByTestId("feedback-send"));
+    await user.keyboard("{Escape}");
+    act(() => {
+      vi.advanceTimersByTime(MOCK_FEEDBACK_MS);
+    });
+    expect(await screen.findByText(/连接不上反馈服务|网络/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("sidebar-feedback"));
+    const again = await screen.findByRole("dialog", { name: "反馈" });
+    expect(within(again).getByRole("textbox", { name: "描述" })).toHaveValue("按键没有反应");
+    await waitFor(() => {
+      expect(within(again).getByTestId("feedback-send")).toBeEnabled();
+    });
+  });
+
+  /** docs/feedback.md 「运行日志」: the log goes along by itself; the user can read it first, word
+   *  for word, and leave it out. */
+  describe("the app log", () => {
+    async function send(user: ReturnType<typeof userEvent.setup>, page: HTMLElement) {
+      await user.type(within(page).getByRole("textbox", { name: "描述" }), "按键没有反应");
+      await user.click(within(page).getByTestId("feedback-send"));
+      act(() => {
+        vi.advanceTimersByTime(MOCK_FEEDBACK_MS);
+      });
+    }
+
+    it("goes along unless it is switched off, and the choice stays with the draft", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const core = backend();
+      renderApp({ backend: core });
+      const { user, page } = await openFeedback();
+      const row = await within(page).findByTestId("feedback-log");
+      expect(within(row).getByTestId("feedback-log-span")).toHaveTextContent(
+        `${logSpan(MOCK_LOG)} · 86 KB`,
+      );
+      const toggle = within(row).getByRole("switch", { name: "附上运行日志" });
+      expect(toggle).toBeChecked();
+      await user.click(toggle);
+      expect(toggle).not.toBeChecked();
+      // Closing and opening again keeps the choice, as it keeps the words.
+      await user.keyboard("{Escape}");
+      await user.click(screen.getByTestId("sidebar-feedback"));
+      const again = await screen.findByRole("dialog", { name: "反馈" });
+      expect(await within(again).findByRole("switch", { name: "附上运行日志" })).not.toBeChecked();
+      await send(user, again);
+      expect(await screen.findByText("反馈已发送，谢谢")).toBeInTheDocument();
+      expect(core.feedbackSent[0]).toMatchObject({ message: "按键没有反应", log: false });
+      // The next report starts with it again.
+      await user.click(screen.getByTestId("sidebar-feedback"));
+      const next = await screen.findByRole("dialog", { name: "反馈" });
+      expect(await within(next).findByRole("switch", { name: "附上运行日志" })).toBeChecked();
+    });
+
+    it("can be read and copied before it is sent, and Esc goes back to the report first", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      renderApp({ backend: backend() });
+      const { user, page } = await openFeedback();
+      const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+      await user.type(within(page).getByRole("textbox", { name: "描述" }), "按键没有反应");
+      await user.click(await within(page).findByTestId("feedback-log-view"));
+      const text = within(page).getByRole("region", { name: "运行日志" });
+      expect(text.textContent).toBe(MOCK_LOG.text);
+      expect(text).toHaveFocus();
+      expect(within(page).getByRole("heading", { name: "运行日志", level: 2 })).toBeInTheDocument();
+      expect(within(page).queryByTestId("feedback-send")).toBeNull();
+      await user.click(within(page).getByRole("button", { name: "复制" }));
+      expect(copied).toHaveBeenCalledWith(MOCK_LOG.text);
+      await user.keyboard("{Escape}");
+      expect(within(page).getByRole("textbox", { name: "描述" })).toHaveValue("按键没有反应");
+      expect(within(page).getByTestId("feedback-log-view")).toHaveFocus();
+      await user.click(within(page).getByTestId("feedback-log-view"));
+      await user.click(within(page).getByRole("button", { name: "返回" }));
+      expect(within(page).getByTestId("feedback-send")).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog", { name: "反馈" })).toBeNull();
+    });
+
+    it("says so when it did not arrive with the report", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const core = backend({ feedback: "log_lost" });
+      renderApp({ backend: core });
+      const { user, page } = await openFeedback();
+      await within(page).findByTestId("feedback-log-view");
+      await send(user, page);
+      expect(await screen.findByText("反馈已发送，但运行日志没有传完整。")).toBeInTheDocument();
+      expect(screen.queryByText("反馈已发送，谢谢")).toBeNull();
+      expect(core.feedbackSent).toHaveLength(1);
+    });
+
+    it("has nothing to offer while there is none, or when the app cannot read it", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const core = backend({ appLog: null });
+      const { unmount } = renderApp({ backend: core });
+      let { user, page } = await openFeedback();
+      const row = await within(page).findByTestId("feedback-log");
+      expect(row).toHaveTextContent("尚无运行日志。");
+      expect(within(row).queryByRole("switch")).toBeNull();
+      expect(within(row).queryByTestId("feedback-log-view")).toBeNull();
+      await send(user, page);
+      expect(await screen.findByText("反馈已发送，谢谢")).toBeInTheDocument();
+      expect(core.feedbackSent[0]?.log).toBeUndefined();
+      unmount();
+      const broken = backend();
+      vi.spyOn(broken, "feedbackLog").mockRejectedValue(new Error("disk"));
+      renderApp({ backend: broken });
+      ({ user, page } = await openFeedback());
+      expect(await within(page).findByTestId("feedback-log")).toHaveTextContent("尚无运行日志。");
+    });
+
+    it("can be read in a build that cannot send, for a report written on GitHub", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      renderApp({ backend: backend({ feedback: "not_configured" }) });
+      const { page } = await openFeedback();
+      const row = await within(page).findByTestId("feedback-log");
+      expect(await within(row).findByTestId("feedback-log-view")).toBeInTheDocument();
+      await within(page).findByTestId("feedback-not-configured");
+      expect(within(row).queryByRole("switch")).toBeNull();
+    });
   });
 });

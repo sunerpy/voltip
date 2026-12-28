@@ -1,6 +1,6 @@
-//! AI presets (docs/dictation.md §21): what the clean-up does with a take. Eight built-in presets
-//! ([`BuiltinPreset`]; their prompts live in `voltip_refine`) and up to [`MAX_PRESETS`] of the
-//! user's own ([`CustomPreset`], `presets.json` on the shared list persistence of
+//! AI presets (docs/dictation.md §21): what the clean-up does with a take. The built-in presets
+//! ([`BuiltinPreset`]; their prompts live in `voltip_refine`), four of which the interface offers
+//! ([`BuiltinPreset::OFFERED`]), and up to [`MAX_PRESETS`] of the user's own ([`CustomPreset`], `presets.json` on the shared list persistence of
 //! [`crate::list_file`]). The engine settings and a scene name one by [`PresetId`]: the built-in
 //! name, or a custom preset's UUID. A take whose custom preset no longer exists refines with 校对
 //! ([`resolve`]), and the history says so.
@@ -18,7 +18,7 @@ pub const MAX_PRESETS: usize = 30;
 pub const MAX_PRESET_NAME_CHARS: usize = 24;
 /// Longest custom instruction, in characters.
 pub const MAX_PRESET_PROMPT_CHARS: usize = 4000;
-/// Longest sample text 试一试 sends, in characters.
+/// Longest sample text 试运行 sends, in characters.
 pub const MAX_PRESET_TRY_CHARS: usize = 2000;
 /// File name of the custom presets inside the app data directory.
 pub const PRESETS_FILE_NAME: &str = "presets.json";
@@ -33,30 +33,36 @@ pub enum BuiltinPreset {
     Proofread,
     /// 提示词优化.
     Prompt,
-    /// 意图整理.
-    Intent,
-    /// 口语聊天.
+    /// 要点整理.
+    Notes,
+    /// 书面语.
+    Formal,
+    /// 口语聊天, the built-in 即时聊天 scene's.
     Chat,
     /// 中英互译.
     Translate,
-    /// 要点纪要.
-    Notes,
     /// 只加标点.
     Punctuation,
-    /// 书面语.
-    Formal,
 }
 
 impl BuiltinPreset {
-    /// Every built-in preset, in the order the interface lists them.
-    pub const ALL: [Self; 8] = [Self::Proofread, Self::Prompt, Self::Intent, Self::Chat, Self::Translate, Self::Notes, Self::Punctuation, Self::Formal];
+    /// The presets the interface offers, in its order.
+    pub const OFFERED: [Self; 4] = [Self::Proofread, Self::Prompt, Self::Notes, Self::Formal];
+    /// Every built-in preset: the offered ones first, then those a scene or an earlier choice may
+    /// still name.
+    pub const ALL: [Self; 7] = [Self::Proofread, Self::Prompt, Self::Notes, Self::Formal, Self::Chat, Self::Translate, Self::Punctuation];
+
+    /// What a list that has `current` selected shows: the offered presets, and `current` after them
+    /// when it is a built-in one that is no longer offered, until another is chosen.
+    pub fn listed(current: PresetId) -> Vec<Self> {
+        Self::ALL.into_iter().filter(|preset| Self::OFFERED.contains(preset) || current == PresetId::Builtin(*preset)).collect()
+    }
 
     /// Wire name (`proofread` … `formal`).
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Proofread => "proofread",
             Self::Prompt => "prompt",
-            Self::Intent => "intent",
             Self::Chat => "chat",
             Self::Translate => "translate",
             Self::Notes => "notes",
@@ -70,10 +76,9 @@ impl BuiltinPreset {
         match self {
             Self::Proofread => "校对",
             Self::Prompt => "提示词优化",
-            Self::Intent => "意图整理",
             Self::Chat => "口语聊天",
             Self::Translate => "中英互译",
-            Self::Notes => "要点纪要",
+            Self::Notes => "要点整理",
             Self::Punctuation => "只加标点",
             Self::Formal => "书面语",
         }
@@ -85,7 +90,6 @@ impl BuiltinPreset {
         match self {
             Self::Proofread => "Proofread",
             Self::Prompt => "Prompt optimizer",
-            Self::Intent => "Clarify intent",
             Self::Chat => "Casual chat",
             Self::Translate => "Chinese ⇄ English",
             Self::Notes => "Key points",
@@ -94,13 +98,20 @@ impl BuiltinPreset {
         }
     }
 
-    /// A wire name, including the refine styles scenes stored before presets existed (`default`
-    /// was the proofreader, `punctuation` and `formal` keep their names).
-    fn from_wire(text: &str) -> Option<Self> {
-        if text == "default" {
-            return Some(Self::Proofread);
+    /// A wire name, or one that something written earlier may hold: `default`, the proofreader's
+    /// before presets existed, and `intent`, whose lists are 要点整理's now.
+    pub fn from_wire(text: &str) -> Option<Self> {
+        match text {
+            "default" => Some(Self::Proofread),
+            "intent" => Some(Self::Notes),
+            _ => Self::ALL.into_iter().find(|p| p.as_str() == text),
         }
-        Self::ALL.into_iter().find(|p| p.as_str() == text)
+    }
+
+    /// The preset an earlier version's label names: what a command line or a request may still say.
+    pub fn from_former_label(label: &str) -> Option<Self> {
+        const FORMER: [&str; 5] = ["意图整理", "意圖整理", "clarify intent", "要点纪要", "重點紀要"];
+        FORMER.iter().any(|former| former.eq_ignore_ascii_case(label)).then_some(Self::Notes)
     }
 }
 
@@ -196,7 +207,7 @@ fn invalid(message: impl Into<String>) -> PresetError {
     PresetError::Invalid(message.into())
 }
 
-/// The instruction of a draft (or of 试一试) normalised: line endings, trimmed ends, length, no
+/// The instruction of a draft (or of 试运行) normalised: line endings, trimmed ends, length, no
 /// control characters but the newline and the tab.
 pub fn clean_preset_prompt(raw: &str) -> Result<String, PresetError> {
     let text = raw.replace("\r\n", "\n").replace('\r', "\n");
@@ -297,7 +308,7 @@ pub fn resolve(id: PresetId, presets: &[CustomPreset]) -> (TakePreset, bool) {
     }
 }
 
-/// What 试一试 runs (docs/dictation.md §21): a saved preset, or the instruction being edited.
+/// What 试运行 runs (docs/dictation.md §21): a saved preset, or the instruction being edited.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PresetTrial {
     /// A built-in or saved custom preset.
@@ -316,7 +327,7 @@ impl PresetTrial {
     }
 }
 
-/// The answer to one 试一试 (not cached: the dialog that asked shows it).
+/// The answer to one 试运行 (not cached: the dialog that asked shows it).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum PresetTryOutcome {
@@ -467,6 +478,33 @@ mod tests {
         assert!(serde_json::from_str::<PresetId>("\"casual\"").is_err());
         assert_eq!(PresetId::default(), PresetId::Builtin(BuiltinPreset::Proofread));
         assert_eq!(BuiltinPreset::ALL.map(BuiltinPreset::display_name)[..2], ["校对", "提示词优化"]);
+    }
+
+    #[test]
+    fn the_interface_offers_four_presets_and_keeps_the_one_in_use() {
+        use BuiltinPreset::{Chat, Formal, Notes, Prompt, Proofread, Punctuation, Translate};
+        assert_eq!(BuiltinPreset::OFFERED, [Proofread, Prompt, Notes, Formal]);
+        assert_eq!(BuiltinPreset::ALL[..4], BuiltinPreset::OFFERED, "the others come after them");
+        for offered in BuiltinPreset::OFFERED {
+            assert_eq!(BuiltinPreset::listed(PresetId::Builtin(offered)), BuiltinPreset::OFFERED);
+        }
+        assert_eq!(BuiltinPreset::listed(PresetId::Custom(Uuid::nil())), BuiltinPreset::OFFERED);
+        for kept in [Chat, Translate, Punctuation] {
+            assert_eq!(BuiltinPreset::listed(PresetId::Builtin(kept)), [Proofread, Prompt, Notes, Formal, kept]);
+        }
+    }
+
+    /// Settings, scenes, history and backups of an earlier version name 意图整理 by its wire name, and
+    /// a service's command line may name either of the two by its label.
+    #[test]
+    fn what_named_the_two_list_presets_means_the_one_that_replaced_them() {
+        assert_eq!(serde_json::from_str::<PresetId>(r#""intent""#).unwrap(), PresetId::Builtin(BuiltinPreset::Notes));
+        assert_eq!(PresetId::parse("notes"), Some(PresetId::Builtin(BuiltinPreset::Notes)));
+        assert_eq!(serde_json::to_string(&PresetId::parse("intent").unwrap()).unwrap(), r#""notes""#);
+        for label in ["意图整理", "Clarify Intent", "要点纪要"] {
+            assert_eq!(BuiltinPreset::from_former_label(label), Some(BuiltinPreset::Notes), "{label}");
+        }
+        assert_eq!(BuiltinPreset::from_former_label("周报"), None);
     }
 
     #[test]

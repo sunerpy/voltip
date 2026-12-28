@@ -3,7 +3,7 @@ import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../test/render";
 
-// The built-in service's card on the phone's 语音模型 and AI 模型 pages (docs/dictation.md §27).
+// The built-in service's card on the phone's 语音模型 and 润色与问答模型 pages (docs/dictation.md §27).
 describe("the built-in service's usage on the phone's model pages", () => {
   it("says only what was used in the counting period, and the limit once the service sets one", async () => {
     // 2026-11-07, the user: today's usage shows the amount used, not 暂不限量 or 统计期间不设上限.

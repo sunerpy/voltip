@@ -7,12 +7,14 @@ How to work in this repository, for coding agents and people alike. `CONTRIBUTIN
 - `crates/` — the Rust workspace. `voltip-core` is the platform-free application core (commands in,
   events out, ports for everything native); the other crates are its adapters: audio, cloud and
   on-device recognition, clean-up, injection, the insert check's focus readers (`voltip-focus`),
-  the pill window's stacking and transparency (`voltip-overlay`), platform tables, protocol, crypto,
-  identity, pairing, transport, relay, the device tickets official builds show the hosted relay and the
-  built-in service (`voltip-access`), the network proxy every connection follows (`voltip-net`), what a
-  service said when it refused a request (`voltip-reply`), the local speech service's HTTP layer
-  (`voltip-serve`), the Home Assistant client of the home take (`voltip-home`), the requests and
-  digests of the AI polish prompt evaluation (`voltip-refine-eval`), and the Tauri bridge.
+  the pill window's stacking and transparency (`voltip-overlay`), the icon and the name the system
+  knows an application by (`voltip-apps`), platform tables, protocol, crypto, identity, pairing,
+  transport, relay, the device tickets official builds show the hosted relay and the built-in service
+  (`voltip-access`), the network proxy every connection follows (`voltip-net`), what a service said
+  when it refused a request (`voltip-reply`), the log kept on the user's device and sent along with
+  feedback (`voltip-logs`), the local speech service's HTTP layer (`voltip-serve`),
+  the Home Assistant client of the home take (`voltip-home`), the requests and digests of the AI
+  polish prompt evaluation (`voltip-refine-eval`), and the Tauri bridge.
 - `apps/desktop`, `apps/mobile` — the Tauri 2 shells (`src-tauri/`) and their React front ends.
 - `apps/mobile-rn` — the phone app on React Native (Expo, `docs/mobile-rn.md`): its own Rust shell
   (`rust/`, UniFFI), shipped beside the Tauri phone app as `Voltip-RN_<version>_android_arm64.apk`.
@@ -75,7 +77,9 @@ make help                        # everything else
 
 ## Secrets and hosts
 
-- No real host name, token or key goes into the tree, the UI or a log line. Built-in endpoints are
+- No real host name, token or key goes into the tree, the UI or a log line. A log line can reach us
+  with a user's feedback (docs/feedback.md 「运行日志」): log codes, lengths and durations, never what
+  was said or written, what a service answered, or the name of a device, a window or a file. Built-in endpoints are
   compile-time values (`option_env!`) from the git-ignored `.env.build` or from CI secrets
   (`.github/README-secrets.md`); docs and tests use placeholders such as `<asr-host>`.
 - `.github/scripts/check-no-production-hosts.sh` scans the tree for the words listed in

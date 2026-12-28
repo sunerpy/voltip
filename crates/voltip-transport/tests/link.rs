@@ -247,17 +247,28 @@ async fn probe_tells_a_voltip_endpoint_from_a_closed_port_a_stranger_and_silence
     let took = probe(&LinkConfig::new(relay_ep)).await.unwrap();
     assert!(took < Duration::from_secs(5), "{took:?}");
 
-    // A port that was just freed: nothing listens.
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-    let closed = RelayEndpoint::parse(&format!("ws://{closed}/ws")).unwrap();
+    // Nobody listening: bound without `listen`, so no other test's server takes the port.
+    let refusing = tokio::net::TcpSocket::new_v4().unwrap();
+    refusing.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let closed = RelayEndpoint::parse(&format!("ws://{}/ws", refusing.local_addr().unwrap())).unwrap();
     assert_eq!(probe(&LinkConfig::new(closed)).await, Err(ProbeFailure::Refused));
 
     // Something that answers TCP but is not a WebSocket server.
     let stranger = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let stranger_addr = stranger.local_addr().unwrap();
     tokio::spawn(async move {
-        while let Ok((mut socket, _)) = stranger.accept().await {
-            use tokio::io::AsyncWriteExt as _;
+        while let Ok((socket, _)) = stranger.accept().await {
+            use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
+            // The request is read first, as a web server does: Windows aborts a connection closed
+            // with something unread (os error 10053), and the answer is lost with it.
+            let mut socket = tokio::io::BufReader::new(socket);
+            let mut line = String::new();
+            while line != "\r\n" {
+                line.clear();
+                if !matches!(socket.read_line(&mut line).await, Ok(1..)) {
+                    break;
+                }
+            }
             let _ = socket.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n").await;
         }
     });

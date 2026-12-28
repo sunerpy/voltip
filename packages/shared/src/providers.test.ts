@@ -384,7 +384,7 @@ describe("Model Studio's recognition protocols (docs/dictation.md §3.4)", () =>
     // that day). As the core resolves it now (engines.rs
     // `regression_a_whole_take_fallback_standing_in_makes_the_streaming_modes_whole`): the
     // streaming modes run as a whole take through the fallback chain (`live_ready` false, the
-    // settings page's 候补模型 notice), and the sources are a whole take's: the local model shows
+    // settings page's 备用模型 notice), and the sources are a whole take's: the local model shows
     // its words when it can.
     const resolve = (output_mode: OutputMode, localReady: boolean, out: boolean) =>
       resolveEngineStatus({

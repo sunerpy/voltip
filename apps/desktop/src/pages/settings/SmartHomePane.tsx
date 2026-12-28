@@ -221,13 +221,14 @@ export function SmartHomePane() {
   const homeHotkey = settings.home_hotkey ?? null;
 
   return (
-    <SettingsPane
-      title={t("settings.smartHome.title")}
-      lede={t("settings.smartHome.lede")}
-      data-testid="smart-home-pane">
-      <SettingsSection title={t("settings.smartHome.connectionTitle")}>
+    <SettingsPane lede={t("settings.smartHome.lede")} data-testid="smart-home-pane">
+      <SettingsSection title={t("settings.smartHome.connectionTitle")} anchor="smart_home">
         <SettingsRows>
-          <StatusRow label={t("settings.smartHome.url")} help={t("settings.smartHome.urlHelp")}>
+          <StatusRow
+            icon="home"
+            iconKind="home"
+            label={t("settings.smartHome.url")}
+            help={t("settings.smartHome.urlHelp")}>
             <Input
               size="sm"
               mono
@@ -246,6 +247,7 @@ export function SmartHomePane() {
             />
           </StatusRow>
           <StatusRow
+            icon="sliders"
             label={t("settings.smartHome.pipeline")}
             help={t("settings.smartHome.pipelineHelp")}>
             <Input
@@ -264,7 +266,10 @@ export function SmartHomePane() {
               onKeyDown={onEnter}
             />
           </StatusRow>
-          <StatusRow label={t("settings.smartHome.token")} help={t("settings.smartHome.tokenHelp")}>
+          <StatusRow
+            icon="key"
+            label={t("settings.smartHome.token")}
+            help={t("settings.smartHome.tokenHelp")}>
             <div className="flex items-start gap-2">
               <Input
                 size="sm"
@@ -338,12 +343,13 @@ export function SmartHomePane() {
 
       <SettingsRows>
         <StatusRow
+          icon="keyboard"
           label={t("settings.smartHome.shortcut")}
           help={t("settings.smartHome.shortcutHelp")}
           data-testid="smart-home-shortcut">
           <div className="flex items-center gap-3">
             {homeHotkey === null ? (
-              <span className="text-[12px] text-fg-subtle">
+              <span className="text-aux text-fg-subtle">
                 {t("settings.smartHome.shortcutNone")}
               </span>
             ) : (
@@ -353,13 +359,14 @@ export function SmartHomePane() {
               size="sm"
               variant="ghost"
               onClick={() => {
-                navigate({ name: "settings", section: "hotkey" });
+                navigate({ name: "settings", section: "speak", anchor: "home_hotkey" });
               }}>
               {t("settings.smartHome.shortcutOpen")}
             </Button>
           </div>
         </StatusRow>
         <StatusRow
+          icon="refresh"
           label={t("settings.smartHome.names")}
           help={t("settings.smartHome.namesHelp")}
           data-testid="smart-home-names"
@@ -371,7 +378,7 @@ export function SmartHomePane() {
             )
           }>
           <div className="flex items-center gap-3">
-            <span className="text-[12px] text-fg" data-testid="smart-home-names-status">
+            <span className="text-aux text-fg" data-testid="smart-home-names-status">
               {names.text}
             </span>
             <Button
@@ -388,7 +395,7 @@ export function SmartHomePane() {
       </SettingsRows>
 
       <div
-        className="flex flex-col gap-2 text-[12px] leading-5 text-fg-muted"
+        className="flex flex-col gap-2 text-aux leading-normal text-fg-muted"
         data-testid="smart-home-notes">
         <p>{t("settings.smartHome.glossaryNote")}</p>
         <p>{t("settings.smartHome.overlayNote")}</p>

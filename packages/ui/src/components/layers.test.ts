@@ -1,4 +1,5 @@
-import { dismissTopLayer, openLayer } from "./layers";
+import { act, renderHook } from "@testing-library/react";
+import { type Layer, dismissTopLayer, openLayer, useLayerOpen } from "./layers";
 
 describe("layers", () => {
   it("closes only the layer on top, and says when none is open", () => {
@@ -30,5 +31,22 @@ describe("layers", () => {
     expect(top.isTop()).toBe(true);
     top.remove();
     expect(dismissTopLayer()).toBe(false);
+  });
+
+  it("tells who waits for the page to be free when the last layer has left", () => {
+    const { result, unmount } = renderHook(() => useLayerOpen());
+    expect(result.current).toBe(false);
+    const opened: Layer[] = [];
+    act(() => {
+      opened.push(openLayer(vi.fn()), openLayer(vi.fn()));
+    });
+    for (const layer of opened) {
+      expect(result.current).toBe(true);
+      act(() => {
+        layer.remove();
+      });
+    }
+    expect(result.current).toBe(false);
+    unmount();
   });
 });

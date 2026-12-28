@@ -6,8 +6,8 @@ titleTemplate: false
 description: Convert speech to text at your cursor. Use a local model for offline dictation on your computer or choose a cloud service. AI polish is optional.
 
 hero:
-  text: Hold to speak,<br>release to type
-  tagline: Open-source dictation that types at your cursor in any app. Recognition runs offline with a local model, or on the built-in service or your own provider; AI polish tidies the wording with the preset you choose.
+  text: Press to speak,<br>again to type
+  tagline: Open-source dictation that types at your cursor in any app. Recognition runs offline with a local model, or on the built-in service or your own provider; AI polish tidies the wording with the preset you choose, and Voltip can also translate what you say or answer a question.
   actions:
     - theme: brand
       text: Download
@@ -20,26 +20,26 @@ home:
   checks:
     - Windows, macOS, Linux and Android
     - With a local model, the audio stays on your computer
-    - The built-in service is free and needs no key
+    - Built-in speech recognition is free and needs no key
     - Open source, AGPL-3.0
 
   scene:
     steps:
-      - Hold Ctrl+Alt+Space and speak; the overlay shows what you say
-      - Release the keys; the text is proofread and inserted at your cursor
+      - Press Right Alt (Right Option on a Mac) and speak; the overlay shows what you say
+      - Press it again; the text is proofread and inserted at your cursor
     live:
       src: /screens/hero-live-en.webp
-      width: 884
-      height: 104
-      alt: "The overlay while you speak: …on Monday at ten. No, sorry, at two. Uh."
+      width: 880
+      height: 248
+      alt: "The overlay while you speak: the text box says Um, the review is on Monday at ten, no, sorry, at two. Uh; the capsule below has the waveform and the cancel and finish buttons."
     label: Inserted at the cursor
     result: The review is on Monday at two. Please bring the latest numbers.
     inserted:
       src: /screens/hero-inserted-en.webp
-      width: 506
-      height: 72
-      alt: "The overlay after inserting: Inserted 64 chars, Paste."
-    caption: A real dictation with the built-in service and the Proofread preset. The overlays are frames of a screen recording.
+      width: 880
+      height: 296
+      alt: "The overlay after inserting: the box holds the text that was inserted, marked Final text, and the capsule below reads Inserted 64 chars."
+    caption: A real dictation with the built-in speech recognition and the Proofread preset. The overlays are pictures of the app.
 
   try:
     title: Try Voltip in your browser, with nothing to install
@@ -51,12 +51,12 @@ home:
       link: /guide/try
 
   flow:
-    title: What happens between the shortcut and the cursor
+    title: What happens between the key and the cursor
     intro: Each step has its own settings, and AI polish can be turned off. If the dictionary, AI polish or the rules fail, the dictation completes with the text from the step before.
     steps:
       - icon: mic
         name: Recording
-        text: Hold to talk, or press once to start and again to stop; record the microphone, the sound the computer plays, or both.
+        text: Press once to start and again to stop, or hold the key while you speak; record the microphone, the system audio, or both.
       - icon: audio
         name: Recognition
         text: A local model, the built-in service or your provider, on the whole recording or as you speak. Your dictionary's right spellings and the scene's terms go with the recording to recognition services that take a glossary, so they keep them; local models and services without one take none.
@@ -69,7 +69,7 @@ home:
         text: "Tidies the text with the current preset or scene: filler words go, punctuation comes in, corrections are kept."
       - icon: replace
         name: Rules
-        text: Rewrite the final text in list order, by a literal match or a regular expression.
+        text: Rewrite the final text in list order, by plain text or a regular expression.
       - icon: cursor
         name: Insert
         text: Pastes at your cursor and puts the clipboard back, keeping a copy in the history on this computer.
@@ -81,7 +81,7 @@ home:
     labels:
       said: Recognised words
       inserted: Inserted text
-      edit: Select text, hold Ctrl+Alt+E and say
+      edit: Select text and tell the assistant
       selection: Selected text
       replaced: Replaced with
       actual: Actual output
@@ -104,7 +104,7 @@ home:
 
   presets:
     title: A preset decides how the text is tidied
-    intro: Eight are built in, with their prompts open to read, and any of them can be copied into a preset of your own and changed.
+    intro: Four are built in, with their prompts open to read, and any of them can be copied into a preset of your own and changed.
     points:
       - Proofread is the default; switch from the home page, the tray or next to the AI Polish switch
       - With scenes on, the app you are writing in picks the preset
@@ -114,16 +114,16 @@ home:
       - name: Proofread
         desc: Fixes typos and punctuation, removes filler words
         text: So the Thursday release, let's push it to next Monday, and testing still has two open issues. I'll let everyone know once they're fixed.
-      - name: Clarify intent
-        desc: Keeps the corrections, lists several points
+      - name: Key points
+        desc: Several matters as a list, a meeting as key points and to-dos
         text: "- Push the Thursday release to next Monday.\n- Testing still has two open issues; let everyone know once they're fixed."
       - name: Formal
         desc: Complete, formal written language
         text: The Thursday release will be postponed to next Monday. Testing still has two open issues, and I will inform everyone once they have been resolved.
-      - name: Chinese ⇄ English
-        desc: Fixes recognition errors, then translates
-        text: 周四的发布推迟到下周一。测试还有两个问题待解决，修复后我会通知大家。
-    note: Example outputs; real results depend on the AI model you choose. The others are Prompt optimizer, Casual chat, Key points and Punctuation only.
+      - name: Formal · 中文
+        desc: With 中文 as the output language, tidied and translated
+        text: 周四的发布推迟至下周一。测试方面尚有两个问题待解决，解决后我会通知大家。
+    note: Example outputs; real results depend on the AI model you choose. The fourth preset, Prompt optimizer, puts a spoken request or arrangement into clear words, ready to send to an AI or to someone else.
     scenes:
       title: "Scenes: the preset and extra instructions follow the app"
       note: Built-in scenes apply once you turn them on; you can add a scene for any app.
@@ -204,14 +204,12 @@ home:
         title: Run by the Voltip project
         assure: The server keeps no recordings or text
         specs:
-          - { term: Cost, text: "Free, shared by all users, limited per address" }
+          - { term: Cost, text: "Free, shared by all users, limited per device each day" }
           - { term: Needs, text: No key }
           - { term: Preview, text: The overlay shows the words as you speak }
-        chipsLabel: AI polish models
+        chipsLabel: Model
         chips:
-          - name: Qwen3.8 27B
-          - name: GPT-OSS 120B
-          - name: GPT-OSS 20B
+          - name: Qwen3-ASR 1.7B
       - icon: key
         label: Your provider
         title: Uses your own API key
@@ -238,7 +236,7 @@ home:
           - { name: OpenAI-compatible, icon: plug }
     polish:
       title: AI polish
-      body: After recognition, a language model tidies the text. It can run on the built-in service, your provider, or Ollama on your own computer.
+      body: "After recognition, a language model tidies the text; translation and the assistant use it too. The built-in AI polish needs no key and closes on January 15, 2027. From then on you need an AI service of your own: a provider you choose, or Ollama on your computer. A Groq key takes about 3 minutes to set up, and its free plan is usually enough for everyday use."
       marks:
         - { name: OpenAI, mark: openai }
         - { name: Groq, mark: groq }
@@ -266,17 +264,17 @@ home:
         body: Add a word the recogniser gets wrong once, and it is spelled right from then on; AI polish, and recognition services that take a glossary, get the right spelling too. Rules rewrite the text last, with regular expressions if needed. In the history, select a misheard word to add it.
         swap: { from: cube control, to: kubectl }
         guide: "[Dictionary and rules](/recognition/dictionary)"
-      - title: Start with a single key
-        body: Right Ctrl, Right Alt, Fn on a Mac, or the middle or side mouse buttons can start dictation on their own. Pressing another key while you hold one cancels the recording, so Right Ctrl + C keeps working.
-        keys: [Right Ctrl, Right Alt, Fn]
-        guide: "[Shortcuts and recording modes](/dictation/shortcuts)"
-      - title: Computer audio and long recordings
-        body: Record the microphone, the sound the computer plays, or both, with the speakers' echo removed when mixing. A recording can run up to 2 hours and be exported as SRT subtitles or text.
-        chips: [Microphone, Computer audio, Mixed]
+      - title: Talk, translate and the assistant
+        body: Hold the dictation key and press Right Shift to insert a translation of what you say, or / for the assistant, which answers questions and changes selected text; on Linux both have shortcuts of their own. Right Ctrl (with the space bar for the assistant), Fn on a Mac or a mouse button can be the dictation key too.
+        keys: [Right Alt, Right Shift, "/"]
+        guide: "[Three ways to speak](/dictation/shortcuts#three-ways-to-speak)"
+      - title: System audio and long recordings
+        body: Record the microphone, the system audio, or both, with the speakers' echo removed when both are recorded. A recording can run up to 2 hours and be exported as SRT subtitles or text.
+        chips: [Microphone, System audio, Microphone + system audio]
         guide: "[Recording source](/dictation/shortcuts#recording-source)"
       - title: When a model's quota runs out
         wide: true
-        body: Recognition and AI polish each keep a list of up to 8 fallback models. When the selected model's quota is used up, Voltip moves on to the next and the dictation still goes through; other errors, such as a lost connection or a wrong key, are reported and never switch models.
+        body: Recognition and AI polish each keep a list of up to 8 fallback models. When the selected model's quota is used up, Voltip moves on to the next and the dictation still goes through; a setting makes it do the same when a service fails. A wrong key is reported and never switches models.
         chain: [Qwen3.8 27B, GPT-OSS 120B, GPT-OSS 20B]
         guide: "[When a model's quota runs out](/recognition/cloud#when-a-model-s-quota-runs-out)"
       - title: AI tools
@@ -312,14 +310,14 @@ home:
       back:
         src: /screens/phone-pair-en-light.webp
         dark: /screens/phone-pair-en-dark.webp
-        width: 1482
-        height: 597
+        width: 1516
+        height: 648
         alt: "The Phone page on the computer: pairing with a QR code and a 6-digit code."
       front:
         src: /screens/phone-mic-en-light.webp
         dark: /screens/phone-mic-en-dark.webp
         width: 760
-        height: 501
+        height: 208
         alt: "Phone microphone: the paired phone is online; hold to talk on it."
       caption: "The Phone page on the computer: pairing, and the paired phone's microphone."
     links: "[How the phone works](/phone/) · [Install the Android app](/guide/install#android)"
@@ -358,15 +356,17 @@ home:
       - q: Can I use Voltip without an internet connection?
         a: Yes, with a [local model](/recognition/local). Download it once; recognition then works offline. AI polish needs a service, unless you run Ollama on your computer.
       - q: Does Voltip listen all the time?
-        a: No. The microphone opens when you press the shortcut and closes when the recording ends.
+        a: No. The microphone opens when you press the key and closes when the recording ends.
       - q: Where do my recordings and text go?
-        a: It depends on the services you choose. Local recognition sends nothing; cloud recognition sends the recording to the built-in service or the provider you set up; AI polish sends text only, never audio. See [Privacy](/privacy).
+        a: It depends on the services you choose. Local recognition sends nothing; cloud recognition sends the recording to the built-in service or the provider you set up; AI polish, translation and the assistant send text only, never audio, and only to the AI service in use. See [Privacy](/privacy).
       - q: Does the built-in service cost anything or need a key?
-        a: No. The Voltip project runs it, all users share it, and requests are limited per address. For AI polish you can rely on, use a provider of your own.
+        a: No. The built-in speech recognition is free and needs no key. The Voltip project runs it and all users share it, so each device has a [daily limit](/recognition/cloud#built-in-usage). The built-in AI polish needs no key either and [closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027).
+      - q: What does AI polish need?
+        a: "Until January 15, 2027, nothing: the built-in AI polish needs no key. [From then on](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027), polish, translation and the assistant need an AI service of your own; without one, the recognised text is inserted as it is. We recommend a Groq key, which takes about 3 minutes to set up; see [Free AI polish with Groq](/recognition/groq)."
       - q: My network needs a proxy
-        a: Choose how Voltip connects under Settings → Network. It follows the system's proxy settings by default, or uses a proxy server you enter. Recognition, polish, model downloads, updates and the connection to your phone all follow this setting.
+        a: Choose how Voltip connects under Settings → Connections → Network proxy. It follows the system's proxy settings by default, or uses a proxy server you enter. Recognition, polish, model downloads, updates and the connection to your phone all follow this setting.
       - q: Do I have to hold the shortcut the whole time?
-        a: No. Choose Press to start, again to stop, or Hold or press, where a short press locks the recording. A recording stops on its own at the length you set; Voltip has no wake word and does not stop when it hears silence. See [Shortcuts and recording modes](/dictation/shortcuts).
+        a: No. By default you press once to start and once more to stop. You can also choose Hold to talk, or Hold or press, where a short press locks the recording. A recording stops on its own at the length you set; Voltip has no wake word and does not stop when it hears silence. See [Shortcuts and recording modes](/dictation/shortcuts).
       - q: Are the packages signed?
         a: The Windows installer is not code-signed yet, so SmartScreen warns on the first start. The macOS app is signed with the project's own certificate but not notarized by Apple, so you confirm it once on first opening. Every release comes with SHA256SUMS and build attestations, and the one-line install checks the download against SHA256SUMS. See [Install](/guide/install).
       - q: Is there an iPhone app?
@@ -375,7 +375,7 @@ home:
   closer:
     title: Download Voltip
     body: Free for Windows, macOS, Linux and Android, with the source code under AGPL-3.0.
-    keys: [Ctrl, Alt, Space]
+    keys: [Right Alt]
     actions:
       - { text: Download, link: /guide/install, theme: brand, icon: download }
       - { text: GitHub, link: "https://github.com/sunerpy/voltip", theme: alt, icon: github }

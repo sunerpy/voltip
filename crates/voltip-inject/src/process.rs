@@ -52,7 +52,12 @@ pub enum RunError {
     /// It ran past the deadline and was killed.
     Timeout(Duration),
     /// It exited non-zero (or by signal): `exited with exit status: 1: <stderr tail>`.
-    Exit(String),
+    Exit {
+        /// How it exited (`exit status: 1`).
+        status: String,
+        /// The end of what it wrote to stderr; empty when it wrote nothing.
+        said: String,
+    },
 }
 
 impl std::fmt::Display for RunError {
@@ -60,7 +65,8 @@ impl std::fmt::Display for RunError {
         match self {
             Self::Spawn(e) => write!(f, "could not start: {e}"),
             Self::Timeout(d) => write!(f, "no exit within {} ms; killed", d.as_millis()),
-            Self::Exit(e) => f.write_str(e),
+            Self::Exit { status, said } if said.is_empty() => write!(f, "exited with {status}"),
+            Self::Exit { status, said } => write!(f, "exited with {status}: {said}"),
         }
     }
 }
@@ -100,10 +106,9 @@ pub fn run(line: &CommandLine, timeout: Duration) -> Result<(), RunError> {
     if status.success() {
         return Ok(());
     }
-    let detail = tail.filter(|t| !t.is_empty()).map(|t| format!(": {t}")).unwrap_or_default();
     // No program name here: the caller prefixes the tool name, and `line.program` is an absolute
     // path after the PATH lookup, which would only add noise to the injection note.
-    Err(RunError::Exit(format!("exited with {status}{detail}")))
+    Err(RunError::Exit { status: status.to_string(), said: tail.unwrap_or_default() })
 }
 
 /// Run `program args…` and return stdout and stderr together (for `ydotool --help`, which prints
@@ -230,13 +235,13 @@ pub(crate) mod tests {
         let failing = tools.script("fail", "echo 'Compositor does not support the virtual keyboard protocol' >&2; exit 1");
         let err = run(&line(&failing, &[], None), CHORD_TIMEOUT).unwrap_err();
         match &err {
-            RunError::Exit(m) => {
-                assert!(m.starts_with("exited with exit status: 1: "), "{m}");
-                assert!(m.contains("virtual keyboard protocol"), "{m}");
+            RunError::Exit { status, said } => {
+                assert_eq!(status, "exit status: 1");
+                assert!(said.contains("virtual keyboard protocol"), "{said}");
             }
             other => panic!("{other:?}"),
         }
-        assert!(err.to_string().contains("virtual keyboard"));
+        assert!(err.to_string().starts_with("exited with exit status: 1: Compositor does not support the virtual keyboard"), "{err}");
 
         let missing = line(Path::new("/nonexistent/voltip-tool"), &[], None);
         assert!(matches!(run(&missing, CHORD_TIMEOUT), Err(RunError::Spawn(_))));

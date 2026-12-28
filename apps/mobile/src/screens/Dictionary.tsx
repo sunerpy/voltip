@@ -151,13 +151,13 @@ function EntryDialog({ entry, onClose }: { entry?: DictionaryEntry; onClose: () 
                 move(1);
               }}
             />
-            <span className="ml-2 text-[12px] text-fg-subtle">
+            <span className="ml-2 text-aux text-fg-subtle">
               {t("mobile.dictionary.order", { n: index + 1, total: entries.length })}
             </span>
           </div>
         )}
         {saveError !== undefined && (
-          <p className="text-[12px] text-danger" role="alert">
+          <p className="text-aux text-danger" role="alert">
             {saveError}
           </p>
         )}
@@ -230,7 +230,7 @@ export function Dictionary() {
           </EmptyState>
         </Card>
       ) : visible.length === 0 ? (
-        <p className="px-1 text-[12px] text-fg-subtle">{t("dictionary.noMatch")}</p>
+        <p className="px-1 text-aux text-fg-subtle">{t("dictionary.noMatch")}</p>
       ) : (
         <Card padding="none" className="overflow-hidden">
           <ul aria-label={t("dictionary.list")} className="flex flex-col divide-y divide-border">
@@ -245,12 +245,12 @@ export function Dictionary() {
                     setEditing({ entry });
                   }}>
                   <span
-                    className={`truncate text-[14px] font-medium ${entry.enabled ? "text-fg" : "text-fg-subtle"}`}
+                    className={`truncate text-body font-medium ${entry.enabled ? "text-fg" : "text-fg-subtle"}`}
                     data-user-text>
                     {entry.term}
                   </span>
                   {entry.heard_as.length > 0 && (
-                    <span className="truncate text-[12px] leading-4 text-fg-muted" data-user-text>
+                    <span className="truncate text-aux leading-normal text-fg-muted" data-user-text>
                       {entry.heard_as.join(HEARD_AS_JOINER)}
                     </span>
                   )}
@@ -268,7 +268,7 @@ export function Dictionary() {
           </ul>
         </Card>
       )}
-      <p className="mono px-1 text-[11px] text-fg-subtle">
+      <p className="mono px-1 text-caption text-fg-subtle">
         {t("dictionary.facts", { limit: MAX_DICTIONARY_ENTRIES, heard: MAX_HEARD_AS })}
       </p>
       {editing !== undefined && (

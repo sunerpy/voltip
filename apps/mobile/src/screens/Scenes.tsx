@@ -36,7 +36,7 @@ export function Scenes() {
           setEditing({ scene });
         }}
       />
-      <p className="mono px-1 text-[11px] text-fg-subtle">
+      <p className="mono px-1 text-caption text-fg-subtle">
         {t("mobile.scenes.footnote", { limit: MAX_SCENES })}
       </p>
       {editing !== undefined && (

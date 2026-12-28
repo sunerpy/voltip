@@ -1,6 +1,7 @@
 import {
   type AppRef,
   MAX_SCENE_PROMPT_CHARS,
+  OUTPUT_LANGUAGE_SOURCE,
   type Scene,
   type SceneEditorDraft,
   type SceneEditorProblems,
@@ -9,6 +10,7 @@ import {
   errorText,
   hasSceneProblems,
   isStreamingOutputMode,
+  joinSentences,
   normalizeAppId,
   realtimeStreamsNow,
   sceneDraftOf,
@@ -16,6 +18,7 @@ import {
   sceneEditorProblems,
   sceneLabel,
   sceneLanguageChoices,
+  sceneOutputLanguageChoices,
   sceneOutputModeChoices,
   scenePresetChoices,
   scenePromptChars,
@@ -62,7 +65,7 @@ function RemovableChip({
   onRemove: () => void;
 }) {
   return (
-    <li className="inline-flex h-7 items-center gap-0.5 rounded-6 bg-surface pr-0.5 pl-2.5 text-[12px] text-fg hairline">
+    <li className="inline-flex h-7 items-center gap-0.5 rounded-control bg-surface pr-0.5 pl-2.5 text-aux text-fg hairline">
       <span className={mono ? "mono" : undefined} data-user-text>
         {text}
       </span>
@@ -214,6 +217,12 @@ export function SceneEditor({
     draft.refine === "on" || (draft.refine === "" && state.settings.engines.refine_enabled);
   const polishDropped =
     liveInject && polishes && (draft.outputMode === "live_inject" || draft.refine === "on");
+  // docs/dictation.md §21.7: the output language is written by the polish; without it the scene's
+  // language has no effect (said when the scene sets one).
+  const translationDropped =
+    !polishes &&
+    draft.outputLanguage.trim() !== "" &&
+    draft.outputLanguage.trim() !== OUTPUT_LANGUAGE_SOURCE;
   const chars = scenePromptChars(draft.prompt);
 
   return (
@@ -296,7 +305,7 @@ export function SceneEditor({
                   error={shown(problems.apps)}
                   help={
                     builtin
-                      ? `${t("sceneEditor.appsHelp")} ${t("sceneEditor.builtinApps")}`
+                      ? joinSentences(t("sceneEditor.appsHelp"), t("sceneEditor.builtinApps"))
                       : t("sceneEditor.appsHelp")
                   }
                   onChange={(e) => {
@@ -328,12 +337,10 @@ export function SceneEditor({
                 </ul>
               )}
               <div className="flex flex-col gap-1.5">
-                <span className="text-[12px] text-fg-muted">{t("sceneEditor.recent")}</span>
+                <span className="text-aux text-fg-muted">{t("sceneEditor.recent")}</span>
                 {recent !== undefined &&
                   (recent.length === 0 ? (
-                    <span className="text-[12px] text-fg-subtle">
-                      {t("sceneEditor.recentEmpty")}
-                    </span>
+                    <span className="text-aux text-fg-subtle">{t("sceneEditor.recentEmpty")}</span>
                   ) : (
                     <div
                       role="group"
@@ -433,7 +440,7 @@ export function SceneEditor({
                   }}
                 />
                 {streamingNotReady && (
-                  <span className="text-[12px] text-warning" data-testid="scene-streaming-note">
+                  <span className="text-aux text-warning" data-testid="scene-streaming-note">
                     {wholeTakeModel
                       ? t("outputMode.fallbackWholeTakeModel")
                       : standInTakesWhole(engines)
@@ -446,12 +453,12 @@ export function SceneEditor({
                   </span>
                 )}
                 {streamed && (
-                  <span className="text-[12px] text-fg-muted" data-testid="scene-streamed-note">
+                  <span className="text-aux text-fg-muted" data-testid="scene-streamed-note">
                     {t("outputMode.streamed")}
                   </span>
                 )}
                 {polishDropped && (
-                  <span className="text-[12px] text-warning" data-testid="scene-refine-note">
+                  <span className="text-aux text-warning" data-testid="scene-refine-note">
                     {t("sceneEditor.liveInjectRefine")}
                   </span>
                 )}
@@ -475,6 +482,25 @@ export function SceneEditor({
                 update({ script });
               }}
             />
+            <div className="flex flex-col gap-1">
+              <Select
+                label={t("sceneEditor.outputLanguage")}
+                size="sm"
+                value={draft.outputLanguage}
+                options={sceneOutputLanguageChoices(draft.outputLanguage, t)}
+                onChange={(outputLanguage) => {
+                  update({ outputLanguage });
+                }}
+                data-testid="scene-output-language"
+                // Language names are endonyms (中文 · zh, Français · fr) in every locale.
+                data-endonyms=""
+              />
+              {translationDropped && (
+                <span className="text-aux text-warning" data-testid="scene-output-language-note">
+                  {t("sceneEditor.outputLanguageRefineOff")}
+                </span>
+              )}
+            </div>
           </div>
           <div className="flex flex-col gap-1">
             <Textarea
@@ -490,12 +516,12 @@ export function SceneEditor({
             />
             <div
               id={`${promptId}-help`}
-              className="flex items-start justify-between gap-3 text-[12px]">
+              className="flex items-start justify-between gap-3 text-aux">
               <span className={problems.prompt === undefined ? "text-fg-subtle" : "text-danger"}>
                 {shown(problems.prompt) ?? t("sceneEditor.promptHelp")}
               </span>
               <span
-                className={`mono shrink-0 text-[11px] ${chars > MAX_SCENE_PROMPT_CHARS ? "text-danger" : "text-fg-subtle"}`}
+                className={`tabular-nums shrink-0 text-caption ${chars > MAX_SCENE_PROMPT_CHARS ? "text-danger" : "text-fg-subtle"}`}
                 data-testid="scene-prompt-count">
                 {t("sceneEditor.promptCount", { n: chars, max: MAX_SCENE_PROMPT_CHARS })}
               </span>
@@ -505,7 +531,7 @@ export function SceneEditor({
 
         {saveError !== undefined && (
           <div
-            className="mono text-[12px] whitespace-pre-wrap text-danger"
+            className="mono text-aux whitespace-pre-wrap text-danger"
             role="alert"
             data-testid="scene-editor-error">
             {saveError}

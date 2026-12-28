@@ -1,8 +1,8 @@
 //! Windows (docs/dictation.md §32). The pill is a `WS_EX_TOPMOST | WS_EX_NOACTIVATE` window (tao
 //! builds it from the shell's `always_on_top(true)` and `focusable(false)`). Topmost windows are
-//! stacked among themselves by which came to the front last, a window shown again with
-//! `SW_SHOWNOACTIVATE` keeps its old place, and tao's `set_always_on_top(true)` does nothing while
-//! the flag is already set, so a topmost window activated since (a full-screen player, a game, a
+//! stacked among themselves by which came to the front last, a window shown again without being
+//! activated keeps its old place, and tao's `set_always_on_top(true)` does nothing while the flag
+//! is already set, so a topmost window activated since (a full-screen player, a game, a
 //! pinned window) stays over the pill. [`raise`] puts the pill back at the top itself, and
 //! [`Keeper`] does it again while the pill shows: whenever another window comes to the front, and
 //! whenever a window appears or the stacking order changes and a window now covers the pill
@@ -11,7 +11,8 @@
 //!
 //! `HWND_TOPMOST` also makes a window topmost again when another program took that away (placed it
 //! after an ordinary window or said `HWND_NOTOPMOST`). Nothing here activates the pill or changes
-//! the window in front: the paste goes to that window.
+//! the window in front: the paste goes to that window. Showing the pill does not either, through
+//! [`show_unactivated`]: tao's own `show()` would activate it.
 //!
 //! [`restore_transparency`] gives the pill back the transparency a restart of dwm.exe took from it
 //! (docs/dictation.md §37, issue #287).
@@ -19,19 +20,23 @@
 #![allow(unsafe_code)]
 
 use std::cell::{Cell, RefCell};
+use std::ptr::null_mut;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::{HWND, RECT, S_OK};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, S_OK, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DWMWA_CLOAKED, DwmEnableBlurBehindWindow, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GW_HWNDPREV, GW_OWNER, GetClassNameW, GetMessageW,
-    GetWindow, GetWindowRect, HWND_TOPMOST, IsIconic, IsWindowVisible, KillTimer, MSG, OBJID_WINDOW, PostThreadMessageW, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SetTimer, SetWindowPos, TranslateMessage, WINEVENT_OUTOFCONTEXT, WM_QUIT,
+    CHILDID_SELF, CallNextHookEx, DispatchMessageW, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GW_HWNDPREV, GW_OWNER, GetClassNameW,
+    GetMessageW, GetWindow, GetWindowRect, HCBT_ACTIVATE, HHOOK, HWND_TOPMOST, IsIconic, IsWindowVisible, KillTimer, MSG, OBJID_WINDOW, PostThreadMessageW,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetTimer, SetWindowPos, SetWindowsHookExW, TranslateMessage,
+    USER_DEFAULT_SCREEN_DPI, UnhookWindowsHookEx, WH_CBT, WINEVENT_OUTOFCONTEXT, WM_QUIT,
 };
 
 use crate::contest::{Answer, Contest};
@@ -47,6 +52,90 @@ const MAX_ABOVE: usize = 1024;
 pub fn raise(hwnd: isize) -> bool {
     // SAFETY: plain Win32 call on a window handle; a stale handle makes it fail (0).
     unsafe { SetWindowPos(hwnd as HWND, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) != 0 }
+}
+
+/// Run `show`, which puts `hwnd` on screen, without the window becoming its thread's active one.
+/// The window's own thread. tao shows a window with `ShowWindow(SW_SHOW)`, which activates it, and
+/// `WS_EX_NOACTIVATE` does not stop that: it only keeps a click from activating the window. With
+/// another application in front nothing comes of it, but with Voltip's own window in front the
+/// pill took its place, the webview in the pill took the keyboard focus from the one the user was
+/// typing in, and neither came back when the pill was hidden.
+///
+/// Windows asks a hook of the thread before it activates a window (`HCBT_ACTIVATE`), and is
+/// refused here for this window until `show` returns. Showing it with `SW_SHOWNOACTIVATE` first
+/// is not enough: tao's own call after it activates a window that is visible already.
+pub fn show_unactivated<T>(hwnd: isize, show: impl FnOnce() -> T) -> T {
+    let _held = HeldBack::new(hwnd);
+    show()
+}
+
+/// Whether `hwnd` is the active window of the calling thread, its own.
+pub fn is_active(hwnd: isize) -> bool {
+    // SAFETY: a plain query about this thread.
+    unsafe { GetActiveWindow() as isize == hwnd }
+}
+
+thread_local! {
+    /// The window [`refuse_activation`] holds back; 0 when none is.
+    static HELD_BACK: Cell<isize> = const { Cell::new(0) };
+}
+
+/// While it lives, its window does not become the active one of this thread.
+struct HeldBack {
+    hook: HHOOK,
+}
+
+impl HeldBack {
+    fn new(hwnd: isize) -> Self {
+        // SAFETY: a hook for this thread only, with a callback of the HOOKPROC signature in this
+        // module; removed on this thread when the value is dropped.
+        let hook = unsafe { SetWindowsHookExW(WH_CBT, Some(refuse_activation), null_mut(), GetCurrentThreadId()) };
+        if hook.is_null() {
+            // The pill shows all the same, as tao shows it.
+            tracing::debug!(error = %std::io::Error::last_os_error(), "overlay: SetWindowsHookExW failed");
+        }
+        HELD_BACK.set(hwnd);
+        Self { hook }
+    }
+}
+
+impl Drop for HeldBack {
+    fn drop(&mut self) {
+        HELD_BACK.set(0);
+        if !self.hook.is_null() {
+            // SAFETY: the handle SetWindowsHookExW returned on this thread, removed once.
+            unsafe { UnhookWindowsHookEx(self.hook) };
+        }
+    }
+}
+
+/// The hook of [`HeldBack`]: Windows is about to activate window `w`; anything but 0 stops it.
+unsafe extern "system" fn refuse_activation(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let held = HELD_BACK.get();
+    if code == HCBT_ACTIVATE.cast_signed() && held != 0 && w.cast_signed() == held {
+        return 1;
+    }
+    // SAFETY: the arguments Windows called this hook with; the first is ignored.
+    unsafe { CallNextHookEx(null_mut(), code, w, l) }
+}
+
+/// Move and size `hwnd` in one step (physical pixels), on a monitor of `scale`, without activating
+/// it or changing what it is above (docs/dictation.md §39.10). The window's own thread. A window
+/// that comes from a monitor of another scale is moved first: tao answers the change of DPI by
+/// scaling the size the window has, which must still be the one it had there. `false` when Windows
+/// refused.
+pub fn place(hwnd: isize, (x, y): (i32, i32), (width, height): (u32, u32), scale: f64) -> bool {
+    let side = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
+    let set = |width: i32, height: i32, flags: u32| {
+        // SAFETY: plain Win32 call on a window handle; a stale handle makes it fail (0).
+        unsafe { SetWindowPos(hwnd as HWND, null_mut(), x, y, width, height, flags | SWP_NOZORDER | SWP_NOACTIVATE) != 0 }
+    };
+    // SAFETY: as above; 0 for a stale handle.
+    let dpi = f64::from(unsafe { GetDpiForWindow(hwnd as HWND) });
+    if (dpi - scale * f64::from(USER_DEFAULT_SCREEN_DPI)).abs() >= 1.0 && !set(0, 0, SWP_NOSIZE) {
+        return false;
+    }
+    set(side(width), side(height), 0)
 }
 
 /// Give `hwnd` its transparency again (docs/dictation.md §37, issue #287): the blur-behind with an

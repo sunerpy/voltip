@@ -19,11 +19,6 @@ import {
 } from "@voltip/shared";
 import type { BadgeTone } from "@voltip/ui";
 
-/** The two views of the 语音模型 group: the providers (with the local models) and the options
- *  that apply whatever the provider. The LLM providers are their own group, AI 模型. */
-export type SpeechTab = "asr" | "options";
-export const SPEECH_TABS: readonly SpeechTab[] = ["asr", "options"];
-
 export {
   LANGUAGE_CODES,
   type ProviderDraft,
@@ -168,6 +163,15 @@ export const TIER_ORDER: readonly ModelTier[] = MODEL_TIERS;
 export function offlineModelsByTier(models: readonly ModelState[]): ModelState[] {
   const offline = models.filter((m) => isRecognitionModel(m));
   return TIER_ORDER.flatMap((tier) => offline.filter((m) => m.tier === tier));
+}
+
+/** Where a model of the library is listed: the one in use, the ones on this computer, the rest. */
+export type LibraryGroup = "inUse" | "downloaded" | "available";
+export const LIBRARY_GROUPS: readonly LibraryGroup[] = ["inUse", "downloaded", "available"];
+
+export function libraryGroup(model: Pick<ModelState, "active" | "state">): LibraryGroup {
+  if (model.state.kind !== "installed") return "available";
+  return model.active ? "inUse" : "downloaded";
 }
 
 /** The live-preview model (`capabilities: ["streaming"]`); `undefined` on a core without one. */

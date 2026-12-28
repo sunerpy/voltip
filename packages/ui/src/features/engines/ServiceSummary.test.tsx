@@ -36,17 +36,17 @@ describe("the current and privacy lines (docs/dictation.md §3.5)", () => {
       );
     });
     expect(screen.getByTestId("privacy-asr")).toHaveTextContent(
-      "音频发送到内置服务；额度用完时改发给Groq",
+      "音频发送到内置服务；额度用完时改发给 Groq",
     );
     act(() => {
       backend.simulateQuotaExhausted("asr", Date.now() + 86_400_000);
     });
     await waitFor(() => {
       expect(screen.getByTestId("current-asr")).toHaveTextContent(
-        "当前：Groq · whisper-large-v3（候补）",
+        "当前：Groq · whisper-large-v3（备用）",
       );
     });
-    expect(screen.getByTestId("privacy-asr")).toHaveTextContent("额度用完时改发给Groq");
+    expect(screen.getByTestId("privacy-asr")).toHaveTextContent("额度用完时改发给 Groq");
     unmount();
   });
 
@@ -65,7 +65,7 @@ describe("the current and privacy lines (docs/dictation.md §3.5)", () => {
       });
     });
     await waitFor(() => {
-      expect(screen.getByTestId("privacy-asr")).toHaveTextContent("音频发送到OpenAI");
+      expect(screen.getByTestId("privacy-asr")).toHaveTextContent("音频发送到 OpenAI");
     });
     expect(screen.getByTestId("privacy-asr")).not.toHaveTextContent("额度用完");
     expect(screen.getByTestId("current-asr")).toHaveTextContent("当前：OpenAI");

@@ -77,7 +77,7 @@ describe("Phone as microphone (docs/dictation.md §20)", () => {
     expect(within(card).getByTestId("phone-mic-state")).toHaveTextContent("电脑正在识别…");
     await advance(MOCK_ASR_MS + MOCK_REFINE_MS);
     expect(within(card).getByTestId("phone-mic-state")).toHaveTextContent(
-      `已插入电脑：${MOCK_DICTATION_TEXT}`,
+      `已写入电脑：${MOCK_DICTATION_TEXT}`,
     );
     expect(within(card).queryByTestId("phone-mic-codec")).toBeNull();
     expect(backend.peek().phone_take?.device).toBe(desktops("online")[0]?.device.public_key);
@@ -368,7 +368,7 @@ describe("Phone as microphone (docs/dictation.md §20)", () => {
 });
 
 describe("the built-in AI polish service's notice on the phone (docs/dictation.md §3.6)", () => {
-  it("shows under the talk card on the first screen and leads to AI 模型", async () => {
+  it("shows under the talk card on the first screen and leads to 润色与问答模型", async () => {
     const { backend } = renderApp();
     await screen.findByTestId("phone-mic");
     expect(screen.queryByTestId("refine-notice")).toBeNull();
@@ -376,7 +376,7 @@ describe("the built-in AI polish service's notice on the phone (docs/dictation.m
       backend.simulateRefineNotice("rate_limited");
     });
     expect(await screen.findByText("内置 AI 润色服务当前繁忙")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "打开 AI 模型" }));
+    fireEvent.click(screen.getByRole("button", { name: "打开 AI 与模型" }));
     expect(await screen.findByTestId("phone-ai")).toBeInTheDocument();
     backend.destroy();
   });

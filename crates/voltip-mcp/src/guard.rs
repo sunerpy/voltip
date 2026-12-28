@@ -164,8 +164,8 @@ pub async fn check(State(guard): State<Guard>, request: Request, next: Next) -> 
         tracing::info!(status = 401, "MCP request refused: no or wrong token");
         let mut response = refuse(
             StatusCode::UNAUTHORIZED,
-            "缺少令牌或令牌不正确：请在 Voltip 的「设置 › AI 工具接入」中重新复制接入命令。",
-            "The token is missing or wrong: copy the setup command again in Voltip's Settings › AI tools.",
+            "缺少令牌或令牌不正确：请在 Voltip 的「设置 › 连接 › AI 工具接入」中重新复制接入命令。",
+            "The token is missing or wrong: copy the setup command again in Voltip's Settings › Connections › AI tools.",
         );
         response.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
         return response;

@@ -1,13 +1,20 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { DeviceEventEmitter, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
-import { LOCALE_SETTINGS, createTranslator, historyEntrySchema, localeLabel } from "@voltip/shared";
+import {
+  LOCALE_SETTINGS,
+  type ThemeId,
+  createTranslator,
+  historyEntrySchema,
+  localeLabel,
+} from "@voltip/shared";
 import { MockBackend } from "@voltip/shared/mock";
 
 import state from "../../../packages/shared/src/fixtures/ipc/state.json";
 
 import { appTheme } from "./theme/themes";
+import { micBall } from "./ui/mic";
 import { statTileColors } from "./ui/statTile";
-import { METRICS, openTab, renderApp } from "./test/render";
+import { METRICS, openSettingsGroup, openSettingsRow, openTab, renderApp } from "./test/render";
 
 /** Press and release the hold-to-talk button, the finger staying on it. */
 async function holdAndRelease(button: ReturnType<typeof screen.getByTestId>) {
@@ -39,10 +46,10 @@ describe("the phone app on React Native", () => {
     });
     expect(await screen.findByText("按住說話")).toBeOnTheScreen();
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-appearance"));
+    await openSettingsGroup("general");
     expect(await screen.findByTestId("locale-system")).toBeChecked();
     expect(screen.getByTestId("locale-options")).toHaveProp("accessibilityRole", "radiogroup");
-    expect(screen.getByTestId("locale-options")).toHaveAccessibleName("語言");
+    expect(screen.getByTestId("locale-options")).toHaveAccessibleName("介面語言");
     const { t } = createTranslator("zh-TW");
     for (const locale of LOCALE_SETTINGS) {
       const row = screen.getByTestId(`locale-${locale}`);
@@ -50,17 +57,17 @@ describe("the phone app on React Native", () => {
       expect(row).toHaveAccessibleName(localeLabel(locale, t));
     }
     await fireEvent.press(screen.getByTestId("locale-en"));
-    expect(await screen.findByText("Language")).toBeOnTheScreen();
+    expect(await screen.findByText("Interface language")).toBeOnTheScreen();
     expect(backend.peek().settings.locale).toBe("en");
     await fireEvent.press(screen.getByTestId("locale-zh-tw"));
-    expect(await screen.findByText("語言")).toBeOnTheScreen();
+    expect(await screen.findByText("介面語言")).toBeOnTheScreen();
     expect(backend.peek().settings.locale).toBe("zh-tw");
     expect(screen.getByTestId("locale-zh-tw")).toBeChecked();
     expect(screen.getByTestId("locale-system")).not.toBeChecked();
     await fireEvent.press(screen.getByTestId("locale-zh-cn"));
-    expect(await screen.findByText("语言")).toBeOnTheScreen();
+    expect(await screen.findByText("界面语言")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("locale-system"));
-    expect(await screen.findByText("語言")).toBeOnTheScreen();
+    expect(await screen.findByText("介面語言")).toBeOnTheScreen();
     expect(backend.peek().settings.locale).toBe("system");
   });
 
@@ -92,22 +99,28 @@ describe("the phone app on React Native", () => {
     expect(invoke).not.toHaveBeenCalledWith("dictation_stop");
   });
 
-  it("设置 lists the phone's pages and opens them", async () => {
+  it("设置 lists the five groups and opens them; 语音模型 is a page of AI 与模型", async () => {
     await renderApp();
     await openTab("settings");
-    expect(await screen.findByTestId("phone-settings")).toBeOnTheScreen();
+    const tab = await screen.findByTestId("phone-settings");
+    expect(
+      within(tab)
+        .getAllByTestId(/^settings-group-[a-z]+$/)
+        .map((row) => String(row.props.testID).replace("settings-group-", "")),
+    ).toEqual(["speak", "ai", "general", "data", "connect", "about"]);
+    await openSettingsGroup("ai");
     await fireEvent.press(screen.getByTestId("settings-speech"));
     expect(await screen.findByTestId("phone-speech")).toBeOnTheScreen();
     expect(screen.getByTestId("provider-asr-builtin")).toBeOnTheScreen();
     expect(screen.queryByTestId("provider-asr-local")).toBeNull();
   });
 
-  it("AI 模型 picks one of the built-in service's models", async () => {
+  it("润色与问答模型 picks one of the built-in service's models", async () => {
     // User request 2026-10-08: the built-in AI polish offers several models.
     const { backend } = await renderApp();
     const invoke = jest.spyOn(backend, "invoke");
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-ai"));
+    await openSettingsRow("settings-ai");
     // The card opens the built-in service's sheet, with the model picker in it.
     await fireEvent.press(
       within(await screen.findByTestId("provider-llm-builtin")).getByRole("button", {
@@ -119,21 +132,19 @@ describe("the phone app on React Native", () => {
       await screen.findByTestId("builtin-llm-model-option-openai/gpt-oss-120b"),
     );
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-        engines: expect.objectContaining({
-          providers: { builtin: { llm_model: "openai/gpt-oss-120b" } },
-        }),
+      expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+        patch: { providers: { builtin: { llm_model: "openai/gpt-oss-120b" } } },
       });
     });
   });
 
   it("语音模型 lists the providers as cards; one opens its settings in a sheet, and 设为当前 saves its key and switches", async () => {
-    // User decision 2026-10-10 (Penpot 「Voltip 服务商设置」): cards two to a row, a provider's
-    // settings in a sheet from the bottom.
-    const { backend } = await renderApp();
+    // Cards two to a row, a provider's settings in a sheet from the bottom. In 澄空, where a field
+    // and the page have two colours.
+    const { backend } = await renderApp({ mock: { settings: { theme: "glass" } } });
     const invoke = jest.spyOn(backend, "invoke");
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-speech"));
+    await openSettingsRow("settings-speech");
     const builtin = await screen.findByTestId("provider-asr-builtin");
     expect(within(builtin).getByText("使用中")).toBeOnTheScreen();
     expect(within(builtin).getByText("Qwen/Qwen3-ASR-1.7B")).toBeOnTheScreen();
@@ -152,7 +163,7 @@ describe("the phone app on React Native", () => {
     // Groq needs its key: 设为当前 refuses first and switches nothing.
     await fireEvent.press(within(sheet).getByTestId("provider-use"));
     expect(within(sheet).getByTestId("provider-problem")).toHaveTextContent("请填写 API 密钥");
-    expect(invoke).not.toHaveBeenCalledWith("settings_set_engines", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("settings_patch_engines", expect.anything());
     // Regression (Device Farm 2026-10-11): the fields filled themselves with the page's grey.
     const outlines = within(sheet).getAllByTestId("text-input-outline");
     expect(outlines.length).toBeGreaterThanOrEqual(2);
@@ -163,8 +174,8 @@ describe("the phone app on React Native", () => {
     await fireEvent.changeText(within(sheet).getByTestId("provider-key"), "gsk_test");
     await fireEvent.press(within(sheet).getByTestId("provider-use"));
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-        engines: expect.objectContaining({ asr_provider: "groq" }),
+      expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+        patch: { asr_provider: "groq" },
       });
     });
     expect(invoke).toHaveBeenCalledWith("provider_key_set", {
@@ -181,11 +192,11 @@ describe("the phone app on React Native", () => {
     expect(within(screen.getByTestId("provider-asr-builtin")).queryByText("使用中")).toBeNull();
   });
 
-  it("a provider's sheet saves its model and stays, Android's back closes it, and it opens afresh", async () => {
+  it("a provider's sheet saves its model and closes, Android's back closes it unsaved, and it opens afresh", async () => {
     const { backend } = await renderApp();
     const invoke = jest.spyOn(backend, "invoke");
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-speech"));
+    await openSettingsRow("settings-speech");
     const custom = await screen.findByTestId("provider-asr-custom");
     expect(within(custom).getByText("缺少接口地址")).toBeOnTheScreen();
     await fireEvent.press(within(custom).getByRole("button", { name: "自定义接口" }));
@@ -198,22 +209,30 @@ describe("the phone app on React Native", () => {
     );
     await fireEvent.press(within(sheet).getByTestId("provider-save"));
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("settings_set_engines", {
-        engines: expect.objectContaining({
+      expect(invoke).toHaveBeenCalledWith("settings_patch_engines", {
+        patch: {
           providers: {
             custom: { asr_model: "whisper-large-v3", asr_url: "http://192.168.1.20:8000/v1" },
           },
-        }),
+        },
       });
     });
-    expect(invoke).not.toHaveBeenCalledWith("settings_set_engines", {
-      engines: expect.objectContaining({ asr_provider: "custom" }),
+    expect(invoke).not.toHaveBeenCalledWith("settings_patch_engines", {
+      patch: expect.objectContaining({ asr_provider: "custom" }),
     });
-    expect(screen.getByTestId("provider-sheet-sheet")).toBeOnTheScreen();
+    // Once it is written the sheet closes, and the page says so.
+    expect(await screen.findByText("已保存 · 自定义接口")).toBeOnTheScreen();
     await waitFor(() => {
-      expect(within(screen.getByTestId("provider-asr-custom")).getByText("就绪")).toBeOnTheScreen();
+      expect(screen.queryByTestId("provider-sheet-sheet")).toBeNull();
     });
-    await fireEvent.changeText(within(sheet).getByTestId("provider-url"), "draft");
+    expect(within(screen.getByTestId("provider-asr-custom")).getByText("就绪")).toBeOnTheScreen();
+    await fireEvent.press(
+      within(screen.getByTestId("provider-asr-custom")).getByRole("button", { name: "自定义接口" }),
+    );
+    await fireEvent.changeText(
+      within(await screen.findByTestId("provider-sheet-sheet")).getByTestId("provider-url"),
+      "draft",
+    );
     await act(async () => {
       DeviceEventEmitter.emit("hardwareBackPress");
       await Promise.resolve();
@@ -235,7 +254,7 @@ describe("the phone app on React Native", () => {
     // (the Play listing, 2026-10-08).
     const { backend } = await renderApp();
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-about"));
+    await fireEvent.press(await screen.findByTestId("settings-group-about"));
     await fireEvent.press(await screen.findByText("隐私政策"));
     expect(backend.guidesOpened).toEqual([{ page: "privacy", locale: "zh-CN" }]);
   });
@@ -246,7 +265,7 @@ describe("the phone app on React Native", () => {
     });
     const invoke = jest.spyOn(backend, "invoke");
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-appearance"));
+    await openSettingsGroup("general");
     await fireEvent.press(await screen.findByTestId("theme-dark"));
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith("settings_set_theme", {
@@ -256,11 +275,42 @@ describe("the phone app on React Native", () => {
     });
   });
 
+  it("外观 offers the pairs while the system is followed, and 暖纸 or 石墨 ends that", async () => {
+    const { backend } = await renderApp({
+      mock: { settings: { follow_system_theme: true, theme: "glass", system_theme_pair: "glass" } },
+    });
+    const invoke = jest.spyOn(backend, "invoke");
+    await openTab("settings");
+    await openSettingsGroup("general");
+    const dawn = await screen.findByTestId("theme-pair-dawn");
+    expect(screen.getByTestId("theme-pair-glass")).toBeChecked();
+    expect(screen.queryByTestId("theme-dawn")).toBeNull();
+    await fireEvent.press(dawn);
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("settings_set_system_theme_pair", { pair: "dawn" });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("theme-pair-dawn")).toBeChecked();
+    });
+    // The help line names the pair in use.
+    expect(screen.getByText(/系统为浅色时用「晨曦」，深色时用「暮霞」/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("theme-warm"));
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith("settings_set_theme", {
+        theme: "warm",
+        followSystem: false,
+      });
+    });
+    // Every theme by itself again, 暖纸 chosen.
+    expect(await screen.findByTestId("theme-dawn")).toBeOnTheScreen();
+    expect(screen.getByTestId("theme-warm")).toBeChecked();
+  });
+
   it("录音 picks the longest take from a bottom sheet, not a dialog of radio buttons", async () => {
     const { backend } = await renderApp();
     const invoke = jest.spyOn(backend, "invoke");
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-recording"));
+    await openSettingsGroup("speak");
     await fireEvent.press(await screen.findByTestId("recording-max-minutes"));
     await fireEvent.press(await screen.findByTestId("recording-max-minutes-option-30"));
     await waitFor(() => {
@@ -276,7 +326,7 @@ describe("the phone app on React Native", () => {
     const { backend } = await renderApp();
     const invoke = jest.spyOn(backend, "invoke");
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-recording"));
+    await openSettingsGroup("speak");
     await fireEvent.press(await screen.findByTestId("recording-max-minutes"));
     const sheet = await screen.findByTestId("recording-max-minutes-sheet");
     expect(within(sheet).getByText("最长录音时长")).toBeOnTheScreen();
@@ -291,7 +341,7 @@ describe("the phone app on React Native", () => {
       expect(screen.queryByTestId("recording-max-minutes-sheet")).toBeNull();
     });
     expect(invoke).not.toHaveBeenCalledWith("settings_set_recording", expect.anything());
-    expect(screen.getByTestId("phone-recording")).toBeOnTheScreen();
+    expect(screen.getByTestId("phone-settings-speak")).toBeOnTheScreen();
   });
 
   it("regression: Android back closes an open dropdown and leaves the page where it is", async () => {
@@ -299,7 +349,7 @@ describe("the phone app on React Native", () => {
     // press through, so the page under it went back too.
     await renderApp();
     await openTab("settings");
-    await fireEvent.press(await screen.findByTestId("settings-recording"));
+    await openSettingsGroup("speak");
     await fireEvent.press(await screen.findByTestId("recording-max-minutes"));
     expect(await screen.findByTestId("recording-max-minutes-option-30")).toBeOnTheScreen();
     await act(async () => {
@@ -309,7 +359,7 @@ describe("the phone app on React Native", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("recording-max-minutes-option-30")).toBeNull();
     });
-    expect(screen.getByTestId("phone-recording")).toBeOnTheScreen();
+    expect(screen.getByTestId("phone-settings-speak")).toBeOnTheScreen();
     await act(async () => {
       DeviceEventEmitter.emit("hardwareBackPress");
       await Promise.resolve();
@@ -326,7 +376,7 @@ describe("the phone app on React Native", () => {
     try {
       await renderApp();
       await openTab("settings");
-      await fireEvent.press(await screen.findByTestId("settings-recording"));
+      await openSettingsGroup("speak");
       await fireEvent.press(await screen.findByTestId("recording-max-minutes"));
       expect(await screen.findByTestId("recording-max-minutes-option-30")).toBeOnTheScreen();
       // Past the end of every menu animation: the open menu keeps its options.
@@ -342,23 +392,29 @@ describe("the phone app on React Native", () => {
 
   it("takes the wallpaper's colour while the appearance follows the system, Voltip's otherwise", async () => {
     const wallpaper = "#4c8b5f";
-    const { backend } = await renderApp({ accent: wallpaper });
-    const hold = await screen.findByTestId("phone-mic-hold");
+    const { backend } = await renderApp({
+      accent: wallpaper,
+      mock: { settings: { system_theme_pair: "glass" } },
+    });
+    // The chosen tab's block is the accent's; the talk button keeps the colour of talking.
+    const chosen = () => screen.getByTestId("tab-talk");
+    const ball = () => within(screen.getByTestId("phone-mic-hold")).getByTestId("phone-mic-ball");
+    await screen.findByTestId("phone-mic-hold");
     await act(async () => {
       await backend.invoke("settings_set_theme", { theme: "light", followSystem: true });
     });
+    const soft = (id: ThemeId, seed?: string) => appTheme(id, seed).colors.primaryContainer;
     await waitFor(() => {
-      expect(hold).toHaveStyle({ backgroundColor: appTheme("light", wallpaper).colors.primary });
+      expect(chosen()).toHaveStyle({ backgroundColor: soft("glass", wallpaper) });
     });
+    expect(ball()).toHaveStyle({ backgroundColor: micBall(appTheme("glass"), "talk").mid });
     await act(async () => {
       await backend.invoke("settings_set_theme", { theme: "light", followSystem: false });
     });
     await waitFor(() => {
-      expect(screen.getByTestId("phone-mic-hold")).toHaveStyle({
-        backgroundColor: appTheme("light").colors.primary,
-      });
+      expect(chosen()).toHaveStyle({ backgroundColor: soft("light") });
     });
-    expect(appTheme("light").colors.primary).not.toBe(appTheme("light", wallpaper).colors.primary);
+    expect(soft("light")).not.toBe(soft("glass", wallpaper));
   });
 
   it("gives the navigation bar's buttons the theme's contrast, with no bar colour of its own", async () => {
@@ -596,12 +652,11 @@ describe("the phone app on React Native", () => {
     expect(await screen.findByTestId("phone-entry-text")).toHaveTextContent(history[0]?.text ?? "");
   });
 
-  it("regression: each stat tile takes its span's hue and the total is the lit ink card", async () => {
-    // User decision 2026-10-10 (Penpot 「Voltip 统计卡」, option C with total ①).
+  it("regression: each stat tile takes its span's hue and the total is the accent's lit card", async () => {
     const history = historyEntrySchema.array().parse(state.history_recent);
     await renderApp({ backend: new MockBackend({ role: "phone", history }) });
     await openTab("history");
-    const theme = appTheme("glass");
+    const theme = appTheme("light");
     for (const id of ["today", "week", "month"] as const) {
       const tile = await screen.findByTestId(`phone-history-stat-${id}`);
       expect(tile).toHaveStyle({ backgroundColor: statTileColors(theme, id).background });
@@ -754,7 +809,7 @@ describe("说话 (Penpot 「澄空 Glass · Voltip」 boards 03/04)", () => {
     });
     // While the take runs its route stays.
     expect(screen.getByTestId("phone-route-phone")).toBeDisabled();
-    expect(await screen.findByText(/^已插入电脑：/)).toBeOnTheScreen();
+    expect(await screen.findByText(/^已写入电脑：/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("phone-route-phone"));
     expect(screen.getByTestId("phone-route-phone")).toBeChecked();
     expect(screen.getByTestId("phone-mic-route")).toHaveTextContent(
@@ -823,7 +878,7 @@ describe("说话 (Penpot 「澄空 Glass · Voltip」 boards 03/04)", () => {
     const rows = await screen.findAllByTestId("phone-recent-row");
     expect(rows).toHaveLength(3);
     const meta = screen.getAllByTestId("phone-recent-meta");
-    expect(meta[0]).toHaveTextContent(/ · 已插入 Studio$/);
+    expect(meta[0]).toHaveTextContent(/ · 已写入 Studio$/);
     expect(meta[1]).toHaveTextContent(/ · 在手机上识别$/);
     const first = rows[0];
     if (first === undefined) throw new Error("no row");
@@ -838,18 +893,24 @@ describe("说话 (Penpot 「澄空 Glass · Voltip」 boards 03/04)", () => {
     expect(await screen.findByTestId("phone-history")).toBeOnTheScreen();
   });
 
-  it("draws the aurora behind the tab pages on 澄空 and 夜空 only", async () => {
+  it("shows every theme's lights behind the tab pages, the pushed pages and the bar over them", async () => {
     const { backend } = await renderApp();
     expect(await screen.findByTestId("aurora")).toBeOnTheScreen();
-    await act(async () => {
-      await backend.invoke("settings_set_theme", { theme: "glass_dark", followSystem: false });
-    });
-    expect(screen.getByTestId("aurora")).toBeOnTheScreen();
-    await act(async () => {
-      await backend.invoke("settings_set_theme", { theme: "light", followSystem: false });
-    });
-    await waitFor(() => {
-      expect(screen.queryByTestId("aurora")).toBeNull();
-    });
+    // A tab's page starts at the window's top and has no bar.
+    expect(screen.queryByTestId("header-aurora")).toBeNull();
+    await openTab("settings");
+    await openSettingsGroup("general");
+    const page = await screen.findByTestId("phone-settings-general");
+    expect(page).toBeOnTheScreen();
+    for (const theme of ["glass_dark", "light", "warm"] as const) {
+      await act(async () => {
+        await backend.invoke("settings_set_theme", { theme, followSystem: false });
+      });
+      const { background } = appTheme(theme).colors;
+      expect(screen.getByTestId("header-aurora").parent).toHaveStyle({
+        backgroundColor: background,
+      });
+      expect(screen.getAllByTestId("aurora").length).toBeGreaterThan(0);
+    }
   });
 });

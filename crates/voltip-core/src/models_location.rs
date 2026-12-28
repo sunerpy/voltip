@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::logged;
+
 /// The file under the data directory.
 pub const LOCATION_FILE: &str = "models-location.json";
 /// Bumped when the file's meaning changes; another schema reads as the default.
@@ -117,7 +119,7 @@ pub fn read(data_dir: &Path) -> ModelsLocation {
             ModelsLocation::default()
         }
         Err(e) => {
-            tracing::warn!(error = %e, "the models' location is not valid; using the default");
+            tracing::warn!(error = %logged::json(&e), "the models' location is not valid; using the default");
             ModelsLocation::default()
         }
     }
@@ -160,14 +162,15 @@ pub fn remove_leftovers(data_dir: &Path) {
         return;
     }
     let before = location.leftovers.len();
+    let default = default_root(data_dir);
     location.leftovers.retain(|dir| match std::fs::remove_dir_all(dir) {
         Ok(()) => {
-            tracing::info!(dir = %dir.display(), "deleted the models an earlier move left behind");
+            tracing::info!(folder = logged::folder(dir, &default), "deleted the models an earlier move left behind");
             false
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
         Err(e) => {
-            tracing::warn!(dir = %dir.display(), error = %e, "the models an earlier move left behind could not be deleted yet");
+            tracing::warn!(folder = logged::folder(dir, &default), error = %e, "the models an earlier move left behind could not be deleted yet");
             true
         }
     });

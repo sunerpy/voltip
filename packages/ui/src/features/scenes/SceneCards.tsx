@@ -67,13 +67,13 @@ function SceneCard({
       className={cx("flex flex-col gap-2", matchApps && !scene.enabled && "opacity-60")}>
       <div className="flex items-center gap-2">
         {matchApps && (
-          <span className="mono w-5 shrink-0 text-right text-[11px] text-fg-subtle">
+          <span className="tabular-nums w-5 shrink-0 text-right text-caption text-fg-subtle">
             {index + 1}
           </span>
         )}
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <span
-            className="truncate text-[14px] font-medium text-fg"
+            className="truncate text-body font-medium text-fg"
             {...(builtin === undefined ? { "data-user-text": "" } : {})}>
             {name}
           </span>
@@ -124,7 +124,7 @@ function SceneCard({
       </div>
       {builtin !== undefined && (
         <div
-          className={cx(indent, "text-[12px] text-fg-muted")}
+          className={cx(indent, "text-aux text-fg-muted")}
           data-testid="scene-builtin-description">
           {t(`builtinScenes.${builtin}.description`)}
         </div>
@@ -132,7 +132,7 @@ function SceneCard({
       {matchApps && (
         <div className="flex flex-wrap items-center gap-1.5 pl-7" data-testid="scene-match">
           {builtin !== undefined && scene.match.apps.length === 0 && (
-            <span className="text-[12px] text-warning" data-testid="scene-needs-apps">
+            <span className="text-aux text-warning" data-testid="scene-needs-apps">
               {t("settings.scenes.needsApps")}
             </span>
           )}
@@ -145,7 +145,7 @@ function SceneCard({
           ))}
           {/* A scene that waits for an app names no window either. */}
           {scene.match.apps.length > 0 && (
-            <span className="text-[12px] text-fg-muted">
+            <span className="text-aux text-fg-muted">
               {scene.match.title_contains.length === 0 ? (
                 t("settings.scenes.anyWindow")
               ) : (
@@ -160,12 +160,12 @@ function SceneCard({
           )}
         </div>
       )}
-      <div className={cx(indent, "text-[12px] text-fg-muted")} data-testid="scene-summary">
+      <div className={cx(indent, "text-aux text-fg-muted")} data-testid="scene-summary">
         {summary.length === 0 ? t("settings.scenes.followsGlobal") : summary.join(" · ")}
       </div>
       {terms !== undefined && terms.length > 0 && (
         <div
-          className={cx(indent, "flex items-center gap-2 text-[12px] text-fg-muted")}
+          className={cx(indent, "flex items-center gap-2 text-aux text-fg-muted")}
           data-testid="scene-terms">
           <span>{t("settings.scenes.terms", { n: terms.length })}</span>
           <Button
@@ -203,7 +203,7 @@ function TermsDialog({
           {t("common.close")}
         </Button>
       }>
-      <p className="text-[12px] text-fg-muted">{t("settings.scenes.termsNote")}</p>
+      <p className="text-aux text-fg-muted">{t("settings.scenes.termsNote")}</p>
       <ul
         aria-label={t("settings.scenes.termsTitle", { name })}
         className="mt-3 flex max-h-[50vh] flex-wrap gap-1.5 overflow-y-auto"

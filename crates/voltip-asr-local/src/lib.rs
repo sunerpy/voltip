@@ -34,6 +34,7 @@ pub mod catalogue;
 pub mod cli;
 pub mod compute;
 mod gguf;
+mod logged;
 pub mod pool;
 pub mod relocate;
 pub mod root;

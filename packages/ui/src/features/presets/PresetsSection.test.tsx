@@ -12,6 +12,7 @@ import { BackendProvider } from "../../backend/BackendProvider";
 import { I18nProvider } from "../../i18n/I18nProvider";
 import { type FeatureConfirm, FeatureShellProvider, useFeatureShell } from "../shell";
 import { PresetsSection } from "./PresetsSection";
+import { PresetTrialForm } from "./PresetTrialForm";
 import { PRESET_TRY_WAIT_MS, usePresetTrial } from "./usePresetTrial";
 
 const WEEKLY: CustomPreset = {
@@ -37,7 +38,7 @@ function renderSection(backend: MockBackend) {
   return { notify, confirms };
 }
 
-describe("PresetsSection (desktop AI 模型 page and phone settings, docs/dictation.md section 21)", () => {
+describe("PresetsSection (desktop 润色与问答模型 page and phone settings, docs/dictation.md section 21)", () => {
   it("uses a built-in preset and saves refine_preset with the rest of the engine settings", async () => {
     const user = userEvent.setup();
     const backend = new MockBackend();
@@ -51,6 +52,34 @@ describe("PresetsSection (desktop AI 模型 page and phone settings, docs/dictat
       expect(backend.peek().settings.engines.refine_preset).toBe("prompt");
     });
     expect(backend.peek().settings.engines.refine_enabled).toBe(true);
+    backend.destroy();
+  });
+
+  it("a built-in preset no longer offered stays while it is in use, says so, and goes once another is chosen", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const { settings } = backend.peek();
+    await backend.invoke("settings_set_engines", {
+      engines: { ...settings.engines, refine_preset: "chat" },
+    });
+    renderSection(backend);
+    const section = await screen.findByTestId("presets-section");
+    const builtin = within(section).getByRole("listbox", { name: "内置预设" });
+    await waitFor(() => {
+      expect(within(section).getByTestId("presets-current")).toHaveTextContent("当前：口语聊天");
+    });
+    const chat = within(builtin).getByRole("option", { name: "口语聊天" });
+    expect(chat).toHaveAttribute("aria-selected", "true");
+    expect(chat).toHaveTextContent("此预设已不在列表中提供，改选其他预设后不再显示");
+    expect(within(chat).getByRole("button", { name: "复制为自定义" })).toBeEnabled();
+    expect(within(builtin).queryByRole("option", { name: "中英互译" })).toBeNull();
+    await user.click(within(builtin).getByRole("option", { name: "要点整理" }));
+    await waitFor(() => {
+      expect(within(builtin).queryByRole("option", { name: "口语聊天" })).toBeNull();
+    });
+    expect(backend.peek().settings.engines.refine_preset).toBe("notes");
+    expect(within(builtin).getAllByRole("option")).toHaveLength(4);
+    expect(section).not.toHaveTextContent("此预设已不在列表中提供");
     backend.destroy();
   });
 
@@ -157,8 +186,62 @@ describe("PresetsSection (desktop AI 模型 page and phone settings, docs/dictat
     const trial = within(await screen.findByRole("dialog", { name: "新建预设" })).getByTestId(
       "preset-trial",
     );
-    expect(trial).toHaveTextContent("尚未配置 AI 润色服务，无法试运行。");
+    expect(trial).toHaveTextContent(
+      "尚未配置 AI 服务，无法试运行。请在「AI 与模型」的「润色与问答模型」页添加并设为当前。",
+    );
     expect(within(trial).getByRole("button", { name: "运行" })).toBeDisabled();
+    backend.destroy();
+  });
+});
+
+describe("PresetTrialForm", () => {
+  const form = (backend: MockBackend, preset: string, locale: "zh-CN" | "en" = "zh-CN") => (
+    <BackendProvider backend={backend}>
+      <I18nProvider locale={locale}>
+        <PresetTrialForm source={{ preset }} data-testid="trial" />
+      </I18nProvider>
+    </BackendProvider>
+  );
+
+  it("runs a saved preset by its id on the sample, and drops the answer when another one is chosen", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const invoke = vi.spyOn(backend, "invoke");
+    const { rerender } = render(form(backend, "proofread"));
+    const trial = await screen.findByRole("region", { name: "试运行" });
+    const run = () => within(trial).getByRole("button", { name: "运行" });
+    await waitFor(() => {
+      expect(run()).toBeEnabled();
+    });
+    await user.clear(within(trial).getByRole("textbox"));
+    expect(run()).toBeDisabled();
+    await user.type(within(trial).getByRole("textbox"), " 你好 ");
+    await user.click(run());
+    expect(invoke).toHaveBeenCalledWith("presets_try", expect.objectContaining({ text: "你好" }));
+    expect(JSON.stringify(invoke.mock.calls.at(-1))).toContain("proofread");
+    expect(
+      await within(trial).findByTestId("preset-trial-result", {}, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+    rerender(form(backend, "prompt"));
+    await waitFor(() => {
+      expect(within(trial).queryByTestId("preset-trial-result")).toBeNull();
+    });
+    backend.destroy();
+  });
+
+  it("regression: the sample follows the interface's language until it is edited", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const { rerender } = render(form(backend, "proofread"));
+    const sample = () => screen.getByRole<HTMLTextAreaElement>("textbox").value;
+    await screen.findByRole("textbox");
+    expect(sample()).toMatch(/[一-鿿]/);
+    rerender(form(backend, "proofread", "en"));
+    expect(sample()).not.toMatch(/[一-鿿]/);
+    await user.type(screen.getByRole("textbox"), "!");
+    const edited = sample();
+    rerender(form(backend, "proofread"));
+    expect(sample()).toBe(edited);
     backend.destroy();
   });
 });

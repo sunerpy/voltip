@@ -12,6 +12,7 @@ import { usePresentation } from "../presentation/PresentationProvider";
 import { TOUCH_CONTROL, TOUCH_TARGET } from "../presentation/touch";
 import { fitStyle, useFitPanel } from "./fit-panel";
 import { Icon, type IconName } from "./Icon";
+import { openLayer } from "./layers";
 
 /** One row of a `Menu`: a choice of a set (`radio`) or a command (`action`). */
 export type MenuItem =
@@ -22,12 +23,23 @@ export type MenuItem =
       checked: boolean;
       /** The label is the user's own text (a name they typed), not interface copy. */
       userText?: boolean;
+      /** A picture of the choice before its name (a theme's colours). */
+      mark?: ReactNode;
       /** Short secondary text at the row's end (a model's tier, why a choice cannot be made). */
       detail?: string;
+      /** The row's tooltip: why a choice cannot be made, in full. */
+      title?: string;
       /** Shown but not choosable: the arrow keys skip it and a click does nothing. */
       disabled?: boolean;
     }
-  | { kind: "action"; id: string; label: string; icon?: IconName };
+  | {
+      kind: "action";
+      id: string;
+      label: string;
+      icon?: IconName;
+      /** Shown but not choosable, as for a `radio`. */
+      disabled?: boolean;
+    };
 
 /** Items under an optional heading; sections are separated by a rule. */
 export interface MenuSection {
@@ -95,7 +107,7 @@ export function Menu({
   const flat = sections.flatMap((s) => s.items);
   const choosable = (i: number) => {
     const item = flat[i];
-    return item !== undefined && !(item.kind === "radio" && item.disabled === true);
+    return item !== undefined && item.disabled !== true;
   };
 
   const close = useCallback((refocus: boolean) => {
@@ -116,14 +128,28 @@ export function Menu({
     if (open) items.current[focusOnOpen.current]?.focus();
   }, [open]);
 
-  // A press anywhere else closes it (without taking the focus back).
+  // On the stack the dialogs use: Esc and the system back close the menu before the dialog it opened
+  // in. A press anywhere else closes it (without taking the focus back).
   useEffect(() => {
     if (!open) return;
+    const layer = openLayer(() => {
+      close(true);
+    });
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || !layer.isTop()) return;
+      // On `window`, in the capture phase: before a dialog's own listener on `document`.
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    };
     const onPointer = (e: PointerEvent) => {
       if (!(e.target instanceof Node) || !wrapper.current?.contains(e.target)) close(false);
     };
+    window.addEventListener("keydown", onKey, true);
     document.addEventListener("pointerdown", onPointer, true);
     return () => {
+      layer.remove();
+      window.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onPointer, true);
     };
   }, [open, close]);
@@ -158,12 +184,6 @@ export function Menu({
       case "End":
         e.preventDefault();
         move(flat.length, -1);
-        break;
-      case "Escape":
-        // Handled here: a dialog under the menu must not close with it.
-        e.preventDefault();
-        e.stopPropagation();
-        close(true);
         break;
       case "Tab":
         close(false);
@@ -226,7 +246,7 @@ export function Menu({
           // The UI font whatever the trigger sits in (the title bar's readout is mono). Capped to
           // the room it has, the list scrolls up and down only: it is as wide as its rows.
           className={cx(
-            "absolute z-50 flex w-max min-w-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-10 border border-raised-edge bg-raised py-1 font-ui whitespace-nowrap shadow-win glass-blur",
+            "absolute z-50 flex w-max min-w-full flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-inner border border-raised-edge bg-raised p-1 font-ui whitespace-nowrap shadow-pop",
             (fit?.side ?? side) === "top" ? "bottom-full mb-1" : "top-full mt-1",
             align === "end" ? "right-0" : "left-0",
           )}>
@@ -237,13 +257,13 @@ export function Menu({
               aria-label={section.label}
               className={cx(s > 0 && "mt-1 border-t border-border pt-1")}>
               {section.label !== undefined && (
-                <div aria-hidden className="px-3 pt-1 pb-0.5 text-[11px] text-fg-subtle">
+                <div aria-hidden className="px-2.5 pt-1 pb-0.5 text-caption text-fg-subtle">
                   {section.label}
                 </div>
               )}
               {section.items.map((item, i) => {
                 const at = (starts[s] ?? 0) + i;
-                const off = item.kind === "radio" && item.disabled === true;
+                const off = item.disabled === true;
                 return (
                   <button
                     key={item.id}
@@ -261,6 +281,7 @@ export function Menu({
                     }
                     aria-disabled={off ? true : undefined}
                     disabled={off}
+                    title={item.kind === "radio" ? item.title : undefined}
                     tabIndex={-1}
                     onClick={() => {
                       close(true);
@@ -271,7 +292,7 @@ export function Menu({
                       // The phone: rows 44 px tall (in pixels: rem follows the type-size setting),
                       // and a pressed state below.
                       touch ? "min-h-[44px]" : "h-8",
-                      "w-full items-center gap-2 px-3 text-left text-[13px] outline-none",
+                      "w-full items-center gap-2 rounded-key px-2.5 text-left text-control outline-none",
                       off
                         ? "cursor-default text-fg-subtle"
                         : "text-fg hover:bg-inset focus-visible:bg-inset focus:bg-inset",
@@ -283,12 +304,15 @@ export function Menu({
                         <Icon name={item.icon} size={14} className="text-fg-muted" />
                       )}
                     </span>
+                    {item.kind === "radio" && item.mark}
                     <span
                       {...(item.kind === "radio" && item.userText ? { "data-user-text": "" } : {})}>
                       {item.label}
                     </span>
                     {item.kind === "radio" && item.detail !== undefined && (
-                      <span className="ml-auto pl-6 text-[11px] text-fg-subtle">{item.detail}</span>
+                      <span className="ml-auto pl-6 text-caption text-fg-subtle">
+                        {item.detail}
+                      </span>
                     )}
                   </button>
                 );
@@ -298,5 +322,22 @@ export function Menu({
         </div>
       )}
     </div>
+  );
+}
+
+/** 更多: a `Menu` behind three dots, for the actions of a row or a page that are rarely wanted. The
+ *  label names it and is its tooltip. */
+export function MoreMenu({
+  label,
+  ...menu
+}: Omit<MenuProps, "trigger" | "triggerClassName" | "title">) {
+  return (
+    <Menu
+      {...menu}
+      label={label}
+      title={label}
+      trigger={<Icon name="more" size={18} strokeWidth={2.6} />}
+      triggerClassName="flex size-[28px] items-center justify-center rounded-segment text-fg-muted transition-colors hover:bg-inset hover:text-fg"
+    />
   );
 }

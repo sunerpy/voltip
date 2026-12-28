@@ -150,6 +150,8 @@ fn start(dir: &Path, setup: Setup) -> Node {
     let mut config = CoreConfig::new(dir.to_path_buf());
     config.default_device_name = "Import Test".into();
     config.test_hooks.built_in = Some(built_in);
+    // Before the built-in clean-up's closing day (docs/dictation.md §3.19).
+    config.test_hooks.clock = Some(Arc::new(|| 1_798_000_000_000));
     if imports {
         config.media_decoder = Some(decoder.clone());
     }

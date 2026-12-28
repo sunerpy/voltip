@@ -30,7 +30,6 @@ body,
     overscroll-behavior: none;
   }
   body {
-    font-size: 14px;
     /* Edge to edge (MainActivity.kt): the header and the tab bar pad themselves by the top and
        bottom insets, so the status and navigation bars show their surface; the sides pad here. */
     padding-left: env(safe-area-inset-left);

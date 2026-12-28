@@ -471,10 +471,12 @@ impl Drop for AbortOnDrop {
     }
 }
 
-/// A port of 127.0.0.1 that nothing listens on (as long as nothing takes it meanwhile).
-pub async fn dead_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    listener.local_addr().unwrap().port()
+/// A port of 127.0.0.1 that nothing listens on for as long as the returned socket lives: bound
+/// without `listen`, so no other test's server takes it.
+pub fn dead_port() -> (u16, tokio::net::TcpSocket) {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    (socket.local_addr().unwrap().port(), socket)
 }
 
 /// `call` within `limit`, or the test fails instead of hanging.

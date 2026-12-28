@@ -129,6 +129,24 @@ function cleanLine(value: string, what: string, max: number): string {
   return clean;
 }
 
+/** An output language as `voltip_core::scenes::clean_output_language` takes it (docs/dictation.md
+ *  §21.7): the lower-case code (or `source`), `undefined` for a blank value, or the core's refusal
+ *  (`auto` is a recognition hint, not an output language). */
+export function cleanOutputLanguage(raw: string): string | undefined | { refused: string } {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  const code = trimmed.toLowerCase();
+  if (
+    code === LANGUAGE_AUTO ||
+    code.length > MAX_LANGUAGE_CHARS ||
+    !/^[a-z0-9][a-z0-9-]*$/.test(code)
+  )
+    return {
+      refused: `输出语言「${trimmed}」无效（语言代码：字母、数字或 -，最多 ${MAX_LANGUAGE_CHARS} 个字符；source = 跟随原文）`,
+    };
+  return code;
+}
+
 /** Only the overrides that are set, as the core stores them (unset keys absent, not `null`). */
 function setOverrides(overrides: SceneOverrides): SceneOverrides {
   const out: SceneOverrides = {};
@@ -138,6 +156,7 @@ function setOverrides(overrides: SceneOverrides): SceneOverrides {
   if (overrides.language != null) out.language = overrides.language;
   if (overrides.chinese_script != null) out.chinese_script = overrides.chinese_script;
   if (overrides.prompt != null) out.prompt = overrides.prompt;
+  if (overrides.output_language != null) out.output_language = overrides.output_language;
   return out;
 }
 
@@ -178,6 +197,10 @@ export function validateSceneDraft(draft: SceneDraft, requireApps = true): Scene
       );
     overrides.language = code;
   }
+  const output = cleanOutputLanguage(overrides.output_language ?? "");
+  if (typeof output === "object") throw sceneErr(output.refused);
+  if (output === undefined) delete overrides.output_language;
+  else overrides.output_language = output;
   if (overrides.prompt != null) {
     const text = overrides.prompt.replaceAll("\r\n", "\n").replaceAll("\r", "\n").trim();
     if (text.length === 0) delete overrides.prompt;

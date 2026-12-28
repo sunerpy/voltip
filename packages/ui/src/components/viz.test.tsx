@@ -14,7 +14,7 @@ describe("LedMeter", () => {
     const { container: full } = render(
       <LedMeter level={1} segments={10} clipFrom={0.8} size="xs" />,
     );
-    expect(full.querySelectorAll(".bg-danger")).toHaveLength(2);
+    expect(full.querySelectorAll(".bg-fn-danger")).toHaveLength(2);
     render(<LedMeter level={Number.NaN} disabled size="sm" />);
     expect(screen.getAllByRole("meter")[2]).toHaveClass("opacity-40");
     expect(clamp01(2)).toBe(1);

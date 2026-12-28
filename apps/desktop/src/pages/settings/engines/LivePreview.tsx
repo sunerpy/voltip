@@ -1,8 +1,8 @@
+import { useId } from "react";
 import {
   CardGrid,
   LampText,
   SettingsRows,
-  SettingsSection,
   StatusRow,
   Toggle,
   useBackend,
@@ -12,8 +12,8 @@ import {
 import { livePreviewState, livePreviewStateText, streamingModel } from "./helpers";
 import { ModelCard } from "./LocalModels";
 
-/** The 实时预览 block of the engines group (docs/dictation.md §11.10): two switches in one block,
- *  each written through `settings_set_engines` (the whole block, like every other engine setting)
+/** The 实时预览 block of 设置 › 说话 (docs/dictation.md §11.10): two switches in one block,
+ *  each written through `settings_patch_engines`
  *  — 服务商的实时文字 (`provider_preview`: the built-in service's preview, §11.8, and a realtime
  *  model's words, §11.9) and 本地模型预览 (`local_preview`: the downloaded streaming model). The
  *  status line names whose words the pill shows (`state.engines.preview_source` and
@@ -22,6 +22,7 @@ import { ModelCard } from "./LocalModels";
  *  off. The streaming model's card underneath offers download / cancel / retry / delete only: it
  *  is not a recognition model, so there is no 使用此模型 and it is never `active`. */
 export function LivePreview() {
+  const titleId = useId();
   const { backend } = useBackend();
   const { t, locale } = useI18n();
   const state = useUiState();
@@ -29,18 +30,21 @@ export function LivePreview() {
   const model = streamingModel(state.models);
   const status = livePreviewState(settings, state.engines);
   const set = (change: { provider_preview: boolean } | { local_preview: boolean }) => {
-    void backend.invoke("settings_set_engines", { engines: { ...settings, ...change } });
+    void backend.invoke("settings_patch_engines", { patch: change });
   };
   return (
-    <SettingsSection
-      title={t("engines.livePreview.title")}
-      description={t("engines.livePreview.note")}
+    <section
+      aria-labelledby={titleId}
+      className="flex min-w-0 flex-col gap-3"
       data-testid="live-preview"
-      data={{
-        "data-state": status.kind,
-        "data-source": status.kind === "showing" ? status.source : undefined,
-      }}
-      aside={
+      data-state={status.kind}
+      data-source={status.kind === "showing" ? status.source : undefined}>
+      {/* The disclosure already shows this title. Retain the level-four heading for navigation. */}
+      <h4 id={titleId} className="sr-only" data-section-title="">
+        {t("engines.livePreview.title")}
+      </h4>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <p className="text-aux leading-normal text-fg-muted">{t("engines.livePreview.note")}</p>
         <LampText
           tone={
             status.kind === "showing"
@@ -52,11 +56,13 @@ export function LivePreview() {
           size="sm">
           <span data-testid="live-preview-state">{livePreviewStateText(status, t, locale)}</span>
         </LampText>
-      }>
+      </div>
       <SettingsRows>
         <StatusRow
+          icon="cloud"
           label={t("engines.livePreview.provider")}
           help={t("engines.livePreview.providerHelp")}
+          anchor="provider_preview"
           data-testid="live-preview-provider">
           <Toggle
             checked={settings.provider_preview}
@@ -67,8 +73,10 @@ export function LivePreview() {
           />
         </StatusRow>
         <StatusRow
+          icon="cpu"
           label={t("engines.livePreview.local")}
           help={t("engines.livePreview.localHelp")}
+          anchor="local_preview"
           data-testid="live-preview-local">
           <Toggle
             checked={settings.local_preview}
@@ -82,10 +90,10 @@ export function LivePreview() {
       {model && (
         <CardGrid role="list" aria-label={t("engines.livePreview.title")}>
           <div role="listitem" data-tier={model.tier} className="flex min-w-0">
-            <ModelCard model={model} />
+            <ModelCard model={model} plain />
           </div>
         </CardGrid>
       )}
-    </SettingsSection>
+    </section>
   );
 }

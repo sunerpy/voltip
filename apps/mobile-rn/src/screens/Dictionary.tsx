@@ -13,19 +13,12 @@ import {
 } from "@voltip/shared";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import {
-  IconButton,
-  Searchbar,
-  Switch,
-  Text,
-  TextInput,
-  TouchableRipple,
-} from "react-native-paper";
+import { Text, TouchableRipple } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
 import { FullScreenDialog } from "../ui/FullScreenDialog";
 import {
   EmptyState,
@@ -34,10 +27,13 @@ import {
   Mono,
   Page,
   RowDivider,
+  SearchField,
   Section,
   useAppTheme,
   FloatingAction,
 } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
+import { Toggle } from "../ui/Toggle";
 
 function EntryEditor({
   entry,
@@ -217,7 +213,7 @@ export function Dictionary() {
     <View style={{ flex: 1 }}>
       <Page testID="phone-dictionary">
         <Lede>{t("dictionary.explain")}</Lede>
-        <Searchbar
+        <SearchField
           placeholder={t("dictionary.searchPlaceholder")}
           accessibilityLabel={t("dictionary.searchLabel")}
           value={query}
@@ -265,9 +261,9 @@ export function Dictionary() {
                         )}
                       </View>
                     </TouchableRipple>
-                    <Switch
+                    <Toggle
                       value={entry.enabled}
-                      accessibilityLabel={t("dictionary.row.enable", { term: entry.term })}
+                      label={t("dictionary.row.enable", { term: entry.term })}
                       onValueChange={(enabled) => {
                         toggle(entry, enabled);
                       }}

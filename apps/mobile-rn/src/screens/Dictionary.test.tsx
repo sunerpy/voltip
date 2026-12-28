@@ -4,11 +4,11 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import type { MockBackend } from "@voltip/shared/mock";
 
-import { openTab, renderApp } from "../test/render";
+import { openSettingsRow, openTab, renderApp } from "../test/render";
 
 async function openDictionary() {
   await openTab("settings");
-  await fireEvent.press(await screen.findByTestId("settings-dictionary"));
+  await openSettingsRow("settings-dictionary");
   return screen.findByTestId("phone-dictionary");
 }
 
@@ -22,10 +22,10 @@ describe("设置 › 个人词典", () => {
   it("starts empty, and adds an entry with what it was heard as", async () => {
     const { backend } = await renderApp();
     const page = await openDictionary();
-    expect(within(page).getByText("暂无词条。")).toBeOnTheScreen();
+    expect(within(page).getByText("暂无词条")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("dictionary-add"));
     const editor = within(await screen.findByTestId("dictionary-editor"));
-    expect(editor.getByText("新建词条")).toBeOnTheScreen();
+    expect(editor.getByText("添加词条")).toBeOnTheScreen();
     expect(editor.getByTestId("dialog-save")).toBeDisabled();
     expect(editor.getByText("多个写法用逗号或 · 分隔")).toBeOnTheScreen();
     await fireEvent.changeText(editor.getByTestId("dictionary-term"), " Voltip ");
@@ -63,7 +63,7 @@ describe("设置 › 个人词典", () => {
     expect(within(page).getByText("没有匹配的词条")).toBeOnTheScreen();
     await fireEvent.changeText(within(page).getByTestId("dictionary-search"), "");
 
-    await fireEvent(within(page).getByLabelText("启用 飞书"), "valueChange", false);
+    await fireEvent.press(within(page).getByLabelText("启用 飞书"));
     await waitFor(() => {
       expect(backend.peek().dictionary[1]?.enabled).toBe(false);
     });
@@ -102,7 +102,7 @@ describe("设置 › 个人词典", () => {
     const page = await openDictionary();
     const invoke = jest.spyOn(backend, "invoke");
     invoke.mockRejectedValueOnce(new Error("词典写不进去"));
-    await fireEvent(within(page).getByLabelText("启用 Voltip"), "valueChange", false);
+    await fireEvent.press(within(page).getByLabelText("启用 Voltip"));
     expect(await screen.findByText(/词典写不进去/)).toBeOnTheScreen();
     await fireEvent.press(within(page).getByLabelText("编辑 Voltip"));
     const editor = within(await screen.findByTestId("dictionary-editor"));

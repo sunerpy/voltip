@@ -37,8 +37,9 @@ pub const REFINE_MAX_CHARS: usize = 2_000;
 /// A long take's text is pasted only up to this many characters; a longer one waits on the
 /// clipboard.
 pub const PASTE_MAX_CHARS: usize = 5_000;
-/// Why a long take was not cleaned up (`Done.refine_error`, like any clean-up that did not run).
-pub const REFINE_SKIPPED: &str = "全文超过 2000 字，本次未进行 AI 润色。可在历史记录中用 AI 预设分段处理。";
+/// Why the built-in service did not clean a long take up (`Done.refine_error`, like any clean-up
+/// that did not run). Without a service to clean it up the reason is that one, at any length.
+pub const REFINE_SKIPPED: &str = "全文超过 2000 字，本次未进行 AI 润色。可在历史记录中用润色预设分段处理。";
 /// Why a long take's text was left on the clipboard.
 pub const TOO_LONG_TO_PASTE: &str = "全文超过 5000 字，已复制到剪贴板，未直接粘贴。";
 /// What the recording thread waits between reads when nothing arrived: the stream holds a minute,

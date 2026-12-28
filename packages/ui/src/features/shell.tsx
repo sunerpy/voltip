@@ -9,12 +9,19 @@ export interface FeatureConfirm {
   onConfirm: () => void;
 }
 
+/** The one thing a message offers to do. */
+export interface FeatureAction {
+  label: string;
+  onClick: () => void;
+}
+
 /** What a shared feature (the provider cards, the presets, …) asks of the app it runs in: the
  *  desktop's toasts and confirmation dialog, or the phone's (user decision 2026-10-01: the phone
  *  has the desktop's settings). */
 export interface FeatureShell {
-  /** A short message; `danger` for a failure. */
-  notify: (message: string, tone?: "neutral" | "danger") => void;
+  /** A short message; `danger` for a failure. `action` is a button on it (撤销), where the app's
+   *  messages have one. */
+  notify: (message: string, tone?: "neutral" | "danger", action?: FeatureAction) => void;
   confirm: (spec: FeatureConfirm) => void;
 }
 

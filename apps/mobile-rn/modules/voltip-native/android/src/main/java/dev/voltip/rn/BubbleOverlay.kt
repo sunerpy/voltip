@@ -1,22 +1,25 @@
 package dev.voltip.rn
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.TextUtils
 import android.util.Log
 import android.util.TypedValue
@@ -26,6 +29,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -47,7 +51,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The floating bubble itself (docs/dictation.md §20.12; Penpot 「用量与额度」 boards 17a–17d): a round
+ * The floating bubble itself (docs/dictation.md §20.12): a round
  * talk button docked at an edge of the screen over other apps, and beside it a card for the take
  * it started: the recording with its level and time, the recognition, the copied result with
  * 再说一次 (and 不复制 when the user asked for it; shown [RESULT_MS]), or why it did not finish. Its
@@ -90,13 +94,17 @@ internal class BubbleOverlay(
 
     private val root = LinearLayout(context)
     private val bubble = FrameLayout(context)
-    private val bubbleFace = GradientDrawable()
+    private val bubbleFace = BubbleFace(density)
     private val icon = ImageView(context)
     private val card = LinearLayout(context)
+    private val cardFace = GradientDrawable()
     /** What shows of a tucked-away bubble: a tab on the edge, in a larger touch area. */
     private val handle = FrameLayout(context)
     private val handleTab = FrameLayout(context)
     private val handleFace = GradientDrawable()
+    private val handleGrip = GradientDrawable()
+    /** By day or by night, as the system is. */
+    private var look = BubbleLook.of(night = false)
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -150,7 +158,15 @@ internal class BubbleOverlay(
     private var resultText = ""
     private var message = ""
     private var meter: Long? = null
-    private val levels = FloatArray(WAVE_BARS)
+    /** The recording's wave: it hears the take's level as it comes, its view on the card draws it. */
+    private val bars = BubbleWave()
+    /** The arc or the band around the bubble while it works on a take. */
+    private val turning = ValueAnimator.ofFloat(0f, 360f).apply {
+        duration = TURN_MS
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener { bubbleFace.turn = it.animatedValue as Float }
+    }
 
     /** The edge the bubble is docked at, and the one its card was last arranged for. */
     private var dockRight = true
@@ -222,6 +238,7 @@ internal class BubbleOverlay(
             bubble.contentDescription = prefs.string("label", "")
             handle.contentDescription = prefs.string("expand", "")
             offerStow()
+            paint()
             // Another screen size: the window stays on the screen.
             params.y = params.y.coerceIn(0, max(0, screenHeight() - dp(if (stowed) HANDLE_H_DP else BUBBLE_DP)))
             render()
@@ -237,6 +254,7 @@ internal class BubbleOverlay(
         VoltipRuntime.removeListener(this)
         main.removeCallbacksAndMessages(null)
         bubble.animate().cancel()
+        turning.cancel()
         if (own) invoke("dictation_cancel")
         stopMeter()
         if (shown) {
@@ -271,9 +289,10 @@ internal class BubbleOverlay(
             return
         }
         main.post {
-            System.arraycopy(levels, 1, levels, 0, WAVE_BARS - 1)
-            levels[WAVE_BARS - 1] = ((rms + 60.0) / 60.0).toFloat().coerceIn(0f, 1f)
-            wave?.invalidate()
+            val level = ((rms + 60.0) / 60.0).coerceIn(0.0, 1.0)
+            bars.hear(SystemClock.uptimeMillis(), level)
+            // Halfway at each step: the rings follow the voice without a jump.
+            if (moves()) bubbleFace.level += (level.toFloat() - bubbleFace.level) / 2
         }
     }
 
@@ -422,7 +441,8 @@ internal class BubbleOverlay(
         tapTake = tap
         holding = held
         startedAt = 0L
-        levels.fill(0f)
+        bars.clear()
+        bubbleFace.level = if (moves()) 0f else STILL_LEVEL
         phase = Phase.LISTENING
         haptic(confirm = false)
         render()
@@ -794,9 +814,9 @@ internal class BubbleOverlay(
         // The bubble sinks into the edge through the padding (armStow).
         root.clipToPadding = false
 
-        bubbleFace.shape = GradientDrawable.OVAL
         bubble.background = bubbleFace
         bubble.elevation = dp(6).toFloat()
+        tintShadow(bubble)
         bubble.isClickable = true
         bubble.contentDescription = prefs.string("label", "")
         bubble.setOnTouchListener(touch)
@@ -805,22 +825,15 @@ internal class BubbleOverlay(
 
         card.orientation = LinearLayout.VERTICAL
         card.setPadding(dp(14), dp(10), dp(14), dp(10))
-        card.background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat()
-            setColor(CARD)
-        }
+        cardFace.cornerRadius = dp(CARD_RADIUS_DP).toFloat()
+        card.background = cardFace
         card.elevation = dp(4).toFloat()
+        tintShadow(card)
 
-        handleFace.setColor(IDLE)
-        handleFace.setStroke(dp(1), HANDLE_EDGE)
         handleTab.background = handleFace
+        handleGrip.cornerRadius = dp(1).toFloat()
         handleTab.addView(
-            View(context).apply {
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(1).toFloat()
-                    setColor(MUTED)
-                }
-            },
+            View(context).apply { background = handleGrip },
             FrameLayout.LayoutParams(dp(2), dp(18), Gravity.CENTER),
         )
         handle.isClickable = true
@@ -834,7 +847,32 @@ internal class BubbleOverlay(
             }
         }
         offerStow()
+        paint()
     }
+
+    /** The colours that stay while the state changes. */
+    private fun paint() {
+        look = BubbleLook.of(
+            context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
+        )
+        cardFace.setColor(look.card)
+        cardFace.setStroke(dp(1), look.cardEdge)
+        handleFace.setColor(look.card)
+        // The tab is all that shows of the bubble: its edge is stronger than a card's.
+        val talk = look.shades(BubbleHue.TALK).mark
+        handleFace.setStroke(dp(1), fade(talk, 0.5f))
+        handleGrip.setColor(talk)
+        cardKey = null
+    }
+
+    private fun tintShadow(view: View) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        view.outlineAmbientShadowColor = BubbleLook.SHADOW
+        view.outlineSpotShadowColor = BubbleLook.SHADOW
+    }
+
+    /** Whether things may move by themselves: not where the system has animations off. */
+    private fun moves() = ValueAnimator.areAnimatorsEnabled()
 
     /** The card on the inner side of the bubble. The bubble is never taken out of the window
      *  while a finger is on it (that would cancel the gesture): the order changes only once the
@@ -900,29 +938,57 @@ internal class BubbleOverlay(
         }
         card.visibility = if (showCard) View.VISIBLE else View.GONE
         val active = own && (phase == Phase.LISTENING || phase == Phase.PROCESSING)
-        bubbleFace.setColor(
-            when {
-                warning -> WARNING
-                active && slidAway -> DANGER
-                active -> ACCENT
-                else -> IDLE
-            },
-        )
+        showFace(active, warning)
+        // Drawn by the face and the glyph: a view that is transparent as a whole is cut at its bounds,
+        // and the ring reaches past them.
+        val opacity = when {
+            stowArmed -> 153
+            elsewhere && !own -> 115
+            active || phase != Phase.IDLE -> 255
+            else -> 230
+        }
+        bubbleFace.alpha = opacity
+        icon.imageAlpha = opacity
+        bubble.invalidateOutline()
+        update()
+    }
+
+    /** The ball, what is around it and its glyph: glass in the colour of what the take is at,
+     *  solid while it records or a release would cancel it. */
+    private fun showFace(active: Boolean, warning: Boolean) {
+        val polishing = active && phase == Phase.PROCESSING && stage == "refining"
+        val ball = when {
+            warning -> look.ball(BubbleHue.WARN)
+            active && slidAway -> look.solid(BubbleHue.DANGER)
+            active && phase == Phase.LISTENING -> look.solid(BubbleHue.TALK)
+            polishing -> look.ball(BubbleHue.POLISH)
+            phase == Phase.RESULT -> look.ball(BubbleHue.OK)
+            else -> look.ball(BubbleHue.TALK)
+        }
+        val around = when {
+            polishing -> BubbleFace.Around.BAND
+            active && phase == Phase.PROCESSING -> BubbleFace.Around.ARC
+            active -> BubbleFace.Around.VOICE
+            else -> BubbleFace.Around.RING
+        }
+        val polish = look.shades(BubbleHue.POLISH).mark
+        bubbleFace.show(ball, around, intArrayOf(polish, look.shades(BubbleHue.TRANSLATE).mark, mix(ball.top, polish, 0.6f), polish))
+        val turns = around == BubbleFace.Around.ARC || around == BubbleFace.Around.BAND
+        if (turns && moves()) {
+            if (!turning.isStarted) turning.start()
+        } else {
+            turning.cancel()
+        }
         icon.setImageResource(
             when {
                 warning -> R.drawable.voltip_bubble_warning
                 active && slidAway -> R.drawable.voltip_bubble_close
+                polishing -> R.drawable.voltip_bubble_polish
                 phase == Phase.RESULT -> R.drawable.voltip_bubble_check
                 else -> R.drawable.voltip_bubble_mic
             },
         )
-        bubble.alpha = when {
-            stowArmed -> 0.6f
-            elsewhere && !own -> 0.45f
-            active || phase != Phase.IDLE -> 1f
-            else -> 0.9f
-        }
-        update()
+        icon.setColorFilter(ball.glyph)
     }
 
     private fun fillCard(result: PasteResult, transcript: Boolean) {
@@ -936,26 +1002,26 @@ internal class BubbleOverlay(
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
-                row.addView(dot(if (slidAway) DANGER else ACCENT_LIGHT))
+                row.addView(dot(look.shades(if (slidAway) BubbleHue.DANGER else BubbleHue.TALK).mark))
                 val waveView = WaveView(context)
                 wave = waveView
-                row.addView(waveView, LinearLayout.LayoutParams(dp(WAVE_BARS * 4), dp(24)).apply { marginStart = dp(8) })
+                row.addView(waveView, LinearLayout.LayoutParams(dp(WAVE_W_DP), dp(WAVE_H_DP)).apply { marginStart = dp(8) })
                 val since = if (startedAt > 0) System.currentTimeMillis() - startedAt else 0L
-                val time = text(elapsed(since), 13f, Color.WHITE, mono = true).apply { setPadding(dp(10), 0, 0, 0) }
+                val time = text(elapsed(since), 13f, look.ink, mono = true).apply { setPadding(dp(10), 0, 0, 0) }
                 timer = time
                 row.addView(time)
-                card.addView(row)
+                addLine(row)
                 val hint = when {
                     pasteArmed -> prefs.string("releasePaste", "")
                     slidAway -> prefs.string("releaseCancel", "")
                     tapTake -> prefs.string("recordingTap", "")
                     else -> prefs.string(pasteTake?.holdHint ?: "recordingHold", prefs.string("recordingHold", ""))
                 }
-                card.addView(text(hint, 12f, if (slidAway) DANGER_LIGHT else MUTED).apply { setPadding(0, dp(4), 0, 0) })
+                addLine(text(hint, 12f, if (slidAway) look.alert else look.muted).apply { setPadding(0, dp(4), 0, 0) })
                 if (tapTake) {
                     card.addView(
                         chips(listOf(prefs.string("cancel", "") to { cancelTake() })),
-                        LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) },
+                        chipRow(gap = 8),
                     )
                 }
             }
@@ -964,15 +1030,15 @@ internal class BubbleOverlay(
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
-                row.addView(dot(ACCENT_LIGHT))
+                row.addView(dot(look.shades(if (stage == "refining") BubbleHue.POLISH else BubbleHue.TALK).mark))
                 row.addView(
                     text(
                         if (stage == "refining") prefs.string("refining", "") else prefs.string("processing", ""),
                         13f,
-                        Color.WHITE,
+                        look.ink,
                     ).apply { setPadding(dp(8), 0, 0, 0) },
                 )
-                card.addView(row)
+                addLine(row)
             }
             Phase.RESULT -> {
                 val row = LinearLayout(context).apply {
@@ -996,14 +1062,14 @@ internal class BubbleOverlay(
                 }
                 row.addView(resultBadge(result.warning))
                 val fallback = if (result.warning) prefs.string("pasteFallback", "") else ""
-                row.addView(text(prefs.string(label, fallback), 13f, Color.WHITE, bold = true).apply {
+                row.addView(text(prefs.string(label, fallback), 13f, look.ink, bold = true).apply {
                     setPadding(dp(8), 0, 0, 0)
                     setMaxWidth(cardWidth - dp(46))
                 })
-                card.addView(row)
+                addLine(row)
                 if (!transcript) return
-                card.addView(
-                    text(resultText, 14f, Color.WHITE).apply {
+                addLine(
+                    text(resultText, 14f, look.ink).apply {
                         maxLines = 3
                         ellipsize = TextUtils.TruncateAt.END
                         setMaxWidth(cardWidth - dp(28))
@@ -1014,12 +1080,12 @@ internal class BubbleOverlay(
                 if (prefs.showDiscard) actions += prefs.string("discard", "") to { discard() }
                 card.addView(
                     chips(actions),
-                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) },
+                    chipRow(gap = 10),
                 )
             }
             Phase.MESSAGE -> {
-                card.addView(
-                    text(message, 13f, Color.WHITE).apply {
+                addLine(
+                    text(message, 13f, look.ink).apply {
                         maxLines = 3
                         ellipsize = TextUtils.TruncateAt.END
                         setMaxWidth(cardWidth - dp(28))
@@ -1029,6 +1095,13 @@ internal class BubbleOverlay(
             Phase.IDLE -> Unit
         }
     }
+
+    /** As wide as it asks for. Left to itself a line fills the card, and a card with chips under its
+     *  lines is then as narrow as the chips. */
+    private fun addLine(view: View) = card.addView(
+        view,
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+    )
 
     private fun text(value: String, sizeSp: Float, color: Int, bold: Boolean = false, mono: Boolean = false) =
         TextView(context).apply {
@@ -1049,13 +1122,17 @@ internal class BubbleOverlay(
     }
 
     private fun resultBadge(warning: Boolean) = FrameLayout(context).apply {
+        val hue = if (warning) BubbleHue.WARN else BubbleHue.OK
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(if (warning) WARNING else ACCENT_LIGHT)
+            setColor(look.shades(hue).soft)
         }
         layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
         addView(
-            ImageView(context).apply { setImageResource(if (warning) R.drawable.voltip_bubble_warning else R.drawable.voltip_bubble_check) },
+            ImageView(context).apply {
+                setImageResource(if (warning) R.drawable.voltip_bubble_warning else R.drawable.voltip_bubble_check)
+                setColorFilter(look.shades(hue).icon)
+            },
             FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER),
         )
     }
@@ -1063,12 +1140,15 @@ internal class BubbleOverlay(
     private fun chips(actions: List<Pair<String, () -> Unit>>) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         for ((index, action) in actions.withIndex()) {
-            val chip = text(action.first, 12f, Color.WHITE).apply {
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(8).toFloat()
-                    setColor(CHIP)
+            val chip = text(action.first, 12f, look.chipInk).apply {
+                val face = GradientDrawable().apply {
+                    cornerRadius = dp(11).toFloat()
+                    setColor(look.chip)
                 }
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+                background = InsetDrawable(face, 0, dp(CHIP_SPARE_DP), 0, dp(CHIP_SPARE_DP))
+                gravity = Gravity.CENTER
+                minHeight = dp(TOUCH_DP)
+                setPadding(dp(12), 0, dp(12), 0)
                 isClickable = true
                 setOnClickListener { action.second() }
             }
@@ -1081,23 +1161,36 @@ internal class BubbleOverlay(
         }
     }
 
-    /** The take's level over its last seconds: the newer half in the accent, the older faint. */
+    /** The chips' place under the text, [gap] dp from it to the eye: what a finger may touch above
+     *  and below a chip lies over that gap and the card's padding. */
+    private fun chipRow(gap: Int) =
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(gap - CHIP_SPARE_DP)
+            bottomMargin = -dp(CHIP_SPARE_DP)
+        }
+
+    /** The recording's wave ([BubbleWave]), drawn on its own clock while it is on the screen. */
     private inner class WaveView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val bar = RectF()
+        /** The wave's full height fits the view's. */
+        private val unit = dp(WAVE_H_DP) / (BubbleWave.HIGH + 1).toFloat()
 
         override fun onDraw(canvas: Canvas) {
-            val w = dp(2).toFloat()
-            val gap = dp(2).toFloat()
+            val moving = moves()
+            if (moving) bars.draw(SystemClock.uptimeMillis(), look.night) else bars.rest(look.night)
+            val w = BubbleWave.WIDTH.toFloat() * unit
+            val step = w + BubbleWave.GAP.toFloat() * unit
+            var x = (width - (BubbleWave.BARS - 1) * step - w) / 2
             val mid = height / 2f
-            for (i in 0 until WAVE_BARS) {
-                val level = levels[i]
-                val h = max(dp(2).toFloat(), level * height)
-                val x = i * (w + gap)
-                bar.set(x, mid - h / 2, x + w, mid + h / 2)
-                paint.color = if (i >= WAVE_BARS / 2) ACCENT_LIGHT else FAINT
+            for (i in 0 until BubbleWave.BARS) {
+                val half = bars.heights[i] * unit / 2
+                bar.set(x, mid - half, x + w, mid + half)
+                paint.color = bars.colors[i]
                 canvas.drawRoundRect(bar, w / 2, w / 2, paint)
+                x += step
             }
+            if (moving) postInvalidateDelayed(FRAME_MS)
         }
     }
 
@@ -1142,7 +1235,14 @@ internal class BubbleOverlay(
         private const val CHECK_MS = 1_200L
         private const val MESSAGE_MS = 3_000L
         private const val TICK_MS = 250L
-        private const val WAVE_BARS = 24
+        private const val WAVE_W_DP = 96
+        private const val WAVE_H_DP = 24
+        /** The wave's frames: as often as the level comes. */
+        private const val FRAME_MS = 33L
+        /** Once around for the arc or the band. */
+        private const val TURN_MS = 1_600L
+        /** Where the rings stand when nothing may move. */
+        private const val STILL_LEVEL = 0.5f
         private const val BUBBLE_DP = 56
         private const val EDGE_MARGIN_DP = 8
         /** The window's padding around the bubble, room for its shadow. */
@@ -1159,17 +1259,10 @@ internal class BubbleOverlay(
         private const val HANDLE_TAB_H_DP = 56
         private const val SLIDE_MS = 180L
         private const val CARD_MAX_DP = 300
-        private val IDLE = Color.parseColor("#262A35")
-        private val ACCENT = Color.parseColor("#1F6FEB")
-        private val ACCENT_LIGHT = Color.parseColor("#4C9DFF")
-        private val DANGER = Color.parseColor("#D93C3C")
-        private val WARNING = Color.parseColor("#A65309")
-        private val DANGER_LIGHT = Color.parseColor("#FF8A80")
-        private val CARD = Color.parseColor("#F01F2430")
-        private val CHIP = Color.parseColor("#3A404D")
-        private val MUTED = Color.parseColor("#B6BCC8")
-        private val FAINT = Color.parseColor("#5F6675")
-        private val HANDLE_EDGE = Color.parseColor("#33FFFFFF")
+        private const val CARD_RADIUS_DP = 20
+        /** A chip's touch area, and how much of it above and below the chip is not drawn. */
+        private const val TOUCH_DP = 44
+        private const val CHIP_SPARE_DP = 8
         /** A core message's machine prefix (`asr: `), as `coreMessageText` drops it. */
         private val MACHINE_PREFIX = Regex("^[a-z][a-z_]*(?:\\.[a-z_]+)*(?: [a-z]+)?: ")
         private const val TAG = "VoltipBubble"

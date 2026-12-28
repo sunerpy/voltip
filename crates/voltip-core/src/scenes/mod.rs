@@ -55,6 +55,9 @@ pub const MAX_CONTEXT_TITLE_CHARS: usize = 200;
 pub const MAX_RECENT_APPS: usize = 20;
 /// `SceneOverrides.language` value meaning "no language hint for this take" (auto-detect).
 pub const LANGUAGE_AUTO: &str = "auto";
+/// `SceneOverrides.output_language` value meaning "this scene's takes keep the speaker's language"
+/// (docs/dictation.md §21.7), whatever the global 输出语言 says.
+pub const OUTPUT_LANGUAGE_SOURCE: &str = "source";
 
 /// Which applications (and window titles) a scene applies to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +96,10 @@ pub struct SceneOverrides {
     /// Extra instruction for the LLM (1–[`MAX_SCENE_PROMPT_CHARS`] characters, newlines allowed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
+    /// The language the clean-up writes this scene's takes in (docs/dictation.md §21.7): a
+    /// language code, lower-case, or [`OUTPUT_LANGUAGE_SOURCE`] to keep the speaker's language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_language: Option<String>,
 }
 
 impl SceneOverrides {
@@ -244,6 +251,19 @@ pub fn clean_language(raw: &str) -> Result<Option<String>, String> {
     Ok(Some(code))
 }
 
+/// An output language as the settings and a scene override take it (docs/dictation.md §21.7): a
+/// language code cleaned like [`clean_language`], or [`OUTPUT_LANGUAGE_SOURCE`]; `auto` is a
+/// recognition hint, not an output language. An empty value is `None`; the error is the Chinese
+/// explanation the interface shows.
+pub fn clean_output_language(raw: &str) -> Result<Option<String>, String> {
+    let refused = || format!("输出语言「{}」无效（语言代码：字母、数字或 -，最多 {MAX_LANGUAGE_CHARS} 个字符；source = 跟随原文）", raw.trim());
+    match clean_language(raw) {
+        Ok(Some(code)) if code == LANGUAGE_AUTO => Err(refused()),
+        Ok(code) => Ok(code),
+        Err(_) => Err(refused()),
+    }
+}
+
 /// The id normalisation of docs/dictation.md §18.3 (`voltip_platform::foreground` applies the same
 /// rule): trim → lower-case → strip trailing `.exe` (repeatedly, so it is idempotent) → trim.
 pub fn normalize_app_id(raw: &str) -> String {
@@ -294,8 +314,8 @@ fn clean_line(value: &str, what: &str, max: usize) -> Result<String, SceneError>
 
 /// Validate and normalise a scene draft on its own: name trimmed; apps normalised, blanks dropped,
 /// duplicates collapsed, 1–[`MAX_SCENE_APPS`]; keywords trimmed, blanks dropped, duplicates
-/// (ignoring case) collapsed; the language lower-cased (blank = follow the global setting); the
-/// prompt's line endings normalised and its ends trimmed (blank = none). Cross-scene checks happen
+/// (ignoring case) collapsed; the language and the output language lower-cased (blank = follow the
+/// global setting); the prompt's line endings normalised and its ends trimmed (blank = none). Cross-scene checks happen
 /// in the store.
 pub fn validate_scene_draft(draft: &SceneDraft) -> Result<SceneDraft, SceneError> {
     validate_scene_draft_with(draft, true)
@@ -361,11 +381,15 @@ pub fn validate_scene_draft_with(draft: &SceneDraft, require_apps: bool) -> Resu
             }
         }
     };
+    let output_language = match draft.overrides.output_language.as_deref() {
+        None => None,
+        Some(raw) => clean_output_language(raw).map_err(SceneError::Invalid)?,
+    };
     Ok(SceneDraft {
         name,
         enabled: draft.enabled,
         matching: SceneMatch { apps, title_contains },
-        overrides: SceneOverrides { language, prompt, ..draft.overrides.clone() },
+        overrides: SceneOverrides { language, prompt, output_language, ..draft.overrides.clone() },
     })
 }
 

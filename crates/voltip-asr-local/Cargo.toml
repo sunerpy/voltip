@@ -67,4 +67,5 @@ tempfile.workspace = true
 # The import's decoder, for the real import test (tests/real.rs, docs/dictation.md §31).
 voltip-media.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber.workspace = true
 wiremock.workspace = true

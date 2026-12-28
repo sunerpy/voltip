@@ -20,6 +20,7 @@ import {
   IconButton,
   Input,
   Lamp,
+  MoreMenu,
   Panel,
   RulesExportDialog,
   RulesImportDialog,
@@ -45,13 +46,18 @@ import {
 import { usePageShortcuts, withCommand } from "../app/page-shortcuts";
 import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
+import { Advanced } from "../features/vocabulary/Advanced";
 import { useVocabularyPreview } from "../features/vocabulary/usePreview";
 import { useHitTotals } from "../features/vocabulary/useHitTotals";
 import { errorText, movedBy, ruleDraftProblem } from "../features/vocabulary/vocabulary";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 /** The list's filter: every rule, one kind, or the rules an AI tool created that wait for the
  *  user's approval (offered while there are any, docs/dictation.md §25). */
 type Kind = "all" | "literal" | "regex" | "pending";
+
+/** The empty list's example. */
+const EXAMPLE = { from: "k8s", to: "Kubernetes" };
 
 /** Who wrote a rule, as its waiting line names it. */
 function ruleSource(rule: ReplacementRule, t: TFunction): string {
@@ -306,22 +312,22 @@ export function Rules({ compose = false }: RulesProps) {
     {
       id: "order",
       header: t("rules.column.order"),
-      width: 32,
+      fit: true,
       align: "right",
-      cell: (r) => ({ type: "mono", text: rules.indexOf(r) + 1, muted: true }),
+      cell: (r) => ({ type: "text", text: rules.indexOf(r) + 1, muted: true }),
     },
     {
       id: "name",
       header: t("rules.column.name"),
-      width: 120,
+      minWidth: 96,
       cell: (r) =>
         r.pending ? (
-          // A waiting rule says so and who wrote it when (board 09).
+          // A waiting rule says so and who wrote it when.
           <span className="flex flex-col gap-1 py-1" data-testid="rule-pending">
-            <span data-user-text className="mono truncate text-fg">
+            <span data-user-text className="truncate text-fg">
               {r.name}
             </span>
-            <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
+            <span className="flex flex-wrap items-center gap-1.5 text-caption text-fg-muted">
               <Badge tone="warn">{t("rules.pending.badge")}</Badge>
               <span data-user-text className="whitespace-normal break-words">
                 {t("rules.pending.source", {
@@ -332,7 +338,7 @@ export function Rules({ compose = false }: RulesProps) {
             </span>
           </span>
         ) : (
-          <span data-user-text className={cx("mono", r.enabled ? "text-fg" : "text-fg-subtle")}>
+          <span data-user-text className={r.enabled ? "text-fg" : "text-fg-subtle"}>
             {r.name}
           </span>
         ),
@@ -340,8 +346,7 @@ export function Rules({ compose = false }: RulesProps) {
     {
       id: "kind",
       header: t("rules.column.kind"),
-      width: 64,
-      mono: false,
+      fit: true,
       cell: (r) => ({
         type: "badge",
         text: t(`rules.kind.${r.kind}`),
@@ -351,6 +356,7 @@ export function Rules({ compose = false }: RulesProps) {
     {
       id: "from",
       header: t("rules.column.from"),
+      minWidth: 96,
       cell: (r) => (
         <span className="mono flex items-center gap-1.5">
           <span
@@ -360,7 +366,7 @@ export function Rules({ compose = false }: RulesProps) {
           </span>
           {!r.case_sensitive && (
             <span
-              className="rounded-4 bg-inset px-1 text-[10px] text-fg-subtle"
+              className="rounded-4 bg-inset px-1 text-caption text-fg-subtle"
               title={t("rules.caseInsensitive")}>
               Aa
             </span>
@@ -371,10 +377,10 @@ export function Rules({ compose = false }: RulesProps) {
     {
       id: "to",
       header: t("rules.column.to"),
-      width: 120,
+      minWidth: 72,
       cell: (r) =>
         r.replacement.length === 0 ? (
-          { type: "mono", text: t("rules.column.emptyTo"), muted: true }
+          { type: "text", text: t("rules.column.emptyTo"), muted: true }
         ) : (
           <span data-user-text className="mono">
             {r.replacement}
@@ -384,19 +390,18 @@ export function Rules({ compose = false }: RulesProps) {
     {
       id: "hits",
       header: t("rules.column.hits"),
-      width: 48,
+      fit: true,
       align: "right",
       cell: (r) => {
         const n = hits.get(r.id) ?? 0;
-        return { type: "mono", text: n > 0 ? String(n) : "—", muted: n === 0 };
+        return { type: "text", text: n > 0 ? String(n) : "—", muted: n === 0 };
       },
     },
     {
       id: "enabled",
       header: t("rules.column.enabled"),
-      width: 48,
+      fit: true,
       align: "center",
-      mono: false,
       // A waiting rule has no switch: 启用 beside 删除 approves it.
       cell: (r) =>
         r.pending
@@ -418,12 +423,11 @@ export function Rules({ compose = false }: RulesProps) {
     {
       id: "actions",
       header: "",
-      width: 120,
+      fit: true,
       align: "right",
-      mono: false,
       cell: (r) =>
         r.pending ? (
-          // A waiting rule is approved or deleted (board 09); it can be edited once it is on.
+          // A waiting rule is approved or deleted; it can be edited once it is on.
           <span className="inline-flex items-center gap-2">
             <Button
               size="sm"
@@ -492,7 +496,7 @@ export function Rules({ compose = false }: RulesProps) {
       <ul
         aria-label={t("rules.warnings.label", { name: rule.name })}
         data-testid="rule-warnings"
-        className="flex flex-col gap-1 px-2 py-1.5 text-[11px] text-warning">
+        className="flex flex-col gap-1 px-2 py-1.5 text-caption text-warning">
         {list.map((w) => (
           <li
             key={`${w.kind}:${"other_id" in w ? w.other_id : w.entry_id}`}
@@ -521,7 +525,7 @@ export function Rules({ compose = false }: RulesProps) {
     (check.kind === "error" ? check.message : undefined);
   const editor = draft && (
     <Card
-      padding="sm"
+      level="inner"
       className="my-2 grid grid-cols-2 gap-3"
       data-testid="rule-editor"
       onKeyDown={editorKeys}>
@@ -532,7 +536,6 @@ export function Rules({ compose = false }: RulesProps) {
       </div>
       <Input
         label={t("rules.editor.name")}
-        mono
         size="sm"
         value={draft.name}
         autoFocus
@@ -543,7 +546,7 @@ export function Rules({ compose = false }: RulesProps) {
         }}
       />
       <div>
-        <div className="mb-1 text-[12px] text-fg-muted">{t("rules.editor.kind")}</div>
+        <div className="mb-1 text-aux text-fg-muted">{t("rules.editor.kind")}</div>
         <Segmented
           label={t("rules.editor.kind")}
           size="sm"
@@ -578,7 +581,7 @@ export function Rules({ compose = false }: RulesProps) {
           setDraft({ ...draft, replacement: e.target.value });
           setSaveError(undefined);
         }}
-        help={t("rules.editor.toHelp")}
+        help={t(draft.kind === "regex" ? "rules.editor.toHelp" : "rules.editor.toHelpPlain")}
       />
       <Toggle
         checked={draft.case_sensitive}
@@ -589,7 +592,7 @@ export function Rules({ compose = false }: RulesProps) {
       />
       <div className="col-span-2 flex items-center gap-2">
         <span
-          className={`mono flex-1 text-[11px] ${status ? "text-danger" : "text-fg-muted"}`}
+          className={`tabular-nums flex-1 text-caption ${status ? "text-danger" : "text-fg-muted"}`}
           role="status"
           data-testid="draft-status">
           {status ?? (check.kind === "ok" ? t("rules.editor.ok") : t("rules.editor.checking"))}
@@ -618,40 +621,54 @@ export function Rules({ compose = false }: RulesProps) {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 p-6" data-testid="page-rules">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-[18px] font-semibold text-fg">{t("rules.title")}</h2>
-        <Badge mono>{t("rules.countBadge", { n: rules.length })}</Badge>
-        <Badge tone="ok">{t("rules.enabledBadge", { n: enabled })}</Badge>
-        <div className="ml-auto flex gap-2">
-          <Button
-            size="sm"
-            icon="upload"
-            onClick={() => {
-              setImporting(true);
-            }}>
-            {t("rules.importToml")}
-          </Button>
-          <Button size="sm" icon="download" onClick={openExport}>
-            {t("rules.exportToml")}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            icon="plus"
-            keys="Ctrl N"
-            disabled={rules.length >= MAX_RULES}
-            onClick={startNew}>
-            {t("rules.newRule")}
-          </Button>
+    <div
+      className={`mx-auto flex min-h-full w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
+      data-testid="page-rules">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="min-w-0 text-body leading-normal text-fg-muted">{t("rules.intro")}</p>
+        {rules.length > 0 && (
+          <>
+            <Badge>{t("rules.countBadge", { n: rules.length })}</Badge>
+            {enabled > 0 && <Badge tone="ok">{t("rules.enabledBadge", { n: enabled })}</Badge>}
+          </>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <MoreMenu
+            label={t("rules.more")}
+            align="end"
+            data-testid="rules-more"
+            sections={[
+              {
+                items: [
+                  { kind: "action", id: "import", label: t("rules.importToml"), icon: "upload" },
+                  { kind: "action", id: "export", label: t("rules.exportToml"), icon: "download" },
+                ],
+              },
+            ]}
+            onSelect={(id) => {
+              if (id === "import") setImporting(true);
+              else openExport();
+            }}
+          />
+          {/* Not beside the empty list's own button, and not the main one next to an open editor's. */}
+          {rules.length > 0 && (
+            <Button
+              size="sm"
+              variant={draft === undefined ? "primary" : "soft"}
+              icon="plus"
+              keys="Ctrl N"
+              disabled={rules.length >= MAX_RULES}
+              onClick={startNew}>
+              {t("rules.newRule")}
+            </Button>
+          )}
         </div>
       </div>
-      <p className="text-[12px] text-fg-muted">{t("rules.intro")}</p>
       {pending.length > 0 && (
         <div
           role="status"
           data-testid="rules-pending-banner"
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-10 border border-warning/40 bg-warning-soft px-4 py-2.5 text-[13px] text-warning">
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-inner border border-warning/40 bg-warning-soft px-4 py-2.5 text-body text-warning">
           <Icon name="alert" size={16} className="shrink-0" />
           <span
             className="min-w-0 flex-1"
@@ -672,143 +689,153 @@ export function Rules({ compose = false }: RulesProps) {
         </div>
       )}
 
-      {/* rule table 3/5, dry run 2/5 (never under 320 px); below `lg` they stack. */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(320px,2fr)]">
-        <Panel
-          eyebrow={t("rules.eyebrow")}
-          className="min-w-0"
-          right={
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Segmented
-                label={t("rules.kindLabel")}
-                size="sm"
-                variant="ink"
-                value={shownKind}
-                onChange={setKind}
-                options={[
-                  { value: "all", label: t("rules.kind.all") },
-                  { value: "literal", label: t("rules.kind.literal") },
-                  { value: "regex", label: t("rules.kind.regex") },
-                  ...(pending.length > 0
-                    ? [
-                        {
-                          value: "pending" as const,
-                          label: t("rules.pending.filter", { n: pending.length }),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-              <Input
-                icon="search"
-                size="sm"
-                placeholder={t("rules.searchPlaceholder")}
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                }}
-                className="w-44"
-                aria-label={t("rules.searchLabel")}
-              />
-            </div>
-          }
-          padding="sm">
-          {draft?.id === undefined && editor}
-          {rules.length === 0 ? (
-            <EmptyState
-              title={t("rules.empty.title")}
-              actions={
-                <Button size="sm" variant="primary" onClick={startNew}>
-                  {t("rules.empty.newRule")}
-                </Button>
-              }>
-              {t("rules.empty.body")}
-            </EmptyState>
-          ) : visible.length === 0 ? (
-            <EmptyState compact title={t("rules.empty.noMatch")} />
-          ) : (
-            <Table
-              label={t("rules.eyebrow")}
-              columns={columns}
-              rows={visible}
-              rowKey={(r) => r.id}
-              dense
-              selectedKey={draft?.id}
-              expandRow={(r) => (draft?.id === r.id ? editor : hintsOf(r))}
-              rowClassName={(r) =>
-                r.pending
-                  ? "bg-warning-soft/60 shadow-[inset_3px_0_0_var(--warning)]"
-                  : r.enabled
-                    ? undefined
-                    : "opacity-60"
-              }
-            />
-          )}
-          <div className="mono mt-3 text-[11px] text-fg-subtle">
-            {t("rules.footer", { n: rules.length, limit: MAX_RULES })}
-          </div>
-        </Panel>
-
-        <Panel
-          eyebrow={t("rules.dryRun.title")}
-          radius={14}
-          className="min-w-0"
-          bodyClassName="flex flex-col gap-3">
-          <p className="text-[12px] text-fg-muted">{t("rules.dryRun.intro")}</p>
-          <Textarea
-            aria-label={t("rules.dryRun.inputLabel")}
-            mono
-            rows={3}
-            value={input}
-            placeholder={t("rules.dryRun.placeholder")}
-            onChange={(e) => {
-              setInput(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                e.preventDefault();
-                dryRun();
-              }
-            }}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="primary" onClick={dryRun} keys="Ctrl ↵">
-              {t("rules.dryRun.run")}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={state.history_recent[0] === undefined}
-              onClick={() => {
-                setInput(state.history_recent[0]?.raw_text ?? "");
-              }}>
-              {t("rules.dryRun.lastDictation")}
-            </Button>
-            {draft && (
-              <Toggle
-                checked={withDraft}
-                onChange={setWithDraft}
-                label={t("rules.dryRun.withDraft")}
-                className="ml-auto"
+      {/* The rules on the left, the dry run on the right; where a rule's name, pattern and
+          replacement would be cut short, the dry run goes under them. */}
+      <div className="@container flex flex-1 flex-col">
+        <div className="grid flex-1 grid-cols-1 grid-rows-[1fr_auto] gap-4 @min-[72rem]:grid-cols-[minmax(0,1fr)_minmax(300px,24rem)] @min-[72rem]:grid-rows-1">
+          <Card className="flex min-w-0 flex-col gap-3">
+            {rules.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Input
+                  icon="search"
+                  size="sm"
+                  placeholder={t("rules.searchPlaceholder")}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                  }}
+                  className="max-w-96 min-w-48 flex-1"
+                  aria-label={t("rules.searchLabel")}
+                />
+                <Segmented
+                  label={t("rules.kindLabel")}
+                  size="sm"
+                  variant="ink"
+                  value={shownKind}
+                  onChange={setKind}
+                  options={[
+                    { value: "all", label: t("rules.kind.all") },
+                    { value: "literal", label: t("rules.kind.literal") },
+                    { value: "regex", label: t("rules.kind.regex") },
+                    ...(pending.length > 0
+                      ? [
+                          {
+                            value: "pending" as const,
+                            label: t("rules.pending.filter", { n: pending.length }),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
+            )}
+            {draft?.id === undefined && editor}
+            {rules.length === 0 ? (
+              draft === undefined && (
+                <EmptyState
+                  className="flex-1"
+                  icon="sliders"
+                  title={t("rules.empty.title")}
+                  actions={
+                    <Button variant="primary" icon="plus" onClick={startNew}>
+                      {t("rules.empty.newRule")}
+                    </Button>
+                  }>
+                  {t("rules.empty.body", EXAMPLE)}
+                </EmptyState>
+              )
+            ) : visible.length === 0 ? (
+              <EmptyState compact icon="search" title={t("rules.empty.noMatch")} />
+            ) : (
+              <Table
+                label={t("rules.eyebrow")}
+                columns={columns}
+                rows={visible}
+                rowKey={(r) => r.id}
+                bleed
+                selectedKey={draft?.id}
+                expandRow={(r) => (draft?.id === r.id ? editor : hintsOf(r))}
+                rowClassName={(r) =>
+                  r.pending ? "*:bg-warning-soft" : r.enabled ? undefined : "opacity-60"
+                }
               />
             )}
-          </div>
-          <DryRunResult
-            result={result}
-            nameOf={nameOf}
-            onCopy={(text) => {
-              void copyWithToast(shell, text, t("rules.dryRun.copiedResult"));
-            }}
-          />
-          {pending.length > 0 && (
-            <div
-              className="flex items-start gap-1.5 text-[12px] text-warning"
-              data-testid="dry-run-pending">
-              <Icon name="info" size={14} className="mt-0.5 shrink-0" />
-              <span>{t("rules.pending.dryRunNote")}</span>
+            <div className="mt-auto flex flex-wrap items-start justify-between gap-x-4 gap-y-1 pt-1">
+              <Advanced
+                data-testid="rules-advanced"
+                lines={[
+                  t("rules.advancedMatch"),
+                  t("rules.advancedRegex"),
+                  t("rules.advancedFile"),
+                ]}
+              />
+              {rules.length > 0 && (
+                <div className="tabular-nums py-0.5 text-caption text-fg-subtle">
+                  {t("rules.footer", { n: rules.length, limit: MAX_RULES })}
+                </div>
+              )}
             </div>
-          )}
-        </Panel>
+          </Card>
+
+          <Panel
+            eyebrow={t("rules.dryRun.title")}
+            className="min-w-0"
+            bodyClassName="flex flex-col gap-3">
+            <p className="text-aux text-fg-muted">{t("rules.dryRun.intro")}</p>
+            <Textarea
+              aria-label={t("rules.dryRun.inputLabel")}
+              rows={3}
+              value={input}
+              placeholder={t("rules.dryRun.placeholder")}
+              onChange={(e) => {
+                setInput(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  dryRun();
+                }
+              }}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" onClick={dryRun} keys="Ctrl ↵">
+                {t("rules.dryRun.run")}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={state.history_recent[0] === undefined}
+                onClick={() => {
+                  setInput(state.history_recent[0]?.raw_text ?? "");
+                }}>
+                {t("rules.dryRun.lastDictation")}
+              </Button>
+              {draft && (
+                <Toggle
+                  checked={withDraft}
+                  onChange={setWithDraft}
+                  label={t("rules.dryRun.withDraft")}
+                  className="ml-auto"
+                />
+              )}
+            </div>
+            <DryRunResult
+              result={result}
+              nameOf={nameOf}
+              onCopy={(text) => {
+                void copyWithToast(shell, text, t("rules.dryRun.copiedResult"));
+              }}
+            />
+            {pending.length > 0 && (
+              <div
+                className="flex items-start gap-1.5 text-aux text-warning"
+                data-testid="dry-run-pending">
+                <Icon name="info" size={14} className="mt-0.5 shrink-0" />
+                <span>{t("rules.pending.dryRunNote")}</span>
+              </div>
+            )}
+          </Panel>
+        </div>
       </div>
       {importing && (
         <RulesImportDialog
@@ -852,13 +879,13 @@ function DryRunResult({
   const { t } = useI18n();
   if (result === undefined)
     return (
-      <div className="rounded-6 bg-inset p-3 text-[12px] text-fg-subtle">
+      <div className="rounded-inner bg-inset p-3 text-aux text-fg-muted">
         {t("rules.dryRun.prompt")}
       </div>
     );
   if (result.kind === "error")
     return (
-      <div className="text-[12px] text-danger" role="status" data-testid="dry-run-error">
+      <div className="text-aux text-danger" role="status" data-testid="dry-run-error">
         {t("rules.dryRun.failed", { message: result.message })}
       </div>
     );
@@ -866,16 +893,16 @@ function DryRunResult({
   const changes = rules.reduce((sum, hit) => sum + hit.count, 0);
   return (
     <>
-      <div className="rounded-6 bg-inset p-3" data-testid="dry-run-result">
+      <div className="rounded-inner bg-inset p-3" data-testid="dry-run-result">
         <div className="eyebrow">{t("rules.dryRun.corrected")}</div>
-        <div className="mono text-[13px] text-fg" data-user-text data-testid="dry-run-corrected">
+        <div className="text-body text-fg" data-user-text data-testid="dry-run-corrected">
           {corrected}
         </div>
         <div className="eyebrow mt-2">{t("rules.dryRun.after")}</div>
-        <div className="mono text-[13px] text-fg" data-user-text data-testid="dry-run-after">
+        <div className="text-body text-fg" data-user-text data-testid="dry-run-after">
           {output}
         </div>
-        <div className="mono mt-2 text-[11px] text-fg-subtle">
+        <div className="tabular-nums mt-2 text-caption text-fg-subtle">
           {rules.length === 0 && output === result.input
             ? t("rules.dryRun.noChange")
             : t("rules.dryRun.summary", { hits: rules.length, changes })}
@@ -892,19 +919,19 @@ function DryRunResult({
       {rules.length > 0 && (
         <ul className="flex flex-col divide-y divide-border" aria-label={t("rules.dryRun.hitList")}>
           {rules.map((hit, i) => (
-            <li key={hit.id} className="flex items-center gap-2 py-1.5 text-[12px]">
+            <li key={hit.id} className="flex items-center gap-2 py-1.5 text-aux">
               <Lamp tone="ok" size={6} />
-              <span className="mono text-fg-subtle">{i + 1}</span>
+              <span className="tabular-nums text-fg-subtle">{i + 1}</span>
               <span className="mono flex-1 truncate text-fg" data-user-text>
                 {nameOf(hit.id)}
               </span>
-              <span className="mono text-fg-muted">×{hit.count}</span>
+              <span className="tabular-nums text-fg-muted">×{hit.count}</span>
             </li>
           ))}
         </ul>
       )}
       {error !== undefined && (
-        <div className="border-l-2 border-warning pl-2 text-[11px] text-fg-muted">
+        <div className="border-l-2 border-warning pl-2 text-caption text-fg-muted">
           {t("rules.dryRun.fallback", { reason: error })}
         </div>
       )}

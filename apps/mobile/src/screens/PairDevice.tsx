@@ -85,7 +85,7 @@ export function PairDevice() {
             </LampText>
           ) : shell.scanner ? (
             <>
-              <div className="text-[14px] font-medium text-fg">{t("mobile.pair.aim")}</div>
+              <div className="text-body font-medium text-fg">{t("mobile.pair.aim")}</div>
               <Button
                 variant="primary"
                 className={`${TOUCH} w-full`}
@@ -99,8 +99,10 @@ export function PairDevice() {
           ) : (
             <>
               <div className="flex flex-col gap-1">
-                <div className="text-[14px] font-medium text-fg">{t("mobile.pair.noCamera")}</div>
-                <p className="text-[12px] leading-5 text-fg-muted">{t("mobile.pair.pasteLink")}</p>
+                <div className="text-body font-medium text-fg">{t("mobile.pair.noCamera")}</div>
+                <p className="text-aux leading-normal text-fg-muted">
+                  {t("mobile.pair.pasteLink")}
+                </p>
               </div>
               <Input
                 label={t("mobile.pair.link")}
@@ -131,7 +133,7 @@ export function PairDevice() {
 
       {method === "code" && (
         <Card className="flex flex-col gap-4">
-          <div className="text-center text-[14px] font-medium text-fg">
+          <div className="text-center text-body font-medium text-fg">
             {t("mobile.pair.enterCode")}
           </div>
           <CodeInput
@@ -164,7 +166,7 @@ export function PairDevice() {
       )}
       {failed && method === "scan" && (
         <div
-          className="flex items-center justify-between gap-3 rounded-10 bg-danger-soft py-1 pr-1 pl-4 text-[13px] text-danger"
+          className="flex items-center justify-between gap-3 rounded-inner bg-danger-soft py-1 pr-1 pl-4 text-body text-danger"
           role="alert">
           <span>{failed}</span>
           <Button className={TOUCH} onClick={retry}>

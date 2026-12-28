@@ -78,7 +78,7 @@ impl Meter {
             acc.push(chunk, &sink);
         });
         let stream = backend.open_input(config.device_id.as_deref(), on_samples)?;
-        tracing::info!(device = %device.id, name = %device.name, frames_per_second, peak_hold_ms, "level meter started");
+        tracing::info!(chosen = config.device_id.is_some(), default = device.is_default, frames_per_second, peak_hold_ms, "level meter started");
         Ok(Self { device, stream: Some(stream) })
     }
 
@@ -92,7 +92,7 @@ impl Drop for Meter {
     fn drop(&mut self) {
         // Dropping the handle stops the stream and releases the device.
         drop(self.stream.take());
-        tracing::info!(device = %self.device.id, "level meter stopped");
+        tracing::info!("level meter stopped");
     }
 }
 

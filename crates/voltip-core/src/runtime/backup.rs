@@ -13,8 +13,10 @@ use std::collections::HashMap;
 
 use super::auto_backup::failure_detail;
 use super::{Runtime, now_ms};
+use crate::CoreError;
 use crate::backup::auto::AutoKind;
 use crate::backup::{Backup, BackupPart, BackupParts, ImportFailure, ImportOutcome, ImportReport, PartFailure, PartReport, count, merge};
+use crate::logged;
 use crate::vocabulary::ImportMode;
 
 impl Runtime {
@@ -49,7 +51,7 @@ impl Runtime {
                         let _ = self.presets_changed(Ok(()));
                         part
                     }
-                    Err(e) => not_written(part, &e),
+                    Err(e) => not_written(part, e),
                 }
             });
         }
@@ -64,7 +66,7 @@ impl Runtime {
                         let _ = self.scenes_changed(Ok(()));
                         part
                     }
-                    Err(e) => not_written(part, &e),
+                    Err(e) => not_written(part, e),
                 }
             });
         }
@@ -78,7 +80,7 @@ impl Runtime {
                         let _ = self.dictionary_changed(Ok(()));
                         part
                     }
-                    Err(e) => not_written(part, &e),
+                    Err(e) => not_written(part, e),
                 }
             });
         }
@@ -92,7 +94,7 @@ impl Runtime {
                         let _ = self.rules_changed(Ok(()));
                         part
                     }
-                    Err(e) => not_written(part, &e),
+                    Err(e) => not_written(part, e),
                 }
             });
         }
@@ -118,13 +120,18 @@ impl Runtime {
                 part.skipped.older = count(done.left_out);
                 part.removed = count(done.removed);
                 if mode == ImportMode::Replace || done.written > 0 || done.removed > 0 {
+                    // A replace takes the icons of the applications it no longer names along (§18.12),
+                    // before the interface asks for those of the new entries.
+                    if let Some(icons) = self.config.app_icons.as_ref().filter(|_| mode == ImportMode::Replace) {
+                        icons.history_replaced();
+                    }
                     self.emit_history();
                     // The entries a replace or the limit removed take their recordings along (§26).
                     self.audio_follow_history();
                 }
                 part
             }
-            Err(e) => not_written(part, &e),
+            Err(e) => not_written(part, e),
         }
     }
 }
@@ -135,7 +142,7 @@ fn unchanged(mode: ImportMode, part: &PartReport) -> bool {
 }
 
 /// The part failed to be written: nothing of it changed.
-fn not_written(part: PartReport, error: &dyn std::fmt::Display) -> PartReport {
-    tracing::warn!(part = ?part.part, error = %error, "backup part not restored; it stays as it was");
+fn not_written(part: PartReport, error: impl Into<CoreError>) -> PartReport {
+    tracing::warn!(part = ?part.part, error = %logged::core(&error.into()), "backup part not restored; it stays as it was");
     part.failed(PartFailure::Write)
 }

@@ -36,11 +36,12 @@ export function RecognitionTrial() {
   const running = trial?.state === "running";
   return (
     <section
-      className="flex flex-col gap-2 rounded-10 bg-inset p-3"
+      className="flex flex-col gap-2 rounded-inner bg-inset p-3"
       aria-label={t("engines.trial.title")}
+      data-setting="recognition_trial"
       data-testid="recognition-trial">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[13px] font-medium text-fg">{t("engines.trial.title")}</span>
+        <span className="text-body font-medium text-fg">{t("engines.trial.title")}</span>
         <Button
           size="sm"
           variant="outline"
@@ -53,15 +54,15 @@ export function RecognitionTrial() {
           {running ? t("engines.trial.running") : t("engines.trial.run")}
         </Button>
       </div>
-      <p className="text-[12px] text-fg-muted">{blocked ?? t("engines.trial.help")}</p>
+      <p className="text-aux text-fg-muted">{blocked ?? t("engines.trial.help")}</p>
       {newest !== undefined && blocked === undefined && (
-        <span className="mono text-[11px] text-fg-subtle">
+        <span className="tabular-nums text-caption text-fg-subtle">
           {t("engines.trial.recording", { length: formatTakeLength(newest.duration_ms, locale) })}
         </span>
       )}
       {trial?.state === "done" && <TrialDone result={trial} />}
       {trial?.state === "failed" && (
-        <p className="text-[12px] text-danger" role="alert" data-testid="recognition-trial-error">
+        <p className="text-aux text-danger" role="alert" data-testid="recognition-trial-error">
           {trial.failure.kind === "no_recording"
             ? t("engines.trial.noRecording")
             : dictationFailureText(
@@ -90,7 +91,7 @@ function TrialDone({ result }: { result: TrialResult }) {
     : result.refine_failure !== undefined
       ? notRefinedText(result.refine_failure, locale)
       : result.live_inject === true
-        ? t("engines.refineLiveInject")
+        ? t("polish.state.live_inject")
         : t("engines.trial.refineOff");
   const rows: [string, string][] = [
     [
@@ -108,11 +109,11 @@ function TrialDone({ result }: { result: TrialResult }) {
   return (
     <div className="flex flex-col gap-2" data-testid="recognition-trial-result">
       <div
-        className="rounded-6 bg-surface p-3 text-[13px] leading-5 whitespace-pre-wrap text-fg hairline"
+        className="rounded-control bg-surface p-3 text-body leading-normal whitespace-pre-wrap text-fg hairline"
         data-user-text>
         {result.text}
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-aux">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-fg-subtle">{label}</dt>

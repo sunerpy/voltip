@@ -1,19 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Voltip">
-  <!-- The app mark 「声波光标」 (packages/ui/src/components/Logo.tsx): on a deep ink rounded square,
-       three white sound bars run into a cyan text cursor. -->
-  <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0B1220"/>
-      <stop offset="1" stop-color="#1B2A4A"/>
-    </linearGradient>
-    <linearGradient id="cursor" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#38BDF8"/>
-      <stop offset="1" stop-color="#22D3EE"/>
-    </linearGradient>
-  </defs>
-  <rect width="1024" height="1024" rx="232" fill="url(#tile)"/>
-  <rect x="244" y="402" width="84" height="220" rx="42" fill="#FFFFFF"/>
-  <rect x="376" y="302" width="84" height="420" rx="42" fill="#FFFFFF"/>
-  <rect x="508" y="362" width="84" height="300" rx="42" fill="#FFFFFF"/>
-  <rect x="708" y="232" width="72" height="560" rx="36" fill="url(#cursor)"/>
+  <!-- The app mark (packages/shared/src/logo.ts): black on white, white on black in a dark browser. -->
+  <style>@media (prefers-color-scheme: dark) { rect { fill: #000000 } g { fill: #FFFFFF } }</style>
+  <rect width="1024" height="1024" rx="232" fill="#FFFFFF"/>
+  <g transform="translate(18 19) scale(0.963)" fill="#000000">
+    <path d="M131 590 C87 581 84 539 110 488 C167 376 282 281 371 282 C477 283 505 369 470 498 C448 581 410 698 451 698 C491 698 611 561 700 411 L775 453 C675 634 537 843 391 843 C265 843 250 722 284 566 C307 462 335 413 311 413 C276 413 220 507 199 547 C182 578 160 596 131 590Z"/>
+    <path d="M687 434 C744 347 779 278 740 252 C701 225 644 289 654 348 C668 432 798 444 896 377 C943 345 966 388 934 430 C843 550 597 535 580 369 C567 246 668 139 780 168 C886 195 867 315 765 471Z"/>
+  </g>
 </svg>

@@ -8,6 +8,9 @@
 //! through the built-in Qwen3-ASR, three runs each: 0.5 % of the characters differ from the
 //! WAV's text, as at 32, 40 or 75 kbit/s; at encoder complexity 5 or 0 it is 1.3 %, so the
 //! default (9) stays. Encoding takes about 12 ms a second of audio on one core of the build host.
+//!
+//! The live preview sends a sentence again and again as it grows ([`Growing`]): only what was said
+//! since is encoded then, or a sentence of ten seconds would wait 0.17 s for its encoder each time.
 
 use opus_rs::{Application, OpusEncoder};
 
@@ -46,45 +49,106 @@ pub(crate) fn from_wav(wav: &[u8]) -> Option<Vec<u8>> {
     if samples.is_empty() {
         return None;
     }
-    let mut encoder = OpusEncoder::new(i32::try_from(rate).ok()?, 1, Application::Voip).ok()?;
-    encoder.bitrate_bps = BITRATE_BPS as i32;
-    encoder.use_cbr = false;
+    let mut encoder = encoder(rate)?;
     let frame = rate as usize / 50;
     let scale = GRANULE_RATE / rate;
-    // A page's granule position counts the samples its packets and the earlier ones decode to,
-    // the pre-skip included (RFC 7845 §4).
-    let granule = |input_samples: usize| input_samples as u64 * u64::from(scale);
     // The decoder drops the lookahead at the start, so frames of silence after the take carry its
     // last samples out of the encoder; the last page's granule position then marks where the take
     // ends, and the decoder trims the rest.
     let lookahead = usize::from(PRE_SKIP).div_ceil(scale as usize);
     let frames = (samples.len() + lookahead).div_ceil(frame);
-    let end = u64::from(PRE_SKIP) + granule(samples.len());
-
-    let mut ogg = OggWriter::default();
-    ogg.page(&[opus_head(rate)], 0, FIRST_PAGE);
-    ogg.page(&[opus_tags()], 0, 0);
     let mut input = vec![0i16; frame];
-    let mut packet = [0u8; PACKET_BYTES];
-    let mut page: Vec<Vec<u8>> = Vec::with_capacity(PACKETS_PER_PAGE + 2);
+    let mut packets = Vec::with_capacity(frames);
     for index in 0..frames {
         let start = (index * frame).min(samples.len());
         let chunk = &samples[start..samples.len().min(start + frame)];
         input[..chunk.len()].copy_from_slice(chunk);
         input[chunk.len()..].fill(0);
-        let len = encoder.encode_i16(&input, frame, &mut packet).ok()?;
-        page.push(packet[..len].to_vec());
+        packets.push(encode(&mut encoder, &input)?);
+    }
+    Some(file(rate, &packets, samples.len(), u64::from(PRE_SKIP) + samples.len() as u64 * u64::from(scale)))
+}
+
+/// A sentence that is sent again as it grows. Its file is made of whole 20 ms frames, without the
+/// silence that carries the last samples out of the encoder: that would have to be encoded over
+/// again, and the 6.5 ms missing at the end are in the next one.
+#[derive(Default)]
+pub(crate) struct Growing {
+    encoder: Option<OpusEncoder>,
+    rate: u32,
+    /// What went into the encoder: a WAV that begins with it is the same sentence, grown.
+    samples: Vec<i16>,
+    packets: Vec<Vec<u8>>,
+}
+
+impl std::fmt::Debug for Growing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Growing").field("rate", &self.rate).field("samples", &self.samples.len()).finish_non_exhaustive()
+    }
+}
+
+impl Growing {
+    /// `wav` as an Ogg Opus file, going on from the last one when it begins with the same audio;
+    /// `None` as [`from_wav`], or for less than a frame.
+    pub(crate) fn file(&mut self, wav: &[u8]) -> Option<Vec<u8>> {
+        let (rate, samples) = pcm16_mono(wav)?;
+        if self.encoder.is_none() || self.rate != rate || !samples.starts_with(&self.samples) {
+            *self = Self { encoder: Some(encoder(rate)?), rate, ..Self::default() };
+        }
+        let frame = rate as usize / 50;
+        let encoder = self.encoder.as_mut()?;
+        for input in samples[self.samples.len()..].chunks_exact(frame) {
+            // An encoder that refused a frame is not gone on from.
+            let Some(packet) = encode(encoder, input) else {
+                *self = Self::default();
+                return None;
+            };
+            self.packets.push(packet);
+            self.samples.extend_from_slice(input);
+        }
+        if self.packets.is_empty() {
+            return None;
+        }
+        Some(file(rate, &self.packets, self.samples.len(), self.samples.len() as u64 * u64::from(GRANULE_RATE / rate)))
+    }
+}
+
+/// The phone take's encoder at `rate`.
+fn encoder(rate: u32) -> Option<OpusEncoder> {
+    let mut encoder = OpusEncoder::new(i32::try_from(rate).ok()?, 1, Application::Voip).ok()?;
+    encoder.bitrate_bps = BITRATE_BPS as i32;
+    encoder.use_cbr = false;
+    Some(encoder)
+}
+
+/// One 20 ms frame as a packet.
+fn encode(encoder: &mut OpusEncoder, frame: &[i16]) -> Option<Vec<u8>> {
+    let mut packet = [0u8; PACKET_BYTES];
+    let len = encoder.encode_i16(frame, frame.len(), &mut packet).ok()?;
+    Some(packet[..len].to_vec())
+}
+
+/// The file of `packets`, 20 ms each, that hold `samples` samples at `rate` and end at `end`.
+fn file(rate: u32, packets: &[Vec<u8>], samples: usize, end: u64) -> Vec<u8> {
+    let frame = rate as usize / 50;
+    let mut ogg = OggWriter::default();
+    ogg.page(&[opus_head(rate)], 0, FIRST_PAGE);
+    ogg.page(&[opus_tags()], 0, 0);
+    let mut page = 0;
+    for index in 0..packets.len() {
         let encoded = (index + 1) * frame;
-        if index + 1 == frames {
-            ogg.page(&page, end, LAST_PAGE);
-        } else if page.len() >= PACKETS_PER_PAGE && encoded < samples.len() {
+        if index + 1 == packets.len() {
+            ogg.page(&packets[page..], end, LAST_PAGE);
+        } else if index + 1 - page >= PACKETS_PER_PAGE && encoded < samples {
             // A page ends only inside the take: the frame with its last samples and the padding
-            // after it go on the last page, the one whose granule position trims them.
-            ogg.page(&page, granule(encoded), 0);
-            page.clear();
+            // after it go on the last page, the one whose granule position trims them. A page's
+            // granule position counts the samples its packets and the earlier ones decode to, the
+            // pre-skip included (RFC 7845 §4).
+            ogg.page(&packets[page..=index], encoded as u64 * u64::from(GRANULE_RATE / rate), 0);
+            page = index + 1;
         }
     }
-    Some(ogg.bytes)
+    ogg.bytes
 }
 
 /// The 16-bit mono samples of `wav` and their rate, when Opus takes them as they are: format 1
@@ -381,6 +445,41 @@ mod tests {
         let level_db = 10.0 * (energy(output) / energy(&input)).log10();
         assert!(contour > 0.95, "loudness contour correlation {contour:.3}");
         assert!(level_db.abs() < 1.0, "level {level_db:.2} dB");
+    }
+
+    /// The live preview sends a sentence again as it grows: only the new audio is encoded, and the
+    /// file is what encoding all of it at once gives, up to the last whole frame. A sentence of ten
+    /// seconds waited 0.17 s for its encoder, each time.
+    #[test]
+    fn regression_a_growing_sentence_is_encoded_only_once() {
+        let samples = speech(10 * 16_000, 16_000);
+        let mut growing = Growing::default();
+        let packets = |ogg: &[u8]| pages(ogg).into_iter().skip(2).flat_map(|p| p.packets).collect::<Vec<_>>();
+        for len in [7_680, 11_520, 16_000, 16_320, 100_000, 160_000] {
+            let ogg = growing.file(&wav(&samples[..len], 16_000)).unwrap();
+            let whole = from_wav(&wav(&samples[..len], 16_000)).unwrap();
+            assert_eq!(growing.packets.len(), len / 320, "{len}: every whole frame once");
+            assert_eq!(packets(&ogg)[..], packets(&whole)[..len / 320], "{len}");
+            let pages = pages(&ogg);
+            let granules: Vec<u64> = pages[2..].iter().map(|p| p.granule).collect();
+            assert!(granules.windows(2).all(|w| w[0] < w[1]), "{len}: {granules:?}");
+            assert_eq!((pages.last().unwrap().flags, *granules.last().unwrap()), (LAST_PAGE, (len / 320 * 960) as u64), "{len}");
+        }
+        // Going on leaves what was encoded alone: a mark on the first packet is still there.
+        let mut marked = Growing::default();
+        marked.file(&wav(&samples[..16_000], 16_000)).unwrap();
+        marked.packets[0] = b"mark".to_vec();
+        assert_eq!(packets(&marked.file(&wav(&samples[..32_000], 16_000)).unwrap())[0], b"mark");
+        // The next sentence, and one at another rate, start over.
+        for (next, rate) in [(&samples[8_000..24_000], 16_000), (&samples[..24_000], 24_000)] {
+            let ogg = growing.file(&wav(next, rate)).unwrap();
+            let whole = from_wav(&wav(next, rate)).unwrap();
+            let own = packets(&ogg);
+            assert_eq!(own[..], packets(&whole)[..own.len()]);
+            assert_eq!(own.len(), next.len() / (rate as usize / 50));
+        }
+        assert!(growing.file(b"not a wav at all").is_none());
+        assert!(Growing::default().file(&wav(&samples[..200], 16_000)).is_none(), "less than a frame");
     }
 
     /// Every rate Opus encodes at; anything Opus cannot take as it is stays a WAV (`None`).

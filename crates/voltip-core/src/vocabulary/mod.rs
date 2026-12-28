@@ -388,11 +388,14 @@ pub fn check_dictionary(entries: &[DictionaryEntry]) -> Result<(), VocabularyErr
     Ok(())
 }
 
+/// How the message of a pattern over the size limits begins.
+const REGEX_TOO_BIG: &str = "正则过大";
+
 /// Compile a regex rule's pattern with the §16 limits.
 pub fn compile_regex(pattern: &str, case_sensitive: bool) -> Result<regex::Regex, String> {
     regex::RegexBuilder::new(pattern).case_insensitive(!case_sensitive).size_limit(REGEX_SIZE_LIMIT).dfa_size_limit(REGEX_DFA_SIZE_LIMIT).build().map_err(|e| {
         match e {
-            regex::Error::CompiledTooBig(limit) => format!("正则过大（编译后超过 {limit} 字节）"),
+            regex::Error::CompiledTooBig(limit) => format!("{REGEX_TOO_BIG}（编译后超过 {limit} 字节）"),
             other => format!("正则无法编译：{other}"),
         }
     })
@@ -528,22 +531,44 @@ pub struct Step {
     pub text: String,
     /// What fired (empty when it fell back).
     pub hits: Vec<VocabularyHit>,
-    /// Why the step fell back.
+    /// Why the step fell back, as the interface says it: it can name the rule.
     pub error: Option<String>,
+    /// The same for the log.
+    pub fallback: Option<StepFallback>,
+}
+
+/// Why a step fell back to its input, without a word of the user's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepFallback {
+    /// What happened.
+    pub reason: &'static str,
+    /// The rule that did it.
+    pub rule: Option<Uuid>,
+}
+
+impl StepFallback {
+    /// The text is past [`MAX_TEXT_BYTES`], or `rule` would make it so.
+    const fn too_long(rule: Option<Uuid>) -> Self {
+        Self { reason: "text too long", rule }
+    }
 }
 
 impl Step {
-    fn unchanged(text: &str, error: Option<String>) -> Self {
-        Self { text: text.to_owned(), hits: Vec::new(), error }
+    fn unchanged(text: &str) -> Self {
+        Self { text: text.to_owned(), hits: Vec::new(), error: None, fallback: None }
+    }
+
+    fn fell_back(text: &str, error: String, fallback: StepFallback) -> Self {
+        Self { error: Some(error), fallback: Some(fallback), ..Self::unchanged(text) }
     }
 }
 
 /// Run `f`, turning an error or a panic into an unchanged [`Step`].
-fn guarded(text: &str, f: impl FnOnce() -> Result<Step, String>) -> Step {
+fn guarded(text: &str, f: impl FnOnce() -> Result<Step, (String, StepFallback)>) -> Step {
     match std::panic::catch_unwind(AssertUnwindSafe(f)) {
         Ok(Ok(step)) => step,
-        Ok(Err(reason)) => Step::unchanged(text, Some(reason)),
-        Err(_) => Step::unchanged(text, Some("内部错误（已回退到原文）".to_owned())),
+        Ok(Err((error, fallback))) => Step::fell_back(text, error, fallback),
+        Err(_) => Step::fell_back(text, "内部错误（已回退到原文）".to_owned(), StepFallback { reason: "panic", rule: None }),
     }
 }
 
@@ -624,7 +649,8 @@ impl Vocabulary {
                 match matcher {
                     Ok(matcher) => Some(CompiledRule { id: rule.id, name: rule.name.clone(), matcher, replacement: rule.replacement.clone() }),
                     Err(e) => {
-                        tracing::warn!(rule = %rule.id, error = %e, "replacement rule skipped: it does not compile");
+                        // The message quotes the pattern.
+                        tracing::warn!(rule = %rule.id, kind = ?rule.kind, too_big = e.starts_with(REGEX_TOO_BIG), "replacement rule skipped: it does not compile");
                         None
                     }
                 }
@@ -695,21 +721,21 @@ impl Vocabulary {
     /// Dictionary corrections: every mis-hearing of every enabled entry in one left-to-right pass,
     /// longest match first, replaced text never rescanned (docs/dictation.md §16.2).
     pub fn correct(&self, text: &str) -> Step {
-        let Some(matcher) = &self.corrections else { return Step::unchanged(text, None) };
+        let Some(matcher) = &self.corrections else { return Step::unchanged(text) };
         guarded(text, || {
             if text.len() > MAX_TEXT_BYTES {
-                return Err(format!("文本超过 {} KiB，跳过词典纠正", MAX_TEXT_BYTES / 1024));
+                return Err((format!("文本超过 {} KiB，跳过词典纠正", MAX_TEXT_BYTES / 1024), StepFallback::too_long(None)));
             }
             let (out, changed) = matcher
                 .replace(text, |target| self.terms.get(target).map_or("", |(_, term)| term.as_str()), MAX_TEXT_BYTES)
-                .map_err(|_| format!("词典纠正让文本超过 {} KiB，本次不纠正", MAX_TEXT_BYTES / 1024))?;
+                .map_err(|_| (format!("词典纠正让文本超过 {} KiB，本次不纠正", MAX_TEXT_BYTES / 1024), StepFallback::too_long(None)))?;
             let mut counts: BTreeMap<usize, u32> = BTreeMap::new();
             for target in changed {
                 let count = counts.entry(target).or_default();
                 *count = count.saturating_add(1);
             }
             let hits = counts.into_iter().filter_map(|(target, count)| self.terms.get(target).map(|(id, _)| VocabularyHit { id: *id, count })).collect();
-            Ok(Step { text: out, hits, error: None })
+            Ok(Step { text: out, hits, error: None, fallback: None })
         })
     }
 
@@ -717,22 +743,23 @@ impl Vocabulary {
     /// Input or output over [`MAX_TEXT_BYTES`] falls back to the input.
     pub fn apply_rules(&self, text: &str) -> Step {
         if self.rules.is_empty() {
-            return Step::unchanged(text, None);
+            return Step::unchanged(text);
         }
         guarded(text, || {
             if text.len() > MAX_TEXT_BYTES {
-                return Err(format!("文本超过 {} KiB，跳过替换规则", MAX_TEXT_BYTES / 1024));
+                return Err((format!("文本超过 {} KiB，跳过替换规则", MAX_TEXT_BYTES / 1024), StepFallback::too_long(None)));
             }
             let mut current = text.to_owned();
             let mut hits = Vec::new();
             for rule in &self.rules {
-                let (next, count) = rule.apply(&current).map_err(|e| format!("规则「{}」{e}，本次不应用替换规则", rule.name))?;
+                let (next, count) =
+                    rule.apply(&current).map_err(|e| (format!("规则「{}」{e}，本次不应用替换规则", rule.name), StepFallback::too_long(Some(rule.id))))?;
                 if count > 0 {
                     hits.push(VocabularyHit { id: rule.id, count });
                     current = next;
                 }
             }
-            Ok(Step { text: current, hits, error: None })
+            Ok(Step { text: current, hits, error: None, fallback: None })
         })
     }
 }

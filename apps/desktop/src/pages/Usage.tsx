@@ -10,6 +10,7 @@ import {
   usageAmount,
   usageLeft,
   usageValue,
+  usageWeek,
   usesBuiltin,
 } from "@voltip/shared";
 import {
@@ -17,6 +18,7 @@ import {
   Icon,
   ProviderMark,
   USAGE_ICON,
+  USAGE_ICON_TONE,
   USAGE_TEXT_TONE,
   UsageBar,
   UsageShares,
@@ -31,30 +33,70 @@ import {
   useUsageNow,
 } from "@voltip/ui";
 import { useEffect } from "react";
+import { PAGE_MARGINS } from "../shell/page-margins";
 
 /** 用量 (Penpot 「用量与额度」 board 14; docs/dictation.md §27): the built-in recognition and
  *  clean-up today against their limits with the last seven days, what today was made of, and this
  *  month's other providers as this computer recorded them. Opened from the sidebar's card. The
- *  numbers are asked for again as the page opens. */
+ *  numbers are asked for again as the page opens. A build without the built-in clean-up (§27.6)
+ *  shows no limit for it, only what this computer recorded before. */
 export function Usage() {
   const { t, locale } = useI18n();
   const { backend } = useBackend();
+  const { usage } = useUiState();
   const now = useUsageNow();
   useEffect(() => {
     void backend.invoke("usage_refresh");
   }, [backend]);
+  const recorded = usageWeek(usage, "llm", now).some((d) => d.value > 0);
   return (
-    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-6" data-testid="page-usage">
-      <p className="text-[13px] text-fg-muted" data-testid="usage-intro">
+    <div
+      className={`mx-auto flex w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
+      data-testid="page-usage">
+      <p className="text-body text-fg-muted" data-testid="usage-intro">
         {t("usage.view.intro", { reset: dailyResetLine(now, locale) })}
       </p>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div
+        className={cx(
+          "grid grid-cols-1 gap-4",
+          (usage.builtin_refine || recorded) && "lg:grid-cols-2",
+        )}>
         <ServiceCard kind="asr" />
-        <ServiceCard kind="llm" />
+        {usage.builtin_refine ? <ServiceCard kind="llm" /> : recorded && <StoppedCard />}
       </div>
       <TodayDetail />
       <OtherProviders />
     </div>
+  );
+}
+
+/** The built-in clean-up after it stopped (docs/dictation.md §3.19): the last week as recorded, no
+ *  number of today and no limit. */
+function StoppedCard() {
+  const { t } = useI18n();
+  return (
+    <Card
+      padding="none"
+      className="flex flex-col gap-3 px-6 py-5"
+      data-testid="usage-card-llm-stopped">
+      <div className="flex min-w-0 items-center gap-2">
+        <Icon name={USAGE_ICON.llm} size={16} className="shrink-0 text-fg-muted" />
+        <h2 className="min-w-0 flex-1 truncate text-body font-medium text-fg">
+          {t("usage.service.llm")}
+        </h2>
+        <span className="shrink-0 text-aux text-fg-subtle">
+          {t("engines.fallback.state.retired")}
+        </span>
+      </div>
+      <p className="text-aux leading-normal text-fg-muted">{t("usage.view.stopped")}</p>
+      <div className="mt-auto flex flex-col gap-2 border-t border-border pt-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-aux font-medium text-fg-muted">{t("usage.view.week")}</span>
+          <span className="text-caption text-fg-subtle">{t("usage.view.weekUnitNoLimit.llm")}</span>
+        </div>
+        <UsageWeekChart kind="llm" />
+      </div>
+    </Card>
   );
 }
 
@@ -79,18 +121,18 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
         <Icon
           name={USAGE_ICON[kind]}
           size={16}
-          className={cx("shrink-0", usage.tone === "out" ? "text-danger" : "text-accent")}
+          className={cx("shrink-0", usage.tone === "out" ? "text-danger" : USAGE_ICON_TONE[kind])}
         />
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-medium text-fg">{title}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-body font-medium text-fg">{title}</h2>
         {inUse && model.length > 0 && (
-          <span className="mono shrink-0 truncate text-[11px] text-fg-subtle">
+          <span className="mono shrink-0 truncate text-caption text-fg-subtle">
             {shortModel(model)}
           </span>
         )}
       </div>
       <Numbers usage={usage} />
       {usage.tone === "unknown" || usage.tone === "pending" ? (
-        <div className="flex items-center justify-between gap-3 text-[12px]">
+        <div className="flex items-center justify-between gap-3 text-aux">
           <span className="text-fg-subtle">
             {usage.tone === "unknown" ? t("usage.unavailableBody") : t("usage.pending")}
           </span>
@@ -117,7 +159,7 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
               label={`${title} · ${usageValue(usage, locale)}`}
             />
           )}
-          <div className="flex min-w-0 items-center justify-between gap-3 text-[12px] text-fg-subtle">
+          <div className="flex min-w-0 items-center justify-between gap-3 text-aux text-fg-subtle">
             <span className="truncate" data-testid={`usage-reset-${kind}`}>
               {usage.resetAtMs === undefined
                 ? ""
@@ -128,7 +170,7 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
         </>
       )}
       {!inUse && provider !== undefined && provider !== null && (
-        <p className="text-[12px] text-fg-muted" data-testid={`usage-not-in-use-${kind}`}>
+        <p className="text-aux text-fg-muted" data-testid={`usage-not-in-use-${kind}`}>
           {t("usage.view.notInUse", {
             service: t(`usage.short.${kind}`),
             provider: t(`engines.provider.${provider}`),
@@ -137,8 +179,8 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
       )}
       <div className="mt-1 flex flex-col gap-2 border-t border-border pt-4">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[12px] font-medium text-fg-muted">{t("usage.view.week")}</span>
-          <span className="text-[11px] text-fg-subtle">
+          <span className="text-aux font-medium text-fg-muted">{t("usage.view.week")}</span>
+          <span className="text-caption text-fg-subtle">
             {usage.limit === undefined
               ? t(`usage.view.weekUnitNoLimit.${kind}`)
               : t(`usage.view.weekUnit.${kind}`)}
@@ -169,8 +211,10 @@ function Numbers({ usage }: { usage: ServiceUsage }) {
       className="flex items-end justify-between gap-3"
       data-testid={`usage-numbers-${usage.kind}`}>
       <span className="flex items-baseline gap-2">
-        <span className="text-[32px] leading-none font-semibold text-fg">{usage.used}</span>
-        <span className="text-[14px] text-fg-muted">
+        <span className="text-[calc(32px*var(--type-scale))] leading-none font-semibold text-fg">
+          {usage.used}
+        </span>
+        <span className="text-body text-fg-muted">
           {usage.limit === undefined
             ? t(`usage.unit.${usage.kind}`)
             : `/ ${usageAmount(usage.kind, usage.limit, locale)}`}
@@ -179,7 +223,7 @@ function Numbers({ usage }: { usage: ServiceUsage }) {
       {status !== undefined && (
         <span
           className={cx(
-            "flex items-center gap-1.5 text-[13px] font-medium",
+            "flex items-center gap-1.5 text-body font-medium",
             usage.tone === "ok" ? "text-fg" : USAGE_TEXT_TONE[usage.tone],
           )}>
           {(usage.tone === "near" || usage.tone === "out") && (
@@ -198,30 +242,33 @@ function Numbers({ usage }: { usage: ServiceUsage }) {
   );
 }
 
-/** 今日明细: today's recognition by origin and clean-up by purpose. */
+/** 今日明细: today's recognition by origin and clean-up by purpose, the latter while there is a
+ *  built-in clean-up or today had one. */
 function TodayDetail() {
   const { t } = useI18n();
+  const { usage } = useUiState();
   const asr = useUsageBreakdown("asr");
   const llm = useUsageBreakdown("llm");
+  const parts = [
+    { kind: "asr", title: t("usage.view.origins"), breakdown: asr },
+    ...(usage.builtin_refine || llm.rows.length > 0
+      ? [{ kind: "llm", title: t("usage.view.purposes"), breakdown: llm }]
+      : []),
+  ];
   return (
     <Card padding="none" className="flex flex-col gap-4 px-6 py-5" data-testid="usage-detail">
-      <h2 className="text-[15px] font-medium text-fg">{t("usage.view.detail")}</h2>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-10">
-        {(
-          [
-            ["asr", t("usage.view.origins"), asr],
-            ["llm", t("usage.view.purposes"), llm],
-          ] as const
-        ).map(([kind, title, breakdown]) => (
+      <h2 className="text-body font-medium text-fg">{t("usage.view.detail")}</h2>
+      <div className={cx("grid grid-cols-1 gap-6", parts.length > 1 && "lg:grid-cols-2 lg:gap-10")}>
+        {parts.map(({ kind, title, breakdown }) => (
           <section key={kind} className="flex flex-col gap-3" data-testid={`usage-detail-${kind}`}>
-            <div className="flex items-baseline justify-between gap-3 text-[12px]">
+            <div className="flex items-baseline justify-between gap-3 text-aux">
               <span className="font-medium text-fg-muted">{title}</span>
               <span className="text-fg-subtle">
                 {t("usage.view.total", { amount: breakdown.total })}
               </span>
             </div>
             {breakdown.rows.length === 0 ? (
-              <span className="text-[12px] text-fg-subtle">{t("usage.view.nothing")}</span>
+              <span className="text-aux text-fg-subtle">{t("usage.view.nothing")}</span>
             ) : (
               <UsageShares rows={breakdown.rows} />
             )}
@@ -239,15 +286,15 @@ function OtherProviders() {
   return (
     <Card padding="none" className="flex flex-col gap-3 px-6 py-5" data-testid="usage-others">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-[15px] font-medium text-fg">{t("usage.view.others")}</h2>
-        <span className="text-[12px] text-fg-subtle">{t("usage.view.othersNote")}</span>
+        <h2 className="text-body font-medium text-fg">{t("usage.view.others")}</h2>
+        <span className="text-aux text-fg-subtle">{t("usage.view.othersNote")}</span>
       </div>
       {usage.others.length === 0 ? (
-        <p className="text-[12px] text-fg-subtle">{t("usage.view.othersEmpty")}</p>
+        <p className="text-aux text-fg-subtle">{t("usage.view.othersEmpty")}</p>
       ) : (
-        <table className="w-full table-fixed text-left text-[13px]">
+        <table className="w-full table-fixed text-left text-body">
           <thead>
-            <tr className="border-b border-border text-[11px] text-fg-subtle">
+            <tr className="border-b border-border text-caption text-fg-subtle">
               <th className="w-[44%] py-2 font-normal">{t("usage.view.othersHead.provider")}</th>
               <th className="w-[20%] py-2 font-normal">{t("usage.view.othersHead.used")}</th>
               <th className="py-2 font-normal">{t("usage.view.othersHead.quota")}</th>
@@ -290,7 +337,7 @@ function OtherRow({ use }: { use: ProviderUse }) {
             {t(`engines.provider.${use.provider}`)}
           </span>
           {use.model !== undefined && (
-            <span className="mono min-w-0 truncate text-[11px] text-fg-subtle" title={use.model}>
+            <span className="mono min-w-0 truncate text-caption text-fg-subtle" title={use.model}>
               {use.model}
             </span>
           )}
@@ -300,7 +347,7 @@ function OtherRow({ use }: { use: ProviderUse }) {
         {t(`usage.view.othersUse.${use.service}`, { amount: providerUseAmount(use, locale) })}
       </td>
       <td className="py-2.5">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-fg-muted">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-aux text-fg-muted">
           <span className="min-w-0">{quota}</span>
           {quotaConsole && (
             <button

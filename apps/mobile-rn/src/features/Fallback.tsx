@@ -1,7 +1,7 @@
 // 额度用完后改用其他模型 (docs/dictation.md §3.5), `@voltip/ui`'s FallbackSection on native views:
 // the switch, the chain — the selected model first, then the fallback models in order with what
 // became of each — moving and removing them, adding one, 重新检查 once a model ran out, and Model
-// Studio's note on its 免费额度用完即停. Every change goes through `settings_set_engines`. The phone
+// Studio's note on its 免费额度用完即停. Every change goes through `settings_patch_engines`. The phone
 // offers no switch for failures (§3.14): its lists move on for a used-up quota only, yet a row the
 // core reports as failed or left out for recognition on the device reads as it does on a computer.
 import {
@@ -12,24 +12,25 @@ import {
   type ProviderId,
   type ServiceKind,
   fallbackAddProblem,
+  fallbackPatch,
   fallbackRows,
   fallbackSettingsOf,
   fallbackStatusOf,
   formatDateTime,
   modelOptions,
-  moveFallback,
+  moveEntry,
   providersFor,
   realtimeModel,
-  withFallback,
 } from "@voltip/shared";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { IconButton, Text, TextInput } from "react-native-paper";
+import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useShell } from "../shell";
-import { Button } from "../ui/Button";
+import { Anchor } from "../ui/anchors";
+import { Button, IconButton } from "../ui/Button";
 import {
   Hint,
   Mono,
@@ -40,7 +41,9 @@ import {
   type Tone,
   useAppTheme,
 } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 import { SelectField } from "../ui/Select";
+import { ClosingTag } from "./ClosingTag";
 import { OTHER_MODEL, useModelRefresh } from "./engines";
 
 const TONE: Readonly<Record<FallbackRowView["state"], Tone>> = {
@@ -73,6 +76,7 @@ function ChainRow({
   provider,
   model,
   badge,
+  closes,
   tone,
   status,
   actions,
@@ -81,6 +85,8 @@ function ChainRow({
   provider: string;
   model: string;
   badge?: string;
+  /** When the service closes, as a tag. */
+  closes?: React.ReactNode;
   tone: Tone;
   status?: string | undefined;
   actions?: React.ReactNode;
@@ -105,6 +111,7 @@ function ChainRow({
             <Text variant="labelSmall" style={{ color: theme.colors.primary }}>{`  ${badge}`}</Text>
           )}
         </Text>
+        {closes}
         <Mono numberOfLines={1}>{model}</Mono>
         {status !== undefined && (
           <StateLine tone={tone} small>
@@ -274,7 +281,7 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
     return row !== undefined && row.provider === config.models[i]?.provider ? row : undefined;
   };
   const save = (next: FallbackSettings) => {
-    void backend.invoke("settings_set_engines", { engines: withFallback(settings, kind, next) });
+    void backend.invoke("settings_patch_engines", { patch: fallbackPatch(kind, next) });
   };
   const name = (provider: ProviderId) => t(`engines.provider.${provider}`);
   const label = (row: FallbackRowView): string => {
@@ -286,6 +293,8 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
       case "not_for_local":
         return t("fallbackOutage.state.notForLocal");
       case "issue":
+        // docs/dictation.md §3.19: nothing of it can be put right; the row can be removed.
+        if (row.issue === "builtin_retired") return t("engines.fallback.state.retired");
         return t(`engines.issue.${row.issue ?? "unavailable"}`);
       default:
         return t(`engines.fallback.state.${row.state}`);
@@ -306,15 +315,17 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
       <Section
         title={t("engines.fallback.title")}
         footer={t(`engines.fallback.description.${kind}`)}>
-        <SwitchRow
-          title={t("engines.fallback.toggle")}
-          description={config.enabled ? t("engines.fallback.on") : t("engines.fallback.off")}
-          value={config.enabled}
-          onValueChange={(enabled) => {
-            save({ ...config, enabled });
-          }}
-          testID={`fallback-${kind}-toggle`}
-        />
+        <Anchor id="fallback">
+          <SwitchRow
+            title={t("engines.fallback.toggle")}
+            description={config.enabled ? t("engines.fallback.on") : t("engines.fallback.off")}
+            value={config.enabled}
+            onValueChange={(enabled) => {
+              save({ ...config, enabled });
+            }}
+            testID={`fallback-${kind}-toggle`}
+          />
+        </Anchor>
         {notInUse !== undefined && (
           <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
             <Hint>{t(`engines.fallback.notInUse.${notInUse}`)}</Hint>
@@ -328,6 +339,7 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
               provider={name(selected.provider)}
               model={shown(selected.model)}
               badge={t("engines.fallback.selected")}
+              closes={kind === "llm" && <ClosingTag provider={selected.provider} />}
               tone={TONE[selected.state]}
               status={label(selected)}
             />
@@ -341,6 +353,7 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
                 <ChainRow
                   n={i + (selected === undefined ? 1 : 2)}
                   provider={name(entry.provider)}
+                  closes={kind === "llm" && <ClosingTag provider={entry.provider} />}
                   model={model}
                   tone={row === undefined ? "idle" : TONE[row.state]}
                   status={row === undefined ? undefined : label(row)}
@@ -351,7 +364,7 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
                         accessibilityLabel={t("engines.fallback.moveUp", { model })}
                         disabled={i === 0}
                         onPress={() => {
-                          save({ ...config, models: moveFallback(config.models, i, -1) });
+                          save({ ...config, models: moveEntry(config.models, i, -1) });
                         }}
                       />
                       <IconButton
@@ -359,7 +372,7 @@ export function FallbackSection({ kind }: { kind: ServiceKind }) {
                         accessibilityLabel={t("engines.fallback.moveDown", { model })}
                         disabled={i === config.models.length - 1}
                         onPress={() => {
-                          save({ ...config, models: moveFallback(config.models, i, 1) });
+                          save({ ...config, models: moveEntry(config.models, i, 1) });
                         }}
                       />
                       <IconButton

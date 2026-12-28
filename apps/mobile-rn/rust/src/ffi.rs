@@ -145,12 +145,12 @@ impl std::fmt::Debug for VoltipShell {
 
 #[uniffi::export]
 impl VoltipShell {
-    /// Start the shell for `data_dir` (the app's own files) and `app_version`, with `host` for the
-    /// events and the platform requests. Once per process: a later start (the app's JavaScript
+    /// Start the shell for `data_dir` (the app's own files), `log_dir` (the log's, which no backup of
+    /// the system copies) and `app_version`, with `host` for the events and the platform requests. Once per process: a later start (the app's JavaScript
     /// reloaded) hands back the running shell with `host` in place of the old one.
     #[uniffi::constructor]
-    pub fn start(data_dir: String, app_version: String, host: Arc<dyn PlatformHost>) -> Result<Arc<Self>, ShellError> {
-        log_panics();
+    pub fn start(data_dir: String, log_dir: String, app_version: String, host: Arc<dyn PlatformHost>) -> Result<Arc<Self>, ShellError> {
+        let logs = voltip_logs::install(LOGCAT_LEVELS);
         RUNNING
             .get_or_start(host, |host| {
                 let store = platform_store()?;
@@ -159,6 +159,7 @@ impl VoltipShell {
                 if let Some(root) = crate::legacy::app_root_of(&data_dir) {
                     crate::legacy::adopt_tauri_data(root, &data_dir);
                 }
+                open_logs(logs, std::path::Path::new(&log_dir), &app_version);
                 let config = phone_config(data_dir, &app_version);
                 let shell = Self::start_in(runtime()?.handle().clone(), config, store, phone_ports, host)?;
                 tracing::info!(version = %app_version, "voltip shell started");
@@ -275,17 +276,16 @@ fn platform_store() -> Result<Arc<dyn SecretStore>, ShellError> {
     Err(ShellError::Start("no secure secret store on this platform".to_owned()))
 }
 
-/// Panics go to the log (logcat on Android, through the subscriber `KeyringLog.setLog` installed)
-/// before the default hook runs.
-fn log_panics() {
-    static ONCE: OnceLock<()> = OnceLock::new();
-    ONCE.get_or_init(|| {
-        let previous = std::panic::take_hook();
-        std::panic::set_hook(Box::new(move |info| {
-            tracing::error!(panic = %info, "voltip panicked");
-            previous(info);
-        }));
-    });
+/// What `adb logcat` shows of the shell; the log's file has levels of its own.
+const LOGCAT_LEVELS: &str = "info,voltip_core=debug,voltip_rn=debug";
+
+/// Keep the log in `dir` from now on (docs/feedback.md 「运行日志」), beginning with what was logged
+/// since the start. A folder that cannot be made leaves the app without a log.
+fn open_logs(logs: &voltip_logs::Logs, dir: &std::path::Path, app_version: &str) {
+    let scrubber = voltip_logs::Scrubber::new(None, &[]);
+    if let Err(e) = logs.open(dir, &voltip_logs::about(app_version), scrubber) {
+        tracing::warn!(error = %e, "no log file can be written");
+    }
 }
 
 #[cfg(test)]
@@ -338,7 +338,8 @@ mod tests {
     #[test]
     fn the_apps_start_refuses_without_a_secure_store() {
         let dir = tempfile::tempdir().unwrap();
-        let err = VoltipShell::start(dir.path().display().to_string(), "0.0.44".into(), Arc::new(Quiet)).unwrap_err();
+        let folder = |name: &str| dir.path().join(name).display().to_string();
+        let err = VoltipShell::start(folder("voltip"), folder("logs"), "0.0.44".into(), Arc::new(Quiet)).unwrap_err();
         assert!(matches!(&err, ShellError::Start(reason) if reason == "no secure secret store on this platform"), "{err:?}");
     }
 

@@ -10,14 +10,14 @@ This feature is on the desktop app only.
 
 ## Turn it on
 
-Open **Settings → AI tools**:
+Open **Settings → Connections → AI tools**:
 
 - **Turn on the MCP server** starts the server. **Status** shows **Running**, the server address, for example `http://127.0.0.1:47841/mcp`, and the tools that connected recently.
 - **Port** changes the port (1024–65535); the server restarts on the new port. When the port is taken, the status shows **Could not start** and the reason.
 - The server accepts connections from this computer only, and every request needs the access token. It stops when you turn it off or quit Voltip.
 
 <ScreenFigure src="/screens/mcp-en-light.webp" width="1440" height="900"
-  alt="Settings → AI tools: the MCP server is on and running at http://127.0.0.1:47841/mcp; Correction summary is selected under What AI tools may read."
+  alt="Settings → Connections → AI tools: the MCP server is on and running at http://127.0.0.1:47841/mcp; Correction summary is selected under What AI tools may read."
   caption="The settings page with the MCP server on; AI tools read the correction summary by default." />
 
 ## Connect Claude Code or Codex
@@ -73,7 +73,7 @@ AI tools cannot delete dictionary entries or rules.
 ## Review and undo changes
 
 - When an AI tool writes something, a notice appears at the bottom of the window, for example "Claude Code added 2 dictionary entries"; **Show** opens the dictionary, or the rules when it wrote a rule.
-- **Settings → AI tools → Recent activity** lists every read and change: which tool, when, and what it read or changed, never the text itself. Changes can be undone there.
+- **Settings → Connections → AI tools → Recent activity** lists every read and change: which tool, when, and what it read or changed, never the text itself. Changes can be undone there.
 - The **Dictionary** page names the source, for example "External tool · Claude Code", and the **External tools** filter shows only those entries. The **Rules** page shows a notice about rules that need approval, and the **Needs approval** filter shows only those. Rules that need approval do not run in the **Test run**.
 
 ## Tools

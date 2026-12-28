@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible};
 
-use super::{COVER_COLOR, above, center, describe, dpi_aware, pixel, rect_of, same_color, top_at, wait_until};
+use super::{COVER_COLOR, above, describe, dpi_aware, pixel, rect_of, same_color, top_at, wait_until};
 
 /// The processes of image `image` (`voltip-desktop.exe`, `dwm.exe`), in session `session` if one is
 /// given, as `tasklist` lists them: their ids.
@@ -194,10 +194,19 @@ impl App {
         assert!(wait_until(PILL, || !visible(self.pill)), "the pill stayed after the take");
     }
 
-    /// The pill is what the screen shows at its centre: on top in the Z order, and something other
-    /// than the window under it drawn there.
+    /// The middle of the capsule, where there is no button. The window is 480 wide and as tall as the
+    /// text box over the capsule needs; the capsule is centred in the 64 px at its lower edge, where
+    /// a pill at the bottom of the screen has it (docs/dictation.md §39.10).
+    pub fn capsule(&self) -> POINT {
+        let rect = rect_of(self.pill);
+        let width = rect.right - rect.left;
+        POINT { x: rect.left + width / 2, y: rect.bottom - width * 32 / 480 }
+    }
+
+    /// The capsule is what the screen shows at its centre: on top in the Z order, and something
+    /// other than the window under it drawn there.
     pub fn assert_on_top(&self, what: &str) {
-        let at = center(&rect_of(self.pill));
+        let at = self.capsule();
         let started = Instant::now();
         let on_top = wait_until(CHECK, || top_at(at) == self.pill);
         assert!(on_top, "{what}: the pill is not on top. On top: {}{}", describe(top_at(at)), above(self.pill, at));

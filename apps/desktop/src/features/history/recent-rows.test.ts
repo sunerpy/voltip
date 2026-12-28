@@ -9,7 +9,7 @@ function days(count: number, ...starts: number[]): boolean[] {
 }
 
 describe("rowsThatFit", () => {
-  it("regression: a tall window gets the rows its share of the window holds, a short one gives them back down to four (user request 2026-10-01)", () => {
+  it("regression: a tall window gets the rows its share of the window holds, a short one gives them back down to four", () => {
     const today = days(30);
     // One day: a heading, then rows.
     expect(

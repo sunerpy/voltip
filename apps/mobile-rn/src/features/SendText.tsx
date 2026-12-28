@@ -13,13 +13,14 @@ import {
 } from "@voltip/shared";
 import { useState } from "react";
 import { View } from "react-native";
-import { Text, TextInput } from "react-native-paper";
+import { Text } from "react-native-paper";
 
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useShell } from "../shell";
 import { Button } from "../ui/Button";
 import { Mono, RowDivider, Section, StateLine, type Tone, useAppTheme } from "../ui/kit";
+import { TextInput } from "../ui/TextField";
 import { SelectField } from "../ui/Select";
 
 /** Characters as the core counts them (code points), not UTF-16 units. */

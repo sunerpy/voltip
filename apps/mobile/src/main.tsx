@@ -12,8 +12,13 @@ async function createBackend(): Promise<Backend> {
   // Browser preview: the phone side with a simulated desktop that confirms 3 s after the handshake.
   // `import.meta.env.DEV` is a build-time constant: a release build never bundles the mock.
   if (import.meta.env.DEV && !isTauri()) {
-    const { MockBackend } = await import("@voltip/shared/mock");
-    return new MockBackend({ role: "phone", autoPeer: { joinAfterMs: 0, confirmAfterMs: 3000 } });
+    const { MockBackend, mockOptionsFromQuery } = await import("@voltip/shared/mock");
+    return new MockBackend({
+      role: "phone",
+      autoPeer: { joinAfterMs: 0, confirmAfterMs: 3000 },
+      // The same parameters as the desktop's preview (`?refine=retired&keys=groq…`).
+      ...mockOptionsFromQuery(new URLSearchParams(window.location.search)),
+    });
   }
   return new TauriBackend();
 }

@@ -29,6 +29,8 @@ voltip-access.workspace = true
 voltip-asr.workspace = true
 voltip-core.workspace = true
 voltip-identity.workspace = true
+# The end of the app's log that goes along with a report.
+voltip-logs.workspace = true
 voltip-refine.workspace = true
 # The proxy every client here follows (docs/dictation.md §24).
 voltip-net.workspace = true
@@ -45,5 +47,6 @@ futures-util.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
+tracing-subscriber.workspace = true
 webpki-root-certs.workspace = true
 wiremock.workspace = true

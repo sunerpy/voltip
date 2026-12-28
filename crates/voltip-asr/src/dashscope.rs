@@ -21,10 +21,11 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Map, Value, json};
 use url::Url;
 
-use crate::client::{Transcript, client_builder, map_reqwest, retry_after_ms, send, truncate_chars};
-use crate::config::{AsrConfig, MAX_ERROR_BODY_CHARS};
+use crate::client::{Transcript, client_builder, map_reqwest, no_client, retry_after_ms, send};
+use crate::config::AsrConfig;
 use crate::duplex::{self, DuplexOptions};
-use crate::error::{AsrError, error_fields, quota_error};
+use crate::error::{AsrError, error_fields, quota_error, summary};
+use voltip_reply::reason::Reason;
 
 /// Which of Model Studio's recognition protocols the model speaks (the core decides from the
 /// endpoint and the model: `voltip_core::providers::AsrProtocol`).
@@ -78,7 +79,7 @@ impl DashscopeClient {
             .timeout(config.timeout)
             .user_agent(concat!("voltip-asr/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|e| AsrError::InvalidConfig(format!("http client: {e}")))?;
+            .map_err(no_client)?;
         Ok(Self { config, mode, origin, http })
     }
 
@@ -184,7 +185,7 @@ impl DashscopeClient {
         let text = answer
             .pointer("/choices/0/message/content")
             .and_then(Value::as_str)
-            .ok_or_else(|| AsrError::BadResponse(format!("no choices[0].message.content: {}", truncate_chars(&answer.to_string(), MAX_ERROR_BODY_CHARS))))?;
+            .ok_or_else(|| AsrError::without("choices[0].message.content", &answer.to_string()))?;
         Ok(self.transcript(text, started))
     }
 
@@ -213,7 +214,7 @@ impl DashscopeClient {
             .pointer("/output/text")
             .or_else(|| answer.get("text"))
             .and_then(Value::as_str)
-            .ok_or_else(|| AsrError::BadResponse(format!("no output.text: {}", truncate_chars(&answer.to_string(), MAX_ERROR_BODY_CHARS))))?;
+            .ok_or_else(|| AsrError::without("output.text", &answer.to_string()))?;
         Ok(self.transcript(text, started))
     }
 
@@ -236,7 +237,7 @@ impl DashscopeClient {
         if !status.is_success() {
             return Err(service_error(status, retry, &text));
         }
-        serde_json::from_str(&text).map_err(|e| AsrError::BadResponse(format!("{e}: {}", truncate_chars(&text, MAX_ERROR_BODY_CHARS))))
+        serde_json::from_str(&text).map_err(|e| AsrError::not_json("", &e, &text))
     }
 
     fn transcript(&self, text: &str, started: Instant) -> Transcript {
@@ -347,7 +348,7 @@ fn data_uri(wav: &[u8]) -> Result<String, AsrError> {
     const PREFIX: &str = "data:audio/wav;base64,";
     let encoded_len = wav.len().div_ceil(3) * 4 + PREFIX.len();
     if encoded_len > MAX_DATA_URI_BYTES {
-        return Err(AsrError::Audio(format!("the take is too long for this model ({encoded_len} bytes encoded, at most {MAX_DATA_URI_BYTES})")));
+        return Err(AsrError::Audio(Reason::own(format!("the take is too long for this model ({encoded_len} bytes encoded, at most {MAX_DATA_URI_BYTES})"))));
     }
     let mut uri = String::with_capacity(encoded_len);
     uri.push_str(PREFIX);
@@ -362,9 +363,9 @@ pub fn origin_of(base_url: &str) -> Result<String, AsrError> {
     if raw.is_empty() {
         return Err(AsrError::InvalidConfig("base_url is empty".into()));
     }
-    let url = Url::parse(raw).map_err(|e| AsrError::InvalidConfig(format!("base_url {raw:?}: {e}")))?;
+    let url = Url::parse(raw).map_err(|e| AsrError::bad_base_url(raw, &e.to_string()))?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
-        return Err(AsrError::InvalidConfig(format!("base_url {raw:?}: needs http(s) and a host")));
+        return Err(AsrError::bad_base_url(raw, "needs http(s) and a host"));
     }
     Ok(url.origin().ascii_serialization())
 }
@@ -386,12 +387,16 @@ pub(crate) fn duplex_url(origin: &str) -> String {
 /// compatible one (`{"error": {"code", "message"}}`). The free tier's stop is named; 401 is the
 /// key; 5xx stays retryable.
 pub(crate) fn service_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
+    sort_error(status, retry_after_ms, body).answered(status)
+}
+
+fn sort_error(status: StatusCode, retry_after_ms: Option<u64>, body: &str) -> AsrError {
     if let Some(quota) = quota_error(body) {
         return quota;
     }
     let (code, message) = error_fields(body);
     // What the service said (docs/dictation.md §3.12): its code and message, else the body.
-    let said = if code.is_empty() { voltip_reply::summary(body) } else { voltip_reply::clean(&format!("{code}: {message}")) };
+    let said = if code.is_empty() { summary(body) } else { Reason::said(voltip_reply::clean(&format!("{code}: {message}")), &code) };
     if status == StatusCode::UNAUTHORIZED || code == "InvalidApiKey" {
         return AsrError::Unauthorized { message: said };
     }
@@ -404,7 +409,7 @@ pub(crate) fn service_error(status: StatusCode, retry_after_ms: Option<u64>, bod
         }
         return AsrError::Server { status: status.as_u16(), body: said };
     }
-    AsrError::Service { code, message: voltip_reply::clean(&message) }
+    AsrError::Service { code, message: voltip_reply::clean(&message).into() }
 }
 
 /// A WAV's sample format: where its PCM is and at what rate.
@@ -416,7 +421,7 @@ pub(crate) struct WavFormat {
 
 /// Read a RIFF/WAVE header: 16-bit PCM mono (what the recorder writes) or refused.
 pub(crate) fn wav_format(wav: &[u8]) -> Result<WavFormat, AsrError> {
-    let bad = |why: &str| AsrError::Audio(format!("not a 16-bit mono PCM WAV: {why}"));
+    let bad = |why: &str| AsrError::Audio(Reason::own(format!("not a 16-bit mono PCM WAV: {why}")));
     if wav.len() < 12 || &wav[..4] != b"RIFF" || &wav[8..12] != b"WAVE" {
         return Err(bad("no RIFF/WAVE header"));
     }
@@ -747,13 +752,13 @@ pub(crate) mod tests {
             ),
             (400, json!({ "code": "Throttling", "message": "busy" }), AsrError::RateLimited { retry_after_ms: None, message: "Throttling: busy".into() }),
             (500, json!({ "code": "InternalError", "message": "oops" }), AsrError::Server { status: 500, body: "InternalError: oops".into() }),
-            (403, json!({}), AsrError::Unauthorized { message: String::new() }),
+            (403, json!({}), AsrError::Unauthorized { message: Reason::default() }),
             (
                 403,
                 json!({ "code": "Model.AccessDenied", "message": "no access" }),
                 AsrError::Service { code: "Model.AccessDenied".into(), message: "no access".into() },
             ),
-            (418, json!({ "code": 7, "message": null }), AsrError::Service { code: "7".into(), message: String::new() }),
+            (418, json!({ "code": 7, "message": null }), AsrError::Service { code: "7".into(), message: Reason::default() }),
         ];
         for (status, body, want) in cases {
             let server = MockServer::start().await;
@@ -769,7 +774,7 @@ pub(crate) mod tests {
         let server = MockServer::start().await;
         Mock::given(method("POST")).respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "2")).mount(&server).await;
         let err = client(&server, "qwen3-asr-flash", DashscopeMode::Chat).transcribe(&wav(10, 16_000), None, &[]).await.unwrap_err();
-        assert_eq!(err, AsrError::RateLimited { retry_after_ms: Some(2000), message: String::new() });
+        assert_eq!(err, AsrError::RateLimited { retry_after_ms: Some(2000), message: Reason::default() });
         let server = MockServer::start().await;
         Mock::given(method("POST")).respond_with(ResponseTemplate::new(200).set_body_string("not json")).mount(&server).await;
         let err = client(&server, "qwen3-asr-flash", DashscopeMode::Chat).transcribe(&wav(10, 16_000), None, &[]).await.unwrap_err();
