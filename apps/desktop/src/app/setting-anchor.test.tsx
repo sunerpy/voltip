@@ -2,8 +2,10 @@
 // and forgotten, so that the same link works again.
 import { MockBackend } from "@voltip/shared/mock";
 import { BackendProvider } from "@voltip/ui";
-import { act, render, screen } from "@testing-library/react";
-import { SHOWN_MS, useSettingAnchor } from "./setting-anchor";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderApp } from "../test/render";
+import { SHOWN_MS, showSetting, useSettingAnchor } from "./setting-anchor";
 
 function Page({ anchor, onShown, rows }: { anchor?: string; onShown: () => void; rows: string[] }) {
   useSettingAnchor(anchor, onShown);
@@ -127,3 +129,80 @@ describe("useSettingAnchor", () => {
     expect(document.querySelector("[data-setting-shown]")).toBeNull();
   });
 });
+
+// On the model pages, Enter after a search hit reopened settings or opened
+// the add form: both new section headers put a shortcut before the main control.
+it.each([
+  ["speech", "asr"],
+  ["ai", "llm"],
+] as const)(
+  "regression: /%s provider links focus the first provider and Enter opens it",
+  async (page, kind) => {
+    const user = userEvent.setup();
+    renderApp({ path: `/${page}?focus=providers` });
+    const provider = await screen.findByTestId(`provider-${kind}-builtin`);
+    await waitFor(() => {
+      expect(within(provider).getByRole("button", { name: "内置服务" })).toHaveFocus();
+    });
+    await user.keyboard("{Enter}");
+    expect(await screen.findByTestId(`provider-${kind}-builtin-detail`)).toBeInTheDocument();
+  },
+);
+
+it.each(["speech", "ai"])(
+  "regression: /%s fallback links focus the primary switch",
+  async (page) => {
+    const user = userEvent.setup();
+    renderApp({ path: `/${page}?focus=fallback` });
+    const main = await screen.findByRole("switch", { name: "额度用完后改用备用模型" });
+    await waitFor(() => {
+      expect(main).toHaveFocus();
+    });
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(main).toBeChecked();
+    });
+    expect(screen.getByRole("button", { name: "添加备用模型" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  },
+);
+
+// 760 × 480 settings window, 2026-12-27: centring the 1572 px list put its focused
+// button at y=-270, above the panel's top edge at y=56. Short rows still centre.
+it.each([
+  [1572, "start"],
+  [64, "center"],
+] as const)(
+  "regression: positions a %i px setting with its first control in view",
+  (height, block) => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <div role="tabpanel">
+          <details data-testid="scenes">
+            <summary>场景</summary>
+            <button type="button">修改</button>
+          </details>
+        </div>,
+      );
+      const panel = screen.getByRole("tabpanel");
+      const row = screen.getByTestId("scenes");
+      const control = screen.getByText("修改");
+      Object.defineProperty(panel, "clientHeight", { value: 424 });
+      Object.defineProperty(row, "offsetHeight", {
+        get: () => (row.hasAttribute("open") ? height : 64),
+      });
+      const show = vi.fn();
+      row.scrollIntoView = show;
+      showSetting(row);
+      expect(row).toHaveAttribute("open");
+      expect(show).toHaveBeenCalledWith({ block });
+      expect(control).toHaveFocus();
+      vi.runOnlyPendingTimers();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

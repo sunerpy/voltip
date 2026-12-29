@@ -1,4 +1,13 @@
-import { Icon, IconButton, type IconName, Lamp, useBackend, useI18n, useUiState } from "@voltip/ui";
+import {
+  Icon,
+  IconButton,
+  type IconName,
+  Lamp,
+  Logo,
+  useBackend,
+  useI18n,
+  useUiState,
+} from "@voltip/ui";
 import {
   SETTINGS_GROUP_IDS,
   SETTINGS_PAGES,
@@ -10,6 +19,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { lastInputWasKeyboard } from "../../app/input-modality";
@@ -21,6 +31,7 @@ import {
   settingRoute,
   useRouter,
 } from "../../app/router";
+import { PAGE_MARGINS, PAGE_SCROLL } from "../../shell/page-margins";
 import { AboutPane } from "./AboutPane";
 import { AiPane } from "./AiPane";
 import { ConnectPane } from "./ConnectPane";
@@ -35,8 +46,9 @@ import {
   useSettingsSearch,
 } from "./SettingsSearch";
 import { SmartHomePane } from "./SmartHomePane";
+import { SettingsJump } from "./SettingsJump";
 import { SpeakPane } from "./SpeakPane";
-import { PAGE_MARGINS, PAGE_SCROLL } from "../../shell/page-margins";
+import { useSettingsSurface } from "./useSettingsSurface";
 
 const TITLE_ID = "vt-settings-title";
 const BACK_ID = "vt-settings-back";
@@ -49,12 +61,9 @@ const GROUP_ICONS: Record<SettingsGroupId, IconName> = {
   connect: "link",
 };
 
-/** A row of the column on the left: at least 40 px, the glyph 12 px from the edge and from the
- *  name, as in the main window's sidebar; a long name in large text wraps. */
+/** Both the groups and About take the same space for a wrapped label. */
 const ROW_CLASS =
-  "flex min-h-nav w-full items-center gap-3 rounded-row px-3 py-1 text-left text-body font-medium leading-snug transition-colors";
-const rowTone = (current: boolean) =>
-  current ? "bg-nav-active text-fg shadow-row" : "text-fg-muted hover:bg-inset hover:text-fg";
+  "settings-tab flex w-full items-center text-left text-body font-medium leading-snug";
 
 function RowIcon({ name, current }: { name: IconName; current: boolean }) {
   return (
@@ -116,7 +125,7 @@ function VersionLine({ current, onOpen }: { current: boolean; onOpen: () => void
       aria-current={current ? "page" : undefined}
       data-testid="settings-version"
       onClick={onOpen}
-      className={`${ROW_CLASS} ${rowTone(current)}`}>
+      className={ROW_CLASS}>
       <RowIcon name="info" current={current} />
       <span className="min-w-0 flex-1">{t("settings.versionLine.name")}</span>
       <span className="flex shrink-0 items-center gap-1.5">
@@ -164,6 +173,7 @@ export function SettingsPanel({
   onClose: () => void;
 }) {
   const { section, page, anchor } = place;
+  const content = useRef<HTMLDivElement>(null);
   const { navigate } = useRouter();
   const { t } = useI18n();
   // A new settings webview starts before the first core_state read. Keep its frame (drag,
@@ -173,6 +183,9 @@ export function SettingsPanel({
   const waiting = frame === "window" && state === undefined;
   const search = useSettingsSearch();
   const { searching, clear } = search;
+  const { panel, nav, horizontal, glass, showWave, dark } = useSettingsSurface(
+    searching ? undefined : section,
+  );
   // While rendering, so that the page is there when the anchor below looks for its row.
   const [answered, setAnswered] = useState(request);
   if (answered !== request) {
@@ -244,11 +257,11 @@ export function SettingsPanel({
     const at = SETTINGS_GROUP_IDS.indexOf(tab);
     const last = SETTINGS_GROUP_IDS.length - 1;
     const to =
-      e.key === "ArrowDown"
+      e.key === (horizontal ? "ArrowRight" : "ArrowDown")
         ? at === last
           ? 0
           : at + 1
-        : e.key === "ArrowUp"
+        : e.key === (horizontal ? "ArrowLeft" : "ArrowUp")
           ? at === 0
             ? last
             : at - 1
@@ -272,7 +285,10 @@ export function SettingsPanel({
       role="dialog"
       aria-modal={frame === "dialog" ? true : undefined}
       aria-labelledby={TITLE_ID}
+      ref={panel}
       data-frame={frame}
+      data-material={glass ? "glass" : "solid"}
+      data-tone={dark ? "dark" : "light"}
       onClick={(e) => {
         e.stopPropagation();
       }}
@@ -282,19 +298,31 @@ export function SettingsPanel({
           focusSettingsSearch();
         }
       }}
-      className={
-        frame === "dialog"
-          ? "app-canvas flex h-[min(660px,calc(100vh-48px))] w-[min(1120px,calc(100vw-48px))] overflow-hidden rounded-float hairline shadow-win [background-attachment:scroll]"
-          : "app-canvas flex h-full w-full overflow-hidden"
-      }>
-      <nav className="m-3.5 mr-0 flex w-[clamp(220px,17rem,272px)] shrink-0 flex-col rounded-panel border border-panel-edge bg-panel p-2 shadow-panel">
+      className="settings-panel app-canvas flex overflow-clip">
+      {glass && (
+        <>
+          <div className="pointer-events-none absolute inset-0 -z-1 overflow-clip">
+            <i className="settings-light" aria-hidden />
+          </div>
+          {frame === "dialog" && (
+            <div className="settings-rim overflow-clip" aria-hidden>
+              <i className="settings-edge" />
+            </div>
+          )}
+        </>
+      )}
+      <nav
+        ref={nav}
+        className="settings-nav flex shrink-0 flex-col rounded-panel border border-panel-edge bg-panel shadow-panel">
+        <i aria-hidden data-nav-highlight="" className="settings-selection" />
         {/* In its own window the title row and the header drag that window (docs/frontend.md §4). */}
-        <div {...drag} className="select-none px-4 pb-3 pt-3">
+        <div {...drag} className="settings-brand flex select-none items-center">
+          <Logo className="settings-logo" size={31} />
           <h2 id={TITLE_ID} className="text-section font-semibold text-fg">
             {t("settings.title")}
           </h2>
         </div>
-        <div className="px-1 pb-2">
+        <div className="settings-find">
           <SettingsSearchField
             search={search}
             disabled={waiting}
@@ -307,7 +335,7 @@ export function SettingsPanel({
         <ul
           role="tablist"
           aria-label={t("settings.groupsLabel")}
-          aria-orientation="vertical"
+          aria-orientation={horizontal ? "horizontal" : "vertical"}
           className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-1"
           onKeyDown={onTabKey}>
           {SETTINGS_GROUP_IDS.map((id) => {
@@ -319,12 +347,14 @@ export function SettingsPanel({
                   id={tabId(id)}
                   type="button"
                   role="tab"
+                  aria-label={t(`settings.group.${id}`)}
+                  title={horizontal ? t(`settings.group.${id}`) : undefined}
                   aria-selected={active}
                   tabIndex={current ? 0 : -1}
                   onClick={() => {
                     open(id);
                   }}
-                  className={`${ROW_CLASS} ${rowTone(active)}`}>
+                  className={ROW_CLASS}>
                   <RowIcon name={GROUP_ICONS[id]} current={active} />
                   <span className="min-w-0">{t(`settings.group.${id}`)}</span>
                 </button>
@@ -332,7 +362,12 @@ export function SettingsPanel({
             );
           })}
         </ul>
-        <div className="mx-1 border-t border-border pt-1.5">
+        {showWave && (
+          <div aria-hidden className="settings-art">
+            <div className="settings-wave" />
+          </div>
+        )}
+        <div className="settings-version border-t border-border">
           <VersionLine
             current={section === "about" && !searching}
             onOpen={() => {
@@ -341,11 +376,9 @@ export function SettingsPanel({
           />
         </div>
       </nav>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header
-          {...drag}
-          className="flex min-h-16 shrink-0 select-none items-center gap-4 pt-3.5 pr-5 pl-6">
-          <div className="flex min-w-0 shrink-0 items-center gap-2 text-[calc(22px*var(--type-scale))] leading-tight font-semibold text-fg">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header {...drag} className="settings-header flex shrink-0 select-none items-center">
+          <div className="flex min-w-0 items-center gap-2 leading-tight font-semibold text-fg">
             {!searching && page !== undefined && (
               <IconButton
                 id={BACK_ID}
@@ -359,7 +392,7 @@ export function SettingsPanel({
                 }}
               />
             )}
-            <h2 data-testid="settings-heading">
+            <h2 className="settings-heading" data-testid="settings-heading">
               {searching
                 ? t("settingsSearch.results")
                 : page === undefined
@@ -372,15 +405,20 @@ export function SettingsPanel({
               {t("settingsSearch.count", { n: search.hits.length })}
             </span>
           )}
-          <IconButton
-            icon="close"
-            size={28}
-            className="ml-auto"
-            label={t("settings.close")}
-            // While searching, Esc clears the search first: the line under the results says so.
-            title={searching ? t("settings.close") : t("settings.closeTitle")}
-            onClick={close}
-          />
+          <div className="settings-actions ml-auto flex shrink-0 items-center">
+            {!waiting && !searching && !page && section !== "about" && (
+              <SettingsJump section={section} content={content} />
+            )}
+            <IconButton
+              icon="close"
+              className="settings-close"
+              size={28}
+              label={t("settings.close")}
+              // While searching, Esc clears the search first: the line under the results says so.
+              title={searching ? t("settings.close") : t("settings.closeTitle")}
+              onClick={close}
+            />
+          </div>
         </header>
         {searching ? (
           <SettingsSearchResults search={search} onOpen={openHit} />
@@ -390,10 +428,11 @@ export function SettingsPanel({
           // empty after the content under that offset got shorter.
           <div
             key={`${section}/${page ?? ""}`}
+            ref={content}
             role="tabpanel"
             aria-labelledby={tabId(section)}
             aria-busy={waiting || undefined}
-            className={`min-h-0 flex-1 ${PAGE_SCROLL} ${PAGE_MARGINS} pt-3`}
+            className={`settings-content relative min-h-0 flex-1 ${PAGE_SCROLL} ${PAGE_MARGINS}`}
             data-testid="settings-content"
             data-section={section}
             data-page={page}>
@@ -422,7 +461,7 @@ export function SettingsDialog({ place }: { place: SettingsPlace }) {
   const scrim = useScrimDismiss(close);
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center scrim"
+      className="settings-scrim fixed inset-0 z-50 flex items-center justify-center scrim"
       {...scrim}
       data-testid="settings-scrim">
       <SettingsPanel place={place} request={visits} frame="dialog" onClose={close} />

@@ -39,6 +39,8 @@ export function PhonesPart() {
     <SettingsPart id="phones" title={t("settings.part.phones")}>
       <SettingsRows>
         <SettingsLinkRow
+          icon="phone"
+          iconKind="phone"
           label={t("settings.devices.phones")}
           help={t("settings.devices.phonesHelp")}
           value={settingValues.phones(state, i18n)}
@@ -50,6 +52,7 @@ export function PhonesPart() {
         />
       </SettingsRows>
       <SettingsAdvanced
+        label={t("settings.connectPhones")}
         summary={
           <SettingsSummary
             items={changedSettings(["relay", "pairing_always_on", "device_name"], state, i18n, [
@@ -64,6 +67,7 @@ export function PhonesPart() {
         data-testid="phones-advanced">
         <SettingsRows>
           <StatusRow
+            icon="cloud"
             label={t("settings.devices.relay")}
             help={t("devices.panel.relayOffNote")}
             note={
@@ -96,6 +100,7 @@ export function PhonesPart() {
             </div>
           </StatusRow>
           <StatusRow
+            icon="link"
             label={t("settings.devices.alwaysOn")}
             help={t("pairing.alwaysOnHelp")}
             anchor="pairing_always_on"
@@ -135,13 +140,14 @@ function NameRow({ name }: { name: string }) {
   };
   return (
     <StatusRow
+      icon="user"
       label={t("settings.devices.name")}
       help={t("settings.devices.nameHelp")}
       anchor="device_name">
-      <div className="flex items-center gap-2">
+      <div className="flex max-w-full flex-wrap items-center gap-2">
         <Input
           size="sm"
-          className="w-56"
+          className="w-56 min-w-0 max-w-full flex-1"
           aria-label={t("settings.devices.name")}
           data-testid="device-name"
           data-user-text

@@ -104,16 +104,23 @@ function Routes() {
   const { t } = useI18n();
   const supported = useSettingsWindowSupported(backend);
   const [failed, setFailed] = useState(false);
+  // Only the first request waits for the prepared window to paint. Later opens
+  // can already have queued a different destination when that first one fails.
+  const fallbackPlace = useRef<string | undefined>(undefined);
   // The place as text: the group, the page below it and the row to show.
   const toWindow =
     supported && !failed && route.name === "settings" ? settingsPlacePath(route) : undefined;
   const title = t("settings.windowTitle");
   useEffect(() => {
     if (toWindow === undefined) return;
+    fallbackPlace.current = toWindow;
     navigate(background, { replace: true });
     const asDialog = () => {
+      const place = fallbackPlace.current;
+      if (place === undefined) return;
+      fallbackPlace.current = undefined;
       setFailed(true);
-      navigate(`/settings/${toWindow}`);
+      navigate(`/settings/${place}`);
     };
     backend.openSettingsWindow(toWindow, title).then((opened) => {
       if (!opened) asDialog();
@@ -127,7 +134,7 @@ function Routes() {
   const page = isDialogRoute(route) ? background : route;
   return (
     <>
-      <PageArea covered={covered}>
+      <PageArea pageName={page.name} covered={covered}>
         <Page route={page} />
       </PageArea>
       {covered && (

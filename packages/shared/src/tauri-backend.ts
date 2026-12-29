@@ -50,6 +50,11 @@ import {
   feedbackLogSchema,
   feedbackReceiptSchema,
   historyEntrySchema,
+  entryEditsSchema,
+  type HistoryEditRequest,
+  type TextVersion,
+  type DictionaryTarget,
+  type ProfileAction,
   historyHitsSchema,
   mirrorEntrySchema,
   mirrorProfileSchema,
@@ -61,6 +66,8 @@ import {
   overlayExtentSchema,
   pasteOutcomeSchema,
   permissionReportSchema,
+  desktopStartupSchema,
+  type StartupChange,
   ruleWarningSchema,
   stagedAttachmentSchema,
   suggestionsAnswerSchema,
@@ -153,12 +160,19 @@ export class TauriBackend implements Backend {
     return audioOutputsSchema.parse(raw);
   }
 
-  async historyExport(id: string, format: ExportFormat, fileName: string, subtitles?: SegmentText) {
+  async historyExport(
+    id: string,
+    format: ExportFormat,
+    fileName: string,
+    subtitles?: SegmentText,
+    textVersion?: TextVersion,
+  ) {
     const raw = await this.transport.invoke("history_export", {
       id,
       format,
       fileName,
       ...(subtitles === undefined ? {} : { subtitles }),
+      ...(textVersion === undefined ? {} : { textVersion }),
     });
     return exportOutcomeSchema.parse(raw);
   }
@@ -224,6 +238,10 @@ export class TauriBackend implements Backend {
     return updateStatusSchema.parse(raw);
   }
 
+  async dictionaryManage(target: DictionaryTarget | null, action: ProfileAction) {
+    await this.transport.invoke("dictionary_manage", { target, action });
+  }
+
   async vocabularyPreview(text: string, draft?: PreviewDraft) {
     const raw = await this.transport.invoke("vocabulary_preview", { text, draft: draft ?? null });
     return vocabularyPreviewSchema.parse(raw);
@@ -262,8 +280,11 @@ export class TauriBackend implements Backend {
     return batchAcceptOutcomeSchema.parse(raw);
   }
 
-  async vocabularySuggestionsIgnore(pairs: SuggestionPair[]) {
-    const raw = await this.transport.invoke("vocabulary_suggestions_ignore", { pairs });
+  async vocabularySuggestionsIgnore(pairs: SuggestionPair[], target?: DictionaryTarget) {
+    const raw = await this.transport.invoke("vocabulary_suggestions_ignore", {
+      pairs,
+      ...(target ? { target } : {}),
+    });
     return batchIgnoreOutcomeSchema.parse(raw);
   }
 
@@ -295,6 +316,16 @@ export class TauriBackend implements Backend {
   async historyQuery(args: HistoryQueryArgs) {
     const raw = await this.transport.invoke("history_query", { ...args });
     return historyPageSchema.parse(raw);
+  }
+
+  async historyEdits(ids: string[]) {
+    return z
+      .record(z.string(), entryEditsSchema)
+      .parse(await this.transport.invoke("history_edits", { ids }));
+  }
+
+  async historyEdit(request: HistoryEditRequest) {
+    return entryEditsSchema.parse(await this.transport.invoke("history_edit", { ...request }));
   }
 
   async historyEntry(id: string) {
@@ -487,6 +518,12 @@ export class TauriBackend implements Backend {
     await this.transport.invoke("open_privacy");
   }
 
+  async desktopStartup(change?: StartupChange) {
+    return desktopStartupSchema
+      .nullable()
+      .parse(await this.transport.invoke("desktop_startup", change ? { change } : {}));
+  }
+
   async settingsWindowSupported() {
     return z.boolean().parse(await this.transport.invoke("settings_window_supported"));
   }
@@ -495,6 +532,13 @@ export class TauriBackend implements Backend {
     return z
       .boolean()
       .parse(await this.transport.invoke("settings_window_open", { section, title }));
+  }
+
+  async settingsWindowStart(ticket: number) {
+    return z
+      .string()
+      .min(1)
+      .parse(await this.transport.invoke("settings_window_start", { ticket }));
   }
 
   async settingsWindowReady() {

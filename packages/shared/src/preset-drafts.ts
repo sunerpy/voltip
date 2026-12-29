@@ -15,8 +15,8 @@ import {
 
 /** A command's rejection as the sentence the interface shows (the core's own message, in the
  *  interface's words where it has them). */
-export function errorText(e: unknown): string {
-  return coreMessageText(e instanceof Error ? e.message : String(e));
+export function errorText(e: unknown, t?: TFunction): string {
+  return coreMessageText(e instanceof Error ? e.message : String(e), t);
 }
 
 /** Characters as the core counts them (Unicode scalar values). */

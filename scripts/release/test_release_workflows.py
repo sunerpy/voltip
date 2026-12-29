@@ -576,6 +576,16 @@ class ContinuousIntegration(unittest.TestCase):
         cargo = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
         self.assertIn('[profile.release.package.voltip-mobile-rn]\nstrip = false', cargo)
 
+    def test_regression_android_8_can_clone_a_shell_handle(self) -> None:
+        # Android 8.0 AVD, 2026-12-28: ConnectivityThread failed in reconnectRelay →
+        # VoltipShell.uniffiCloneHandle with NoSuchMethodError. Reference.reachabilityFence
+        # first exists on API 28. UniFFI has a Java 8 implementation for older devices.
+        root = ROOT / "apps/mobile-rn"
+        bindings = tomllib.loads((root / "rust/uniffi.toml").read_text(encoding="utf-8"))["bindings"]["kotlin"]
+        self.assertTrue(bindings.get("java_8_compatible", False))
+        script = (ROOT / "scripts/build-android-rn.sh").read_text(encoding="utf-8")
+        self.assertIn("java.lang.ref.Reference.reachabilityFence(", "\n".join(code_lines(script)))
+
     def test_regression_the_native_module_keeps_its_release_unit_tests(self) -> None:
         # 2026-11-07, Expo SDK 58: Android Gradle Plugin 9 creates unit tests only for the build
         # type a module tests (android.onlyEnableUnitTestForTheTestedBuildType is true from 9.0),

@@ -2,6 +2,7 @@
 // secondary mono text. Everything here is pure; the words come from the i18n dictionaries and every
 // helper takes the locale last, defaulting to Simplified Chinese so callers without a provider (and
 // the existing tests) keep their wording.
+import { profileProblem } from "./dictionary-profiles";
 import { outputLanguageShortName } from "./engine-drafts";
 import { HOME_FAILURE_CORE_TEXT, type HomeOutcome, homeAnswerOutcome } from "./home";
 import { type Locale, DEFAULT_LOCALE, type MessageKey, createTranslator, translate } from "./i18n";
@@ -1035,8 +1036,9 @@ const MACHINE_PREFIX = /^[a-z][a-z_]*(?:\.[a-z_]+)*(?: [a-z]+)?: /;
 
 /** A core or shell message as the interface shows it: without its machine prefix
  *  (docs/frontend.md §8). */
-export function coreMessageText(message: string): string {
-  return message.replace(MACHINE_PREFIX, "");
+export function coreMessageText(message: string, t = createTranslator(DEFAULT_LOCALE).t): string {
+  const text = message.replace(MACHINE_PREFIX, "");
+  return /^profile_[a-z_]+$/.test(text) ? profileProblem(text, t) : text;
 }
 
 /** Why the recording take could not become another kind (docs/dictation.md §39.4), as the pill says
@@ -1052,7 +1054,7 @@ export function errorEventText(
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   const reason = event.switch_refused;
-  if (reason === undefined) return coreMessageText(event.message);
+  if (reason === undefined) return coreMessageText(event.message, createTranslator(locale).t);
   return reason === "translate_unavailable" || reason === "ask_unavailable"
     ? translate(locale, `dictation.failureCode.${reason}`)
     : switchRefusedText(reason, locale);

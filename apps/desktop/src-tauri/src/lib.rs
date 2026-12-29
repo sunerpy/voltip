@@ -48,6 +48,7 @@ pub mod restart;
 pub mod settings_place;
 pub mod settings_window;
 pub mod solo_key;
+mod startup;
 pub mod ui_guard;
 pub mod update;
 
@@ -71,7 +72,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 202] = [
+pub const COMMANDS: [&str; 207] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -194,6 +195,7 @@ pub const COMMANDS: [&str; 202] = [
     "dictionary_update",
     "dictionary_remove",
     "dictionary_reorder",
+    "dictionary_manage",
     "rules_add",
     "rules_update",
     "rules_remove",
@@ -249,6 +251,8 @@ pub const COMMANDS: [&str; 202] = [
     "app_icons",
     "history_query",
     "history_entry",
+    "history_edits",
+    "history_edit",
     "history_stats",
     "history_hits",
     "mirror_history_query",
@@ -268,7 +272,9 @@ pub const COMMANDS: [&str; 202] = [
     "open_suggestions",
     "open_privacy",
     "settings_window_supported",
+    "desktop_startup",
     "settings_window_open",
+    "settings_window_start",
     "settings_window_ready",
     "main_window_navigate",
     "link_open",
@@ -1262,6 +1268,15 @@ fn dictionary_remove(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(),
 
 /// Reorder the dictionary (every id, new order; order = glossary priority).
 #[tauri::command]
+async fn dictionary_manage(
+    bridge: tauri::State<'_, Bridge>,
+    target: Option<voltip_core::vocabulary::DictionaryTarget>,
+    action: voltip_core::vocabulary::ProfileAction,
+) -> Result<(), String> {
+    bridge.dictionary_manage(target, action).await.map_err(String::from)
+}
+
+#[tauri::command]
 fn dictionary_reorder(bridge: tauri::State<'_, Bridge>, ids: Vec<String>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::DictionaryReorder { ids })?)
 }
@@ -1369,9 +1384,10 @@ async fn vocabulary_suggestions_accept(
 #[tauri::command]
 async fn vocabulary_suggestions_ignore(
     bridge: tauri::State<'_, Bridge>,
+    target: Option<voltip_core::vocabulary::DictionaryTarget>,
     pairs: Vec<voltip_core::vocabulary::SuggestionPair>,
 ) -> Result<voltip_core::vocabulary::BatchIgnoreOutcome, String> {
-    Ok(bridge.vocabulary_suggestions_ignore(pairs, SUGGESTION_WAIT).await?)
+    Ok(bridge.vocabulary_suggestions_ignore(target, pairs, SUGGESTION_WAIT).await?)
 }
 
 /// 撤销 of a batch: the entries it made or added to, while they are as it left them, or the pairs
@@ -1383,14 +1399,24 @@ async fn vocabulary_suggestions_undo(bridge: tauri::State<'_, Bridge>, id: uuid:
 
 /// 忽略 on a learning suggestion: the pair is left out from now on.
 #[tauri::command]
-fn vocabulary_suggestion_ignore(bridge: tauri::State<'_, Bridge>, heard: String, polished: String) -> Result<(), String> {
-    Ok(bridge.dispatch(UiCommand::VocabularySuggestionIgnore { heard, polished })?)
+fn vocabulary_suggestion_ignore(
+    bridge: tauri::State<'_, Bridge>,
+    target: Option<voltip_core::vocabulary::DictionaryTarget>,
+    heard: String,
+    polished: String,
+) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::VocabularySuggestionIgnore { heard, polished, target })?)
 }
 
 /// 撤销 of an 忽略: the pair is suggested again.
 #[tauri::command]
-fn vocabulary_suggestion_unignore(bridge: tauri::State<'_, Bridge>, heard: String, polished: String) -> Result<(), String> {
-    Ok(bridge.dispatch(UiCommand::VocabularySuggestionUnignore { heard, polished })?)
+fn vocabulary_suggestion_unignore(
+    bridge: tauri::State<'_, Bridge>,
+    target: Option<voltip_core::vocabulary::DictionaryTarget>,
+    heard: String,
+    polished: String,
+) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::VocabularySuggestionUnignore { heard, polished, target })?)
 }
 
 /// Query (docs/dictation.md §16.10): the rules page's hints — duplicate rules, rules that turn each
@@ -1701,6 +1727,24 @@ async fn history_entry(bridge: tauri::State<'_, Bridge>, id: uuid::Uuid) -> Resu
     history_read(&bridge, move |b| b.history_entry(id)).await
 }
 
+#[tauri::command]
+async fn history_edits(
+    bridge: tauri::State<'_, Bridge>,
+    ids: Vec<uuid::Uuid>,
+) -> Result<std::collections::BTreeMap<uuid::Uuid, voltip_core::history::EntryEdits>, String> {
+    history_read(&bridge, move |b| b.history_edits(&ids)).await
+}
+
+#[tauri::command]
+async fn history_edit(
+    bridge: tauri::State<'_, Bridge>,
+    id: uuid::Uuid,
+    expected: Option<uuid::Uuid>,
+    change: voltip_core::history::EditChange,
+) -> Result<voltip_core::history::EntryEdits, String> {
+    bridge.history_edit(id, expected, change).await.map_err(String::from)
+}
+
 /// The home page's statistics (docs/dictation.md §4.5): the dictations between each two of the
 /// local midnights in `boundaries`, and over the whole history.
 #[tauri::command]
@@ -1833,7 +1877,19 @@ fn settings_window_supported() -> bool {
 #[tauri::command]
 async fn settings_window_open<R: Runtime>(app: tauri::AppHandle<R>, section: String, title: String) -> Result<bool, String> {
     let owned = app.try_state::<ShellOptions>().is_some_and(|o| o.owns_windows);
-    settings_window::open(&app, &section, &title, owned)
+    // Building a window and waiting for the previous one's Destroyed must leave both
+    // the event loop and the async workers free to answer the page's commands.
+    tauri::async_runtime::spawn_blocking(move || settings_window::open(&app, &section, &title, owned)).await.map_err(|e| e.to_string())?
+}
+
+/// The prepared document waits here until the underlying window is actually requested.
+#[tauri::command]
+async fn settings_window_start<R: Runtime>(window: tauri::WebviewWindow<R>, ticket: u64) -> Result<String, &'static str> {
+    if window.label() != settings_window::SETTINGS_WINDOW {
+        return Err("settings_window_only");
+    }
+    let slot = window.try_state::<settings_window::SettingsWindowSlot>().ok_or("settings_window_inactive")?;
+    settings_window::start(&slot, ticket).await
 }
 
 /// The settings window's page has painted its state: the window shows. Answers the group asked for
@@ -1952,6 +2008,8 @@ pub struct ShellOptions {
     /// `voltip --start-hidden`: leave the main window hidden (tray and hotkey only). The window is
     /// declared invisible in `tauri.conf.json` and shown from the setup hook otherwise.
     pub start_hidden: bool,
+    /// Opened by the current user’s login registration.
+    pub login_start: bool,
     /// Show a folder in the system's file manager (`backup_folder_open`). Off on the mock runtime:
     /// the tests call every command, and a test run must open no window on the desktop it runs on
     /// (a developer's, or the Windows build machine's).
@@ -1967,9 +2025,11 @@ pub struct ShellOptions {
 
 impl ShellOptions {
     /// Production wiring.
-    pub const PRODUCTION: Self = Self { global_hotkey: true, start_hidden: false, opens_folders: true, shows_notices: true, owns_windows: true };
+    pub const PRODUCTION: Self =
+        Self { global_hotkey: true, start_hidden: false, login_start: false, opens_folders: true, shows_notices: true, owns_windows: true };
     /// Headless / mock-runtime wiring.
-    pub const HEADLESS: Self = Self { global_hotkey: false, start_hidden: false, opens_folders: false, shows_notices: false, owns_windows: false };
+    pub const HEADLESS: Self =
+        Self { global_hotkey: false, start_hidden: false, login_start: false, opens_folders: false, shows_notices: false, owns_windows: false };
 
     /// Production wiring with `--start-hidden`.
     pub const fn hidden(self, start_hidden: bool) -> Self {
@@ -2001,8 +2061,9 @@ pub fn window_gone<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) {
     }
     if label == settings_window::SETTINGS_WINDOW
         && let Some(slot) = app.try_state::<settings_window::SettingsWindowSlot>()
+        && settings_window::closed(&slot)
     {
-        settings_window::closed(&slot);
+        settings_window::refresh(app);
     }
 }
 
@@ -2013,6 +2074,18 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::Win
     main_window::on_window_event(window, event);
     settings_place::on_window_event(window, event);
     platform::on_window_event(window, event);
+    if window.label() == MAIN_WINDOW
+        && (matches!(event, tauri::WindowEvent::Focused(true) | tauri::WindowEvent::CloseRequested { .. })
+            || (cfg!(windows) && matches!(event, tauri::WindowEvent::Resized(_))))
+    {
+        settings_window::schedule(window.app_handle());
+    }
+    if window.label() == settings_window::SETTINGS_WINDOW
+        && matches!(event, tauri::WindowEvent::CloseRequested { .. })
+        && let Some(slot) = window.try_state::<settings_window::SettingsWindowSlot>()
+    {
+        settings_window::closing(&slot);
+    }
     if matches!(event, tauri::WindowEvent::Destroyed) {
         window_gone(window.app_handle(), window.label());
     }
@@ -2032,13 +2105,23 @@ pub fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
         tracing::info!("the keychain notice is up; the main window stays hidden");
         return;
     }
+    startup::showing(app);
     main_window::bring_up(app);
+    settings_window::schedule(app);
 }
 
 /// Apply a second invocation's arguments to this (running) instance: `--quit` exits, `--toggle` /
 /// `--edit-toggle` / `--home-toggle` / `--translate-toggle` / `--ask-toggle` /
 /// `--translate-selection` / `--cancel` reach the core as a CLI edge of the key they name / a cancel; anything else brings the main window to the front.
 pub fn on_second_instance<R: Runtime>(app: &tauri::AppHandle<R>, args: &[String]) {
+    if cli::Cli::parse_args(args).is_ok_and(|cli| cli.login_start) {
+        return;
+    }
+    #[cfg(any(target_os = "macos", test))]
+    if let Some(id) = cli::Cli::parse_args(args).ok().and_then(|cli| cli.apply_staged_update) {
+        update::local::receive(app, &id);
+        return;
+    }
     if cli::quit_from_args(args) {
         tracing::info!("quit requested by a second invocation");
         app.exit(0);
@@ -2084,6 +2167,8 @@ pub fn attach_bridge<R: Runtime>(
     // docs/dictation.md §15.1: a new install's first start opens the setup guide.
     config.opens_setup_guide = true;
     let data_dir = config.data_dir.clone();
+    let quiet = options.start_hidden && (!options.login_start || startup::login_can_start_hidden(&data_dir));
+    app.manage(startup::Startup::new(&data_dir, options.global_hotkey));
     // The paste button asks the same probe the core does (`paste::PasteProbe`).
     let paste_probe = paste::PasteProbe(ports.probe.clone());
     // The updater exists only in the production wiring and only when the build carries a source; a
@@ -2141,12 +2226,16 @@ pub fn attach_bridge<R: Runtime>(
             }
         });
         audio::follow_phone_takes(bridge.clone(), hub.clone());
-        platform::install_tray(app, &bridge, options.start_hidden, updater.enabled());
+        platform::install_tray(app, &bridge, quiet, updater.enabled());
     }
     // The main window is declared invisible so `--start-hidden` never flashes it; every other start
     // shows it now that the core is up, at its size.
     main_window::open(app, &data_dir);
-    if !options.start_hidden
+    #[cfg(target_os = "linux")]
+    if options.global_hotkey {
+        startup::install(app.clone(), bridge.clone(), quiet && options.login_start);
+    }
+    if !quiet
         && let Some(window) = app.get_webview_window(MAIN_WINDOW)
         && let Err(e) = window.show()
     {
@@ -2165,6 +2254,11 @@ pub fn attach_bridge<R: Runtime>(
     app.manage(overlay::OverlaySlot::default());
     app.manage(settings_window::SettingsWindowSlot::default());
     app.manage(settings_place::SettingsPlace::new(&data_dir));
+    #[cfg(target_os = "linux")]
+    settings_window::watch_minimise(app);
+    if !quiet {
+        settings_window::schedule(app);
+    }
     app.manage(overlay::PillStacking::default());
     app.manage(feedback::Attachments::default());
     app.manage(paste_probe);
@@ -2187,6 +2281,22 @@ pub fn build_app<R: Runtime>(
         if options.global_hotkey { builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| on_second_instance(app, &args))) } else { builder };
     let builder = builder.plugin(tauri_plugin_opener::init()).plugin(tauri_plugin_dialog::init());
     let builder = if options.global_hotkey { builder.plugin(tauri_plugin_global_shortcut::Builder::new().build()) } else { builder };
+    // Window subclasses must be installed on the owner thread, also when settings is recreated.
+    #[cfg(target_os = "windows")]
+    let builder = if options.global_hotkey && options.owns_windows {
+        let menu = tauri::plugin::Builder::<R>::new("voltip-alt-menu")
+            .on_window_ready(|window| {
+                if matches!(window.label(), MAIN_WINDOW | settings_window::SETTINGS_WINDOW)
+                    && !window.hwnd().is_ok_and(|hwnd| voltip_hooks::protect_alt_menu(hwnd.0 as isize))
+                {
+                    tracing::warn!("could not guard the window menu after a lone dictation trigger");
+                }
+            })
+            .build();
+        builder.plugin(menu)
+    } else {
+        builder
+    };
     // The updater plugin reads `plugins.updater` from the context (`run` injects it from the build
     // environment); without a source it is not registered at all.
     let builder = if options.global_hotkey && update::UpdaterConfig::from_build().is_some() {
@@ -2332,6 +2442,7 @@ pub fn build_app<R: Runtime>(
             dictionary_update,
             dictionary_remove,
             dictionary_reorder,
+            dictionary_manage,
             rules_add,
             rules_update,
             rules_remove,
@@ -2387,6 +2498,8 @@ pub fn build_app<R: Runtime>(
             app_icons,
             history_query,
             history_entry,
+            history_edits,
+            history_edit,
             history_stats,
             history_hits,
             mirror_history_query,
@@ -2406,7 +2519,9 @@ pub fn build_app<R: Runtime>(
             open_suggestions,
             open_privacy,
             settings_window_supported,
+            startup::desktop_startup,
             settings_window_open,
+            settings_window_start,
             settings_window_ready,
             main_window_navigate,
             link_open,
@@ -2467,6 +2582,8 @@ pub fn run() {
         // Built like the GUI below so the single-instance plugin can hand `--quit` / `--copy-last`
         // to a running instance (and end this process); getting past `build` means there is none.
         cli::Action::Quit | cli::Action::CopyLast | cli::Action::LearnSelection => true,
+        #[cfg(any(target_os = "macos", test))]
+        cli::Action::ApplyStagedUpdate => true,
         headless => {
             tracing::debug!(action = headless.name(), "headless action");
             // Unlocked handles: each write takes the lock briefly. Holding `stdout().lock()` across
@@ -2478,6 +2595,13 @@ pub fn run() {
     };
 
     let mut context = tauri::generate_context!();
+    // Only the already running app has the active keychain store. The single-instance
+    // plugin exits after forwarding. Reaching the end here means there was no receiver.
+    #[cfg(any(target_os = "macos", test))]
+    if matches!(action, cli::Action::ApplyStagedUpdate) {
+        let _forward = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|_, _, _| {})).build(context);
+        exit::exit_process(1);
+    }
     if let Some(updater) = update::UpdaterConfig::from_build() {
         // The manifest URL and public key come from the build environment, never from tauri.conf.json.
         context.config_mut().plugins.0.insert("updater".to_owned(), updater.plugin_config());
@@ -2516,7 +2640,13 @@ pub fn run() {
     config.tickets = voltip_cloud::access::device_tickets(&config.data_dir, secrets.clone(), &config.network, std::env::consts::OS);
     // docs/dictation.md §33.4: a window running interface code this program does not carry reloads.
     let guard = ui_guard::init(context.assets());
-    let builder = build_app(tauri::Builder::default(), config, secrets, ShellOptions::PRODUCTION.hidden(start_hidden), ports);
+    let builder = build_app(
+        tauri::Builder::default(),
+        config,
+        secrets,
+        ShellOptions { login_start: args.login_start, ..ShellOptions::PRODUCTION.hidden(start_hidden) },
+        ports,
+    );
     let mut app = match builder.plugin(guard).build(context) {
         Ok(app) => app,
         Err(e) => {

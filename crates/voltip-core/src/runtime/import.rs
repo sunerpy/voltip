@@ -21,7 +21,6 @@ use crate::import::{ImportError, ImportFailure, ImportJob, ImportRequest, Import
 use crate::logged;
 use crate::models::CancelToken;
 use crate::providers::KeyPolicy;
-use crate::vocabulary::Vocabulary;
 
 /// Progress reports a job may have queued before the core reads them; more are dropped (the
 /// next state report carries the whole state again), the end never is.
@@ -335,7 +334,7 @@ impl Runtime {
             clients,
             language: request.language.clone(),
             script: self.settings.engines.chinese_script,
-            vocabulary: Arc::new(Vocabulary::compile(self.dictionary.entries(), self.rules.rules())),
+            vocabulary: Arc::new(self.dictionary.compile(self.rules.rules())),
             cancel: cancel.clone(),
             busy: self.imports.busy.subscribe(),
         };

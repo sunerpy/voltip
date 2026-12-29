@@ -183,6 +183,8 @@ Relay 无状态（内存里只有活动会话 / 频道），可水平扩展前�
     - 原因：登录钥匙串给每个条目一个分区列表（`partition_id`）。自签名证书没有 Apple Team ID，按 securityd 的规则（`clientid.cpp` 的 `partitionIdForProcess`），每个构建的分区都是 `cdhash:<该构建>`。一个构建去读另一个构建创建的条目就会弹窗，即使访问控制信任的签名要求（`identifier … and certificate leaf = H…`）它满足；「始终允许」也只把按下它的那一个构建加进列表。用户的条目分区是 `cdhash:<0.0.12>, cdhash:<0.0.14>`。
     - 0.0.15 起，用证书签名的发布包把每个条目存进自己创建的条目，账户 `<用户名>.signed.<本构建 cdhash>`（`crates/voltip-identity/src/per_build.rs`）。
     - 应用内更新：0.0.15–0.0.16 的「安装后交接」无效——Tauri updater 返回前会删除旧 bundle，旧进程随后用 `SecCodeCopySelf` / `SecCodeCopyGuestWithAttributes` 校验双方时得到 `ENOENT`，静默退回普通重启。修复后，updater 已验签的 `.app.tar.gz` 先解到临时目录；旧版与 staged 新版的 bundle 都存在时，两边校验对方满足同一 designated requirement，旧版通过 socketpair 交出本进程已知的所有条目（含删除标记），staged 新版写入自己 cdhash 的条目并 readback，之后才 ACK；只有 ACK 成功才安装。安装失败保留旧版值，安装成功后的新版读取自己的条目并删掉旧副本。首个带修复的版本仍由 0.0.16 的旧更新代码安装，所以会最后询问一次；从两个都带修复的连续版本开始不弹窗。
+    - **命令行升级与候选验收**（2026-12-27 同版本直接替换后再次询问 3 个条目）：保留正在运行的旧版。正式更新可在应用里操作，也可运行 `scripts/install.sh`。验收候选包时，确认 GitHub 构建、来源证明和文件摘要，下载对应架构的原名 `.app.tar.gz` 和 `.app.tar.gz.sig`，用已安装的 `Voltip.app/Contents/MacOS/voltip-desktop --install-candidate <包路径>`。只有该命令接受同版本。核对退出码、`installed`、新进程和包摘要。若旧版没有命令入口，先用应用内更新升至支持的版本。交接失败、请求超时或无法确认版本时，保留现场核对，禁止改用 DMG 覆盖、目录交换或修改钥匙串权限来完成升级。
+    - 交接时还会静默读取当前构建账户下本应用尚未载入的条目。无法列举或静默读取时终止安装。命令行只接收安装结果，不读取或传输密钥。
     - 没有交接时（手动安装 dmg，或从不带交接的 0.0.14 及更早版本更新上来），新版读最新的一份旧条目，问一次，然后搬进自己的条目。
     - 降级到 0.0.15 之前的版本时，旧版找不到它的条目，会生成新的设备身份，需要重新配对。本地和 CI 的 ad-hoc 构建仍用 `<用户名>` 账户，不参与。
     - 验证：`security create-keychain` 建的钥匙串不做分区检查（`validatePartition` 在 `dbVersion() < version_partition` 时直接返回），所以 0.0.12 时的检查都通过了，却没发现问题。现在 CI 的 `macos` job 用 runner 的登录钥匙串：

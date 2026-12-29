@@ -291,6 +291,7 @@ pub async fn run(job: Job, mut partial: Partial, report: Report) -> Outcome {
         segments: Some(segments),
         live_error: None,
         vocabulary: hits.into_option(),
+        dictionary_id: vocabulary.dictionary_id,
         kind: TakeKind::Dictation,
         edit: None,
         app: None,

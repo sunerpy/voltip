@@ -439,9 +439,17 @@ mod tests {
     fn an_untrusted_staged_process_is_stopped_and_reaped() {
         let dir = tempfile::tempdir().unwrap();
         let pid_file = dir.path().join("pid");
-        let script = format!("echo $$ > '{}'; sleep 30", pid_file.display());
+        // nextest reported LEAK on Linux: the shell died, but its sleep child
+        // kept the output pipes open. Keep the sleeper at the PID we check.
+        let script = r#"echo $$ > "$1"; exec sleep 30"#;
         assert!(matches!(
-            start_preinstall(Path::new("/bin/sh"), ["-c".into(), script.into()], &entries(), &Pids(vec![]), SHORT),
+            start_preinstall(
+                Path::new("/bin/sh"),
+                ["-c".into(), script.into(), "staged".into(), pid_file.clone().into_os_string()],
+                &entries(),
+                &Pids(vec![]),
+                SHORT
+            ),
             Err(StartError::HandOverFailed(HandoffError::NotTrusted))
         ));
         let pid = std::fs::read_to_string(pid_file).unwrap();

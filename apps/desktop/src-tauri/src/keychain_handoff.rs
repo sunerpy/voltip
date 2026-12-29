@@ -15,6 +15,7 @@
 
 use std::ffi::OsString;
 use std::fs;
+use std::io::Read as _;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -23,9 +24,10 @@ use core_foundation::base::{CFType, TCFType};
 use core_foundation::data::CFData;
 use core_foundation::dictionary::CFDictionary;
 use core_foundation::string::CFString;
+use core_foundation::url::CFURL;
 use core_foundation_sys::dictionary::CFDictionaryRef;
 use core_foundation_sys::string::CFStringRef;
-use security_framework::os::macos::code_signing::{Flags, GuestAttributes, SecCode, SecRequirement};
+use security_framework::os::macos::code_signing::{Flags, GuestAttributes, SecCode, SecRequirement, SecStaticCode};
 use security_framework_sys::code_signing::{SecRequirementRef, SecStaticCodeRef};
 use voltip_identity::handoff::{self, HANDOFF_ENV, PREINSTALL_HANDOFF, PeerCheck};
 use voltip_identity::{Entries, PerBuildStore, SecurityKeychain};
@@ -161,6 +163,12 @@ pub fn prepare_update(package: &[u8], entries: &Entries) -> Result<(), String> {
     tar::Archive::new(decoder).unpack(stage.path()).map_err(|e| format!("the verified update could not be staged: {e}"))?;
     validate_stage(stage.path())?;
     let executable = stage.path().join("Voltip.app/Contents/MacOS/voltip-desktop");
+    // Authenticate the bundle before executing even its hand-over entry point.
+    // start_preinstall still checks the live peer in both directions.
+    let url = CFURL::from_path(stage.path().join("Voltip.app"), true).ok_or_else(|| "invalid staged app path".to_owned())?;
+    SecStaticCode::from_path(&url, Flags::NONE)
+        .and_then(|app| app.check_validity(Flags::STRICT_VALIDATE | Flags::CHECK_NESTED_CODE | Flags::NO_NETWORK_ACCESS, &check.0))
+        .map_err(|_| handoff::HandoffError::NotTrusted.to_string())?;
     let mut child = handoff::start_preinstall(&executable, Vec::<OsString>::new(), entries, &check, TIMEOUT).map_err(|e| e.to_string())?;
     let status = child.wait().map_err(|e| format!("the staged build could not finish: {e}"))?;
     if !status.success() {
@@ -175,9 +183,38 @@ fn validate_stage(root: &Path) -> Result<(), String> {
         let names = top.iter().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
         return Err(format!("the verified update does not contain exactly one Voltip.app (found {names:?})"));
     }
-    let executable = root.join("Voltip.app/Contents/MacOS/voltip-desktop");
+    let contents = root.join("Voltip.app/Contents");
+    for dir in [&contents, &contents.join("MacOS")] {
+        if !dir.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+            return Err("the staged app directory is missing or linked".into());
+        }
+    }
+    let executable = contents.join("MacOS/voltip-desktop");
     if !fs::symlink_metadata(&executable).map_err(|e| format!("the staged executable is missing: {e}"))?.file_type().is_file() {
         return Err("the staged executable is not a regular file".into());
     }
+    // Both Mac releases use the same updater key. Renaming the Intel package
+    // must not switch an Apple silicon install to Rosetta, or vice versa.
+    let mut header = [0; 8];
+    fs::File::open(executable).and_then(|mut file| file.read_exact(&mut header)).map_err(|_| "missing Mach-O header")?;
+    let cpu_type = if cfg!(target_arch = "aarch64") { 0x0100_000c_u32 } else { 0x0100_0007_u32 };
+    if header[..4] != 0xfeed_facf_u32.to_le_bytes() || header[4..] != cpu_type.to_le_bytes() {
+        return Err("the update is for a different Mac processor".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn regression_a_renamed_signed_package_must_match_the_running_architecture() -> std::io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path().join("Voltip.app/Contents/MacOS");
+    fs::create_dir_all(&dir)?;
+    let path = dir.join("voltip-desktop");
+    for cpu in [7, 12] {
+        fs::write(&path, [0xcf, 0xfa, 0xed, 0xfe, cpu, 0, 0, 1])?;
+        assert_eq!(validate_stage(temp.path()).is_ok(), (cpu == 12) == cfg!(target_arch = "aarch64"));
+    }
+    fs::write(path, b"truncated")?;
+    assert!(validate_stage(temp.path()).is_err());
     Ok(())
 }

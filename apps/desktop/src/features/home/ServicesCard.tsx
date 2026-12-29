@@ -9,6 +9,7 @@ import {
   presetLabel,
 } from "@voltip/shared";
 import {
+  Button,
   Card,
   ClosingTag,
   Icon,
@@ -30,7 +31,7 @@ import { PresetMenu } from "../presets/PresetMenu";
 import { usePolishModelName } from "../switchers/SwitcherMenus";
 import { MicrophonePanel, PolishPanel, SpeechPanel } from "./ServicePanels";
 import { ServiceLine, ServiceRow } from "./ServiceRow";
-import { LIST_PAD, ROW_PAD } from "./row-pad";
+import { LIST_PAD } from "./row-pad";
 
 const TAG = "shrink-0 rounded-tag px-1.5 py-0.5 text-caption leading-tight font-medium";
 const ACCENT_TAG = cx(TAG, "bg-accent-soft text-accent-text");
@@ -353,20 +354,23 @@ export function ServicesCard(props: {
   refused: boolean;
 }) {
   const { t } = useI18n();
+  const { navigate } = useRouter();
   return (
-    <Card
-      padding="none"
-      className={cx(
-        "relative z-10 min-w-0 pt-[var(--card-pad)] pb-2.5 has-[button[aria-expanded=true]]:z-40",
-        LIST_PAD,
-      )}
+    <section
+      className="home-section home-services relative z-10 flex min-w-0 flex-col has-[button[aria-expanded=true]]:z-40"
       data-testid="home-engine">
-      <h2 className={cx("pb-1 text-section font-semibold text-fg", ROW_PAD)}>
-        {t("home.services.title")}
-      </h2>
-      <SpeechRow />
-      <PolishRow />
-      <MicrophoneRow {...props} />
-    </Card>
+      <div className="home-section-head">
+        <h2 className="text-section font-semibold text-fg">{t("home.services.title")}</h2>
+        <Button size="sm" variant="text" className="pr-0!" onClick={() => navigate(SPEECH_ROUTE)}>
+          {t("home.services.manage")}
+          <Icon name="chevronRight" size={14} />
+        </Button>
+      </div>
+      <Card padding="none" className={cx("desktop-card home-services-panel", LIST_PAD)}>
+        <SpeechRow />
+        <PolishRow />
+        <MicrophoneRow {...props} />
+      </Card>
+    </section>
   );
 }

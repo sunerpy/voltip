@@ -224,7 +224,11 @@ export function SmartHomePane() {
     <SettingsPane lede={t("settings.smartHome.lede")} data-testid="smart-home-pane">
       <SettingsSection title={t("settings.smartHome.connectionTitle")} anchor="smart_home">
         <SettingsRows>
-          <StatusRow label={t("settings.smartHome.url")} help={t("settings.smartHome.urlHelp")}>
+          <StatusRow
+            icon="home"
+            iconKind="home"
+            label={t("settings.smartHome.url")}
+            help={t("settings.smartHome.urlHelp")}>
             <Input
               size="sm"
               mono
@@ -243,6 +247,7 @@ export function SmartHomePane() {
             />
           </StatusRow>
           <StatusRow
+            icon="sliders"
             label={t("settings.smartHome.pipeline")}
             help={t("settings.smartHome.pipelineHelp")}>
             <Input
@@ -261,7 +266,10 @@ export function SmartHomePane() {
               onKeyDown={onEnter}
             />
           </StatusRow>
-          <StatusRow label={t("settings.smartHome.token")} help={t("settings.smartHome.tokenHelp")}>
+          <StatusRow
+            icon="key"
+            label={t("settings.smartHome.token")}
+            help={t("settings.smartHome.tokenHelp")}>
             <div className="flex items-start gap-2">
               <Input
                 size="sm"
@@ -335,6 +343,7 @@ export function SmartHomePane() {
 
       <SettingsRows>
         <StatusRow
+          icon="keyboard"
           label={t("settings.smartHome.shortcut")}
           help={t("settings.smartHome.shortcutHelp")}
           data-testid="smart-home-shortcut">
@@ -357,6 +366,7 @@ export function SmartHomePane() {
           </div>
         </StatusRow>
         <StatusRow
+          icon="refresh"
           label={t("settings.smartHome.names")}
           help={t("settings.smartHome.namesHelp")}
           data-testid="smart-home-names"

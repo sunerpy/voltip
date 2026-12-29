@@ -30,10 +30,6 @@ const HISTORY_SPAN: Readonly<Record<StatsPeriod, HistoryFilter | undefined>> = {
 /** The fewest hours today's chart shows. */
 const HOURS_MIN = 6;
 
-/** What stands in `data-grow` takes what room is left when the column is stretched to the height of
- *  the one beside it; its least height is what it has by itself (`useRowsThatFit` counts on both). */
-const CHART_MIN = "min-h-[3rem]";
-
 type Bar = PeriodStats["bars"][number];
 
 /** Today's chart ends with the hour it is and starts with the first that has something. */
@@ -68,10 +64,14 @@ function axisLabel(
 ): string {
   const last = i === count - 1;
   switch (period) {
-    case "today":
-      return last
-        ? formatDateTime(locale, bar.from, { hour: "numeric" })
-        : String(new Date(bar.from).getHours());
+    case "today": {
+      if (last) return formatDateTime(locale, bar.from, { hour: "numeric" });
+      // Reserve space for the current hour's full label on a dense axis.
+      // The bars and their readouts still cover every hour.
+      const step = count <= HOURS_MIN ? 1 : Math.ceil(count / 4);
+      if (i % step !== 0 || count - 1 - i < step - 1) return "";
+      return String(new Date(bar.from).getHours());
+    }
     case "week":
       return last
         ? translate(locale, "time.today")
@@ -96,21 +96,20 @@ function SavedChart({ stats, now }: { stats: PeriodStats; now: number }) {
   const title = t(`home.stats.chart.${STATS_BAR_SPAN[stats.period]}`);
   const said = bars[pointed ?? bars.length - 1];
   return (
-    <figure
-      className="flex max-h-[26rem] flex-[1000] flex-col gap-1.5"
-      data-testid="home-stats-chart">
-      <figcaption className="flex items-baseline justify-between gap-3 text-aux text-fg-muted">
+    <figure className="home-chart flex min-w-0 flex-col gap-1.5" data-testid="home-stats-chart">
+      <figcaption className="home-chart-label flex items-baseline justify-between gap-3 text-aux text-fg-muted">
         <span className="truncate">{title}</span>
         {said !== undefined && (
           <span
-            className="shrink-0 font-medium text-accent-text"
+            className="home-chart-value shrink-0 font-medium text-accent-text"
+            data-pointed={pointed !== undefined || undefined}
             data-testid="home-stats-chart-value">
             {pointed !== undefined && `${barName(said, stats.period, locale)} · `}
             {formatDuration(said.savedMs, locale)}
           </span>
         )}
       </figcaption>
-      <div data-grow className={cx("flex flex-1 flex-col justify-end", CHART_MIN)}>
+      <div className="home-bars flex min-h-[2rem] flex-1 flex-col justify-end">
         <div
           role="img"
           aria-label={`${title} · ${bars
@@ -154,7 +153,7 @@ function SavedChart({ stats, now }: { stats: PeriodStats; now: number }) {
       <div
         aria-hidden
         className={cx(
-          "flex text-caption text-fg-subtle",
+          "home-chart-axis flex text-caption text-fg-subtle",
           bars.length > 12 ? "gap-[2px]" : "gap-1.5",
         )}>
         {bars.map((bar, i) => {
@@ -201,7 +200,7 @@ function Amount({ text, value }: { text: string; value: string }) {
 function Duration({ ms }: { ms: number }) {
   const { locale } = useI18n();
   return (
-    <span className="inline-flex items-baseline gap-2">
+    <span className="inline-flex flex-wrap items-baseline gap-x-2">
       {/* The spaces are for a screen reader and a copy: the gaps are the ones of the boxes. */}
       {durationParts(ms, locale).map((part, i) => (
         <span key={part.unit} className={PAIR}>
@@ -213,7 +212,7 @@ function Duration({ ms }: { ms: number }) {
   );
 }
 
-/** One of the four smaller numbers with what it is. */
+/** One of the four figures below the time saved. */
 function Figure({
   icon,
   label,
@@ -232,22 +231,16 @@ function Figure({
 }) {
   const body = (
     <>
-      <span
-        aria-hidden
-        className="grid size-[2.35rem] shrink-0 place-items-center rounded-[0.75rem] bg-accent-soft text-accent-text">
-        <Icon name={icon} size={17} />
+      <span className="flex min-w-0 items-center gap-1.5 text-aux text-fg-muted">
+        <Icon name={icon} size={15} />
+        {label}
       </span>
-      <span className="flex min-w-0 flex-col text-left">
-        <span
-          className="text-section leading-tight font-semibold whitespace-nowrap text-fg tabular-nums"
-          data-testid={testId}>
-          {children}
-        </span>
-        <span className="truncate text-caption text-fg-muted">{label}</span>
+      <span className="home-amount text-fg tabular-nums" data-testid={testId}>
+        {children}
       </span>
     </>
   );
-  const box = "flex min-w-0 items-center gap-2.5";
+  const box = "home-figure flex min-w-0 flex-col items-start text-left";
   return onOpen === undefined ? (
     <div className={box} title={title}>
       {body}
@@ -303,12 +296,6 @@ function Basis({ stats }: { stats: PeriodStats }) {
   );
 }
 
-/** The room a tall window leaves once the chart has grown as far as it goes, shared evenly between
- *  the card's parts. It takes back the gap it would add by standing there. */
-function Spacer() {
-  return <div aria-hidden data-grow className="-mt-2.5 flex-1" />;
-}
-
 /** 使用统计 (docs/dictation.md §4.5): the time saved, spoken time, text, speed and number of takes in
  *  the chosen span, and the saved time over it, all of it counted by the core. */
 export function StatsCard({ now }: { now: number }) {
@@ -320,104 +307,102 @@ export function StatsCard({ now }: { now: number }) {
   const total = stats?.total;
   const speed = total === undefined ? undefined : charsPerMinute(total);
   return (
-    <Card
-      className="relative z-20 flex min-w-0 flex-1 flex-col gap-2.5 has-[button[aria-expanded=true]]:z-40"
+    <section
+      className="home-section home-stats relative z-20 flex min-w-0 flex-1 flex-col has-[button[aria-expanded=true]]:z-40"
       data-testid="home-stats">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div className="home-section-head">
         <h2 className="text-section font-semibold text-fg">{t("home.stats.title")}</h2>
         <Segmented
           size="sm"
           label={t("home.stats.period.label")}
           value={period}
           onChange={setPeriod}
-          className="[&_button]:px-2.5"
+          className="home-period"
           options={STATS_PERIODS.map((value) => ({
             value,
             label: t(`home.stats.period.${value}`),
           }))}
         />
       </div>
-      {stats === undefined || total === undefined ? (
-        <div aria-busy data-grow className="min-h-[15rem] flex-1" />
-      ) : total.count === 0 ? (
-        <div
-          data-grow
-          className="flex min-h-[9rem] flex-1 flex-col items-center justify-center gap-1 text-center"
-          data-testid="home-stats-empty">
-          <p className="text-body font-medium text-fg">{t("home.stats.empty")}</p>
-          <p className="text-aux text-fg-muted">{t("home.stats.emptyBody")}</p>
-        </div>
-      ) : (
-        <>
-          <div className="flex items-center gap-3.5">
-            <span
-              aria-hidden
-              className="grid size-[3.6rem] shrink-0 place-items-center rounded-inner bg-accent-soft text-accent-text">
-              <Icon name="hourglass" size={26} />
-            </span>
-            <div className="flex min-w-0 flex-col">
-              <span
-                className="text-title leading-tight font-bold whitespace-nowrap text-fg tabular-nums"
-                data-testid="home-stat-saved">
-                <Duration ms={total.savedMs} />
+      <Card padding="none" className="desktop-card home-stats-panel min-w-0 flex-1">
+        {stats === undefined || total === undefined ? (
+          <div aria-busy />
+        ) : total.count === 0 ? (
+          <div
+            className="home-stats-empty flex flex-col items-center justify-center gap-1 text-center"
+            data-testid="home-stats-empty">
+            <p className="text-body font-medium text-fg">{t("home.stats.empty")}</p>
+            <p className="text-aux text-fg-muted">{t("home.stats.emptyBody")}</p>
+          </div>
+        ) : (
+          <>
+            <div className="home-saved">
+              <span aria-hidden className="home-saved-icon">
+                <Icon name="hourglass" size={24} />
               </span>
-              <span className="flex items-center gap-1 text-aux text-fg-muted">
-                {t("home.stats.saved")}
-                <Basis stats={stats} />
-              </span>
+              <div className="home-saved-detail min-w-0">
+                <div className="flex items-center gap-1 text-aux text-fg-muted">
+                  {t("home.stats.saved")}
+                  <Basis stats={stats} />
+                </div>
+                <span className="home-amount text-fg tabular-nums" data-testid="home-stat-saved">
+                  <Duration ms={total.savedMs} />
+                </span>
+              </div>
             </div>
-          </div>
-          <Spacer />
-          <div className="grid grid-cols-2 gap-x-3 gap-y-3">
-            <Figure icon="clock" label={t("home.stats.spoken")} testId="home-stat-spoken">
-              <Duration ms={total.spokenMs} />
-            </Figure>
-            <Figure
-              icon="text"
-              label={t("home.stats.chars")}
-              testId="home-stat-chars"
-              title={t("home.stats.charsValue", { n: formatCount(total.rawChars) })}>
-              <Amount
-                text={t("home.stats.charsValue", { n: SLOT })}
-                value={compactCount(total.rawChars, locale)}
-              />
-            </Figure>
-            <Figure
-              icon="gauge"
-              label={t("home.stats.speed")}
-              testId="home-stat-speed"
-              title={speed === undefined ? t("home.stats.speedTooShort") : undefined}>
-              {speed === undefined ? (
-                "—"
-              ) : (
-                <Amount text={t("home.stats.speedValue", { n: SLOT })} value={formatCount(speed)} />
-              )}
-            </Figure>
-            <Figure
-              icon="wave"
-              label={t("home.stats.count")}
-              testId="home-stat-count"
-              onOpen={{
-                label: t("home.stats.openHistory"),
-                run: () => {
-                  navigate({ name: "history", filter: HISTORY_SPAN[period] });
-                },
-              }}>
-              <Amount
-                text={t("home.stats.countValue", { n: SLOT })}
-                value={formatCount(total.count)}
-              />
-            </Figure>
-          </div>
-          <Spacer />
-          <SavedChart stats={stats} now={now} />
-        </>
-      )}
+            <div className="home-figures grid grid-cols-2">
+              <Figure icon="clock" label={t("home.stats.spoken")} testId="home-stat-spoken">
+                <Duration ms={total.spokenMs} />
+              </Figure>
+              <Figure
+                icon="text"
+                label={t("home.stats.chars")}
+                testId="home-stat-chars"
+                title={t("home.stats.charsValue", { n: formatCount(total.rawChars) })}>
+                <Amount
+                  text={t("home.stats.charsValue", { n: SLOT })}
+                  value={compactCount(total.rawChars, locale)}
+                />
+              </Figure>
+              <Figure
+                icon="gauge"
+                label={t("home.stats.speed")}
+                testId="home-stat-speed"
+                title={speed === undefined ? t("home.stats.speedTooShort") : undefined}>
+                {speed === undefined ? (
+                  "—"
+                ) : (
+                  <Amount
+                    text={t("home.stats.speedValue", { n: SLOT })}
+                    value={formatCount(speed)}
+                  />
+                )}
+              </Figure>
+              <Figure
+                icon="wave"
+                label={t("home.stats.count")}
+                testId="home-stat-count"
+                onOpen={{
+                  label: t("home.stats.openHistory"),
+                  run: () => {
+                    navigate({ name: "history", filter: HISTORY_SPAN[period] });
+                  },
+                }}>
+                <Amount
+                  text={t("home.stats.countValue", { n: SLOT })}
+                  value={formatCount(total.count)}
+                />
+              </Figure>
+            </div>
+            <SavedChart key={stats.period} stats={stats} now={now} />
+          </>
+        )}
+      </Card>
       {!enabled && (
         <p className="text-aux text-fg-muted" data-testid="home-stats-off">
           {t("home.stats.off")}
         </p>
       )}
-    </Card>
+    </section>
   );
 }

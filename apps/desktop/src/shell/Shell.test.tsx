@@ -34,10 +34,11 @@ describe("Shell", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "首页", level: 1 })).toBeInTheDocument();
     });
-    // Home's header is a strip with the smaller pills. The shortcut footer is gone; the buttons a
-    // page key presses show their keycaps.
-    expect(screen.getByTestId("title-bar")).toHaveAttribute("data-slim", "true");
-    expect(screen.getByTestId("quick-switches")).toHaveAttribute("data-size", "compact");
+    // Home and the model page share the same title and switch layout.
+    expect(screen.getByTestId("title-bar")).toHaveAttribute("data-slim", "false");
+    const quick = screen.getByTestId("quick-switches");
+    expect(quick).toHaveAttribute("data-size", "regular");
+    expect(quick).toHaveClass("desktop-switches", "h-12");
     expect(document.querySelector("footer")).toBeNull();
     expect(screen.queryByText(/精确 · SenseVoice/)).toBeNull();
     // regression (2026-09-25): Bridge & MCP was removed — no nav item, no readout, no shortcut.
@@ -56,6 +57,7 @@ describe("Shell", () => {
     // The header names the core's engine and the device the native meter enumerated (async), never
     // a fixture.
     const readout = screen.getByTestId("quick-switches");
+    expect(readout).toBe(quick);
     expect(readout).toHaveAttribute("data-size", "regular");
     expect(readout).toHaveAccessibleName("录音来源与语音模型");
     expect(within(readout).getByText("Qwen3-ASR-1.7B")).toBeInTheDocument();
@@ -265,13 +267,18 @@ describe("Shell", () => {
     await screen.findByRole("heading", { name: "规则", level: 1 });
     const nav = screen.getByRole("navigation", { name: "主导航" });
     expect(icon(within(nav).getByRole("button", { name: /^规则/ }))).toBe("sliders");
-    const empty = (await screen.findByRole("button", { name: "新建规则" })).closest(
-      "[role=status]",
-    );
+    // The list keeps its one create button in the toolbar even when there are no rules.
+    const page = within(await screen.findByTestId("page-rules"));
+    const empty = (await page.findByText("暂无规则")).closest("[role=status]");
     expect(icon(empty)).toBe("sliders");
+    const create = page.getByRole("button", { name: "新建规则" });
+    expect(create).toBeEnabled();
     await user.keyboard("{Control>}k{/Control}");
     const pages = await screen.findByRole("group", { name: "前往" });
     expect(icon(within(pages).getByRole("option", { name: "规则" }))).toBe("sliders");
+    await user.keyboard("{Escape}");
+    await user.click(create);
+    expect(await page.findByTestId("rule-editor")).toBeInTheDocument();
   });
 
   it("regression: the sidebar collapses to an icon rail and back, and the choice survives a restart", async () => {
@@ -619,6 +626,37 @@ describe("Shell", () => {
     expect(await screen.findByTestId("rule-editor")).toBeInTheDocument();
   });
 
+  // On the Mac installed on 2026-12-27, ⌘H opened History instead of hiding Voltip.
+  it("regression: macOS keeps Command H and Option Command H, while Control H opens history", async () => {
+    const agent = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Macintosh; Intel Mac OS X");
+    try {
+      const user = userEvent.setup();
+      renderApp();
+      const home = await screen.findByRole("heading", { name: "首页", level: 1 });
+      expect(screen.getByTestId("title-bar")).toHaveAttribute("data-platform", "macos");
+      for (const altKey of [false, true]) {
+        const event = new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "h",
+          metaKey: true,
+          altKey,
+        });
+        act(() => {
+          home.dispatchEvent(event);
+        });
+        expect(event.defaultPrevented).toBe(false);
+        expect(home).toBeInTheDocument();
+      }
+      await user.keyboard("{Control>}h{/Control}");
+      expect(screen.getByRole("heading", { name: "历史记录", level: 1 })).toBeInTheDocument();
+    } finally {
+      agent.mockRestore();
+    }
+  });
+
   it("Ctrl , opens the settings where the sidebar does, and Ctrl H opens the history", async () => {
     const user = userEvent.setup();
     renderApp();
@@ -754,6 +792,43 @@ describe("Shell", () => {
       "出错了 · relay refused the ticket",
       "出错了 · 录音已超过 2 分钟，不能再切换用途",
     ]);
+  });
+
+  // On a 2000 × 1203 desktop, going to History changed the widths of both quick
+  // controls. The source name, arrows and polish model were missing on Home.
+  it("regression: moving between Home and History keeps the same responsive title bar", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByTestId("page-home");
+    const header = screen.getByTestId("title-bar");
+    const bar = within(header);
+    const controls = bar.getAllByRole("button");
+    const classes = controls.map((button) => button.className);
+    const nav = within(screen.getByTestId("sidebar-nav"));
+    const checkHeader = async (title: string) => {
+      expect(await bar.findByRole("heading", { level: 1, name: title })).not.toHaveClass("sr-only");
+      expect(screen.getByTestId("title-bar")).toBe(header);
+      expect(header).toHaveAttribute("data-slim", "false");
+      expect(bar.getByTestId("quick-source-name")).toHaveClass(
+        "[@container_titlebar_(max-width:58rem)]:hidden",
+      );
+      expect(bar.getByTestId("quick-model-name")).toHaveClass(
+        "[@container_titlebar_(max-width:52rem)]:hidden",
+      );
+      expect(bar.getByTestId("polish-model").closest(".hidden")).toHaveClass(
+        "hidden",
+        "[@container_titlebar_(min-width:70rem)]:contents",
+      );
+      const buttons = bar.getAllByRole("button");
+      expect(buttons).toHaveLength(5);
+      expect(buttons.map((button) => button.className)).toEqual(classes);
+      for (const [index, button] of buttons.entries()) expect(button).toBe(controls[index]);
+    };
+    await checkHeader("首页");
+    await user.click(nav.getByRole("button", { name: /^历史记录/ }));
+    await checkHeader("历史记录");
+    await user.click(nav.getByRole("button", { name: "首页" }));
+    await checkHeader("首页");
   });
 
   it("regression: the page header is the title bar (the title, the quick switches, the AI 润色 chip) and there is no second header row", async () => {

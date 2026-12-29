@@ -11,11 +11,14 @@ import {
   type TFunction,
   type TextMark,
   diffItems,
-  diffSegments,
+  diffTokens,
+  MAX_PAIR_DIFF_CELLS,
   errorText,
   fixScope,
   fixTarget,
   formatTakeLength,
+  takeKindLabel,
+  outputModeLabel,
   historyTextLabels,
   isBuiltinPreset,
   outcomeDetailText,
@@ -34,7 +37,12 @@ import {
 } from "@voltip/shared";
 import {
   Badge,
+  KindBadge,
+  FUNCTION_ICONS,
+  FunctionIcon,
+  TAKE_FUNCTIONS,
   Button,
+  Icon,
   IconButton,
   Keycaps,
   MoreMenu,
@@ -61,7 +69,7 @@ import {
 } from "../../features/history/LongEntryTools";
 import { textChars } from "../../features/history/stats";
 import { CorrectedDetail, EditDetail, TimingBar, VocabularyHits } from "./DetailParts";
-import { DiffText, MarkedText } from "./FixText";
+import { DiffText, MarkedText, SearchMatch } from "./FixText";
 import { type CardOpen, KnownCard, QuickFixCard, type SavedFix } from "./QuickFixCard";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { type FloatBox, boxOf, useFloatingStyle } from "./floating";
@@ -169,6 +177,9 @@ export interface HistoryDetailProps {
   onStar: () => void;
   onRemove: () => void;
   starLabel: string;
+  query: string;
+  when: string;
+  outcome: { text: string; tone: string };
 }
 
 export function HistoryDetail({
@@ -179,6 +190,9 @@ export function HistoryDetail({
   onStar,
   onRemove,
   starLabel,
+  when,
+  outcome,
+  query,
 }: HistoryDetailProps) {
   const shell = useShell();
   const { navigate } = useRouter();
@@ -253,10 +267,17 @@ export function HistoryDetail({
     () => (fixing && shown === "raw" ? textMarks(entry.raw_text, pairs, state.dictionary) : []),
     [fixing, shown, entry.raw_text, pairs, state.dictionary],
   );
-  const items = useMemo(
-    () => (fixing && shown === "diff" ? diffItems(entry.raw_text, entry.text, pairs) : []),
-    [fixing, shown, entry.raw_text, entry.text, pairs],
-  );
+  // Computing the token diff allocates a table. A recording over the same limit
+  // as quick fixes still shows both texts in full, with no unbounded allocation.
+  const items = useMemo(() => {
+    if (
+      shown !== "diff" ||
+      diffTokens(entry.raw_text).length * diffTokens(entry.text).length > MAX_PAIR_DIFF_CELLS
+    ) {
+      return undefined;
+    }
+    return diffItems(entry.raw_text, entry.text, pairs);
+  }, [shown, entry.raw_text, entry.text, pairs]);
 
   const box = useRef<HTMLDivElement>(null);
   const textRoot = useRef<HTMLSpanElement>(null);
@@ -547,6 +568,7 @@ export function HistoryDetail({
       }}>
       <MarkedText
         text={source}
+        query={query}
         marks={fixView === "raw" ? marks : []}
         highlight={highlight}
         label={markLabel}
@@ -556,358 +578,336 @@ export function HistoryDetail({
     </span>
   );
 
+  const direct =
+    entry.kind === "ask" ||
+    entry.kind === "translate_selection" ||
+    (entry.kind === "edit" && entry.edit !== undefined);
+  const fromPhone = sentAsText(entry);
+  const target =
+    entry.app?.name ??
+    entry.file?.name ??
+    entry.origin?.device ??
+    takeKindLabel(entry.kind, locale);
+  const previewTitle =
+    entry.preset === undefined ? undefined : presetRefLabel(entry.preset, locale);
+  const primaryPaste = notWritten !== undefined || entry.outcome.kind === "clipboard";
   return (
-    <div className="flex h-full flex-col gap-4">
-      {entry.kind === "ask" ||
-      entry.kind === "translate_selection" ||
-      (entry.kind === "edit" && entry.edit !== undefined) ? (
-        <EditDetail entry={entry} />
-      ) : (
-        <>
-          <div className="flex items-center justify-between">
-            {textViews.length === 1 ? (
-              <span className="eyebrow" data-testid="history-text-label">
-                {labels.text}
+    <>
+      <header className="history-header">
+        <div className="history-identity">
+          <div className="history-title">
+            {entry.app ? (
+              <span className="history-app-icon">
+                <AppTile app={entry.app} size="line" />
               </span>
             ) : (
-              <Segmented
-                label={t("history.view.label")}
-                size="sm"
-                value={shown}
-                onChange={onView}
-                options={textViews}
+              <FunctionIcon
+                kind={entry.origin ? "phone" : TAKE_FUNCTIONS[entry.kind]}
+                icon={
+                  entry.file
+                    ? "paper"
+                    : entry.origin
+                      ? "phone"
+                      : FUNCTION_ICONS[TAKE_FUNCTIONS[entry.kind]]
+                }
+                size={38}
               />
             )}
-            {shown === "diff" && (
-              <span className="flex gap-2">
-                <Badge tone="danger">{t("history.view.deleted")}</Badge>
-                <Badge tone="accent">{t("history.view.added")}</Badge>
-              </span>
-            )}
-          </div>
-          <div
-            ref={box}
-            tabIndex={-1}
-            className="min-h-[120px] rounded-inner bg-inset p-4 text-body leading-7 text-fg outline-none"
-            data-testid="entry-text"
-            data-user-text>
-            {shown === "raw" && (fixing ? fixText("raw", entry.raw_text) : entry.raw_text)}
-            {shown === "polished" && (fixing ? fixText("polished", entry.text) : entry.text)}
-            {shown === "processed" && processed !== undefined && (
-              <span className="whitespace-pre-wrap" data-testid="entry-processed">
-                {processed.text}
-              </span>
-            )}
-            {shown === "diff" &&
-              (fixing ? (
-                <DiffText
-                  items={items}
-                  active={card?.pair}
-                  label={pairLabel}
-                  onPair={openFromPair}
-                />
-              ) : (
-                diffSegments({ rawText: entry.raw_text, text: entry.text }).map((seg, i) =>
-                  seg.kind === "same" ? (
-                    <span key={i}>{seg.text}</span>
-                  ) : seg.kind === "del" ? (
-                    <span
-                      key={i}
-                      className="mx-0.5 rounded-4 bg-diff-del px-1 text-danger line-through">
-                      {seg.text}
-                    </span>
-                  ) : (
-                    <span key={i} className="mx-0.5 rounded-4 bg-diff-add px-1 text-ok-text">
-                      {seg.text}
-                    </span>
-                  ),
-                )
-              ))}
-            {shown === "raw" && marks.length > 0 && (
-              <MarkLegend polish={polishCount} known={knownCount} />
-            )}
-            {shown === "diff" && items.some((i) => i.kind === "pair") && (
-              <div className="mt-3 text-aux text-fg-subtle" data-testid="fix-diff-hint">
-                {t("history.fix.diff.hint")}
-              </div>
-            )}
-            {shown === "processed" && processed !== undefined && (
-              <div className="mt-3 text-aux text-fg-subtle">
-                {t("history.view.processedBy", {
-                  preset: presetRefLabel(processed.preset, locale),
-                })}
-              </div>
-            )}
-          </div>
-          {scope.kind === "note" && (
-            <p
-              className="flex items-start gap-2.5 rounded-inner bg-inset px-3 py-2 text-aux leading-normal text-fg"
-              data-testid="fix-not-here">
-              {t(`history.fix.notHere.${scope.note}`)}
-            </p>
-          )}
-        </>
-      )}
-      {isLongEntry(entry) && <LongEntryTools entry={entry} process={process} />}
-      {entry.outcome.kind === "clipboard" && (
-        // docs/dictation.md §4.2: why the paste fell back, in words; the raw message only under the
-        // technical details (never in the header).
-        <ClipboardNote outcome={entry.outcome} />
-      )}
-      {notWritten !== undefined && (
-        <div
-          className={`flex items-center justify-between gap-3 rounded-control px-3 py-2 text-aux leading-normal ${
-            entry.outcome.kind === "failed"
-              ? "bg-danger-soft text-danger"
-              : "bg-warning-soft text-warning"
-          }`}>
-          <p className="min-w-0" data-testid="history-not-written">
-            {t("history.detail.notWritten", { reason: notWritten })}
-          </p>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="shrink-0"
-            data-testid="history-report"
-            onClick={() => {
-              navigate({ name: "feedback" });
-            }}>
-            {t("shell.nav.feedback")}
-          </Button>
-        </div>
-      )}
-      {unpolished && (
-        // §3.6: the clean-up's request failed, or no AI service was set up (§3.19); why, in words,
-        // and the service's own explanation. §26: 重新润色 when an AI service is set up, else the
-        // way to one (a long entry's tools have their own).
-        <RefineNote
-          entry={entry}
-          setup={noteOffersSetup}
-          retrying={processView.state === "running"}
-          onRetry={
-            // A translation is made again from its recording (重新识别), not by the polish.
-            state.engines.refine_ready && !isLongEntry(entry) && !translation
-              ? () => {
-                  refineRetry.current = true;
-                  process.start(retryPreset);
-                }
-              : undefined
-          }
-        />
-      )}
-      {kept !== undefined && (
-        // docs/dictation.md §26: the recording is still kept: 重新识别 makes a new entry from it.
-        <div
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-inner hairline px-3 py-2"
-          data-testid="history-kept-recording">
-          <div className="min-w-0 flex-1">
-            <p className="text-aux text-fg">{t("history.recordings.detail")}</p>
-            <p className="text-caption leading-normal text-fg-subtle">
-              {t("history.recordings.detailHelp")}
-            </p>
-          </div>
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <RetakeModelPickers
-              choice={retakeModels}
-              disabled={retakes.busy}
-              setup={!noteOffersSetup}
-            />
-            <Button
-              size="sm"
-              icon="refresh"
-              disabled={retakes.busy}
-              data-testid="history-detail-retake"
-              onClick={() => {
-                retakes.retake(kept.id, retakeModels.models);
-              }}>
-              {retakes.running === kept.id
-                ? t("history.recordings.retaking")
-                : retakeModels.keepsSilence
-                  ? t("history.recordings.retakeUntrimmed")
-                  : t("history.recordings.retake")}
-            </Button>
-          </div>
-        </div>
-      )}
-      {entry.live_error !== undefined && (
-        // §12: a streaming mode was asked for but the take (or part of it) fell back to the
-        // whole-take path; the core's reason, verbatim.
-        <p
-          className="rounded-control bg-warning-soft px-3 py-2 text-aux leading-normal text-warning"
-          data-testid="history-live-error">
-          {t("history.liveError", { reason: entry.live_error })}
-        </p>
-      )}
-      <CorrectedDetail entry={entry} />
-      {entry.vocabulary !== undefined && <VocabularyHits hits={entry.vocabulary} t={t} />}
-      {!sentAsText(entry) && <TimingBar entry={entry} t={t} />}
-      <div
-        className="grid grid-cols-2 gap-x-6 gap-y-2 border-t border-border pt-3"
-        data-testid="history-facts">
-        {wasSpoken(entry) && (
-          <Readout label={t("history.detail.asrModel")} value={entry.asr_model} mono size="sm" />
-        )}
-        {entry.asr_provider !== undefined && (
-          // docs/dictation.md §3.14: whose model wrote the text, and why a fallback model did.
-          <Readout
-            label={t("fallbackOutage.history.asrProvider")}
-            value={
-              <span data-testid="history-asr-provider">
-                {servedByText(entry.asr_provider, entry.asr_fallback, locale)}
-              </span>
-            }
-            size="sm"
-          />
-        )}
-        {entry.glossary_sent !== undefined && (
-          // docs/dictation.md §30.6: whether the recognition's requests carried the glossary.
-          <Readout
-            label={t("history.detail.glossary.label")}
-            value={
-              <span data-testid="history-glossary">
-                {t(
-                  entry.glossary_sent
-                    ? "history.detail.glossary.sent"
-                    : "history.detail.glossary.notSent",
-                )}
-              </span>
-            }
-            size="sm"
-          />
-        )}
-        {entry.asr_note !== undefined && (
-          // docs/dictation.md §29: the local engine's GPU failed and the CPU did the take.
-          <Readout
-            label={t("history.detail.asrNote.label")}
-            value={
-              <span data-testid="history-asr-note">
-                {t(`history.detail.asrNote.${entry.asr_note}`)}
-              </span>
-            }
-            size="sm"
-          />
-        )}
-        <Readout
-          label={t(`history.llm.${llmWork(entry.kind)}.model`)}
-          value={refineModelText(entry, locale)}
-          mono={entry.refined}
-          size="sm"
-          muted={!entry.refined}
-        />
-        {entry.refined && entry.refine_provider !== undefined && (
-          <Readout
-            label={t(`history.llm.${llmWork(entry.kind)}.provider`)}
-            value={
-              <span data-testid="history-refine-provider">
-                {servedByText(entry.refine_provider, entry.refine_fallback, locale)}
-              </span>
-            }
-            size="sm"
-          />
-        )}
-        {entry.preset !== undefined && (
-          // docs/dictation.md §21: the preset the clean-up ran with, by the name it had.
-          <Readout
-            label={t("history.detail.preset")}
-            value={
-              <span
-                data-testid="history-detail-preset"
-                {...(isBuiltinPreset(entry.preset.id) ? {} : { "data-user-text": "" })}>
-                {presetRefLabel(entry.preset, locale)}
-              </span>
-            }
-            size="sm"
-          />
-        )}
-        {entry.output_language !== undefined && (
-          // docs/dictation.md §21.7: the polish wrote the take in this language.
-          <Readout
-            label={t("history.detail.outputLanguage")}
-            value={
-              <span data-testid="history-detail-output-language" data-endonyms="">
-                {outputLanguageName(entry.output_language, t)}
-              </span>
-            }
-            size="sm"
-          />
-        )}
-        <Readout
-          label={t("history.detail.outcome")}
-          value={
-            entry.file === undefined
-              ? outcomeDetailText(entry.outcome, locale)
-              : t("history.imports.outcome")
-          }
-          size="sm"
-        />
-        {entry.file !== undefined && (
-          // docs/dictation.md §31: the file it was imported from, by its name.
-          <Readout
-            label={t("history.imports.file")}
-            value={
-              <span data-user-text data-testid="history-detail-file-name">
-                {entry.file.name}
-              </span>
-            }
-            size="sm"
-          />
-        )}
-        {wasSpoken(entry) && (
-          <Readout
-            label={t("history.detail.duration")}
-            value={formatTakeLength(entry.duration_ms, locale)}
-            size="sm"
-          />
-        )}
-        <Readout
-          label={t("history.detail.chars")}
-          value={t("count.chars", { n: textChars(entry.text) })}
-          size="sm"
-        />
-        {entry.app !== undefined && (
-          <>
-            <Readout
-              label={t("history.context.app")}
-              value={
-                <span className="flex items-center gap-1.5">
-                  <AppTile app={entry.app} size="line" />
-                  <span className="min-w-0" data-user-text data-testid="history-detail-app">
-                    {entry.app.name} · {entry.app.id}
+            <div className="min-w-0">
+              <div className="history-target">
+                <strong data-user-text title={target}>
+                  {target}
+                </strong>
+                <span data-outcome={outcome.tone} title={outcome.text}>
+                  <Icon name={outcome.tone === "ok" ? "check" : "alert"} size={15} />
+                  <span>
+                    {entry.outcome.kind === "failed" ? t("history.filter.failed") : outcome.text}
                   </span>
                 </span>
-              }
-              size="sm"
-            />
-            <Readout
-              label={t("history.context.scene")}
-              value={
-                entry.scene === undefined ? (
-                  t("history.context.noScene")
-                ) : (
-                  <span
-                    data-testid="history-detail-scene"
-                    {...(entry.scene.builtin === undefined ? { "data-user-text": "" } : {})}>
-                    {sceneLabel(entry.scene, locale)}
+              </div>
+              <div className="history-byline">
+                <span data-panel-title="">{when}</span>
+                {wasSpoken(entry) && !fromPhone && (
+                  <span title={t("history.detail.duration")}>
+                    {formatTakeLength(entry.file?.duration_ms ?? entry.duration_ms, locale)}
                   </span>
-                )
-              }
-              muted={entry.scene === undefined}
-              size="sm"
+                )}
+                <span title={t("history.detail.chars")}>
+                  {t("count.chars", { n: textChars(entry.text) })}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <IconButton
+          icon="star"
+          size={28}
+          label={starLabel}
+          aria-pressed={entry.starred}
+          onClick={onStar}
+          className={entry.starred ? "star-on!" : undefined}
+        />
+      </header>
+      <div className="history-detailbar">
+        {!direct &&
+          (textViews.length === 1 ? (
+            <span className="eyebrow" data-testid="history-text-label">
+              {labels.text}
+            </span>
+          ) : (
+            <Segmented
+              label={t("history.view.label")}
+              value={shown}
+              onChange={onView}
+              options={textViews}
             />
-          </>
-        )}
+          ))}
+        <div className="history-tags">
+          <KindBadge kind={entry.kind} testId="history-detail-kind" />
+          {entry.origin !== undefined && (
+            <span data-testid="history-detail-origin" data-origin={entry.origin.kind}>
+              <Badge>
+                <span data-user-text>
+                  {t(`history.origin.${entry.origin.kind}`, { device: entry.origin.device })}
+                </span>
+              </Badge>
+            </span>
+          )}
+          {entry.mode !== "whole_take" && (
+            <span data-testid="history-detail-mode" data-mode={entry.mode}>
+              <Badge tone="accent">{outputModeLabel(entry.mode, locale)}</Badge>
+            </span>
+          )}
+          {entry.file && (
+            <span data-testid="history-detail-file">
+              <Badge tone="accent">{t("history.imports.badge")}</Badge>
+            </span>
+          )}
+          {previewTitle && (
+            <span className="history-preset" title={previewTitle}>
+              <Icon name="wand" size={16} />
+              <span
+                {...(entry.preset && isBuiltinPreset(entry.preset.id)
+                  ? {}
+                  : { "data-user-text": "" })}>
+                {previewTitle}
+              </span>
+            </span>
+          )}
+        </div>
       </div>
       <div
-        // Beside the log the detail scrolls inside its card (`History.tsx`): the actions stay at the
-        // card's foot, over the padding around the text.
-        className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3 lg:sticky lg:bottom-[calc(-1*var(--card-pad))] lg:z-10 lg:-mx-[var(--card-pad)] lg:-mb-[var(--card-pad)] lg:bg-surface lg:px-[var(--card-pad)] lg:py-3"
-        data-testid="history-detail-actions">
-        <Button
-          size="sm"
-          icon="paste"
-          variant={
-            notWritten !== undefined || entry.outcome.kind === "clipboard" ? "primary" : "soft"
+        className="history-document"
+        tabIndex={0}
+        role="region"
+        aria-label={t("history.timing.transcript")}
+        data-testid="history-document"
+        onKeyDown={(e) => {
+          if (
+            e.key !== "Escape" ||
+            e.defaultPrevented ||
+            e.nativeEvent.isComposing ||
+            live ||
+            card ||
+            inTextField(e.target)
+          )
+            return;
+          const row = e.currentTarget
+            .closest(".history-split")
+            ?.querySelector<HTMLElement>('.history-row-open[aria-pressed="true"]');
+          if (row) {
+            e.preventDefault();
+            row.focus();
           }
+        }}>
+        {direct ? (
+          <EditDetail entry={entry} />
+        ) : (
+          <>
+            <div
+              ref={box}
+              tabIndex={-1}
+              className="history-transcript outline-none"
+              data-view={shown}
+              data-testid="entry-text"
+              data-user-text>
+              {shown === "raw" &&
+                (fixing ? (
+                  fixText("raw", entry.raw_text)
+                ) : (
+                  <SearchMatch text={entry.raw_text} query={query} />
+                ))}
+              {shown === "polished" &&
+                (fixing ? (
+                  fixText("polished", entry.text)
+                ) : (
+                  <SearchMatch text={entry.text} query={query} />
+                ))}
+              {shown === "processed" && processed !== undefined && (
+                <span className="whitespace-pre-wrap" data-testid="entry-processed">
+                  {processed.text}
+                </span>
+              )}
+              {shown === "diff" &&
+                (["raw", "polished"] as const).map((side) => (
+                  <div data-transcript={side} key={side}>
+                    <div className="history-transcript-title">
+                      <Icon name={side === "raw" ? "wave" : "wand"} />
+                      {side === "raw"
+                        ? labels.raw
+                        : entry.refined
+                          ? labels.text
+                          : t("history.view.inserted")}
+                    </div>
+                    <p>
+                      {items === undefined ? (
+                        <SearchMatch
+                          text={side === "raw" ? entry.raw_text : entry.text}
+                          query={query}
+                        />
+                      ) : (
+                        <DiffText
+                          side={side}
+                          query={query}
+                          items={items}
+                          active={card?.pair}
+                          label={pairLabel}
+                          onPair={openFromPair}
+                        />
+                      )}
+                    </p>
+                  </div>
+                ))}
+              {shown === "raw" && marks.length > 0 && (
+                <MarkLegend polish={polishCount} known={knownCount} />
+              )}
+              {shown === "diff" && items?.some((i) => i.kind === "pair") && (
+                <div className="mt-3 text-aux text-fg-subtle" data-testid="fix-diff-hint">
+                  {t("history.fix.diff.hint")}
+                </div>
+              )}
+              {shown === "processed" && processed !== undefined && (
+                <div className="mt-3 text-aux text-fg-subtle">
+                  {t("history.view.processedBy", {
+                    preset: presetRefLabel(processed.preset, locale),
+                  })}
+                </div>
+              )}
+            </div>
+            {scope.kind === "note" && (
+              <p
+                className="flex items-start gap-2.5 rounded-inner bg-inset px-3 py-2 text-aux leading-normal text-fg"
+                data-testid="fix-not-here">
+                {t(`history.fix.notHere.${scope.note}`)}
+              </p>
+            )}
+          </>
+        )}
+        {isLongEntry(entry) && <LongEntryTools entry={entry} process={process} />}
+        {entry.outcome.kind === "clipboard" && (
+          // docs/dictation.md §4.2: why the paste fell back, in words; the raw message only under the
+          // technical details (never in the header).
+          <ClipboardNote outcome={entry.outcome} />
+        )}
+        {notWritten !== undefined && (
+          <div
+            className={`flex items-center justify-between gap-3 rounded-control px-3 py-2 text-aux leading-normal ${
+              entry.outcome.kind === "failed"
+                ? "bg-danger-soft text-danger"
+                : "bg-warning-soft text-warning"
+            }`}>
+            <p className="min-w-0" data-testid="history-not-written">
+              {t("history.detail.notWritten", { reason: notWritten })}
+            </p>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="shrink-0"
+              data-testid="history-report"
+              onClick={() => {
+                navigate({ name: "feedback" });
+              }}>
+              {t("shell.nav.feedback")}
+            </Button>
+          </div>
+        )}
+        {unpolished && (
+          // §3.6: the clean-up's request failed, or no AI service was set up (§3.19); why, in words,
+          // and the service's own explanation. §26: 重新润色 when an AI service is set up, else the
+          // way to one (a long entry's tools have their own).
+          <RefineNote
+            entry={entry}
+            setup={noteOffersSetup}
+            retrying={processView.state === "running"}
+            onRetry={
+              // A translation is made again from its recording (重新识别), not by the polish.
+              state.engines.refine_ready && !isLongEntry(entry) && !translation
+                ? () => {
+                    refineRetry.current = true;
+                    process.start(retryPreset);
+                  }
+                : undefined
+            }
+          />
+        )}
+        {kept !== undefined && (
+          // docs/dictation.md §26: the recording is still kept: 重新识别 makes a new entry from it.
+          <div
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-inner hairline px-3 py-2"
+            data-testid="history-kept-recording">
+            <div className="min-w-0 flex-1">
+              <p className="text-aux text-fg">{t("history.recordings.detail")}</p>
+              <p className="text-caption leading-normal text-fg-subtle">
+                {t("history.recordings.detailHelp")}
+              </p>
+            </div>
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <RetakeModelPickers
+                choice={retakeModels}
+                disabled={retakes.busy}
+                setup={!noteOffersSetup}
+              />
+              <Button
+                size="sm"
+                icon="refresh"
+                disabled={retakes.busy}
+                data-testid="history-detail-retake"
+                onClick={() => {
+                  retakes.retake(kept.id, retakeModels.models);
+                }}>
+                {retakes.running === kept.id
+                  ? t("history.recordings.retaking")
+                  : retakeModels.keepsSilence
+                    ? t("history.recordings.retakeUntrimmed")
+                    : t("history.recordings.retake")}
+              </Button>
+            </div>
+          </div>
+        )}
+        {entry.live_error !== undefined && (
+          // §12: a streaming mode was asked for but the take (or part of it) fell back to the
+          // whole-take path; the core's reason, verbatim.
+          <p
+            className="rounded-control bg-warning-soft px-3 py-2 text-aux leading-normal text-warning"
+            data-testid="history-live-error">
+            {t("history.liveError", { reason: entry.live_error })}
+          </p>
+        )}
+        <CorrectedDetail entry={entry} />
+        {entry.vocabulary !== undefined && <VocabularyHits hits={entry.vocabulary} t={t} />}
+      </div>
+      <div
+        className="history-actions flex flex-wrap items-center gap-2 lg:sticky lg:bottom-[calc(-1*var(--card-pad))]"
+        data-testid="history-detail-actions">
+        <span className="inline-flex items-center gap-2">
+          <Button icon="copy" variant={primaryPaste ? "outline" : "primary"} onClick={onCopy}>
+            {t("common.copy")}
+          </Button>
+          <Keycaps keys="Ctrl C" size="sm" />
+        </span>
+        <Button
+          icon="paste"
+          variant={primaryPaste ? "primary" : "outline"}
           title={t("paste.paste")}
           disabled={pasting || shownText(entry, view).trim().length === 0}
           onClick={() => {
@@ -919,21 +919,8 @@ export function HistoryDetail({
           {/* An answer was shown only: it goes into a window for the first time. */}
           {t(entry.outcome.kind === "answered" ? "home.recent.paste" : "home.recent.pasteAgain")}
         </Button>
-        <span className="inline-flex items-center gap-2">
-          <Button size="sm" onClick={onCopy}>
-            {t("common.copy")}
-          </Button>
-          <Keycaps keys="Ctrl C" size="sm" />
-        </span>
-        <IconButton
-          icon="star"
-          label={starLabel}
-          onClick={onStar}
-          className={entry.starred ? "star-on!" : undefined}
-        />
         {(fixing || entry.kind === "edit" || entry.kind === "ask") && (
           <Button
-            size="sm"
             icon="book"
             onMouseDown={(e) => {
               // Keep the text selection: it pre-fills the misheard form.
@@ -946,6 +933,9 @@ export function HistoryDetail({
           </Button>
         )}
         <MoreMenu
+          key={entry.id}
+          align="end"
+          className="ml-auto"
           label={t("home.recent.more")}
           data-testid="history-detail-more"
           sections={[
@@ -959,14 +949,171 @@ export function HistoryDetail({
             void copyWithToast(shell, entry.id, t("history.detail.idCopied"));
           }}
         />
-        <span className="ml-auto inline-flex items-center gap-2">
-          <Button size="sm" variant="text-danger" onClick={onRemove}>
-            {t("common.delete")}
-          </Button>
+        <span className="inline-flex items-center gap-2">
+          <IconButton
+            icon="trash"
+            tone="danger"
+            label={t("common.delete")}
+            size={28}
+            onClick={onRemove}
+          />
           <Keycaps keys="Del" size="sm" />
         </span>
       </div>
 
+      {!fromPhone && <TimingBar entry={entry} t={t} />}
+      <details className="history-fact-sheet">
+        <summary>
+          {t("history.timing.facts")}
+          <Icon name="chevronDown" size={14} />
+        </summary>
+        <div
+          className="history-facts grid grid-cols-2 gap-x-6 gap-y-2 pt-3"
+          data-testid="history-facts">
+          {wasSpoken(entry) && !fromPhone && (
+            <Readout label={t("history.detail.asrModel")} value={entry.asr_model} mono size="sm" />
+          )}
+          {entry.asr_provider !== undefined && (
+            // docs/dictation.md §3.14: whose model wrote the text, and why a fallback model did.
+            <Readout
+              label={t("fallbackOutage.history.asrProvider")}
+              value={
+                <span data-testid="history-asr-provider">
+                  {servedByText(entry.asr_provider, entry.asr_fallback, locale)}
+                </span>
+              }
+              size="sm"
+            />
+          )}
+          {entry.glossary_sent !== undefined && (
+            // docs/dictation.md §30.6: whether the recognition's requests carried the glossary.
+            <Readout
+              label={t("history.detail.glossary.label")}
+              value={
+                <span data-testid="history-glossary">
+                  {t(
+                    entry.glossary_sent
+                      ? "history.detail.glossary.sent"
+                      : "history.detail.glossary.notSent",
+                  )}
+                </span>
+              }
+              size="sm"
+            />
+          )}
+          {entry.asr_note !== undefined && (
+            // docs/dictation.md §29: the local engine's GPU failed and the CPU did the take.
+            <Readout
+              label={t("history.detail.asrNote.label")}
+              value={
+                <span data-testid="history-asr-note">
+                  {t(`history.detail.asrNote.${entry.asr_note}`)}
+                </span>
+              }
+              size="sm"
+            />
+          )}
+          {!fromPhone && (
+            <Readout
+              label={t(`history.llm.${llmWork(entry.kind)}.model`)}
+              value={refineModelText(entry, locale)}
+              mono={entry.refined}
+              size="sm"
+              muted={!entry.refined}
+            />
+          )}
+          {entry.refined && entry.refine_provider !== undefined && (
+            <Readout
+              label={t(`history.llm.${llmWork(entry.kind)}.provider`)}
+              value={
+                <span data-testid="history-refine-provider">
+                  {servedByText(entry.refine_provider, entry.refine_fallback, locale)}
+                </span>
+              }
+              size="sm"
+            />
+          )}
+          {entry.preset !== undefined && (
+            // docs/dictation.md §21: the preset the clean-up ran with, by the name it had.
+            <Readout
+              label={t("history.detail.preset")}
+              value={
+                <span
+                  data-testid="history-detail-preset"
+                  {...(isBuiltinPreset(entry.preset.id) ? {} : { "data-user-text": "" })}>
+                  {presetRefLabel(entry.preset, locale)}
+                </span>
+              }
+              size="sm"
+            />
+          )}
+          {entry.output_language !== undefined && (
+            // docs/dictation.md §21.7: the polish wrote the take in this language.
+            <Readout
+              label={t("history.detail.outputLanguage")}
+              value={
+                <span data-testid="history-detail-output-language" data-endonyms="">
+                  {outputLanguageName(entry.output_language, t)}
+                </span>
+              }
+              size="sm"
+            />
+          )}
+          <Readout
+            label={t("history.detail.outcome")}
+            value={
+              entry.file === undefined
+                ? outcomeDetailText(entry.outcome, locale)
+                : t("history.imports.outcome")
+            }
+            size="sm"
+          />
+          {entry.file !== undefined && (
+            // docs/dictation.md §31: the file it was imported from, by its name.
+            <Readout
+              label={t("history.imports.file")}
+              value={
+                <span data-user-text data-testid="history-detail-file-name">
+                  {entry.file.name}
+                </span>
+              }
+              size="sm"
+            />
+          )}
+          {entry.app !== undefined && (
+            <>
+              <Readout
+                label={t("history.context.app")}
+                value={
+                  <span className="flex items-center gap-1.5">
+                    <AppTile app={entry.app} size="line" />
+                    <span className="min-w-0" data-user-text data-testid="history-detail-app">
+                      {entry.app.name} · {entry.app.id}
+                    </span>
+                  </span>
+                }
+                size="sm"
+              />
+              <Readout
+                label={t("history.context.scene")}
+                value={
+                  entry.scene === undefined ? (
+                    t("history.context.noScene")
+                  ) : (
+                    <span
+                      data-testid="history-detail-scene"
+                      {...(entry.scene.builtin === undefined ? { "data-user-text": "" } : {})}>
+                      {sceneLabel(entry.scene, locale)}
+                    </span>
+                  )
+                }
+                muted={entry.scene === undefined}
+                size="sm"
+              />
+            </>
+          )}
+        </div>
+      </details>
       {live !== undefined && card === undefined && (
         <SelectionToolbar
           rect={live.rect}
@@ -1015,7 +1162,7 @@ export function HistoryDetail({
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }
 

@@ -28,6 +28,10 @@ struct Node {
 }
 
 fn start(dir: &std::path::Path, injector: Arc<FakeInjector>) -> Node {
+    start_with_asr(dir, injector, Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)))
+}
+
+fn start_with_asr(dir: &std::path::Path, injector: Arc<FakeInjector>, recogniser: Arc<FakeTranscriber>) -> Node {
     SettingsStore::new(dir).save(&Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..Settings::default() }).unwrap();
     let mut cfg = CoreConfig::new(dir.to_path_buf());
     cfg.default_device_name = "Vocabulary Test".into();
@@ -35,7 +39,7 @@ fn start(dir: &std::path::Path, injector: Arc<FakeInjector>) -> Node {
         audio: Arc::new(FakeAudio::speech()),
         injector,
         // `你好，世界` is what the fake recogniser always says.
-        factory: Arc::new(|_| (Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)) as Arc<dyn Transcriber>, None)),
+        factory: Arc::new(move |_| (recogniser.clone() as Arc<dyn Transcriber>, None)),
         models: None,
         streaming: None,
         probe: None,
@@ -275,10 +279,10 @@ async fn learning_suggestions_through_the_core() {
     assert_eq!(answer(rx).await, AcceptOutcome::Refused { refusal: Refusal::Rule { rule_id: back[0].id, name: "改回去".into(), becomes: "维他命".into() } });
     assert!(dictionary_file(dir.path()).is_empty(), "nothing changed");
 
-    node.handle.send(CoreCommand::SuggestionIgnore { heard: "非".into(), polished: "飞".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionIgnore { target: None, heard: "非".into(), polished: "飞".into() }).await.unwrap();
     let list = ignored(&mut node).await;
     assert_eq!(list.iter().map(|p| (p.heard.as_str(), p.polished.as_str())).collect::<Vec<_>>(), [("非", "飞")]);
-    node.handle.send(CoreCommand::SuggestionIgnore { heard: "同".into(), polished: "同".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionIgnore { target: None, heard: "同".into(), polished: "同".into() }).await.unwrap();
     assert!(error(&mut node).await.contains("前后相同"), "refused, the list unchanged");
     assert!(dir.path().join(IGNORED_FILE_NAME).exists());
 
@@ -286,7 +290,7 @@ async fn learning_suggestions_through_the_core() {
     drop(node);
     let mut node = start(dir.path(), Arc::new(FakeInjector::paste()));
     assert_eq!(ignored(&mut node).await, list, "read back after a restart");
-    node.handle.send(CoreCommand::SuggestionUnignore { heard: "非".into(), polished: "飞".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionUnignore { target: None, heard: "非".into(), polished: "飞".into() }).await.unwrap();
     assert!(ignored(&mut node).await.is_empty());
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
@@ -302,7 +306,7 @@ async fn the_ignored_list_holds_each_pair_with_when_it_was_ignored() {
     let before = voltip_core::now_ms();
     let mut lists = Vec::new();
     for (heard, polished) in [("非", "飞"), ("集成", "继承"), ("非", "飞")] {
-        node.handle.send(CoreCommand::SuggestionIgnore { heard: heard.into(), polished: polished.into() }).await.unwrap();
+        node.handle.send(CoreCommand::SuggestionIgnore { target: None, heard: heard.into(), polished: polished.into() }).await.unwrap();
         lists.push(ignored(&mut node).await);
     }
     let after = voltip_core::now_ms();
@@ -313,7 +317,7 @@ async fn the_ignored_list_holds_each_pair_with_when_it_was_ignored() {
     assert!(last.iter().all(|p| (before..=after).contains(&p.at_ms)), "{last:?}");
     assert!(last[1].at_ms >= lists[0][0].at_ms, "with the new time");
 
-    node.handle.send(CoreCommand::SuggestionUnignore { heard: "集成".into(), polished: "继承".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionUnignore { target: None, heard: "集成".into(), polished: "继承".into() }).await.unwrap();
     assert_eq!(ignored(&mut node).await, [last[1].clone()], "the other pair stays");
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
@@ -332,7 +336,7 @@ async fn regression_undo_of_a_batch_ignore_on_a_full_list_puts_back_the_pairs_it
     assert_eq!(before.len(), MAX_IGNORED);
 
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionsIgnore { pairs: vec![pair("非", "飞"), pair("维他命", "Voltip")], reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs: vec![pair("非", "飞"), pair("维他命", "Voltip")], reply }).await.unwrap();
     let BatchIgnoreOutcome::Ignored { undo } = answer(rx).await else { panic!("ignored") };
     let during = ignored(&mut node).await;
     assert_eq!(during.len(), MAX_IGNORED, "the cap holds");
@@ -361,7 +365,7 @@ async fn regression_batches_ignored_on_a_full_list_and_taken_back_out_of_order_k
     let mut undos = Vec::new();
     for heard in ["新A", "新B"] {
         let (reply, rx) = Reply::channel();
-        node.handle.send(CoreCommand::SuggestionsIgnore { pairs: vec![pair(heard, "正确")], reply }).await.unwrap();
+        node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs: vec![pair(heard, "正确")], reply }).await.unwrap();
         let BatchIgnoreOutcome::Ignored { undo } = answer(rx).await else { panic!("ignored") };
         undos.push(undo);
         ignored(&mut node).await;
@@ -372,7 +376,7 @@ async fn regression_batches_ignored_on_a_full_list_and_taken_back_out_of_order_k
         assert_eq!(answer(rx).await, BatchUndoOutcome::Undone);
         ignored(&mut node).await;
     }
-    node.handle.send(CoreCommand::SuggestionIgnore { heard: "再忽略".into(), polished: "正确".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionIgnore { target: None, heard: "再忽略".into(), polished: "正确".into() }).await.unwrap();
     let after = ignored(&mut node).await;
     assert_eq!(after[..MAX_IGNORED - 1], before[1..], "the oldest went, the rest in their order");
     assert_eq!(after[MAX_IGNORED - 1].heard, "再忽略");
@@ -393,7 +397,7 @@ async fn regression_eleven_full_batches_taken_back_out_of_order_leave_the_list_a
     for b in 0..11 {
         let pairs = (0..200).map(|i| pair(&format!("批{b}-{i}"), "正确")).collect();
         let (reply, rx) = Reply::channel();
-        node.handle.send(CoreCommand::SuggestionsIgnore { pairs, reply }).await.unwrap();
+        node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs, reply }).await.unwrap();
         let BatchIgnoreOutcome::Ignored { undo } = answer(rx).await else { panic!("ignored") };
         undos.push(undo);
         ignored(&mut node).await;
@@ -405,7 +409,7 @@ async fn regression_eleven_full_batches_taken_back_out_of_order_leave_the_list_a
     }
     // The first 撤销 changes nothing (the eleventh batch pushed its pairs out already), so the
     // list's announcements are read after the last one, through a sentinel change.
-    node.handle.send(CoreCommand::SuggestionIgnore { heard: "收尾".into(), polished: "正确".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionIgnore { target: None, heard: "收尾".into(), polished: "正确".into() }).await.unwrap();
     let after = wait(&mut node, |e| match e {
         CoreEvent::VocabularyIgnored(p) if p.last().is_some_and(|l| l.heard == "收尾") => Some(p.clone()),
         _ => None,
@@ -446,7 +450,7 @@ async fn batches_of_suggestions_through_the_core() {
 
     // The next batch, 忽略, and every event up to its ignored list: one dictionary, the first batch's.
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionsIgnore { pairs: vec![pair("提成", "集成"), pair("非", "飞")], reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs: vec![pair("提成", "集成"), pair("非", "飞")], reply }).await.unwrap();
     let BatchIgnoreOutcome::Ignored { undo: ignore_undo } = answer(rx).await else { panic!("ignored") };
     let mut lists = Vec::new();
     let ignored_now = wait(&mut node, |e| match e {
@@ -493,5 +497,80 @@ async fn batches_of_suggestions_through_the_core() {
     let (reply, rx) = Reply::channel();
     node.handle.send(CoreCommand::SuggestionsUndo { id: kept, reply }).await.unwrap();
     assert_eq!(answer(rx).await, BatchUndoOutcome::Expired, "the undo records do not outlive the app");
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// A real take keeps the vocabulary Arc it started with, even when its final transcription
+/// arrives after a profile switch. The next take and its learning examples use the new one.
+#[tokio::test]
+async fn regression_dictionary_switch_during_capture_is_for_the_next_take() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, DictionaryTarget, ProfileAction};
+    async fn manage(node: &mut Node, target: Option<DictionaryTarget>, action: ProfileAction) -> voltip_core::vocabulary::DictionaryCatalog {
+        let (reply, rx) = Reply::channel();
+        node.handle.send(CoreCommand::DictionaryManage { target, action, reply }).await.unwrap();
+        answer(rx).await.unwrap();
+        wait(node, |event| match event {
+            CoreEvent::DictionaryProfiled(_, catalog) => Some(catalog.clone()),
+            _ => None,
+        })
+        .await
+    }
+    async fn start_take(node: &mut Node) {
+        node.handle.send(CoreCommand::DictationStart).await.unwrap();
+        wait(node, |event| {
+            matches!(event, CoreEvent::Dictation(status) if matches!(status.phase, DictationPhase::Listening { ready: true, .. })).then_some(())
+        })
+        .await;
+    }
+    async fn stop_take(node: &mut Node, text: &str) -> voltip_core::HistoryEntry {
+        node.handle.send(CoreCommand::DictationStop).await.unwrap();
+        wait(node, |event| match event {
+            CoreEvent::History { recent, .. } => recent.first().filter(|e| e.text == text).cloned(),
+            CoreEvent::Error(m) => panic!("unexpected refusal {m}"),
+            _ => None,
+        })
+        .await
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (mut initial, _) = DictionaryStore::open(dir.path());
+    initial.add(&draft("World", &["世界"]), EntrySource::Manual, 1).unwrap();
+    let injector = Arc::new(FakeInjector::paste());
+    let recogniser = Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT));
+    let mut node = start_with_asr(dir.path(), injector, recogniser.clone());
+    assert_eq!(dictionary(&mut node).await[0].term, "World");
+    let other = manage(&mut node, None, ProfileAction::Create { name: "会议".into() }).await;
+    let filled = manage(&mut node, Some(other.target), ProfileAction::Add { entry: draft("Earth", &["世界"]), history_id: None }).await;
+    let personal = manage(&mut node, Some(filled.target), ProfileAction::Select { id: Uuid::nil() }).await;
+    start_take(&mut node).await;
+    let switched = manage(&mut node, Some(personal.target), ProfileAction::Select { id: other.target.id }).await;
+    assert_eq!(switched.recording.unwrap().id, Uuid::nil());
+    let first = stop_take(&mut node, "你好，World").await;
+    assert_eq!(first.dictionary_id, Some(Uuid::nil()));
+    start_take(&mut node).await;
+    let second = stop_take(&mut node, "你好，Earth").await;
+    assert_eq!(second.dictionary_id, Some(other.target.id));
+    // Check the two requests, not only the corrections applied to the responses.
+    assert_eq!(recogniser.glossaries(), [vec!["World"], vec!["Earth"]]);
+    let reader = voltip_core::HistoryReader::new(dir.path());
+    assert_eq!(reader.recent_for_profile(5, Some(other.target.id)).unwrap().len(), 1);
+    assert_eq!(reader.recent_for_profile(5, Some(Uuid::nil())).unwrap().len(), 1);
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// A click sent by a legacy or lagging suggestion list must never suppress a word in
+/// the book selected after it was drawn. The core, not just the page, checks the target.
+#[tokio::test]
+async fn regression_a_late_ignore_cannot_write_to_another_dictionary() {
+    use voltip_core::vocabulary::ProfileAction;
+    let dir = tempfile::tempdir().unwrap();
+    let mut node = start(dir.path(), Arc::new(FakeInjector::paste()));
+    dictionary(&mut node).await;
+    let (reply, rx) = Reply::channel();
+    node.handle.send(CoreCommand::DictionaryManage { target: None, action: ProfileAction::Create { name: "Work".into() }, reply }).await.unwrap();
+    rx.await.unwrap().unwrap();
+    let (reply, rx) = Reply::channel();
+    node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs: vec![pair("维他命", "Voltip")], reply }).await.unwrap();
+    assert!(matches!(rx.await.unwrap(), BatchIgnoreOutcome::Failed { .. }));
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }

@@ -15,7 +15,7 @@ Voltip is the same app on every desktop system. This page lists what differs bet
 - **Secure desktop**: the sign-in screen and elevation prompts refuse typed input from apps.
 - **AltGr**: where the keyboard layout uses Right Alt as AltGr, the default dictation key is <kbd>Right Ctrl</kbd> instead of <kbd>Right Alt</kbd>.
 - **The assistant** copies the selection with <kbd>Ctrl</kbd> <kbd>Insert</kbd>. If you set <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> as [a separate voice edit shortcut](/dictation/voice-edit#a-separate-voice-edit-shortcut), it can clash with AltGr+E on keyboard layouts where AltGr types characters; choose another shortcut there.
-- **Tray**: a click or a double click opens Voltip, a right click opens the menu. Closing the window keeps Voltip running in the tray.
+- **Tray**. Click or double-click the icon to open Voltip, or right-click for the menu. By default, closing the window keeps Voltip in the tray. See [Startup and closing](/guide/updates#startup-and-closing) for the upcoming choices at sign-in and on close.
 - **GPU**: Vulkan, with the graphics driver's Vulkan support. The Vulkan loader ships with Voltip.
 - **System audio** is recorded from the output device you choose, with nothing to set up.
 
@@ -35,7 +35,7 @@ Voltip is the same app on every desktop system. This page lists what differs bet
 ## Linux
 
 - **Packages**: `.deb` and AppImage, for x64. They are built on Ubuntu 22.04 and need glibc 2.34 or newer.
-- **Sessions**: X11 and Wayland. Closing the window quits Voltip, because there is no tray icon on Linux.
+- **Sessions** include X11 and Wayland. Closing the window in 0.3.3 quits Voltip. See [Startup and closing](/guide/updates#startup-and-closing) for the upcoming tray, window recovery and sign-in options.
 - **Translate, Translate selection and the assistant** have shortcuts of their own, on X11 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd>, <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>U</kbd> and <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd>; a second key pressed while the dictation key is held is not available. See [Three ways to speak](/dictation/shortcuts#three-ways-to-speak).
 - **GPU**: Vulkan, with a driver that supports it (`libvulkan1`).
 - **System audio** is recorded from the default output's monitor through PulseAudio; PipeWire's PulseAudio service (`pipewire-pulse`) works too. Without a sound server the option is dimmed. The microphone is recorded as before, whatever the sound server.

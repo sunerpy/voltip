@@ -29,6 +29,32 @@ type Editing = { preset: CustomPreset } | { initial?: PresetDraft };
  *  the custom ones (use, edit, delete after a confirmation), with the editor dialog. Choosing a card
  *  saves `refine_preset` through `settings_patch_engines`. */
 export function PresetsSection() {
+  const { t, locale } = useI18n();
+  const { settings, presets: custom } = useUiState();
+  const current = settings.engines.refine_preset;
+  const missing = !isBuiltinPreset(current) && !custom.some((p) => p.id === current);
+  return (
+    <SettingsSection
+      title={t("presets.section.title")}
+      description={t("presets.section.note")}
+      anchor="presets"
+      data-testid="presets-section"
+      aside={
+        <span
+          className="text-fg-muted"
+          data-testid="presets-current"
+          // A custom preset's name is the user's text.
+          data-user-text={!isBuiltinPreset(current) && !missing ? "" : undefined}>
+          {t("presets.section.current", { name: presetLabel(current, custom, locale) })}
+        </span>
+      }>
+      <PresetChoices />
+    </SettingsSection>
+  );
+}
+
+/** The phone shows these choices in a section. The desktop opens them below the saved preset. */
+export function PresetChoices() {
   const { backend } = useBackend();
   const { t, locale } = useI18n();
   const shell = useFeatureShell();
@@ -76,20 +102,7 @@ export function PresetsSection() {
   const inUse = <Badge tone="accent">{t("presets.section.inUse")}</Badge>;
 
   return (
-    <SettingsSection
-      title={t("presets.section.title")}
-      description={t("presets.section.note")}
-      anchor="presets"
-      data-testid="presets-section"
-      aside={
-        <span
-          className="text-fg-muted"
-          data-testid="presets-current"
-          // A custom preset's name is the user's text.
-          data-user-text={!isBuiltinPreset(current) && !missing ? "" : undefined}>
-          {t("presets.section.current", { name: presetLabel(current, custom, locale) })}
-        </span>
-      }>
+    <>
       <div className="flex flex-col gap-2">
         <h5 className="text-aux font-medium text-fg-muted">{t("presets.section.builtin")}</h5>
         <CardGrid role="listbox" aria-label={t("presets.section.builtin")} min={260}>
@@ -200,6 +213,6 @@ export function PresetsSection() {
           }}
         />
       )}
-    </SettingsSection>
+    </>
   );
 }

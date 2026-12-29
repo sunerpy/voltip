@@ -38,7 +38,7 @@ pub const KEYSTORE_SERVICE: &str = "dev.voltip.mobile";
 /// desktop-only commands (the local speech service's, the MCP service's, the recording cache's and
 /// the automatic backups', docs/dictation.md §23.6, §25, §26, §4.6.1) that `tests/ipc.rs` lists as
 /// `DESKTOP_ONLY`.
-pub const COMMANDS: [&str; 134] = [
+pub const COMMANDS: [&str; 137] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -131,6 +131,7 @@ pub const COMMANDS: [&str; 134] = [
     "dictionary_update",
     "dictionary_remove",
     "dictionary_reorder",
+    "dictionary_manage",
     "rules_add",
     "rules_update",
     "rules_remove",
@@ -163,6 +164,8 @@ pub const COMMANDS: [&str; 134] = [
     "recent_apps",
     "history_query",
     "history_entry",
+    "history_edits",
+    "history_edit",
     "history_stats",
     "history_hits",
     "mirror_history_query",
@@ -723,13 +726,17 @@ async fn history_export<R: Runtime>(
     bridge: tauri::State<'_, Bridge>,
     id: uuid::Uuid,
     format: voltip_core::history::export::ExportFormat,
+    text_version: Option<voltip_core::history::export::TextVersion>,
     file_name: String,
 ) -> Result<serde_json::Value, String> {
     use voltip_core::history::export;
-    let entry = history_read(&bridge, move |b| b.history_entry(id)).await?;
+    let export = history_read(&bridge, move |b| b.phone_export(id, format, text_version)).await?;
     let failed = |code: &str, detail: &str| serde_json::json!({ "kind": "failed", "code": code, "detail": detail });
-    let Some(entry) = entry else { return Ok(failed("gone", "the entry is not in the history")) };
-    let Some(content) = export::render(&entry, format, export::SegmentText::default()) else { return Ok(failed("empty", "the entry has no segments")) };
+    let content = match export {
+        export::PhoneExport::Gone => return Ok(failed("gone", "the entry is not in the history")),
+        export::PhoneExport::Empty => return Ok(failed("empty", "the requested version is empty")),
+        export::PhoneExport::File(content) => content,
+    };
     let mime = match format {
         export::ExportFormat::Srt => "application/x-subrip",
         export::ExportFormat::Txt => "text/plain",
@@ -866,6 +873,15 @@ fn dictionary_update(bridge: tauri::State<'_, Bridge>, id: String, entry: Dictio
 #[tauri::command]
 fn dictionary_remove(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::DictionaryRemove { id })?)
+}
+
+#[tauri::command]
+async fn dictionary_manage(
+    bridge: tauri::State<'_, Bridge>,
+    target: Option<voltip_core::vocabulary::DictionaryTarget>,
+    action: voltip_core::vocabulary::ProfileAction,
+) -> Result<(), String> {
+    bridge.dictionary_manage(target, action).await.map_err(String::from)
 }
 
 #[tauri::command]
@@ -1024,13 +1040,31 @@ async fn history_query(
         offset: offset.unwrap_or(0),
         limit,
     };
-    history_read(&bridge, move |b| b.history_query(&query)).await
+    history_read(&bridge, move |b| b.local_history_query(&query)).await
 }
 
 /// One history entry by id; `null` once it is gone.
 #[tauri::command]
 async fn history_entry(bridge: tauri::State<'_, Bridge>, id: uuid::Uuid) -> Result<Option<voltip_core::HistoryEntry>, String> {
     history_read(&bridge, move |b| b.history_entry(id)).await
+}
+
+#[tauri::command]
+async fn history_edits(
+    bridge: tauri::State<'_, Bridge>,
+    ids: Vec<uuid::Uuid>,
+) -> Result<std::collections::BTreeMap<uuid::Uuid, voltip_core::history::EntryEdits>, String> {
+    history_read(&bridge, move |b| b.history_edits(&ids)).await
+}
+
+#[tauri::command]
+async fn history_edit(
+    bridge: tauri::State<'_, Bridge>,
+    id: uuid::Uuid,
+    expected: Option<uuid::Uuid>,
+    change: voltip_core::history::EditChange,
+) -> Result<voltip_core::history::EntryEdits, String> {
+    bridge.history_edit(id, expected, change).await.map_err(String::from)
 }
 
 /// A page of the phone's copy of a computer's history (docs/dictation.md §20.8), read like the
@@ -1404,6 +1438,7 @@ pub fn build_app<R: Runtime>(
             dictionary_update,
             dictionary_remove,
             dictionary_reorder,
+            dictionary_manage,
             rules_add,
             rules_update,
             rules_remove,
@@ -1436,6 +1471,8 @@ pub fn build_app<R: Runtime>(
             recent_apps,
             history_query,
             history_entry,
+            history_edits,
+            history_edit,
             mirror_history_query,
             mirror_history_entry,
             mirror_profile,

@@ -46,6 +46,7 @@ import { MicButton, type MicState } from "../ui/MicButton";
 import { useReducedMotion } from "../ui/motion";
 import { useOccupies } from "../ui/occupied";
 import { SelectChip } from "../ui/Select";
+import { TemporaryTranscript } from "./TemporaryTranscript";
 import { Wave } from "../ui/Wave";
 import { type LevelSample, WAVE_MEMORY_MS } from "../ui/waveBars";
 import { RecognitionUsedUp, TalkUsageLine, UsageNotices, useRecognitionUsedUp } from "./Usage";
@@ -729,39 +730,68 @@ function PhoneTalk({ desktop }: { desktop?: { name: string; choose: () => void }
   const sound = useTakeLevel(listening);
   const elapsed = listening && phase.ready ? now - phase.started_at : 0;
   const line = takeStep(state, now, i18n);
+  const [working, setWorking] = useState<string>();
+  const [privateResult, setPrivateResult] = useState("");
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused || state.settings.history.enabled) return;
+    return backend.on((event) => {
+      if (event.type !== "dictation") return;
+      if (event.phase.phase === "done") setPrivateResult(event.phase.text);
+      else if (event.phase.phase !== "idle") setPrivateResult("");
+    });
+  }, [backend, focused, state.settings.history.enabled]);
+  // A temporary result must not survive leaving this screen or enabling history.
+  if ((!focused || state.settings.history.enabled) && privateResult) setPrivateResult("");
   const usedUp = useRecognitionUsedUp();
   const bubble = useBubbleRunning(useBubble());
   return (
-    <TalkCard
-      blocked={
-        usedUp !== undefined && !running ? (
-          <RecognitionUsedUp usage={usedUp} desktop={desktop} />
-        ) : undefined
-      }
-      footer={<TalkUsageLine />}
-      busy={running}
-      recording={listening ? formatElapsed(elapsed) : undefined}
-      starting={false}
-      working={
-        phase.phase !== "processing"
-          ? undefined
-          : phase.stage === "refining"
-            ? "polishing"
-            : "transcribing"
-      }
-      outcome={phase.phase === "done" ? "done" : phase.phase === "failed" ? "error" : undefined}
-      sound={sound}
-      after={polishesPhoneTakes(state) ? t("mobile.mic.afterPhone") : t("mobile.mic.afterPhoneRaw")}
-      releaseLabel={t("mobile.mic.releaseLocal")}
-      tapLabel={t("mobile.mic.tapLocal")}
-      elsewhere={bubble ? t("mobile.mic.bubble") : undefined}
-      start={() => begin(() => backend.invoke("dictation_start"))}
-      stop={() => void backend.invoke("dictation_stop")}
-      cancel={() => void backend.invoke("dictation_cancel")}>
-      {line !== "" && !listening && (
-        <TakeState state={phase.phase} tone={localTone(phase)} line={line} />
+    <>
+      <TalkCard
+        blocked={
+          usedUp !== undefined && !running ? (
+            <RecognitionUsedUp usage={usedUp} desktop={desktop} />
+          ) : undefined
+        }
+        footer={<TalkUsageLine />}
+        busy={running}
+        recording={listening ? formatElapsed(elapsed) : undefined}
+        starting={false}
+        working={
+          phase.phase !== "processing"
+            ? undefined
+            : phase.stage === "refining"
+              ? "polishing"
+              : "transcribing"
+        }
+        outcome={phase.phase === "done" ? "done" : phase.phase === "failed" ? "error" : undefined}
+        sound={sound}
+        after={
+          polishesPhoneTakes(state) ? t("mobile.mic.afterPhone") : t("mobile.mic.afterPhoneRaw")
+        }
+        releaseLabel={t("mobile.mic.releaseLocal")}
+        tapLabel={t("mobile.mic.tapLocal")}
+        elsewhere={bubble ? t("mobile.mic.bubble") : undefined}
+        start={() => begin(() => backend.invoke("dictation_start"))}
+        stop={() => void backend.invoke("dictation_stop")}
+        cancel={() => void backend.invoke("dictation_cancel")}>
+        {line !== "" && !listening && (
+          <TakeState state={phase.phase} tone={localTone(phase)} line={line} />
+        )}
+      </TalkCard>
+      {!!privateResult.trim() && !running && !state.settings.history.enabled && (
+        <Button
+          mode="outlined"
+          icon="pencil-outline"
+          testID="private-edit"
+          onPress={() => setWorking(privateResult)}>
+          {t("mobile.entry.editText")}
+        </Button>
       )}
-    </TalkCard>
+      {working !== undefined && (
+        <TemporaryTranscript text={working} onClose={() => setWorking(undefined)} />
+      )}
+    </>
   );
 }
 

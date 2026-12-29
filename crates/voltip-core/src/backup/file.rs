@@ -64,6 +64,8 @@ pub struct ExportInput<'a> {
     pub created_at_ms: u64,
     /// The dictionary, in its order.
     pub dictionary: &'a [DictionaryEntry],
+    /// Optional full document. Old readers keep the selected list above.
+    pub dictionary_profiles: Option<&'a crate::vocabulary::DictionaryLibrary>,
     /// The rules, in execution order.
     pub rules: &'a [ReplacementRule],
     /// The scenes, in matching order.
@@ -81,6 +83,16 @@ pub struct ExportSummary {
     pub bytes: u64,
 }
 
+// Keep each optional saved edit with its entry. Older readers ignore this field. It never
+// becomes part of HistoryEntry itself and there is no field for a private working draft.
+#[derive(Serialize, Deserialize)]
+struct BackupEntry {
+    #[serde(flatten)]
+    entry: HistoryEntry,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    local_edit: Option<crate::history::EditedText>,
+}
+
 /// The layout of the file as [`parse`] reads it; every part may be missing (an empty list).
 #[derive(Deserialize)]
 struct BackupFile {
@@ -95,9 +107,11 @@ struct BackupFile {
     #[serde(default = "unknown_platform")]
     platform: Platform,
     #[serde(default)]
-    history: Vec<HistoryEntry>,
+    history: Vec<BackupEntry>,
     #[serde(default)]
     dictionary: Vec<DictionaryEntry>,
+    #[serde(default)]
+    dictionary_profiles: Option<crate::vocabulary::DictionaryLibrary>,
     #[serde(default)]
     rules: Vec<ReplacementRule>,
     #[serde(default)]
@@ -196,6 +210,12 @@ pub(super) fn write_backup(out: &mut impl Write, history_db: &Path, input: &Expo
     member(out, "device", input.device)?;
     member(out, "platform", &input.platform.unwrap_or_else(Platform::current))?;
     let dictionary = list(out, "dictionary", input.dictionary)?;
+    if let Some(library) = input.dictionary_profiles {
+        if library.validate().is_err() || library.active() != input.dictionary {
+            return Err(BackupError::Write("invalid dictionary snapshot".into()));
+        }
+        member(out, "dictionary_profiles", library)?;
+    }
     let rules = list(out, "rules", input.rules)?;
     let scenes = list(out, "scenes", input.scenes)?;
     let presets = list(out, "presets", input.presets)?;
@@ -204,7 +224,11 @@ pub(super) fn write_backup(out: &mut impl Write, history_db: &Path, input: &Expo
     out.write_all(b"\"counts\":").map_err(write_err)?;
     serde_json::to_writer(&mut *out, &counts).map_err(json_write_err)?;
     out.write_all(b"\n}\n").map_err(write_err)?;
-    Ok(counts)
+    // The on-disk count describes the compatible flat list. The local UI shows all entries.
+    Ok(BackupCounts {
+        dictionary: input.dictionary_profiles.map_or(dictionary, |library| count(library.profiles.iter().map(|p| p.entries.len()).sum())),
+        ..counts
+    })
 }
 
 /// `"name":value,` and a line end.
@@ -235,7 +259,15 @@ fn history(out: &mut impl Write, db: &Path) -> Result<u32, BackupError> {
         let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(history_err)?;
         conn.busy_timeout(crate::history::BUSY_TIMEOUT).map_err(history_err)?;
         // One statement reads one snapshot of the database: the core may write meanwhile (WAL).
-        match conn.prepare("SELECT json FROM entries ORDER BY at_ms DESC, rowid DESC") {
+        let with_edits: bool = conn
+            .query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='history_edits' AND type='table')", [], |row| row.get(0))
+            .map_err(history_err)?;
+        let sql = if with_edits {
+            "SELECT e.json,h.json FROM entries e LEFT JOIN history_edits h ON h.entry_id=e.id ORDER BY e.at_ms DESC, e.rowid DESC"
+        } else {
+            "SELECT json,NULL FROM entries ORDER BY at_ms DESC,rowid DESC"
+        };
+        match conn.prepare(sql) {
             Ok(mut stmt) => {
                 let mut rows = stmt.query([]).map_err(history_err)?;
                 while let Some(row) = rows.next().map_err(history_err)? {
@@ -250,7 +282,14 @@ fn history(out: &mut impl Write, db: &Path) -> Result<u32, BackupError> {
                     };
                     entry.omit_long_edit_selection();
                     out.write_all(if written == 0 { b"\n" } else { b",\n" }).map_err(write_err)?;
-                    serde_json::to_writer(&mut *out, &entry).map_err(json_write_err)?;
+                    let local_edit = row
+                        .get::<_, Option<String>>(1)
+                        .map_err(history_err)?
+                        .map(|v| serde_json::from_str::<crate::history::EntryEdits>(&v))
+                        .transpose()
+                        .map_err(|_| BackupError::History("invalid local edit".into()))?
+                        .and_then(|v| v.saved);
+                    serde_json::to_writer(&mut *out, &BackupEntry { entry, local_edit }).map_err(json_write_err)?;
                     written += 1;
                 }
             }
@@ -317,7 +356,7 @@ pub fn parse(bytes: &[u8]) -> Result<Backup, BackupError> {
         return Err(BackupError::TooNew(version));
     }
     let file = migrate(version, bytes)?;
-    let counts = BackupCounts {
+    let mut counts = BackupCounts {
         history: count(file.history.len()),
         dictionary: count(file.dictionary.len()),
         rules: count(file.rules.len()),
@@ -326,6 +365,22 @@ pub fn parse(bytes: &[u8]) -> Result<Backup, BackupError> {
     };
     if counts != file.counts {
         return Err(BackupError::Damaged("the counts do not match the content".into()));
+    }
+    if let Some(library) = file.dictionary_profiles.as_ref() {
+        if library.validate().is_err() || library.active() != file.dictionary {
+            return Err(BackupError::Damaged("inconsistent dictionary profiles".into()));
+        }
+        counts.dictionary = count(library.profiles.iter().map(|p| p.entries.len()).sum());
+    }
+    let mut history_edits = std::collections::BTreeMap::new();
+    let mut history = Vec::with_capacity(file.history.len());
+    for item in file.history {
+        if let Some(edited) = item.local_edit
+            && (!edited.valid(false) || history_edits.insert(item.entry.id, edited).is_some())
+        {
+            return Err(BackupError::Damaged("invalid local edit".into()));
+        }
+        history.push(item.entry);
     }
     Ok(Backup {
         manifest: BackupManifest {
@@ -337,8 +392,10 @@ pub fn parse(bytes: &[u8]) -> Result<Backup, BackupError> {
             platform: file.platform,
             counts,
         },
-        history: file.history,
+        history,
+        history_edits,
         dictionary: file.dictionary,
+        dictionary_profiles: file.dictionary_profiles,
         rules: file.rules,
         scenes: file.scenes,
         presets: file.presets,
@@ -375,6 +432,7 @@ mod tests {
             platform: Some(Platform::Windows),
             created_at_ms: 1_793_000_000_000,
             dictionary: &[],
+            dictionary_profiles: None,
             rules: &[],
             scenes: &[],
             presets: &[],

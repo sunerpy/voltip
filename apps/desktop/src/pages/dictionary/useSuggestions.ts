@@ -74,6 +74,7 @@ interface State {
   /** The ignored pairs' keys as last seen, to notice one that 取消忽略 took off the list. */
   ignored: ReadonlySet<string> | undefined;
   filter: SuggestionsFilter;
+  query: string;
   /** The checked rows' keys. */
   selected: ReadonlySet<string>;
   /** What the batches did, newest first. */
@@ -89,6 +90,7 @@ type Step =
   | { type: "expand"; key: string | undefined }
   | { type: "ignored"; keys: ReadonlySet<string> }
   | { type: "filter"; filter: SuggestionsFilter }
+  | { type: "search"; query: string }
   | { type: "select"; keys: readonly string[]; on: boolean }
   | { type: "batchStart"; keys: readonly string[]; what: "accept" | "ignore" }
   | { type: "batchAccepted"; id: string; keys: readonly string[]; outcome: BatchAcceptOutcome }
@@ -105,6 +107,7 @@ const INITIAL: State = {
   expanded: undefined,
   ignored: undefined,
   filter: "repeated",
+  query: "",
   selected: new Set(),
   batches: [],
   busy: false,
@@ -118,6 +121,14 @@ export function passes(row: Suggestion, filter: SuggestionsFilter): boolean {
     row.count >= SUGGESTION_REPEATED_MIN ||
     row.from_edits > 0 ||
     row.from_follow > 0
+  );
+}
+
+function matches(row: Suggestion, filter: SuggestionsFilter, query: string) {
+  const text = query.trim().toLowerCase();
+  return (
+    passes(row, filter) &&
+    (!text || row.heard.toLowerCase().includes(text) || row.polished.toLowerCase().includes(text))
   );
 }
 
@@ -189,13 +200,16 @@ function reduce(state: State, step: Step): State {
       }
       return { ...state, actions, ignored: step.keys };
     }
+    case "search":
     case "filter": {
+      const filter = step.type === "filter" ? step.filter : state.filter;
+      const query = step.type === "search" ? step.query : state.query;
       // The rows the new view hides are no longer checked.
       const shown = new Set(
-        state.rows.filter((r) => passes(r, step.filter)).map((r) => suggestionKey(r)),
+        state.rows.filter((r) => matches(r, filter, query)).map((r) => suggestionKey(r)),
       );
       const selected = new Set([...state.selected].filter((key) => shown.has(key)));
-      return { ...state, filter: step.filter, selected };
+      return { ...state, filter, query, selected };
     }
     case "select": {
       const selected = new Set(state.selected);
@@ -281,6 +295,8 @@ function reduce(state: State, step: Step): State {
 }
 
 export interface SuggestionsView {
+  query: string;
+  setQuery: (query: string) => void;
   load: SuggestionsLoad;
   /** Every row: the answer's and the ones acted on that it left out. */
   rows: readonly Suggestion[];
@@ -330,6 +346,7 @@ export function useSuggestions(): SuggestionsView {
     dictionary,
     rules,
     vocabulary_ignored: ignored,
+    dictionary_profiles: catalog,
     history_recent: recent,
     history_total: total,
     settings,
@@ -384,7 +401,11 @@ export function useSuggestions(): SuggestionsView {
     const key = suggestionKey(row);
     act(key, { kind: "busy", what: "ignore" });
     backend
-      .invoke("vocabulary_suggestion_ignore", { heard: row.heard, polished: row.polished })
+      .invoke("vocabulary_suggestion_ignore", {
+        heard: row.heard,
+        polished: row.polished,
+        ...(catalog ? { target: catalog.target } : {}),
+      })
       .then(() => {
         act(key, { kind: "ignored", busy: false });
       }, failed(key));
@@ -405,7 +426,11 @@ export function useSuggestions(): SuggestionsView {
     } else if (action?.kind === "ignored" && !action.busy) {
       act(key, { kind: "ignored", busy: true });
       backend
-        .invoke("vocabulary_suggestion_unignore", { heard: row.heard, polished: row.polished })
+        .invoke("vocabulary_suggestion_unignore", {
+          heard: row.heard,
+          polished: row.polished,
+          ...(catalog ? { target: catalog.target } : {}),
+        })
         .then(() => {
           act(key, undefined);
         }, failed(key));
@@ -416,7 +441,7 @@ export function useSuggestions(): SuggestionsView {
     dispatch({ type: "expand", key: state.expanded === key ? undefined : key });
   };
 
-  const visible = state.rows.filter((r) => passes(r, state.filter));
+  const visible = state.rows.filter((r) => matches(r, state.filter, state.query));
   const selectable = visible.filter((r) => undecided(state.actions.get(suggestionKey(r))));
   const checked = new Set(
     selectable.map((r) => suggestionKey(r)).filter((key) => state.selected.has(key)),
@@ -458,6 +483,7 @@ export function useSuggestions(): SuggestionsView {
     backend
       .vocabularySuggestionsIgnore(
         rows.map((row) => ({ heard: row.heard, polished: row.polished })),
+        ...(catalog ? [catalog.target] : []),
       )
       .then(
         (outcome) => {
@@ -513,6 +539,9 @@ export function useSuggestions(): SuggestionsView {
         : undefined,
     setFilter: (filter) => {
       dispatch({ type: "filter", filter });
+    },
+    setQuery: (query) => {
+      dispatch({ type: "search", query });
     },
     selectable,
     checked,

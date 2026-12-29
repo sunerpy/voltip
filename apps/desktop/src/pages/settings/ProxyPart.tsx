@@ -146,7 +146,7 @@ export function ProxyPart() {
       description={t("settings.network.lede")}
       anchor="proxy">
       <SettingsRows>
-        <StatusRow label={t("settings.network.mode")} help={t(MODE_HELP[mode])}>
+        <StatusRow icon="globe" label={t("settings.network.mode")} help={t(MODE_HELP[mode])}>
           <Segmented
             label={t("settings.network.mode")}
             value={mode}
@@ -156,6 +156,7 @@ export function ProxyPart() {
         </StatusRow>
         {mode === "system" && (
           <StatusRow
+            icon="monitor"
             label={t("settings.network.systemProxy")}
             help={network.system_proxy === undefined ? t("settings.network.systemNone") : undefined}
             data-testid="network-system">
@@ -178,7 +179,10 @@ export function ProxyPart() {
         )}
         {mode === "manual" && (
           <>
-            <StatusRow label={t("settings.network.server")} help={t("settings.network.serverHelp")}>
+            <StatusRow
+              icon="link"
+              label={t("settings.network.server")}
+              help={t("settings.network.serverHelp")}>
               <Input
                 size="sm"
                 mono
@@ -199,6 +203,7 @@ export function ProxyPart() {
               />
             </StatusRow>
             <StatusRow
+              icon="user"
               label={t("settings.network.username")}
               help={t("settings.network.usernameHelp")}>
               <Input
@@ -217,6 +222,7 @@ export function ProxyPart() {
               />
             </StatusRow>
             <StatusRow
+              icon="lock"
               label={t("settings.network.password")}
               help={t("settings.network.passwordHelp")}>
               <div className="flex items-start gap-2">
@@ -251,6 +257,7 @@ export function ProxyPart() {
               </div>
             </StatusRow>
             <StatusRow
+              icon="sliders"
               label={t("settings.network.noProxy")}
               help={t("settings.network.noProxyHelp")}>
               <Input

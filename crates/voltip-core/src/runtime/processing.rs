@@ -11,7 +11,6 @@ use crate::history::ProcessedText;
 use crate::history::process::{self, PROCESS_ENTRY_GONE, PROCESS_UNCONFIGURED, ProcessState};
 use crate::logged;
 use crate::presets::{PresetId, PresetRef, resolve};
-use crate::vocabulary::Vocabulary;
 
 /// What a processing task ends with.
 #[derive(Debug)]
@@ -54,7 +53,7 @@ impl Runtime {
         if missing {
             tracing::info!(request_id, "the chosen custom preset no longer exists; processing with 校对");
         }
-        let vocabulary = Vocabulary::compile(self.dictionary.entries(), self.rules.rules());
+        let vocabulary = self.dictionary.compile(self.rules.rules());
         let hints = RefineHints {
             preset: preset.clone(),
             language: self.resolved_engines().language.clone(),

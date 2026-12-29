@@ -50,6 +50,16 @@ If AI polish times out on the phone and the dictionary or a replacement rule cha
 
 When a paired computer is online, **Where to transcribe** at the top of **Talk** is set to **Send to** and the computer's name, and the recording goes to the computer as described below; choose **Transcribe on the phone** to have the phone transcribe it instead. A recording keeps its route until it ends, even if a computer comes online or goes offline in the meantime.
 
+### Edit a transcript <StatusTag status="building" />
+
+On Android, open a local recording in **Recent results** or **History**. Select the version you want and tap **Edit text**. Change a meeting room to “Room 310”, for example, then **Save** before copying or sharing. You can still view the original, polished and processed versions. Text already pasted into another app stays as it was.
+
+- Each recording keeps one **Edited** version. If you start from a different version, confirm before replacing it. Choose **Remove edited version** to return to the original result.
+- After an interruption, tap **Resume editing** if a draft is available. **Discard changes** clears only your unsaved input.
+- With history off, edit the current result temporarily before copying or sharing. Closing the temporary editor discards that copy.
+
+The computer's history on the phone is read-only. Edits stay off the computer when the original syncs. They do not add words to your [dictionary](/recognition/dictionary#dictionary-profiles).
+
 ### Output language
 
 **Output language** under **Settings** › **AI and models**, and in a scene, works as on the computer: with a language chosen, AI polish writes the takes the phone recognises in it. Recordings sent to the computer follow the computer's settings. See [Output language](/recognition/polish#output-language).
@@ -144,19 +154,23 @@ Tap **Cancel recording** while waiting or **Clear log** after reviewing the log.
 
 ## Pairing
 
-Pairing connects one phone and one computer, once:
+You only need to pair a phone and a computer once. Open **Phone** in the computer's sidebar. If you still need to install Voltip on your first phone, use the phone's camera to scan the QR code under **Install Voltip on the phone**. It opens the download page.
 
-1. On the computer, open the **Phone** page and start pairing. It shows a QR code and a 6-digit code, valid for 120 seconds.
-2. On the phone, scan the QR code or enter the 6-digit code.
-3. When you scan, the QR code has already checked both devices: press **Confirm and trust** on the phone, and there is nothing to do on the computer. When you enter the code, both screens show the same safety code. Check that they match, then confirm on both devices. If they do not match, reject the pairing.
+1. Open Voltip on your phone and tap **Connect a computer**.
+2. On the computer, click **Start pairing** under **Pair a new device**, or press <kbd>Ctrl</kbd> <kbd>R</kbd>. A one-time pairing QR code and a 6-digit code appear, valid for 120 seconds. While the computer is waiting for a scan, press the same shortcut to replace the codes. If they expire, click **Regenerate**.
+3. Use Voltip on the phone to scan the pairing QR code or enter the 6-digit code. After a scan, tap **Confirm and trust** on the phone only. If you entered the code, compare the safety codes on the two screens. Confirm on both devices if they match. Otherwise, reject the pairing.
 
-A phone that scans the QR code pairs without a confirmation on the computer, so do not screenshot the pairing QR code or show it on a shared screen. A paired phone appears in the computer's device list, and you can unpair a device you do not recognise at any time.
+A phone that scans the pairing QR code can pair without confirmation on the computer. Do not take a screenshot of this code or show it on a shared screen.
 
-**Always-on pairing** on the computer keeps a pairing open for the next phone, renewing the QR code before it expires, until you turn it off. A phone that scans still needs only its own confirmation; one that enters the code needs the safety code confirmed on the computer as well.
+Under **Paired devices** on the computer, check the phone's name, pairing date, last online time and connection status. When the phone is online, click **Send test message** to check that it can receive messages from the computer. For a device you don't recognise, click **Unpair** in its row and confirm.
 
-The phone and the computer meet through a relay, the built-in one unless the computer is set to another, so pairing and the connection work on any network. Turning the relay off on the computer disconnects its phones. After a network drop, or a switch between Wi-Fi and mobile data, the two reconnect on their own, usually within seconds.
+To pair several phones in succession, click **Change in settings** beside **Always-on pairing** on the computer and turn on **Keep pairing open**. The computer renews the QR code before it expires and waits for the next phone after each pairing until you turn this setting off. The same confirmation steps apply.
+
+The phone and computer use the built-in relay by default and can be on different networks. You can choose another relay on the computer. Turning the relay off on the computer disconnects its phones. When the network returns or you switch between Wi-Fi and mobile data, the two reconnect automatically, usually within seconds.
 
 The pairing page on the phone shows the phone's connection to the relay, which pairing needs first. When it cannot connect, the page says why the last attempt failed (for example, it timed out, or the relay's address could not be looked up) and offers the **Connection check**, so you know whether to look at the network or the proxy settings.
+
+The **Connection** section at the bottom of the computer's **Phone** page also shows the relay status. Click **Run the check** beside **Connection check** to test the relay and each paired device. Expand **Privacy and limits** to see what the devices exchange.
 
 ## Talking on the phone
 
@@ -168,7 +182,7 @@ When the computer recognises the text but cannot insert it at the cursor — the
 
 Once the computer has inserted the text, the phone also keeps an entry in its own **History**, marked **Sent to** and the computer's name: the text the computer reported (up to 2,000 characters) and the length of the recording. The recognition and polish details stay in the computer's history. This entry is never uploaded to the computer. With saving turned off under **Settings** › **Privacy and data** on the phone, the phone keeps none.
 
-If several computers are paired and online, choose the one to send to.
+If several paired computers are online, choose which one should receive the recording. On that computer, open **Phone** and look under **Connection → Phone microphone** for the recording time and audio level, followed by recognition and insertion status.
 
 ## Sending text
 
@@ -182,7 +196,7 @@ A paired computer syncs its history and settings to the phone, where you can rea
 - **Settings** › **Connections** › **Computer name's settings** shows the computer's language and theme, speech model, AI polish, presets, dictionary, rules and scenes. The phone's own look and settings do not change with them.
 - What the phone transcribes on its own is copied to a paired computer when the phone connects to it; with several computers paired, to the one that connected first. On the computer the copy is marked **Phone · phone name**. The phone keeps its own entries, and each side deletes its entries independently.
 - A computer syncs with up to 5 phones, and a phone with up to 5 computers.
-- On the computer's **Phone** page each phone has a **Sync** switch, on by default. Turned off, this computer's history and settings are deleted from the phone, and the phone stops uploading to this computer.
+- On the computer's **Phone** page, find the phone under **Paired devices**. Each phone has its own **Sync** switch, on by default. Turning it off deletes this computer's history and settings from the phone and stops the phone uploading entries to this computer.
 - This computer's history and settings are deleted from the phone when you unpair the computer on the phone, when the computer stops syncing with the phone, or when the computer unpairs the phone while the phone is online. If the computer unpairs the phone while it is offline, they stay on the phone until you unpair the computer there.
 - Voltip on the computer must be a version that syncs; otherwise the phone shows **Voltip on the computer needs an update to sync**.
 

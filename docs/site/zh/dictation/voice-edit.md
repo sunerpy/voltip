@@ -83,7 +83,7 @@ Voltip 用复制快捷键复制选中的文字，读取后再把剪贴板恢复�
 
 语音编辑还可以有自己的快捷键。使用这个快捷键时，说的话都作为修改要求处理，不回答问题。AI 助手已包含语音编辑，可以不设置；新安装没有这个快捷键，之前设置的快捷键继续有效。
 
-在「设置 → 说话 → 按键 → 翻译与 AI 助手」的「语音编辑快捷键」中设置：点「启用」使用 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd>，也可以录制其他组合键。在 Windows 的部分欧洲键盘布局中，<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> 等同于 AltGr+E，用于输入 €，请换一个组合键。在 Linux 的 Wayland 会话中，请为 `voltip-desktop --edit-toggle` 绑定一个系统快捷键。
+打开「设置 → 说话」，在「AI 助手」下的「语音编辑」一行点「修改」。点「启用」使用 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd>，也可以录制其他组合键。在 Windows 的部分欧洲键盘布局中，<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> 等同于 AltGr+E，用于输入 €，请换一个组合键。在 Linux 的 Wayland 会话中，请为 `voltip-desktop --edit-toggle` 绑定一个系统快捷键。
 
 选中文字后按一下快捷键，说出修改要求，再按一下结束；录音方式为「按住说话」时，按住它说话，说完松开（见[录音方式](/zh/dictation/shortcuts#录音方式)）。与 AI 助手不同的是：
 

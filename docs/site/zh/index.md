@@ -310,16 +310,16 @@ home:
       back:
         src: /screens/phone-pair-zh-light.webp
         dark: /screens/phone-pair-zh-dark.webp
-        width: 1516
-        height: 613
-        alt: 电脑上的「手机」页：开始配对，生成二维码和 6 位验证码。
+        width: 2283
+        height: 666
+        alt: 电脑上的「手机」页显示配对二维码和 6 位验证码。
       front:
         src: /screens/phone-mic-zh-light.webp
         dark: /screens/phone-mic-zh-dark.webp
-        width: 760
-        height: 208
-        alt: 「手机麦克风」：配对的手机在线，在手机上按住说话。
-      caption: 电脑上的「手机」页：开始配对，以及配对手机的麦克风。
+        width: 2283
+        height: 466
+        alt: 连接面板显示手机麦克风状态、连接自检和隐私选项。
+      caption: 在电脑上配对手机，查看手机麦克风的连接状态。
     links: "[了解手机端](/zh/phone/) · [安装 Android 应用](/zh/guide/install#android)"
 
   platforms:

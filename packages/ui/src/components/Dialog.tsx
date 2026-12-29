@@ -15,6 +15,8 @@ export interface DialogProps {
   /** Footer hint, defaults to `Esc 取消`; `""` for none. */
   hint?: ReactNode;
   width?: number;
+  /** Keep the title and actions visible when the content is taller than the window. */
+  scrollBody?: boolean;
 }
 
 /** Close the dialog on top as Esc does, for the phone's system back; `false` when none is open.
@@ -35,6 +37,7 @@ export function Dialog({
   onClose,
   hint,
   width = 420,
+  scrollBody = false,
 }: DialogProps) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
@@ -89,6 +92,7 @@ export function Dialog({
           e.stopPropagation();
         }}
         className={cx(
+          scrollBody && "max-h-[calc(100vh-24px)]",
           "flex flex-col gap-4 rounded-float border border-raised-edge bg-raised p-6 outline-none shadow-pop glass-blur",
         )}
         // Never wider than the screen (a 720 px editor on a phone).
@@ -97,7 +101,13 @@ export function Dialog({
           {title}
         </h2>
         {children !== undefined && (
-          <div className="text-body leading-normal text-fg-muted">{children}</div>
+          <div
+            className={cx(
+              "text-body leading-normal text-fg-muted",
+              scrollBody && "min-h-0 overflow-y-auto overscroll-contain",
+            )}>
+            {children}
+          </div>
         )}
         {facts !== undefined && (
           <div className="tabular-nums text-caption text-fg-subtle">{facts}</div>

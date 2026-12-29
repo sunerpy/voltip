@@ -56,7 +56,6 @@ const ENGLISH_ROUTES = ROUTES.filter(([path]) => path !== "/overlay");
 const PAGES_WITHOUT_EYEBROWS = [
   "/",
   "/settings/connect",
-  "/settings/about",
   "/onboarding?step=1",
   "/onboarding?step=3",
   "/onboarding?step=4",
