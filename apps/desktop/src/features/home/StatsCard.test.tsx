@@ -88,6 +88,21 @@ describe("the statistics (docs/dictation.md §4.5)", () => {
     }
   });
 
+  // In the tall list the first value was 30 px and left-aligned, the other four
+  // 19.5 px and right-aligned. Keep the explanation with the label, off the value.
+  it("regression: time saved shares the value column with the other four figures", async () => {
+    app();
+    await settled("2 小时 24 分");
+    for (const id of ["saved", "spoken", "chars", "speed", "count"]) {
+      expect(figure(id)).toHaveClass("home-amount");
+    }
+    const label = screen.getByText("节省时间");
+    expect(label.parentElement).toHaveClass("home-saved-detail");
+    expect(label).toContainElement(screen.getByRole("button", { name: "计算依据" }));
+    expect(label.nextElementSibling).toBe(figure("saved"));
+    expect(figure("saved").closest("button")).toBeNull();
+  });
+
   it("draws the time saved by month, by day and by hour, and names the bar pointed at", async () => {
     const user = type();
     app();
