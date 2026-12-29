@@ -102,10 +102,10 @@ PYCROP
 }
 # The settings written above make this an install that was used before: it opens on the home page.
 shoot "$out"
-# Devices page: identity fingerprint and the (empty) trusted list come from the real core over IPC.
-# The sidebar's rows are 43 px apart under the search field: 首页 … 规则, a gap, then AI 与模型 and
-# 手机; 手机 is the last row, centred at y = 366.
-devices_y=366
+# The tall sidebar at 1280×800 uses 44 px buttons. The last row (手机) spans y = 366…409.
+# At the former centre (366), the check below sampled the row's text instead of empty space
+# (Xvfb, 2026-12-29: contrast 47). Click and sample the centre of the new row.
+devices_y=388
 # Click that row of the page pictured in <before> and picture the page it opens in <after>. A sidebar
 # with other rows, or a window without one, leaves the click on another page or on none: the row has
 # to be lit now, and to be the last one.
