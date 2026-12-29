@@ -459,6 +459,23 @@ describe("the talk button on the card", () => {
     mode: "whole_take",
   } as const;
 
+  it("keeps an edit temporary when saving history is off", async () => {
+    const { backend } = await renderApp();
+    await screen.findByTestId("phone-mic-hold");
+    const edit = jest.spyOn(backend, "historyEdit");
+    await act(async () => {
+      await backend.invoke("settings_set_history", { enabled: false, keep: 300 });
+    });
+    await phase(backend, DONE);
+    await phase(backend, { phase: "idle" });
+    await fireEvent.press(await screen.findByTestId("private-edit"));
+    await fireEvent.changeText(screen.getByTestId("temporary-transcript"), "临时修改");
+    await fireEvent.press(screen.getByTestId("temporary-copy"));
+    await waitFor(() => expect(backend.phoneClipboard).toBe("临时修改"));
+    expect(edit).not.toHaveBeenCalled();
+    expect(backend.peek().history_total).toBe(0);
+  });
+
   it("shows what a take the phone recognises is at, how it ended for a moment, then rests", async () => {
     const { backend } = await renderApp();
     await screen.findByTestId("phone-mic-hold");

@@ -1,0 +1,260 @@
+/* The page and its navigation share the settings palette. Keep geometry local
+   to the main window, clear of the setup guide, overlay and settings webview. */
+.desktop-shell {
+  position: relative;
+  isolation: isolate;
+  --desktop-card: var(--card, var(--surface));
+  --desktop-radius: 14px;
+  --desktop-gap: 18px;
+  --desktop-gutter: 28px;
+  /* Only main reserves the scrollbar. Subtract the gutter from both the page
+     limit and its trailing padding to keep the visible edges symmetric. */
+  --desktop-limit: 1600px;
+  --desktop-page-width: calc(var(--desktop-limit) - var(--scroll-gutter, 0px));
+  --desktop-inset: calc(var(--desktop-gutter) + max(0px, (100% - var(--desktop-limit)) / 2));
+  --desktop-bottom: 24px;
+  --desktop-heading: 73px;
+  --desktop-shadow: var(--panel-shadow);
+  --desktop-hover: color-mix(in srgb, var(--fg) 4.25%, transparent);
+  --desktop-ease: cubic-bezier(0.22, 0.84, 0.21, 1);
+}
+
+.desktop-shell[data-material="glass"] {
+  --desktop-radius: 18px;
+  --desktop-hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
+  background-color: var(--canvas);
+}
+
+:root:is([data-theme="light"], [data-theme="dark"]) .desktop-shell {
+  --desktop-shadow: 0 1px 2px #00000004, inset 0 1px 0 var(--shine);
+}
+
+.desktop-shell .desktop-main > main > .desktop-page {
+  padding: 0 max(0px, calc(var(--desktop-gutter) - var(--scroll-gutter, 0px))) var(--desktop-bottom)
+    var(--desktop-gutter);
+}
+
+.desktop-card {
+  min-width: 0;
+  border: 1px solid var(--panel-edge);
+  background-color: var(--desktop-card);
+  border-radius: var(--desktop-radius);
+  box-shadow: var(--desktop-shadow);
+}
+
+/* White system icons can be transparent around the glyph. */
+.desktop-page .app-icon:not(.app-icon-dark) {
+  filter: drop-shadow(0 0.5px 1px color-mix(in srgb, var(--fg) 54%, transparent));
+}
+
+.desktop-page [data-function] {
+  box-shadow:
+    inset 0 1px 0 var(--shine, transparent),
+    inset 0 0 0 1px color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.desktop-shell[data-material="glass"] .desktop-page [data-function] {
+  background-image: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--glint) 25%, transparent),
+    transparent 57%,
+    #7698df0a
+  );
+  box-shadow:
+    inset 0 1px 0 var(--shine),
+    inset 0 0 0 1px #748bb11a,
+    0 2px 4px #425e9c0c;
+}
+
+:root:is([data-theme="light"], [data-theme="dark"])
+  .desktop-page
+  button[data-variant="outline"]:not(:disabled) {
+  background: linear-gradient(var(--control-top), var(--control-bottom));
+  border-color: var(--field-edge);
+  color: var(--fg);
+  box-shadow:
+    inset 0 1px 0 var(--shine),
+    0 1px 2px #0000000b;
+}
+.desktop-shell[data-material="glass"] .desktop-page button[data-variant="outline"]:not(:disabled) {
+  background-color: var(--field);
+  border-color: var(--edge);
+  color: var(--fg);
+  box-shadow:
+    inset 0 1px 0 var(--shine),
+    0 1px 2px #17316c0c;
+}
+.desktop-shell
+  .desktop-page
+  button[data-variant="outline"]:enabled:is(:hover, [aria-expanded="true"]) {
+  border-color: color-mix(in srgb, var(--accent-text) 45%, var(--field-edge));
+  color: var(--accent-text);
+  background-image: none;
+  background-color: var(--inset);
+}
+
+/* Keep the drag region full width. Only inset the title and shortcut group. */
+.desktop-heading {
+  align-items: center;
+  min-height: var(--desktop-heading);
+  padding: 0 var(--desktop-inset);
+  margin-top: 0;
+  gap: 11px;
+}
+.desktop-heading[data-controls="true"] {
+  padding-right: max(132px, 8rem, var(--desktop-inset));
+}
+.desktop-heading[data-traffic-lights="true"] {
+  padding-left: max(100px, var(--desktop-inset));
+  min-height: max(var(--desktop-heading), 70px);
+}
+.desktop-heading h1 {
+  font-size: calc(24px * var(--type-scale));
+  letter-spacing: -0.025em;
+  font-weight: 670;
+}
+.desktop-switches {
+  height: calc(36px * var(--type-scale));
+  padding-inline: 0.45rem;
+  border-color: var(--panel-edge);
+  background: var(--card, var(--nav-ground, var(--surface)));
+  border-radius: var(--r-control);
+  font-size: var(--text-control);
+  box-shadow: var(--desktop-shadow);
+}
+.desktop-switches button:not([role="menuitemradio"]) {
+  border-radius: max(4px, calc(var(--r-control) - 3px));
+}
+.desktop-switches > span[aria-hidden] {
+  height: 1rem;
+}
+.desktop-page :is(time, .tabular-nums),
+.desktop-nav {
+  font-variant-numeric: tabular-nums;
+}
+.desktop-nav {
+  border-radius: var(--nav-radius, var(--r-panel));
+}
+.desktop-nav .sidebar-list {
+  padding: 4px 2px;
+}
+.desktop-nav .sidebar-list > [role="group"] + [role="group"] {
+  position: relative;
+}
+.desktop-nav .sidebar-list > [role="group"] + [role="group"]::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  top: -0.55rem;
+  background: var(--border);
+}
+.desktop-nav .sidebar-search {
+  margin-inline: 2px;
+  color: var(--fg-muted);
+}
+.desktop-nav .sidebar-list button {
+  color: var(--nav-ink, var(--fg-muted));
+}
+.desktop-nav .sidebar-list button:hover {
+  color: var(--fg);
+}
+.desktop-nav .sidebar-list button[aria-current] {
+  background: var(--lens, var(--nav-active));
+  color: var(--selected, var(--fg));
+  box-shadow: var(--lens-shadow, var(--row-active-shadow));
+  font-weight: 600;
+}
+.desktop-nav .sidebar-list button[aria-current] :is(svg, span) {
+  color: inherit;
+}
+.desktop-nav [data-nav-highlight] {
+  position: absolute;
+  visibility: hidden;
+  border-radius: var(--r-row);
+  background: var(--lens, var(--nav-active));
+  pointer-events: none;
+  transform-origin: top left;
+}
+.desktop-nav[data-sliding] [data-nav-highlight] {
+  visibility: visible;
+  opacity: 0.17;
+}
+.desktop-nav[data-sliding] .sidebar-list button[aria-current] {
+  transition: none;
+}
+.desktop-nav:not([data-floating="true"]) {
+  background: var(--side, var(--nav-ground, var(--sidebar)));
+  border-color: var(--nav-edge, var(--shine, var(--sidebar-edge)));
+  box-shadow:
+    inset 0 1px 0 var(--shine, transparent),
+    0 1px 2px #00000008;
+}
+.desktop-shell[data-material="glass"] .desktop-nav:not([data-floating="true"]) {
+  box-shadow:
+    inset 0 1px 0 var(--shine),
+    0 2px 4px #1e41740a,
+    0 10px 30px #1645940a;
+}
+.desktop-nav .sidebar-brand svg {
+  width: 32px;
+  height: 32px;
+  filter: drop-shadow(0 1px 2px #1e355525);
+}
+@container sidebar (min-height:46rem) {
+  .desktop-nav .sidebar-list button,
+  .desktop-nav:not([data-collapsed="true"]) .sidebar-footer button:not([aria-haspopup="menu"]) {
+    height: calc(44px * var(--type-scale));
+  }
+}
+@media (max-width: 1160px) {
+  .desktop-shell {
+    --desktop-gap: 14px;
+    --desktop-gutter: 20px;
+  }
+}
+@media (max-height: 790px) {
+  .desktop-shell {
+    --desktop-heading: 62px;
+    --desktop-gap: 14px;
+    --desktop-bottom: 16px;
+  }
+}
+@media (max-width: 960px), (max-height: 675px) {
+  .desktop-shell {
+    --desktop-gap: 12px;
+    --desktop-gutter: 16px;
+    --desktop-bottom: 12px;
+    --desktop-heading: 56px;
+  }
+  .desktop-heading h1 {
+    font-size: calc(21px * var(--type-scale));
+  }
+}
+@keyframes desktop-page-enter {
+  from {
+    opacity: 0.82;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desktop-page {
+    animation: desktop-page-enter 140ms var(--desktop-ease);
+  }
+}
+.desktop-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  min-height: 26px;
+}
+.desktop-section-heading h2 {
+  font-size: var(--text-section);
+  font-weight: 620;
+  color: var(--fg);
+}

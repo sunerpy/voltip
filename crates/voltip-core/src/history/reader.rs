@@ -180,7 +180,7 @@ impl HistoryReader {
     }
 
     /// Run `read` on the connection; `Ok(None)` while there is no database yet.
-    fn read<T>(&self, read: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<Option<T>, CoreError> {
+    pub(super) fn read<T>(&self, read: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<Option<T>, CoreError> {
         let mut slot = self.conn.lock();
         if slot.is_none() {
             if !self.path.exists() {
@@ -201,6 +201,15 @@ impl HistoryReader {
 
     /// A page of the entries `query` selects, newest first.
     pub fn query(&self, query: &HistoryQuery) -> Result<HistoryPage, CoreError> {
+        self.query_with_edits(query, false)
+    }
+
+    /// The local editor searches committed versions too, using the same filters and pagination.
+    pub fn query_local(&self, query: &HistoryQuery) -> Result<HistoryPage, CoreError> {
+        self.query_with_edits(query, true)
+    }
+
+    fn query_with_edits(&self, query: &HistoryQuery, edits: bool) -> Result<HistoryPage, CoreError> {
         if !(1..=MAX_QUERY_LIMIT).contains(&query.limit) {
             return Err(CoreError::Invalid(format!("history_query: limit 1–{MAX_QUERY_LIMIT}")));
         }
@@ -225,6 +234,10 @@ impl HistoryReader {
         if let Some(needle) = derived::search_needle(&query.query) {
             let scenes = derived::additional_scene_matches(&needle);
             filter.push_str(" AND (instr(search, ?) > 0");
+            if edits {
+                filter.push_str(" OR id IN (SELECT entry_id FROM history_edits WHERE instr(search, ?) > 0)");
+                args.push(Value::Text(needle.clone()));
+            }
             args.push(Value::Text(needle));
             if !scenes.is_empty() {
                 // scene_id is a per-device UUID. Only the category in the stored scene is
@@ -237,12 +250,22 @@ impl HistoryReader {
             filter.push(')');
         }
         let page = self.read(|conn| {
-            let total = count(conn, "SELECT COUNT(*) FROM entries", [])?;
-            let matching = count(conn, &format!("SELECT COUNT(*) FROM entries{filter}"), params_from_iter(&args))?;
-            let mut page_args = args.clone();
-            page_args.extend([Value::Integer(i64::from(query.limit)), Value::Integer(i64::from(query.offset))]);
-            let mut stmt = conn.prepare(&format!("SELECT json FROM entries{filter} {NEWEST_FIRST} LIMIT ? OFFSET ?"))?;
-            let rows = stmt.query_map(params_from_iter(&page_args), |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            // Count and page must refer to the same snapshot, including any saved phone
+            // edits. Stop the newest-first scan as soon as the known last hit is found.
+            // With a rare recent match, asking for a full page would scan all 20,000 rows
+            // again to prove there was no second match (79.7 ms in the coverage run).
+            let tx = conn.unchecked_transaction()?;
+            let total = count(&tx, "SELECT COUNT(*) FROM entries", [])?;
+            let matching = count(&tx, &format!("SELECT COUNT(*) FROM entries{filter}"), params_from_iter(&args))?;
+            let limit = query.limit.min(matching.saturating_sub(query.offset));
+            let rows = if limit == 0 {
+                Vec::new()
+            } else {
+                args.extend([Value::Integer(i64::from(limit)), Value::Integer(i64::from(query.offset))]);
+                let mut stmt = tx.prepare(&format!("SELECT json FROM entries{filter} {NEWEST_FIRST} LIMIT ? OFFSET ?"))?;
+                stmt.query_map(params_from_iter(args), |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?
+            };
+            tx.commit()?;
             Ok(HistoryPage { entries: rows.iter().filter_map(|json| decode(json)).collect(), matching, total })
         })?;
         Ok(page.unwrap_or_default())
@@ -317,6 +340,12 @@ impl HistoryReader {
     /// which nothing recognised, and no imported file (docs/dictation.md §31), which may hold other
     /// people's words.
     pub fn recent_texts(&self, limit: usize) -> Result<Vec<HistoryText>, CoreError> {
+        self.recent_for_profile(limit, None)
+    }
+
+    /// Suggestions and backtests see only the selected dictionary's takes. Records from before
+    /// profile support belong to the personal dictionary, identified by the nil UUID.
+    pub fn recent_for_profile(&self, limit: usize, profile: Option<Uuid>) -> Result<Vec<HistoryText>, CoreError> {
         if !(1..=MAX_RECENT_TEXTS).contains(&limit) {
             return Err(CoreError::Invalid(format!("recent_texts: limit 1–{MAX_RECENT_TEXTS}")));
         }
@@ -326,9 +355,10 @@ impl HistoryReader {
                  json_extract(json, '$.vocabulary'), json_extract(json, '$.corrected.text'), \
                  json_extract(json, '$.corrected.via'), json_extract(json, '$.output_language') FROM entries \
                  WHERE kind IN ('dictation', 'translate') AND COALESCE(json_extract(json, '$.origin.kind'), '') NOT IN ('typed', 'clipboard') \
-                 AND json_extract(json, '$.file') IS NULL {NEWEST_FIRST} LIMIT ?1"
+                 AND json_extract(json, '$.file') IS NULL \
+                 AND (?2 IS NULL OR COALESCE(json_extract(json, '$.dictionary_id'), ?3) = ?2) {NEWEST_FIRST} LIMIT ?1"
             ))?;
-            let rows = stmt.query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+            let rows = stmt.query_map(params![i64::try_from(limit).unwrap_or(i64::MAX), profile.map(|v| v.to_string()), Uuid::nil().to_string()], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, i64>(1)?,

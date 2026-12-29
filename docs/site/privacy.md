@@ -112,6 +112,12 @@ With [smart home](/dictation/smart-home) set up, the smart home shortcut records
 
 [Updates, uninstall and your data](/guide/updates#where-your-data-is-kept) lists the folders.
 
+### Dictionary profiles and phone edits <StatusTag status="building" />
+
+Only the dictionary used for this recording supplies personal terms for requests. Words from other dictionaries stay out of the request. Switching while recording takes effect on the next dictation.
+
+Editing a transcript on your phone does not paste text automatically, train suggestions or sync the edit with history. Saved edits follow the retention period of the entry and are included in history backups. Drafts stay on this device and are deleted with the original entry. If you copy or share a version, the receiving app can read it.
+
 ### Application icons
 
 The home page and the **History** page show the icon of the application a dictation was for before its name. Voltip reads the icons from this computer's system, only for the applications in your history and the one you dictate in, and keeps them in the `app-icons` folder of its data folder. They stay on this computer: they are not sent to any service, not part of backups and not synced to your phone. Clearing the history deletes them, an icon whose application is no longer in the history is deleted at the next start, and with the history off no new ones are read.
@@ -132,7 +138,7 @@ The **Feedback** dialog on the computer and the **Feedback** page on the phone l
 
 Voltip keeps a log of what it does on your device, in the `logs` folder of its data folder: when a recording started and how long it ran, which service and model answered and how fast, which application the text went to (such as `chrome.exe`) and how it was inserted, and the kind of any error. It also names the versions of Voltip and of the system and, on a phone, the phone's model. It holds at most 14 days and 8 MB; the oldest part is deleted first.
 
-On a computer, the log also records how long it takes to open the settings window. When the feedback page prepares the log, Voltip records the running time, cumulative CPU time and peak resident memory of its main process. These figures exclude separate web rendering processes and other apps.
+On Windows and Linux, the log also records how long Settings took to open and whether Voltip loaded the window in advance. When the feedback page prepares the log, Voltip records the running time, cumulative CPU time and peak resident memory of its main process. These figures exclude separate web rendering processes and other apps.
 
 The log leaves out what you say and what is written, prompts, the dictionary, rules and scenes, the clipboard, the names you or the system give to devices, window titles, and the files you choose. Service addresses, network addresses, e-mail addresses, your user name and keys are removed before a line is saved.
 

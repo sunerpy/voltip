@@ -41,3 +41,19 @@ FunctionEnd
     HideWindow
   ${EndIf}
 !macroend
+
+; The login item belongs to this installation. A portable copy may own the same value.
+; Leave the item in place across an update, including a move between releases.
+; The pre-uninstall hook runs before Tauri offers to cancel if the app is still open.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode != 1
+    Push $0
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Voltip"
+    ${If} $0 == '"$INSTDIR\${MAINBINARYNAME}.exe" --login-start'
+    ${OrIf} $0 == '"$INSTDIR\${MAINBINARYNAME}.exe" --login-start --start-hidden'
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Voltip"
+    ${EndIf}
+    Pop $0
+    ClearErrors
+  ${EndIf}
+!macroend

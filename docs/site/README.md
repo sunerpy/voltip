@@ -211,14 +211,14 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    ```
 
 4. The home pages' phone panels, `phone-pair-<lang>-<theme>.webp` and
-   `phone-mic-<lang>-<theme>.webp`, are the pairing card and the phone microphone card of
-   the 手机 page, where the mock has a paired phone online. Capture the page at device pixel
+   `phone-mic-<lang>-<theme>.webp`, show the open pairing card (`.pairing-open`) and the
+   connection panel (`.device-connection`) on the 手机 page. Use a paired mock phone online. Capture the page at device pixel
    ratio 2 as `<dir>/phone-<lang>-<theme>.png`, read each card's `getBoundingClientRect()`,
-   double it, and cut the card with its corners, whose radius (12 px in these two themes) is
-   doubled as well:
+   double it, and crop with twice the computed corner radius. Both the light and dark
+   themes use a 14 px radius for these cards.
 
    ```bash
-   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --radius 24 \
+   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --radius 28 \
        <dir>/phone-zh-light.png docs/site/public/screens/phone-pair-zh-light.webp
    ```
 

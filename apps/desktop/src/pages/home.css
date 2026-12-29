@@ -1,0 +1,817 @@
+/* A take expands inside the recent list in both the stacked and side-by-side layouts. */
+.home-page {
+  --home-head-gap: 11px;
+  --home-service-height: clamp(45px, 5.85vh, 54px);
+  --home-row-gap: 6px;
+  --home-row-height: clamp(66px, 8.7vh, 82px);
+  --home-day-height: 47px;
+  --home-guide-pad: 20px;
+  --home-choice-gap: 16px;
+  gap: var(--desktop-gap);
+}
+.home-section {
+  gap: var(--home-head-gap);
+}
+.home-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(32px * var(--type-scale));
+  gap: 6px 10px;
+}
+.home-section-head h2 {
+  font-weight: 650;
+}
+.home-columns,
+.home-records,
+.home-aside {
+  gap: var(--desktop-gap);
+}
+@container home (min-width: 48rem) {
+  .home-columns {
+    flex: 1;
+    /* Limit both columns together on very tall screens. Otherwise the
+       chart grows long after its labels and bars have reached full size. */
+    max-height: calc(60rem + 3 * var(--home-service-height) + var(--desktop-gap));
+    grid-template-columns: minmax(0, 1fr) clamp(23rem, 28.25vw, 32rem);
+  }
+  /* Leave room for the full preset and model names in the English service row. */
+  .home-columns:lang(en) {
+    grid-template-columns: minmax(0, 1fr) clamp(25rem, 28.25vw, 32rem);
+  }
+  .home-records,
+  .home-recent {
+    min-height: 0;
+  }
+}
+
+/* Leave the microphone's immediate area clear for the rings of a loud take. */
+.home-hero {
+  padding-inline: 24px;
+  isolation: isolate;
+  background-image: radial-gradient(
+    ellipse 35% 110% at 92% -12%,
+    color-mix(in srgb, var(--fn-talk-icon) 5%, transparent),
+    transparent
+  );
+}
+.desktop-shell[data-material="glass"] .home-hero {
+  background-image: linear-gradient(
+    143deg,
+    color-mix(in srgb, var(--glint) 17%, transparent),
+    transparent 35%,
+    #98c7ff0b
+  );
+}
+.home-guide-head {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 21px;
+  padding-block: var(--home-guide-pad);
+}
+.home-mic {
+  width: 114px;
+  min-height: 108px;
+  padding-bottom: 10px;
+  justify-content: center;
+}
+.home-mic-note {
+  position: absolute;
+  top: 100%;
+  width: calc(100% + 24px);
+  line-height: 1.25;
+}
+.home-mic-note > span {
+  min-height: 0;
+}
+.home-mic-note [aria-hidden] {
+  position: absolute;
+}
+/* The key already appears in the heading and in the mode row. Keep its instruction accessible. */
+.home-mic-hint {
+  position: absolute;
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.home-guide-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  min-height: calc(119px * var(--type-scale));
+}
+.home-guide {
+  grid-area: 1 / 1 / 2 / -1;
+  justify-content: center;
+}
+.home-instructions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.home-instructions h2 {
+  min-height: calc(38px * var(--type-scale));
+  letter-spacing: -0.021em;
+  font-size: calc(24px * var(--type-scale));
+  line-height: 1.45;
+  font-weight: 675;
+}
+.home-instructions .keycap {
+  height: 1.9em;
+  border-radius: 9px;
+  padding-inline: 0.62em;
+}
+.home-description {
+  margin-top: 8px;
+  font-size: 1rem;
+  min-width: 0;
+}
+.home-signature {
+  position: absolute;
+  z-index: -1;
+  width: min(29%, 266px);
+  height: min(48%, 76px);
+  right: 0;
+  bottom: 10px;
+  transform: rotate(-2deg);
+  color: color-mix(in srgb, var(--fg) 46%, var(--fn-talk-icon));
+  opacity: 0.25;
+  pointer-events: none;
+}
+.desktop-shell[data-material="glass"] .home-signature {
+  color: var(--fn-talk-icon);
+  opacity: 0.36;
+}
+.home-guide-head:has(.home-signature) .home-description {
+  margin-right: min(32%, 285px);
+}
+.home-inputs {
+  display: flex;
+  grid-area: 2 / 1 / 3 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 8px 20px;
+  margin-top: var(--home-choice-gap);
+  color: var(--fg-muted);
+  font-size: var(--text-aux);
+  font-weight: 500;
+}
+.home-inputs[data-live] {
+  grid-column: 2;
+  align-self: end;
+  justify-content: flex-end;
+  margin-left: 12px;
+  max-width: 13rem;
+}
+.home-inputs[data-live] > .home-choice:first-child {
+  position: absolute;
+  visibility: hidden;
+}
+.home-choice,
+.home-inputs [data-testid="home-profiles"] > div:first-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  min-width: 0;
+  gap: 9px;
+}
+.home-inputs [data-testid="home-profiles"] {
+  min-width: min-content;
+  max-width: 100%;
+}
+.home-choice > span,
+.home-inputs [data-testid="home-profiles"] > div:first-child > span {
+  flex: none;
+  white-space: nowrap;
+  margin: 0;
+}
+.home-choice > button,
+.home-inputs [data-testid="home-profiles"] > div:first-child > button,
+.home-source-button {
+  min-width: 109px;
+  max-width: 15rem;
+  height: calc(32px * var(--type-scale));
+  font-size: calc(13px * var(--type-scale));
+  justify-content: space-between;
+  padding-inline: 10px;
+  gap: 6px;
+}
+.home-inputs[data-live] .home-choice > button,
+.home-inputs[data-live] [data-testid="home-profiles"] > div:first-child > button {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.home-inputs[data-live] .home-choice > span,
+.home-inputs[data-live] [data-testid="home-profiles"] > div:first-child > span {
+  display: none;
+}
+.home-inputs [role="status"] {
+  overflow-wrap: anywhere;
+}
+.home-source-button {
+  border-color: var(--field-edge);
+  background: var(--field);
+  box-shadow:
+    inset 0 1px 0 var(--shine),
+    0 1px 2px #0000000b;
+}
+.home-source-button:enabled:is(:hover, [aria-expanded="true"]) {
+  border-color: color-mix(in srgb, var(--accent-text) 45%, var(--field-edge));
+  color: var(--accent-text);
+  background: var(--inset);
+}
+.home-guide-body [data-testid="home-live"] {
+  grid-area: 1 / 1 / -1 / 2;
+  gap: 3px;
+}
+.home-guide-body [data-testid="home-live"] > div:first-child {
+  flex: none;
+}
+.home-guide-body [data-testid="home-live-text"] {
+  font-size: calc(17px * var(--type-scale));
+}
+
+/* One row of modes. Their shared subgrid also lines up the alternate shortcuts. */
+.home-modes {
+  --home-mode-gap: 25px;
+  padding-block: 10px;
+  gap: 1px var(--home-mode-gap);
+  border-top: 1px solid var(--line);
+}
+.home-modes .mode-card {
+  position: relative;
+  border: none;
+  background: none;
+  box-shadow: none;
+  border-radius: var(--r-control);
+  padding: 3px 4px;
+  gap: 1px 11px;
+  transition:
+    background-color 150ms,
+    opacity 160ms;
+}
+.home-modes .mode-card:is(:focus-within, :hover) {
+  background-color: var(--desktop-hover);
+}
+.home-modes .mode-card-live {
+  background-color: var(--mode-soft);
+}
+.home-modes .mode-card h3 {
+  position: relative;
+  padding-right: 10px;
+}
+.home-modes .mode-card h3 > [data-tone] {
+  position: absolute;
+  right: 0;
+}
+.home-modes .mode-card .mode-rule {
+  margin-top: 0;
+  padding-top: 0;
+  border-width: 0;
+}
+.home-modes .keycap {
+  height: 1.9em;
+  padding-inline: 0.5em;
+  font-size: calc(12px * var(--type-scale));
+}
+.home-modes .mode-card :is(button, h3) {
+  min-width: 0;
+}
+@container (min-width: 42rem) {
+  .home-modes {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+  .home-modes .mode-card + .mode-card::after {
+    content: "";
+    position: absolute;
+    inset-block: 8px;
+    left: calc(-0.5 * var(--home-mode-gap));
+    width: 1px;
+    background: var(--line);
+  }
+  .home-modes .mode-card .flex-wrap {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: 5px;
+  }
+}
+
+/* Reserve one day heading and four collapsed rows. The list fills that
+   space without its contents participating in the height of either column. */
+.home-recent-panel {
+  --recent-inset: 18px;
+  position: relative;
+  min-height: calc(var(--home-day-height) + 4 * var(--home-row-height) + var(--home-row-gap) + 2px);
+}
+.home-recent-list {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  padding: 0 max(10px, calc(var(--recent-inset) - var(--scroll-gutter, 0px))) var(--home-row-gap)
+    var(--recent-inset);
+  border-radius: inherit;
+}
+.home-recent-day {
+  min-height: var(--home-day-height);
+  font-size: 1rem;
+  font-weight: 620;
+  padding-inline: 2px;
+}
+.home-recent-item {
+  position: relative;
+}
+.home-recent-row {
+  min-height: var(--home-row-height);
+  border-top: 1px solid var(--line);
+  padding-inline: 1px;
+  gap: 8px;
+}
+.home-recent-row::before {
+  content: "";
+  position: absolute;
+  inset: 4px -9px;
+  border-radius: var(--r-control);
+  background: var(--desktop-hover);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.home-recent-row:is(:hover, :focus-within)::before,
+.home-recent-open .home-recent-row::before {
+  opacity: 1;
+}
+.home-entry {
+  --home-icon: 36px;
+  --home-indent: calc(var(--home-icon) + 14px);
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 0 7px var(--home-indent);
+  border-radius: var(--r-key);
+}
+.home-entry-words {
+  font-size: var(--text-body);
+  font-weight: 525;
+  line-height: 1.55;
+}
+.home-entry-meta {
+  gap: 10px;
+  font-size: var(--text-aux);
+  line-height: 1.42;
+  font-variant-numeric: tabular-nums;
+}
+.home-origin {
+  flex: 0 1 auto;
+  font-weight: 535;
+  color: color-mix(in srgb, var(--fg) 28%, var(--fg-muted));
+}
+.home-origin + time {
+  border-left: 1px solid var(--border);
+  padding-left: 10px;
+}
+.home-origin-mark {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: var(--home-icon);
+  height: var(--home-icon);
+  translate: 0 -50%;
+  border-radius: calc(var(--home-icon) * 0.275);
+  background-color: color-mix(in srgb, var(--fg-muted) 13%, var(--desktop-card));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--fg) 6%, transparent),
+    inset 0 1px 0 var(--shine);
+  display: grid;
+  place-items: center;
+  transition: transform 180ms var(--desktop-ease);
+}
+.home-origin-mark :is(img, [data-testid="home-app"]) {
+  font-size: calc(var(--home-icon) * 0.46);
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.home-origin-mark img {
+  --app-icon-inset: 0.25rem;
+  padding: 8%;
+}
+.home-entry-length,
+.home-outcome {
+  font-size: calc(12px * var(--type-scale));
+}
+.home-entry-meta [data-function].home-entry-kind {
+  /* Use the named icon without a second coloured tile next to the application's. */
+  width: 14px !important;
+  height: 14px !important;
+  color: inherit;
+  background: none;
+  box-shadow: none;
+}
+.home-entry-tools {
+  position: relative;
+  gap: 2px;
+}
+.home-entry-tools > [data-testid="home-paste-again"] {
+  padding-inline: 9px;
+}
+
+/* The saved time and chart use the same selected span. Each pointed bar has its own date and value. */
+.home-period button {
+  font-size: calc(12px * var(--type-scale));
+  padding-inline: 7px;
+}
+.home-stats-panel {
+  container: statistics / size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 14px;
+  min-height: 15.5rem;
+  padding-inline: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.home-stats-panel > :is([aria-busy], .home-stats-empty) {
+  grid-column: 1 / -1;
+}
+.home-saved {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding-block: 12px;
+}
+.home-saved-icon {
+  display: none;
+  place-items: center;
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--r-control);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.home-saved-total {
+  display: block;
+  font-size: var(--text-title);
+  line-height: 1.3;
+  font-weight: 645;
+  letter-spacing: -0.032em;
+}
+.home-chart {
+  position: relative;
+  grid-area: 1 / 2;
+  align-self: center;
+  height: clamp(3.6rem, 100cqh - 12rem, 7rem);
+  gap: 5px;
+  justify-content: center;
+}
+.home-chart-label {
+  position: relative;
+  font-size: var(--text-aux);
+  line-height: 1.35;
+}
+.home-chart-value {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.home-bars {
+  max-height: min(13rem, 196px);
+}
+.home-chart [data-bar] > span {
+  border-radius: 4px 4px 2px 2px;
+}
+.home-figures {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  gap: 9px 14px;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+  align-content: center;
+}
+.home-figure {
+  gap: 3px;
+}
+.home-amount {
+  line-height: 1.35;
+  font-size: calc(19.5px * var(--type-scale));
+  font-weight: 645;
+  letter-spacing: -0.015em;
+}
+.home-amount .text-aux {
+  font-size: calc(12px * var(--type-scale));
+}
+/* A short panel keeps the compact spark chart next to the total. When the
+   panel has a third row, restore the full plot and the period labels. */
+@container statistics (height < 23rem) {
+  .home-chart-value {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    padding-inline: 4px;
+    background-color: var(--desktop-card);
+  }
+  .home-chart-value:not([data-pointed]),
+  .home-chart-axis {
+    display: none;
+  }
+  .home-chart-label:has([data-pointed]) > :first-child {
+    visibility: hidden;
+  }
+}
+@container statistics (height >= 23rem) {
+  .home-saved {
+    grid-column: 1 / -1;
+    padding-block: clamp(12px, 3.6cqh, 21px);
+  }
+  .home-saved-icon {
+    display: grid;
+  }
+  .home-figures {
+    align-content: center;
+    padding-block: clamp(12px, 3.5cqh, 22px);
+    row-gap: clamp(10px, 3cqh, 18px);
+  }
+  .home-chart {
+    grid-area: 3 / 1 / 4 / -1;
+    align-self: stretch;
+    height: auto;
+    min-height: clamp(6rem, 100cqh - 18rem, 19rem);
+    border-top: 1px solid var(--line);
+    padding-block: clamp(10px, 3.5cqh, 20px);
+    gap: 9px;
+  }
+}
+@container statistics (height >= 40rem) {
+  .home-figures {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+    padding-block: 0;
+  }
+  .home-figure {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    min-height: clamp(48px, 8.5cqh, 70px);
+  }
+  .home-bars {
+    flex: 0 1 13rem;
+  }
+  .home-figure + .home-figure {
+    border-top: 1px solid var(--border);
+  }
+  .home-chart {
+    min-height: clamp(10rem, 100cqh - 29rem, 17rem);
+  }
+}
+/* Tall displays leave room for the service controls too. */
+@media (min-height: 1240px) {
+  .home-page {
+    --home-service-height: clamp(54px, 4.8vh, 70px);
+  }
+}
+.home-services-panel {
+  --card-pad: 16px;
+  padding-block: 2px;
+}
+.home-service {
+  min-height: var(--home-service-height);
+  gap: 8px;
+}
+.home-service + .home-service::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--card-pad) - 0.625rem) auto;
+  height: 1px;
+  background: var(--line);
+}
+.home-service-info h3 {
+  font-size: var(--text-control);
+  font-weight: 580;
+}
+.home-service-info [data-testid="home-row-line"] {
+  gap: 5px;
+}
+.home-service-info [data-testid="home-row-line"] > div:first-child > span {
+  justify-content: flex-end;
+}
+.home-services {
+  container-type: inline-size;
+}
+@container (max-width: 25rem) {
+  .home-services-panel {
+    --card-pad: 12px;
+  }
+  .home-service {
+    gap: 6px;
+  }
+  .home-service-info {
+    gap: 6px;
+  }
+  .home-service-info h3 {
+    min-width: 0;
+  }
+  .home-service-info [data-testid="home-row-line"] > div:first-child {
+    font-size: calc(12px * var(--type-scale));
+  }
+  .home-service-info [data-testid="home-row-line"] > span:has([data-testid="home-preset"]) {
+    max-width: max(3rem, calc(100% - 5.55rem));
+  }
+}
+
+@container (max-width: 63rem) {
+  .home-hero {
+    padding-inline: 18px;
+  }
+  .home-modes {
+    --home-mode-gap: 19px;
+  }
+  .home-modes .mode-card {
+    padding-inline: 1px;
+    column-gap: 8px;
+  }
+  .home-modes .mode-card > .col-start-2.text-aux {
+    font-size: calc(12px * var(--type-scale));
+  }
+  .home-modes .keycap {
+    font-size: var(--text-caption);
+    padding-inline: 0.38em;
+  }
+  .home-signature {
+    width: 24%;
+  }
+  .home-guide-head:has(.home-signature) .home-description {
+    margin-right: 23%;
+  }
+  .home-stats-panel {
+    padding-inline: 16px;
+  }
+  .home-recent-panel {
+    --recent-inset: 15px;
+  }
+}
+@container (max-width: 56rem) {
+  .home-modes .mode-card > [data-function],
+  .home-signature {
+    display: none;
+  }
+  .home-modes .mode-card {
+    grid-template-columns: 0 minmax(0, 1fr);
+    column-gap: 0;
+  }
+  .home-guide-head {
+    gap: 16px;
+  }
+  .home-guide-head:has(.home-signature) .home-description {
+    margin-right: 0;
+  }
+  .home-instructions h2 {
+    font-size: calc(21px * var(--type-scale));
+  }
+  .home-instructions {
+    flex-wrap: wrap;
+  }
+}
+@container (max-width: 42rem) {
+  .home-modes {
+    row-gap: 5px;
+  }
+  .home-modes .mode-card + .mode-card {
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .home-guide-head {
+    gap: 10px;
+  }
+  .home-mic {
+    width: 100px;
+  }
+}
+@container (max-width: 39rem) {
+  .home-entry {
+    --home-indent: calc(var(--home-icon) + 11px);
+  }
+  .home-entry-meta {
+    gap: 7px;
+  }
+  .home-origin + time {
+    padding-left: 7px;
+  }
+  .home-row-actions {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 2px);
+    border-radius: var(--r-control);
+    background-color: var(--raised);
+    box-shadow: var(--shadow-pop);
+  }
+}
+@container (max-width: 29rem) {
+  .home-entry-meta {
+    gap: 5px;
+  }
+  .home-entry-tools {
+    gap: 0;
+  }
+  .home-entry-tools > [data-testid="home-paste-again"] {
+    padding-inline: 6px;
+  }
+  .home-entry-tools > [data-testid="home-paste-again"] svg {
+    display: none;
+  }
+  .home-entry .home-entry-length {
+    /* Keep the icon (the leading tile for an entry without a named app or phone). */
+    gap: 0;
+    font-size: 0;
+  }
+}
+@media (max-height: 859px) {
+  .home-page {
+    --home-day-height: 41px;
+    --home-guide-pad: 17px;
+    --home-head-gap: 9px;
+    --home-service-height: clamp(40px, 5.55vh, 49px);
+    --home-choice-gap: 13px;
+  }
+  .home-stats-panel {
+    min-height: 13rem;
+  }
+  .home-saved-total {
+    font-size: calc(26px * var(--type-scale));
+  }
+  .home-saved,
+  .home-figures {
+    padding-block: 8px;
+  }
+  .home-figures {
+    row-gap: 5px;
+  }
+  .home-amount {
+    font-size: calc(18px * var(--type-scale));
+  }
+}
+@media (max-height: 775px) {
+  .home-page {
+    --home-guide-pad: 14px;
+    --home-choice-gap: 11px;
+    --home-day-height: 38px;
+    --home-head-gap: 7px;
+    --home-row-height: calc(63px * var(--type-scale));
+  }
+  .home-modes {
+    padding-block: 7px;
+  }
+  .home-mic > button {
+    scale: 0.87;
+    translate: 0 -6px;
+  }
+  .home-instructions h2 {
+    min-height: calc(34px * var(--type-scale));
+    font-size: calc(22px * var(--type-scale));
+  }
+  .home-guide-body {
+    min-height: calc(116px * var(--type-scale));
+  }
+  .home-entry {
+    gap: 4px;
+    padding-block: 5px;
+  }
+  .home-saved,
+  .home-figures {
+    padding-block: 6px;
+  }
+  .home-stats-panel {
+    min-height: 12rem;
+  }
+  .home-saved-total {
+    font-size: calc(24px * var(--type-scale));
+    line-height: 1.18;
+  }
+  .home-figure {
+    gap: 0;
+  }
+  .home-amount {
+    font-size: calc(17.5px * var(--type-scale));
+    line-height: 1.2;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-entry:hover .home-origin-mark {
+    transform: translateY(-1px) scale(1.045);
+  }
+  .home-entry:active .home-origin-mark {
+    transform: scale(0.965);
+  }
+  .home-mic button:enabled[data-state="idle"]:hover {
+    transform: scale(1.038);
+  }
+}

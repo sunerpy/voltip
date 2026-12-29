@@ -82,6 +82,9 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
       release 配置为这个 crate 保留符号（根目录 `Cargo.toml`），生成绑定后脚本再用 NDK 的 `llvm-strip` 去掉；
       不为构建主机另编一份（2026-10-08：CI 的 Android runner 没有 ALSA 的开发包，主机构建在 `alsa-sys` 停下）。
       Kotlin 侧经 JNA 调用（`net.java.dev.jna:jna` 5.19.1）。
+    - Android 8.0 和 8.1（API 26 和 27）没有 `Reference.reachabilityFence`。Kotlin 绑定启用 UniFFI 的
+      `java_8_compatible`，克隆 Rust 句柄时保留对原对象的强引用。打包脚本会检查生成代码。
+      Android 8.0 模拟器实测，缺少这一设置时，启动后的网络回调在 `VoltipShell.uniffiCloneHandle` 抛出 `NoSuchMethodError`。
     - FFI 胶水全由 UniFFI 生成，这个 crate 自己没有 unsafe 代码，所以继承 workspace 的 lint 表，
       `unsafe_code = "forbid"` 照样生效；调用里的 panic 由 UniFFI 转成错误，不会越过 FFI 边界。
     - iOS 用同一套接口：生成 Swift 绑定、把库编成静态库，再写一个 Swift 版的 Expo 模块即可，不必再手写一层桥。
@@ -120,6 +123,9 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
 - 每次调用是一个挂起的 `VoltipShell.invoke`：命令在 tokio 上执行，慢命令（网络、数据库、分享面板）不占住其他调用。
 
 ## 5. 界面
+
+- `Entry` 从当前显示的文字进入 `TranscriptEditor`。每条本机记录保留一份编辑稿，切到后台或停下输入时保存本机草稿。保存后可撤销。共享和复制由用户另行触发。关闭历史时，`TemporaryTranscript` 只保留当前界面的临时文字。电脑镜像没有写入入口。
+- 手机的 `DictionaryProfiles` 管理本机词典。编辑词条时固定目标和修订号，切换方案不修改电脑词典。电脑同步过来的词条仍为只读。
 
 - **组件库**：react-native-paper 5 的 MD3 组件（`Appbar`、`List.Item`、`TextInput`、`Searchbar`、
   `Dialog`、`Snackbar`、`ProgressBar`），水波纹和按压态由原生提供。

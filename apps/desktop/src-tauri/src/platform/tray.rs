@@ -13,11 +13,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
-use serde::Serialize;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter as _, Manager as _, Runtime};
+use tauri::{AppHandle, Manager as _, Runtime};
 use voltip_core::EngineSettingsPatch;
 use voltip_core::ui::UiEvent;
 use voltip_platform::HostOs;
@@ -31,15 +30,6 @@ use super::glyph_for;
 
 /// Tray icon id (one per process).
 pub const TRAY_ID: &str = "voltip-tray";
-/// Event to the main window for a menu entry the webview completes once the window is up
-/// (`{ "action": "settings" | "update" | "feedback" }`, `TrayAction::webview_action`).
-pub const TRAY_EVENT: &str = crate::MAIN_REQUEST_EVENT;
-
-#[derive(Clone, Copy, Debug, Serialize)]
-struct TrayRequest {
-    action: &'static str,
-}
-
 /// What the icon and the menu show. Managed as Tauri state once the tray is up.
 pub struct TrayState {
     shown: Mutex<Shown>,
@@ -135,7 +125,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, locale: TrayLocale, updater: bool
         .on_menu_event(|app, event: MenuEvent| {
             let id = event.id().as_ref();
             if let Some(action) = TrayAction::from_id(id) {
-                run(app, action);
+                super::run_tray_action(app, action);
             } else if let Some(action) = TrayPolishAction::from_id(id) {
                 run_polish(app, action);
             } else {
@@ -400,26 +390,6 @@ fn run_polish<R: Runtime>(app: &AppHandle<R>, action: TrayPolishAction<'_>) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move { sync(&app, &bridge, true) });
-}
-
-/// A menu entry: every one but 复制上一条结果 and 退出 brings the main window up first; the webview
-/// finishes the ones that open a dialog.
-pub fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction) {
-    tracing::info!(?action, "tray menu");
-    if action == TrayAction::Quit {
-        app.exit(0);
-        return;
-    }
-    if !action.opens_window() {
-        crate::copy_last::run(app, "tray");
-        return;
-    }
-    crate::show_main_window(app);
-    if let Some(action) = action.webview_action()
-        && let Err(e) = app.emit_to(crate::MAIN_WINDOW, TRAY_EVENT, TrayRequest { action })
-    {
-        tracing::warn!(error = %e, action, "tray request not delivered");
-    }
 }
 
 /// `RunEvent::Reopen` (macOS Dock click / `open -a`): put the tray back when it is missing (the

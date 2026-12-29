@@ -464,8 +464,8 @@ if ! grep -qF "${ui_guard_ok}\"overlay\"" <<<"$ui_guard" || grep -vF "$ui_guard_
   echo "smoke-desktop-linux: the interface check reported:"; echo "$ui_guard"; exit 1
 fi
 echo "smoke-desktop-linux: the interface check found the program's interface in both windows, none replaced"
-# The title bar's × quits on Linux (no tray, docs/dictation.md §15.4). Before 2026-09-28 it destroyed
-# the window while the prewarmed pill window kept the process running with nothing left to show.
+# This existing Linux installation has settings but no close preference. Its × still quits
+# (§15.4). The prewarmed pill must not keep the process alive after the main window closes.
 # The close button is the right-most 46 px of the 40 px title bar. `ps` sees an exited child as a
 # zombie (stat Z) until it is reaped, so the wait ends on either.
 win_width=${geometry%%x*}

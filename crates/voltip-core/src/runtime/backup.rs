@@ -71,18 +71,35 @@ impl Runtime {
             });
         }
         if parts.dictionary {
-            let merge::Merged { list, report: part } = merge::dictionary(self.dictionary.entries(), &backup.dictionary, mode);
-            report.parts.push(if unchanged(mode, &part) {
-                part
-            } else {
-                match self.dictionary.restore_list(list) {
-                    Ok(()) => {
-                        let _ = self.dictionary_changed(Ok(()));
-                        part
+            if let Some(library) = &backup.dictionary_profiles {
+                let previous = self.dictionary.profile_id();
+                let (document, part) = merge::profiles(self.dictionary.snapshot(), library, mode);
+                report.parts.push(if mode == ImportMode::Merge && self.dictionary.snapshot() == &document && self.dictionary.library().is_some() {
+                    part
+                } else {
+                    match self.dictionary.install_library(document) {
+                        Ok(()) => {
+                            self.dictionary_replaced(previous);
+                            part
+                        }
+                        Err(e) => not_written(part, e),
                     }
-                    Err(e) => not_written(part, e),
-                }
-            });
+                });
+            } else {
+                // A legacy backup only knows one list. It cannot erase the other books.
+                let merge::Merged { list, report: part } = merge::dictionary(self.dictionary.entries(), &backup.dictionary, mode);
+                report.parts.push(if unchanged(mode, &part) {
+                    part
+                } else {
+                    match self.dictionary.restore_list(list) {
+                        Ok(()) => {
+                            let _ = self.dictionary_changed(Ok(()));
+                            part
+                        }
+                        Err(e) => not_written(part, e),
+                    }
+                });
+            }
         }
         if parts.rules {
             let merge::Merged { list, report: part } = merge::rules(self.rules.rules(), &backup.rules, mode);
@@ -113,7 +130,7 @@ impl Runtime {
             tracing::warn!("backup history not restored: the history database is not open");
             return part.failed(PartFailure::Unavailable);
         }
-        match self.history.restore(&backup.history, mode == ImportMode::Replace, self.settings.history.keep as usize) {
+        match self.history.restore_with_edits(&backup.history, &backup.history_edits, mode == ImportMode::Replace, self.settings.history.keep as usize) {
             Ok(done) => {
                 part.restored = count(done.written);
                 part.skipped.duplicate = count(done.present);

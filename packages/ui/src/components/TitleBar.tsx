@@ -24,6 +24,8 @@ export interface TitleBarProps {
   /** A strip just high enough for what is in it: the page says what it is by itself (home), and
    *  the title is there for assistive technology alone. */
   slim?: boolean;
+  /** Keep a visible page heading even when the quick controls use the compact strip. */
+  showTitle?: boolean;
   /** Opens the command menu, from a button before the title: for a window whose sidebar, and the
    *  search field in it, is hidden. */
   onSearch?: () => void;
@@ -67,6 +69,7 @@ const CONTROL =
 export function TitleBar({
   title,
   slim = false,
+  showTitle = !slim,
   onSearch,
   right,
   left,
@@ -108,6 +111,8 @@ export function TitleBar({
       data-testid="title-bar"
       data-platform={platform}
       data-slim={slim}
+      data-controls={showControls}
+      data-traffic-lights={trafficLights}
       onPointerDown={onPointerDown}
       className={cx(
         "relative flex shrink-0 [container-name:titlebar] [container-type:inline-size] select-none",
@@ -131,7 +136,7 @@ export function TitleBar({
         className,
       )}>
       {lead}
-      {slim ? (
+      {!showTitle ? (
         <h1 className="sr-only">{title}</h1>
       ) : (
         // The title is the last to give way. (The pixel of padding takes its share of the narrowing,

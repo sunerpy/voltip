@@ -9,6 +9,8 @@ import {
   type VocabularyHit,
   formatCount,
   formatDateTime,
+  formatMs,
+  shortModel,
   historyTextLabels,
   isAnswer,
   isImported,
@@ -16,7 +18,18 @@ import {
   replacedSelection,
   wasSpoken,
 } from "@voltip/shared";
-import { Button, RichText, cx, useBackend, useI18n, useUiState } from "@voltip/ui";
+import { useId, useState } from "react";
+import {
+  Button,
+  FunctionIcon,
+  FUNCTION_ICONS,
+  Icon,
+  RichText,
+  cx,
+  useBackend,
+  useI18n,
+  useUiState,
+} from "@voltip/ui";
 import { textChars } from "../../features/history/stats";
 
 /** The detail of a voice edit (docs/dictation.md §19.5), of a question (§39.3) and of a selection's
@@ -32,7 +45,7 @@ export function EditDetail({ entry }: { entry: HistoryEntry }) {
   // as it is.
   const answer = isAnswer(entry);
   return (
-    <div className="flex flex-col gap-3" data-testid={`history-${entry.kind}`}>
+    <div className="history-edit-text flex flex-col gap-3" data-testid={`history-${entry.kind}`}>
       <div>
         <div className="eyebrow mb-1">{labels.raw}</div>
         <div
@@ -251,64 +264,149 @@ function Timeline({
   );
 }
 
+/** In the processing bar, only the timed recognition and AI work count.
+ *  Capture, hand-over and preview remain on the complete timeline, if recorded. */
 export function TimingBar({ entry, t }: { entry: HistoryEntry; t: TFunction }) {
-  // docs/dictation.md §30.1: a take that recorded its timing shows the whole timeline.
-  const work = llmWork(entry.kind);
-  if (entry.timing !== undefined)
-    return (
-      <Timeline
-        timing={entry.timing}
-        work={work}
-        answered={entry.outcome.kind === "answered"}
-        spoken={wasSpoken(entry)}
-        t={t}
-      />
-    );
-  const asr = entry.asr_ms;
-  const refine = entry.refine_ms ?? 0;
-  const total = asr + refine;
-  if (total === 0)
-    return <div className="text-caption text-fg-subtle">{t("history.timing.none")}</div>;
-  const pct = (n: number) => `${(n / total) * 100}%`;
+  const { locale } = useI18n();
+  const [expanded, setExpanded] = useState(true);
+  const details = useId();
   const spoken = wasSpoken(entry);
+  const timing = entry.timing;
+  const work = llmWork(entry.kind);
+  const asr = spoken ? (timing?.asr_ms ?? entry.asr_ms) : 0;
+  const refine = timing?.refine_ms ?? entry.refine_ms ?? 0;
+  const total = asr + refine;
+  if (total === 0 && timing === undefined) {
+    return <p className="history-processing-empty">{t("history.timing.none")}</p>;
+  }
+  const refining = entry.kind === "edit" ? "edit" : work === "answer" ? "ask" : work;
+  const label = t(
+    refining === "edit"
+      ? "takeKind.edit"
+      : refining === "translate"
+        ? "takeKind.translate"
+        : refining === "ask"
+          ? "history.timing.answer"
+          : "history.timing.polish",
+  );
+  const percent = new Intl.NumberFormat(locale, {
+    style: "percent",
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  // Round once so that the printed shares agree even at an exact half-tenth.
+  const share = total > 0 ? Math.round((asr * 1000) / total) : 0;
+  const stages = (
+    [
+      {
+        kind: "talk",
+        name: t("history.timing.recognition"),
+        model: entry.asr_model,
+        ms: asr,
+        share,
+        description: t("history.timing.asr", { n: formatCount(asr) }),
+      },
+      {
+        kind: refining,
+        name: label,
+        model: entry.refine_model,
+        ms: refine,
+        share: 1000 - share,
+        description: t(`history.llm.${work}.took`, { n: formatCount(refine) }),
+      },
+    ] as const
+  ).filter((stage) => stage.ms > 0);
+  const note =
+    !entry.refined && timing === undefined
+      ? entry.refine_failure !== undefined
+        ? t(`history.llm.${work}.tookFailed`, {
+            reason: t(`dictation.refineFailure.${entry.refine_failure}`),
+          })
+        : t(`history.llm.${work}.tookOff`)
+      : undefined;
   return (
-    <div>
-      <div className="eyebrow">
-        {t(
-          isImported(entry)
-            ? "history.timing.titleImport"
-            : spoken
-              ? "history.timing.title"
-              : "history.timing.titleNoRecording",
+    <section className="history-processing" data-testid="history-processing">
+      <button
+        className="history-disclosure"
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={details}
+        onClick={() => setExpanded((open) => !open)}>
+        <strong>{t("history.timing.processing")}</strong>
+        <span>
+          {total > 0
+            ? t("history.timing.total", { n: formatCount(total) })
+            : t("history.timing.none")}
+        </span>
+        <Icon name="chevronDown" />
+      </button>
+      <div id={details} hidden={!expanded}>
+        {expanded && (
+          <div key={entry.id} className="history-costs">
+            {timing === undefined && (
+              <p className="sr-only">
+                {t(
+                  isImported(entry)
+                    ? "history.timing.titleImport"
+                    : spoken
+                      ? "history.timing.title"
+                      : "history.timing.titleNoRecording",
+                )}
+              </p>
+            )}
+            {total > 0 && (
+              <div
+                className="history-timebar"
+                role="img"
+                aria-label={t(timing ? "history.timing.processing" : "history.timing.label")}>
+                {stages.map((stage) => (
+                  <span
+                    key={stage.kind}
+                    data-cost={stage.kind}
+                    style={{ flexGrow: stage.ms }}
+                    title={stage.description + " · " + percent.format(stage.share / 1000)}
+                  />
+                ))}
+              </div>
+            )}
+            {stages.map((stage) => (
+              <div key={stage.kind} className="history-stage" data-stage={stage.kind}>
+                <FunctionIcon
+                  kind={stage.kind}
+                  icon={
+                    stage.kind === "talk"
+                      ? "wave"
+                      : stage.kind === "polish"
+                        ? "wand"
+                        : FUNCTION_ICONS[stage.kind]
+                  }
+                  size={28}
+                />
+                <span>{stage.name}</span>
+                <span className="history-model" title={stage.model}>
+                  {stage.model ? shortModel(stage.model) : undefined}
+                </span>
+                <span className="history-share">{percent.format(stage.share / 1000)}</span>
+                <span className="history-time">
+                  {timing === undefined && <span className="sr-only">{stage.description}</span>}
+                  <span aria-hidden={timing === undefined}>{formatMs(stage.ms)}</span>
+                </span>
+              </div>
+            ))}
+            {note && <span className="text-aux text-fg-muted">{note}</span>}
+            {timing && (
+              <Timeline
+                timing={timing}
+                work={work}
+                spoken={spoken}
+                answered={entry.outcome.kind === "answered"}
+                t={t}
+              />
+            )}
+          </div>
         )}
       </div>
-      <div className={BAR} role="img" aria-label={t("history.timing.label")}>
-        {spoken && <span className="bg-fn-talk" style={{ width: pct(asr) }} />}
-        {refine > 0 && <span className="bg-fn-polish" style={{ width: pct(refine) }} />}
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums text-caption text-fg-muted">
-        {spoken && (
-          <span className="flex items-center gap-1.5">
-            <Swatch color="bg-fn-talk" />
-            {t("history.timing.asr", { n: formatCount(asr) })}
-          </span>
-        )}
-        <span className="flex items-center gap-1.5">
-          <Swatch color="bg-fn-polish" />
-          {entry.refined
-            ? t(`history.llm.${work}.took`, { n: formatCount(refine) })
-            : entry.refine_failure !== undefined
-              ? // §3.6: a clean-up was asked for and failed; it was not off.
-                t(`history.llm.${work}.tookFailed`, {
-                  reason: t(`dictation.refineFailure.${entry.refine_failure}`),
-                })
-              : t(`history.llm.${work}.tookOff`)}
-        </span>
-        <span className="ml-auto text-fg">
-          {t("history.timing.total", { n: formatCount(total) })}
-        </span>
-      </div>
-    </div>
+    </section>
   );
 }
 

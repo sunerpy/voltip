@@ -28,6 +28,7 @@ export const PART_ICONS: Record<SettingsPartId, IconName> = {
   interface: "palette",
   display: "monitor",
   overlay: "wave",
+  startup: "monitor",
   start: "play",
   history: "history",
   recordings: "folder",

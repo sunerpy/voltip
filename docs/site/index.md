@@ -310,16 +310,16 @@ home:
       back:
         src: /screens/phone-pair-en-light.webp
         dark: /screens/phone-pair-en-dark.webp
-        width: 1516
-        height: 648
-        alt: "The Phone page on the computer: pairing with a QR code and a 6-digit code."
+        width: 2283
+        height: 666
+        alt: "The Phone page on the computer shows the pairing QR code and six-digit code."
       front:
         src: /screens/phone-mic-en-light.webp
         dark: /screens/phone-mic-en-dark.webp
-        width: 760
-        height: 208
-        alt: "Phone microphone: the paired phone is online; hold to talk on it."
-      caption: "The Phone page on the computer: pairing, and the paired phone's microphone."
+        width: 2283
+        height: 495
+        alt: "The connection panel shows the phone microphone status, connection check and privacy options."
+      caption: "Pair a phone and check the connection to its microphone on the computer."
     links: "[How the phone works](/phone/) · [Install the Android app](/guide/install#android)"
 
   platforms:

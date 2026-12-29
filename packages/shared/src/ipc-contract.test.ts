@@ -26,6 +26,9 @@ import {
   builtinSceneSchema,
   dictationPhaseSchema,
   dictionaryDraftSchema,
+  dictionaryCatalogSchema,
+  dictionaryTargetSchema,
+  entryEditsSchema,
   defaultEngineSettings,
   engineSettingsSchema,
   hexKeySchema,
@@ -447,8 +450,12 @@ const argSchemas = {
   dictionary_update: z.object({ id: z.string(), entry: dictionaryDraftSchema.strict() }).strict(),
   dictionary_remove: z.object({ id: z.string() }).strict(),
   dictionary_reorder: z.object({ ids: z.array(z.string()) }).strict(),
-  vocabulary_suggestion_ignore: z.object({ heard: z.string(), polished: z.string() }).strict(),
-  vocabulary_suggestion_unignore: z.object({ heard: z.string(), polished: z.string() }).strict(),
+  vocabulary_suggestion_ignore: z
+    .object({ heard: z.string(), polished: z.string(), target: dictionaryTargetSchema.optional() })
+    .strict(),
+  vocabulary_suggestion_unignore: z
+    .object({ heard: z.string(), polished: z.string(), target: dictionaryTargetSchema.optional() })
+    .strict(),
   rules_add: z.object({ rule: ruleDraftSchema.strict() }).strict(),
   rules_update: z.object({ id: z.string(), rule: ruleDraftSchema.strict() }).strict(),
   rules_remove: z.object({ id: z.string() }).strict(),
@@ -2171,6 +2178,20 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
     const page = historyPageSchema.parse(fixture.page);
     expect([page.entries.length, page.matching, page.total]).toEqual([1, 12, 312]);
     expect(historyEntrySchema.parse(fixture.entry).id).toBe(page.entries[0]?.id);
+    const catalog = dictionaryCatalogSchema.strict().parse(fixture.catalog);
+    expect(historyEntrySchema.parse(fixture.profiled).dictionary_id).toBe(catalog.target.id);
+    expect(catalog.recording).toEqual({ session: 42, id: catalog.profiles[0]?.id });
+    expect(catalog.profiles[1]?.name).toBe("Studio");
+    const edits = entryEditsSchema.strict().parse(fixture.edits);
+    expect(edits.revision).toBeTruthy();
+    expect(edits.saved).toMatchObject({ source: "result", text: "Meeting in A3" });
+    expect(edits.draft).toMatchObject({ source: "processed", text: "Meeting in A31" });
+    expect(entryEditsSchema.strict().parse(fixture.empty_edits)).toEqual({
+      revision: null,
+      saved: null,
+      draft: null,
+    });
+    expect(fixture.entry).not.toHaveProperty("draft");
     // docs/dictation.md §21.7: a translated take names its language, and teaches nothing.
     const translated = historyEntrySchema.parse(fixture.translated);
     expect(translated.output_language).toBe("en");

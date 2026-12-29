@@ -12,6 +12,10 @@ export const PAGE_SCROLL = "overflow-auto [scrollbar-gutter:stable]";
  *  that the page ends where the header above it does. Settings supply their responsive `--page-end`. */
 export const PAGE_MARGINS = "p-6 pr-[calc(var(--page-end,1.5rem)_-_var(--scroll-gutter,0px))]";
 
+/** One width for every destination in the desktop navigation. The title bar
+ *  uses the same limit, while its drag region and system buttons span the window. */
+export const DESKTOP_PAGE = `desktop-page mx-auto w-full max-w-(--desktop-page-width) ${PAGE_MARGINS}`;
+
 function measure(): void {
   const probe = document.createElement("div");
   probe.style.cssText = "position:absolute;visibility:hidden;width:100px;height:100px";

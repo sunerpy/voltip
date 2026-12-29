@@ -360,6 +360,7 @@ export function OverlayPart() {
     <SettingsPart id="overlay" title={t("settings.part.overlay")}>
       <div ref={previews.box} onFocusCapture={previews.show} className="flex flex-col gap-4">
         <OverlayPreview
+          prepared={previews.phase !== "cold"}
           look={style}
           theme={theme}
           placement={settings.overlay}

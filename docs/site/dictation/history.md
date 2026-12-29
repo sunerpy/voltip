@@ -6,17 +6,28 @@ description: The dictation history on your computer, what each entry shows, impo
 
 Every dictation, translation, exchange with the assistant, voice edit and text sent from a paired phone, every copy a phone uploads of what it transcribed on its own, and every [audio or video file imported](#import-audio-or-video) on the computer, is listed on the **History** page. The history is stored on your computer; paired phones can read it, see [The computer's history and settings](/phone/#the-computer-s-history-and-settings).
 
-The home page lists the newest entries under **Recent**: as many as fit in the window, up to 30, each with the icon and name of the app it was for. Click a row to read all of it, copy it, paste it into the window you used before, polish it again or open it in the history. While there are recordings not recognised, the newest three are listed above, to recognise again or clear from there, see [Recognise or polish again](#recognise-or-polish-again).
+On the home page, **Recent** groups the latest entries by date. The available space in the window determines how many entries appear, up to 30. After expanding a long entry, scroll within the list to read the full text. Each entry shows the app icon and name when Voltip can identify the app. Check the status beside the time for **Inserted**, **Copied to clipboard** or **Not inserted**.
 
-Press <kbd>Ctrl</kbd> <kbd>H</kbd> in the main Voltip window to open History. On a Mac, use <kbd>Control</kbd> <kbd>H</kbd> too. macOS uses <kbd>⌘</kbd> <kbd>H</kbd> to hide the current app.
+- Click the app icon, name, text or arrow at the end of the row to expand the entry on the home page. Click again to collapse it. Expanding another entry closes the previous one.
+- At the bottom of an expanded entry, you can copy, paste, star or delete the result. For dictations and spoken translations, you can also polish the result again with the current preset. When the entry is collapsed, use **More actions**.
+- To compare the original text with the result or check processing details, click the **Open in the history** icon at the end of the row. If the entry is expanded, the same button appears at the bottom of the entry. Choose **All history** to find earlier entries.
+- If the text did not reach the field, choose **Paste again** to send it to the previous window. Above **Recent**, you can [retry or clear](#recognise-or-polish-again) the three most recent recordings that could not be recognised.
+
+Press <kbd>Ctrl</kbd> <kbd>H</kbd> in the main Voltip window to open History. On a Mac, use <kbd>Control</kbd> <kbd>H</kbd> too. macOS uses <kbd>⌘</kbd> <kbd>H</kbd> to hide the current app. In the list, press <kbd>↑</kbd> or <kbd>↓</kbd> to change entries and <kbd>Enter</kbd> to move to the text. From there, press <kbd>Esc</kbd> to return to the selected row.
 
 ## What an entry shows
 
-- The text that was inserted and the text that was recognised, with a view of what changed between them. An entry marked **Translation** shows the recognised text and the translation with the language it is in; one marked **Translate selection** shows the selected text and its translation, without a recording length or a speech model; one marked **Assistant** shows the question and the answer, and says when selected text was replaced.
-- Which dictionary corrections and replacement rules applied, and the app, with [its icon](/privacy#application-icons), and [scene](/recognition/scenes) the dictation was for.
-- The [polish preset](/recognition/polish#presets) that AI polish used, when it ran.
-- The models used and how long each step took; when a local model was moved to the processor because the graphics card failed, **Recognised on** says so. On the computer the entry also names the provider of the recognition and of the polish; when a fallback model did the work, it says whether the selected model's quota was used up or the model failed (see [When a model's quota runs out](/recognition/cloud#when-a-model-s-quota-runs-out)).
-- Where the text went: pasted at the cursor, or left on the clipboard, with the reason. A paste that Voltip found did not arrive is marked **Not inserted**; when Voltip could not tell, the technical details say **Not confirmed as written** (see [Checking that the text arrived](/dictation/output#checking-that-the-text-arrived)).
+Select an entry to see the app's [icon](/privacy#application-icons), name and insertion status at the top of the details. If the text was only copied to the clipboard, the reason appears below it. A paste that Voltip knows did not reach the field is marked **Not inserted**. If Voltip cannot tell, expand **Entry information** and look under **Result** for **Not confirmed as written**. See [Checking that the text arrived](/dictation/output#checking-that-the-text-arrived).
+
+For a dictation, select **Original** for the recognised text or **Polished** for the version that AI polish produced. If polish did not run, the second tab is **Result**. Select **Compare** to read both versions together. Removed text is crossed out and additions are highlighted. Click a selectable pair of changes to choose the correct spelling and add it to your dictionary. Very long entries may show both texts without marking individual changes.
+
+A spoken translation shows the recognised text, the translation and its target language. A translation of selected text shows the selection and its translation together. Assistant entries show the question and answer and say when the answer replaced a selection. Voice edits show the instruction and the rewritten text.
+
+On your computer, you can also check these details.
+
+- **Processing details** shows how much time went to speech recognition and to AI polish, translation, answering or voice editing. Each segment of the bar has a row with its model, time and percentage. The total stays visible when you collapse the section. It counts only recognition and AI processing. When a full timeline is available, it lists other steps such as recording and insertion separately.
+- Expand **Entry information** to check the models, providers, [polish preset](/recognition/polish#presets), [scene](/recognition/scenes) and insertion result. If a local model switched to the processor after a graphics card error, **Recognised on** explains why. If a [fallback model](/recognition/cloud#when-a-model-s-quota-runs-out) took over, the entry says whether the selected model failed or ran out of quota.
+- The dictionary corrections and replacement rules applied to the entry appear below the text.
 
 From an entry you can:
 
@@ -36,6 +47,10 @@ An entry recorded for longer than 2 minutes or with more than 2,000 characters, 
 
 - **Process with a polish preset**: choose a preset and select **Process**. The text is processed in parts of up to 1,500 characters, cut at sentence ends; the progress is shown and you can cancel. The result is saved as a processed text beside the original, which stays as it is, and appears under **Processed**. With **Key points**, the points of all parts are summarised once more when they fit one request. It uses your AI service, one request per part, so a long text takes a while and uses several requests of the service's quota.
 - **Export subtitles (SRT)** and **Export text (TXT)**: choose where to save the file. Subtitles follow the segments of the recording, with at most 20 Chinese or 42 Latin characters per line. The text export uses the processed text when there is one.
+
+## Editing on a phone <StatusTag status="building" />
+
+After you [edit a transcript](/phone/#edit-a-transcript) on Android, you can search your saved edits in history. Drafts stay out of search results. Copy and share use the version on screen. For a long recording with a saved edit, text export also uses the selected version. Subtitle export keeps the original segments and timing. Deleting the entry also deletes its edit and any unfinished draft.
 
 ## Import audio or video
 
@@ -87,9 +102,9 @@ Under **Settings → Privacy and data**:
 
 ## Statistics
 
-**Statistics** on the home page adds up the dictations and translations in the history. Choose the period above the numbers: today, the last 7 or 30 days, or all of them (at first).
+**On this device** on the home page counts the dictations and spoken translations saved in your history. Choose **Today**, **7 days**, **30 days** or **All**. Voltip starts with **All** and remembers your choice.
 
-- **Time saved**, with a chart of when it was saved: by hour for today, by day for 7 and 30 days, by month for all.
+- The chart beside **Time saved** shows hourly totals for **Today**, daily totals for **7 days** and **30 days**, and up to 12 months for **All**. The total for **All** includes older entries too. Point to a bar to see the period and the amount saved.
 - **Time spoken** and **Text entered**: how long you spoke, and how many characters were recognised.
 - **Average speed**: characters per minute; it appears once the period has 30 seconds of speech.
 - **Dictations**: how many there were. Click the number to see those entries on the **History** page.
@@ -131,6 +146,12 @@ The history keeps as many entries as **Keep the latest** allows; the older ones 
 Between operating systems the same app has a different identifier, so choose the apps of your own scenes again; the default apps of the built-in scenes switch to the new system's.
 
 When the chosen file is not a Voltip backup, is damaged, was made by a newer version of Voltip or is larger than 512 MB, Voltip says why and imports nothing.
+
+### Backing up dictionaries and edits <StatusTag status="building" />
+
+Backups include all [dictionary profiles](/recognition/dictionary#dictionary-profiles). Merging keeps this device's active dictionary and skips duplicate entries within the same dictionary. If two distinct dictionaries have the same name, the imported name gets a number. Replacing restores the dictionaries and selection from the backup. An older single-dictionary backup updates only the active dictionary.
+
+A history backup includes saved edits. Unfinished drafts stay on the original device. Keep the backup file private.
 
 ### Automatic backups
 

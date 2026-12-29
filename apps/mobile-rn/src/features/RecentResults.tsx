@@ -2,6 +2,7 @@
 // newest first, each on a card of its own (docs/mobile-rn.md §5): the text on one
 // line over when and where it went; the card opens its entry's page, the button at its end copies
 // the result and says so for a moment. Sharing is on the entry's page. Nothing to show, no section.
+import { usePublishedEdits } from "../hooks/usePublishedEdits";
 import { type HistoryEntry, type TFunction, relativeTime } from "@voltip/shared";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -55,18 +56,24 @@ export function RecentResults() {
     };
   }, [copied]);
   const shown = history.filter((e) => e.text.trim().length > 0).slice(0, RECENT_SHOWN);
+  const edits = usePublishedEdits(shown);
   if (shown.length === 0) return null;
 
   const copy = (entry: HistoryEntry) => {
-    void backend.pasteText(entry.text).then(
-      (outcome) => {
-        if (outcome.kind === "failed") shell.toast(t("mobile.recent.copyFailed"), "danger");
-        else setCopied(entry.id);
-      },
-      () => {
-        shell.toast(t("mobile.recent.copyFailed"), "danger");
-      },
-    );
+    // The row may have appeared before the local version finished loading. Read on
+    // demand and fail closed if the saved version cannot be determined.
+    void backend
+      .historyEdits([entry.id])
+      .then((versions) => backend.pasteText(versions[entry.id]?.saved?.text ?? entry.text))
+      .then(
+        (outcome) => {
+          if (outcome.kind === "failed") shell.toast(t("mobile.recent.copyFailed"), "danger");
+          else setCopied(entry.id);
+        },
+        () => {
+          shell.toast(t("mobile.recent.copyFailed"), "danger");
+        },
+      );
   };
 
   return (
@@ -92,13 +99,14 @@ export function RecentResults() {
         </TouchableRipple>
       </View>
       {shown.map((entry) => {
+        const shownText = edits?.get(entry.id) ?? entry.text;
         const done = copied === entry.id;
         return (
           <TouchableRipple
             key={entry.id}
             testID="phone-recent-row"
             accessibilityRole="button"
-            accessibilityLabel={t("mobile.recent.openLabel", { text: quoted(entry.text) })}
+            accessibilityLabel={t("mobile.recent.openLabel", { text: quoted(shownText) })}
             borderless={false}
             onPress={() => {
               navigation.navigate("Entry", { id: entry.id });
@@ -115,7 +123,7 @@ export function RecentResults() {
             <View style={styles.rowInner}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text numberOfLines={1} style={[styles.text, { color: theme.colors.onSurface }]}>
-                  {entry.text}
+                  {shownText}
                 </Text>
                 <Text
                   numberOfLines={1}
@@ -137,7 +145,7 @@ export function RecentResults() {
               ) : (
                 <TouchableRipple
                   accessibilityRole="button"
-                  accessibilityLabel={t("mobile.recent.copyLabel", { text: quoted(entry.text) })}
+                  accessibilityLabel={t("mobile.recent.copyLabel", { text: quoted(shownText) })}
                   testID="phone-recent-copy"
                   borderless
                   hitSlop={6}

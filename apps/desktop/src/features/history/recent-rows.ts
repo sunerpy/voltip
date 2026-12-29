@@ -6,8 +6,7 @@ export const RECENT_ROW_SELECTOR = "[data-recent-row]";
 export const RECENT_DAY_SELECTOR = "[data-recent-day]";
 
 export interface RowFit {
-  /** The height the list may take before the page runs past the bottom of its scroll area, in
-   *  px: the scroll area less everything else on the page. */
+  /** Available height inside the recent list, excluding padding, in px. */
   budget: number;
   /** One row's height and one day heading's, in px; 0 before anything is laid out. */
   row: number;
@@ -42,60 +41,12 @@ export function rowsThatFit({ budget, row, heading, starts, min }: RowFit): numb
 }
 
 /** The element whose content scrolls the page: the nearest ancestor that scrolls vertically (the
- *  shell's `<main>`; the history page measures it too). */
+ *  shell's `<main>` on the history page). */
 export function scrollArea(page: HTMLElement): HTMLElement | null {
   for (let el = page.parentElement; el !== null; el = el.parentElement) {
     if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el;
   }
   return page.parentElement;
-}
-
-const height = (el: Element | null | undefined) => el?.getBoundingClientRect().height ?? 0;
-
-/** The boxes `useRowsThatFit` measures. */
-export interface RecentBoxes {
-  page: RefObject<HTMLElement | null>;
-  /** The card around the list. */
-  card: RefObject<HTMLElement | null>;
-  list: RefObject<HTMLElement | null>;
-  /** The column beside the card, or under it in a narrow window. */
-  aside: RefObject<HTMLElement | null>;
-}
-
-/** What a stretched column gained: the room of its parts that grow (`data-grow`) over the least they
- *  have by themselves. */
-function stretched(column: Element): number {
-  return [...column.querySelectorAll("[data-grow]")].reduce(
-    (sum, el) =>
-      sum + Math.max(0, height(el) - (Number.parseFloat(getComputedStyle(el).minHeight) || 0)),
-    0,
-  );
-}
-
-const pad = (el: Element) => Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
-
-/** The height the list may take: down to where the page ends in the window, or, in a window too
- *  short for that, down to where the column beside the card ends, so that neither column stops
- *  long before the other. The two columns are stretched to one height, so what the other one gained
- *  by that does not count: nothing in it depends on how tall the list is now. */
-function listBudget(
-  area: HTMLElement,
-  root: HTMLElement,
-  box: Element,
-  side: Element | null,
-  list: Element,
-): number {
-  const page = root.getBoundingClientRect();
-  const own = box.getBoundingClientRect();
-  const top = list.getBoundingClientRect().top;
-  const beside = side?.getBoundingClientRect();
-  const under = pad(box);
-  // Beside the card, or under it: what is under the card counts against the window.
-  const stacked = beside !== undefined && beside.height > 0 && beside.top >= own.bottom;
-  const below = page.bottom - (stacked ? own.bottom : Math.max(own.bottom, beside?.bottom ?? 0));
-  const window = area.clientHeight - (top - page.top) - under - below;
-  if (stacked || side === null || beside === undefined) return window;
-  return Math.max(window, beside.bottom - stretched(side) - top - under);
 }
 
 /** `starts` of `rowsThatFit`: whether each of the entries, newest first, opens a new day. */
@@ -105,35 +56,30 @@ export function dayStarts(entries: readonly { at_ms: number }[]): boolean[] {
   );
 }
 
-/** `rowsThatFit` for the list `list`, measured once the page is there and again whenever the window, the
- *  scroll area or anything on the page changes size. The heights are rounded up and the budget
- *  down, with a pixel to spare: a page that ran a fraction of a pixel past the bottom would bring up
- *  a scroll bar, whose width could rewrap the page and start over.
- *
- *  For the component that renders the page itself: one inside it would run before the page has its
- *  ref, with nothing to measure and nothing to observe. */
+/** CSS sizes the scrollport independently of its contents. Measure that viewport and
+ *  the two fixed-size parts of a collapsed result. Rounding down by a spare pixel
+ *  keeps fractional row heights from introducing a scrollbar on the last row. */
 export function useRowsThatFit(
-  { page, card, list, aside }: RecentBoxes,
+  list: RefObject<HTMLElement | null>,
   min: number,
   starts: readonly boolean[],
 ): number {
-  const [rows, setRows] = useState(() => Math.min(min, starts.length));
-  // The days the entries open, as a value: a new array every render must not measure again.
+  const [rows, setRows] = useState(min);
+  // State updates can supply a fresh array without changing the day boundaries.
   const days = starts.map((opens) => (opens ? "1" : "0")).join("");
   useLayoutEffect(() => {
-    const root = page.current;
-    const area = root === null ? null : scrollArea(root);
-    if (root === null || area === null) return undefined;
+    const box = list.current;
+    if (!box || !days) return undefined;
     const opens = Array.from(days, (day) => day === "1");
+    const height = (selector: string) =>
+      Math.ceil(box.querySelector(selector)?.getBoundingClientRect().height ?? 0);
     const measure = () => {
-      const box = list.current;
-      const around = card.current;
-      if (box === null || around === null) return;
+      const padding = Number.parseFloat(getComputedStyle(box).paddingBottom) || 0;
       setRows(
         rowsThatFit({
-          budget: Math.floor(listBudget(area, root, around, aside.current, box)) - 1,
-          row: Math.ceil(height(box.querySelector(RECENT_ROW_SELECTOR))),
-          heading: Math.ceil(height(box.querySelector(RECENT_DAY_SELECTOR))),
+          budget: Math.floor(box.clientHeight - padding) - 1,
+          row: height(RECENT_ROW_SELECTOR),
+          heading: height(RECENT_DAY_SELECTOR),
           starts: opens,
           min,
         }),
@@ -142,12 +88,15 @@ export function useRowsThatFit(
     measure();
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(measure);
-    observer.observe(area);
-    observer.observe(root);
-    if (aside.current !== null) observer.observe(aside.current);
+    observer.observe(box);
+    for (const selector of [RECENT_ROW_SELECTOR, RECENT_DAY_SELECTOR]) {
+      const el = box.querySelector(selector);
+      if (el) observer.observe(el);
+    }
     return () => {
       observer.disconnect();
     };
-  }, [page, card, list, aside, min, days]);
-  return rows;
+  }, [list, min, days]);
+  // Supply enough rows to measure on the first render after an empty history.
+  return Math.max(min, rows);
 }

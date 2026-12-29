@@ -725,6 +725,12 @@ Kimi（`api.moonshot.cn` / `api.moonshot.ai`）和智谱 GLM（智谱开放平�
 - **降级**：旧版本读不到 `history.sqlite3`，历史页是空的。把 `history.json.imported-<秒>` 改回 `history.json` 即可恢复导入前的记录；之后的新记录只在 `history.sqlite3` 里。发布说明写明这一点。
 - **实测**（本机，2 万条，`history/tests.rs` 的计时测试，门槛为打开 < 500 ms、查询 < 50 ms、统计 < 100 ms）：打开 11 ms，搜索 9 ms，取一页 1 ms，统计 13 ms。
 
+#### 本机编辑稿
+
+Android 的本机记录可保存一份编辑稿和一份未完成的草稿。表结构版本 3 新增 `history_edits`，以外键跟随 `entries` 删除和裁剪。修改通过核心单写连接核对修订号，在同一事务中检查原记录并写入。空白编辑稿不可保存，草稿允许空白。每份最多 4 MiB，拒绝 NUL。关闭历史时不再写新稿。
+
+`history_edits` 按本机记录标识读取。`history_edit` 保存、移除或丢弃时不改原记录、识别统计、词典学习、同步修订或剪贴板。手机搜索同时查原记录和已保存的编辑稿。镜像、外部查询和自动粘贴继续使用原记录。文本导出可以选择编辑稿，字幕仍使用原分段。备份只附带已保存的版本，合并跳过原记录时也跳过其编辑稿。
+
 ### 4.4 查询（2026-09-30）
 
 查询不经过核心的命令通道：桌面 Tauri 命令在 `spawn_blocking` 里调用 `Bridge` 的方法，直接返回结果。它们登记在 `schema.ts` 的 `QUERY_COMMANDS`；手机端注册同名命令，做同样的参数检查，返回空结果（手机不存听写历史）。`MockBackend` 在内存里实现同样的语义（`packages/shared/src/history-queries.ts`，只有 mock 引用）。
@@ -1340,6 +1346,7 @@ TS 侧已接（2026-09-26）：`schema.ts` `CommandArgs` 有 `hotkey_edge: { pre
 - **取消键**：`hold` 下按着右侧修饰键时 Esc 带着这个修饰键，`cancel_shortcuts` 因此也注册「修饰键 + Escape」（右 Shift → `Shift+Escape`）；按 Esc 本身也是组合，同样会取消。这时 Esc 会送达两次：先是钩子报告的组合，再是「修饰键 + Escape」的取消。录音开始不到 1.5 s 时，前一次已经丢掉录音，后一次什么都不做，不报「当前没有进行中的听写」；更晚时前一次以 `Cancelled` 结束，后一次收起「已取消」的提示。
   第二键是 Shift 或 Ctrl 时，再注册一组「触发键 + 第二键 + Escape」。
 - **AltGr**：键盘布局用右 Alt 输入字符时（`HotkeyCapabilities.altgr`），右 Alt 不适合作触发键，推荐按键改用右 Ctrl（§39.5）。Windows 查前台窗口正在用的布局和系统里安装的每一种布局，看有没有要 Ctrl + Alt 才能打出的字符（`VkKeyScanExW`），任何一种有就算；X11 看键码 108 是不是 `ISO_Level3_Shift`，macOS 总是否。每次启动读一次，添加或更换键盘布局后重启 Voltip 才更新。Windows 在 AltGr 前面补的那个左 Ctrl 不算组合。
+- **右 Alt 与系统菜单**（Windows）。低级键盘钩子确认听写键右 Alt 单独松开后，主窗口和设置窗口通过 `SetWindowSubclass` 只拦下同一前台窗口紧接着收到的一次无字符菜单命令（`WM_SYSCOMMAND` 的 `SC_KEYMENU`，`lParam = 0`），避免首页和悬浮窗的实时文字因系统菜单模式停止更新。组合键不触发拦截，窗口失活、收到下一次输入或标记过期时即解除拦截。
 - **装上钩子时触发键已经按着**（刚在录制器里录下它）：从那时起到它松开都不报告边沿，下一次按下才开始录音。
 - **录制器打开时**：钩子卸下，录制器里按右 Ctrl + K 不会开始录音；关闭后按设置重新安装。录制器用同一个钩子听按键，见 §39.9。
 - **钩子的健康**：系统摘掉钩子、睡眠唤醒、解锁、辅助功能权限被收回、X 连接断开后的自动恢复，以及按住录音漏掉松开时的对账，见 §29。
@@ -1477,7 +1484,7 @@ Wayland 剪贴板：arboard `wayland-data-control`（wl-clipboard-rs；KDE 与 w
 2. **建议 wire 字段**：`EngineStatus.inject_backend`（如 `Wayland · KDE → wtype`）、`HotkeyStatus.session`（`x11` | `xwayland` | `wayland` | `null`）、`HotkeyStatus.hint`（XWayland 覆盖面提示和 `--toggle` 命令）。
 3. **设置项**：`inject_paste_method`、`paste_delay_ms`、`paste_delay_after_ms`、`append_trailing_space`、`typing_tool`、`auto_submit`（粘贴后回车，本增量未做：往任意应用发 Enter 风险高）。
 4. **`wl-copy` 命令行回落**：未做，只剩无 XWayland 的 GNOME 没覆盖。
-5. **Linux 托盘**：未开（需要 libayatana-appindicator；GNOME 默认没有托盘）。
+5. **Linux 托盘**不依赖 AppIndicator。桌面是否显示图标以及没有面板时如何恢复，见 §15.4。
 6. **AppImage 中 sherpa-onnx 两份**：可改为打包时给 linuxdeploy 设 `LD_LIBRARY_PATH` 并去掉 `files`，省约 32 MB（未压缩）。
 7. **真机手测**：KWin（`wtype` 失败后回落到 `kwtype`）、Mutter（dotool / ydotool 权限；远程桌面门户的窗口与按键在 GNOME 50 容器里由 AT-SPI 代人操作，真机列入 §14.9「未验证」）、带 ydotoold 的 ydotool 1.x；macOS 的 UCKeyTranslate 反查（目前固定键码 9）。
 
@@ -1660,18 +1667,24 @@ fix 侧在 10.5 分钟那一步之后还有三步：在权限存储里撤销授�
 
 ### 15.4 托盘
 
-- 仅 macOS / Windows 有托盘（`tray-icon` feature 按目标开启）；Linux 本增量没有。
+- macOS 和 Windows 按目标开启 `tray-icon`。Linux 使用 `ksni` 在会话总线上提供 StatusNotifierItem，菜单包含打开、设置和退出。桌面需同时具备注册服务和能显示图标的面板。
 - 图标就是应用标志：白色圆角方块上一笔写成的黑色手写体 v。轮廓与 `packages/shared/src/logo.ts` 相同，运行时渲染为 RGBA（`voltip_platform::tray::render_tray_icon`），不随包附带图标文件；边缘按每像素 8×8 超采样做抗锯齿，轮廓按非零规则填充（右上角的回环自身相交，奇偶规则会在相交处留洞）。Windows 画完整标志，不随任务栏的深浅切换；尺寸取系统小图标尺寸 `GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem())`（限定 16–64 px，读不到时 32 px），通知区不必再缩放。macOS 画模板图：只有笔画，透明底，36 px，由菜单栏按浅色或深色着色。
 - 听写状态用右下角的角标表示（跟随 `UiEvent::Dictation`，`platform::glyph_for`）：空闲时没有角标（done / failed / cancelled 的停留也算空闲），录音时是红点（macOS 为实心圆点），处理中是蓝点（macOS 为圆环）。角标外有一圈白色间隔（macOS 为镂空）。提示文字同步变化：`Voltip`、`Voltip · 正在听写`、`Voltip · 正在处理`。
-- 菜单依次为：打开 Voltip、设置…、检查更新…（仅在构建带更新源时出现）、发送反馈…、分隔线、退出 Voltip。语言跟随 `settings.locale`。设为 `system` 时按系统显示语言解析：Windows 用完整的 `GetUserDefaultUILanguage` 区分简繁，macOS 用 `NSLocale.preferredLanguages` 首项，与 webview 的 `navigator.language` 同源；读不到时用中文。
+- Windows 与 macOS 的菜单依次为：打开 Voltip、设置…、检查更新…（仅在构建带更新源时出现）、发送反馈…、分隔线、退出 Voltip。语言跟随 `settings.locale`。设为 `system` 时按系统显示语言解析：Windows 用完整的 `GetUserDefaultUILanguage` 区分简繁，macOS 用 `NSLocale.preferredLanguages` 首项，与 webview 的 `navigator.language` 同源；读不到时用中文。
 - 「设置…」「检查更新…」和「发送反馈…」先显示主窗，再向主窗发 `voltip://tray`（`{ action: "settings" | "update" | "feedback" }`），由界面打开设置（Windows、Linux 上是设置窗口，macOS 上是设置对话框，docs/frontend.md）、更新对话框或反馈对话框；更新状态为空闲、已是最新或失败时，顺带检查一次。
 - Windows 左键单击或双击显示主窗，右键弹出菜单。macOS 双击显示主窗而不弹菜单，单击在系统的双击间隔（`NSEvent.doubleClickInterval`，限定在 150–2000 ms）过后弹出菜单，右键立即弹出菜单（2026-09-30 用户要求）。macOS 上经辅助功能的按下（VoiceOver、用键盘进入菜单栏）也立即弹出菜单：tray-icon 0.25.1 起只在菜单弹出的那段时间把它挂到状态栏项上（tauri-apps/tray-icon#365，为了不让 macOS 27 吞掉左键单击），按下由 AppKit 转成状态栏按钮的 action，按钮既没有 action 也没有菜单，于是什么都不打开（2026-11-07 CI 的托盘冒烟等不到菜单）。现在按钮的 action 调 `show_menu()`，菜单正在显示时不再打开；鼠标单击到不了这个 action，tray-icon 盖在按钮上的视图收走了鼠标事件。tray-icon 只在 Windows 上报告双击，所以 macOS 关掉 `show_menu_on_left_click`，由 `voltip_platform::tray::ClickSeries` 按左键抬起的时刻区分单击与双击：第一次抬起后等一个间隔，期间再抬起一次即为双击；等待结束仍无第二次时在主线程调用 `show_menu()`（`performClick`，菜单关闭前不返回，因此不占用运行时的工作线程）；每次等待带代次号，过期的定时什么也不做，右键按下会取消正在等待的单击。冒烟脚本 `scripts/smoke-tray-macos.sh` 第 3–4d 步用辅助功能的按下打开菜单并选择各项；用真实鼠标事件验证：第 4e 步单击后菜单出现的时刻不早于日志里的间隔（`tray click: menu after_ms=…`）、双击后主窗出现且菜单不出现，菜单是否打开以 App 发出的 AXMenuOpened 通知为准（辅助功能树里状态栏菜单不论开没开都在）；`scripts/smoke-tray-windows.ps1` 第 4e 步双击后主窗可见，并记下系统是否报告了双击（图标在通知区溢出面板里时，主窗弹出可能先关掉面板；双击落在面板关闭的时刻时找到按钮重试，最多四次，App 日志的 `tray click: main window` 记下每次收到的单击）。
 - macOS 上菜单打开着的时候，应用照常工作，但不动托盘：`show_menu()` 到菜单关闭才返回，这段时间 tray-icon 一直借用着托盘，主线程上换图标、提示文字或菜单会以 `RefCell already borrowed` 结束应用（2026-12-25 CI 的 Mac：选了预设马上再打开菜单，应用随即退出）。改动先排队，菜单关闭后按先后顺序做（`voltip_platform::tray::HeldChanges`，`open_menu` / `change`）。右键打开的菜单由 tray-icon 自己弹出，不借用托盘。冒烟脚本 `scripts/smoke-tray-macos.sh` 第 4d 步连续四次选预设后马上再打开菜单，应用要活着，菜单随后显示所选的预设。
-- 关闭主窗口（标题栏 ×、Alt+F4、红色交通灯）的行为由 `main_window_close` 决定：macOS 总是隐藏，Dock 与托盘都能找回；Windows 有托盘时隐藏，没有托盘时退出；Linux 退出。此前关闭会销毁主窗口，而预热的悬浮窗仍让进程存活，托盘和二次启动都找不到窗口，也没有退出入口（2026-09-28 用户反馈）。
+- 主窗口的 ×、Alt+F4 和红色交通灯由 `close_with_preference` 处理。macOS 仍可从 Dock 和菜单栏恢复。Windows 保留原来的默认行为，有托盘则隐藏。Linux 已有安装保留关闭即退出，新安装仅当托盘可用时默认隐藏。设置窗口独立关闭。用户明确退出、`--quit` 和更新重启不走隐藏分支，避免预热的悬浮窗把进程留在后台。
 - 关闭和重新打开主窗口的步骤在 `voltip_platform::main_window`（`close` / `open`），托盘单击与双击、菜单「打开 Voltip」、二次启动和 macOS 的 Dock 都走 `open`。窗口库 tao 按自己的记录决定要不要动窗口，记录与系统不一致时窗口会打不开：
   - 主窗口在 Windows 上没有系统边框。从历史粘贴时的让位（`ShowWindowAsync(SW_SHOWMINNOACTIVE)`，§28）或其他程序把它最小化时，tao 不知道；接着关闭，tao 按记录改写窗口样式，抹掉最小化状态，窗口却停在系统存放最小化窗口的位置（-32000, -32000，160 × 28）。此后系统认为它可见、未最小化，`show`、`unminimize`、`set_focus` 都不再移动它，托盘怎么点都看不到窗口，其他菜单项照常。关闭后再被最小化，结果相同（2026-12-23 在 Windows 上逐步实测，系统边框的窗口没有这个问题）。所以关闭和打开之前，系统说窗口已最小化时先补上 tao 的记录（`minimize`，窗口不动）。
   - 打开之后按系统的回答核对（只在 Windows 上：GTK 在调用返回之后才显示窗口，马上问会答“隐藏”）：仍然隐藏（被其他程序隐藏，tao 以为可见而略过 `show`）时先 `hide` 再 `show`；不在任何屏幕上（`reachable`：标题栏至少有 120 × 24 逻辑像素落在某块屏幕的工作区内，只在 Windows 上判断）时按启动时的大小放到屏幕中间；Windows 拒绝让它成为前台窗口时（`GetForegroundWindow` 不是它）置顶一次再取消，让它盖在其他窗口上面，不抢键盘。做过补救时日志写 `main window opened after a repair`。
   - macOS 上粘贴会隐藏整个应用，打开时先取消隐藏。
+
+#### 登录启动与窗口恢复
+
+- Windows 和 Linux 的 `desktop_startup` 命令只接受主窗和设置窗调用。每次读取操作系统的登录项。创建、修改和移除后重新读取。默认不登记。Windows 使用当前用户的 Run 值，安装程序只在卸载当前安装时移除指向该安装的登记。Linux 使用 XDG autostart，应用映像登记原始路径。遇到无法识别的同名项或符号链接时保留原项。
+- 登录项传 `--login-start`，可附加 `--start-hidden`。向导尚未完成、设置不可读或没有恢复入口时显示窗口。重复登录启动不唤起已有实例。手动 `--start-hidden` 保留原语义，普通启动仍会唤回窗口。登录待机不开始录音。
+- 关闭偏好和用户对恢复方式的确认只存本机 `startup.json`。明确选择后台时，托盘可用就隐藏。Linux 桌面未显示托盘时同时校验应用列表中的程序和本进程的单实例总线名称，经用户确认后才隐藏。否则最小化。已隐藏后面板或启动器消失且没有其他已确认的入口时，恢复到任务栏。快捷键不作为恢复凭据。
 
 ### 15.5 打包矩阵
 
@@ -1746,7 +1759,15 @@ pub struct ReplacementRule {            // <data dir>/rules.json → { "schema":
 
 跨词条校验（核心保存时执行，界面也预先检查常见情况）：`term` 全表唯一（忽略 ASCII 大小写）；同一个误识别写法只能属于一个词条；误识别写法不能是另一个词条的 `term`（否则两条互相改写）。
 
-**持久化**：与 `SettingsStore` 一样原子写（`<file>.tmp` + rename）。文件损坏（JSON 解析失败、`schema` 不是 1、或任一条目不通过校验）不阻止启动：原文件改名为 `<file>.corrupt-<unix 秒>`（**从不删除**），从空列表开始，`tracing::warn!`，并在 `Ready` 之后发一条 `error` 事件告诉界面文件被移到了哪里。读失败（非「不存在」）同样从空列表开始并告警，但不移动文件。
+**单本词典与替换规则的持久化**：与 `SettingsStore` 一样原子写（`<file>.tmp` + rename）。文件损坏（JSON 解析失败、`schema` 不是 1、或任一条目不通过校验）不阻止启动：原文件改名为 `<file>.corrupt-<unix 秒>`（**从不删除**），从空列表开始，`tracing::warn!`，并在 `Ready` 之后发一条 `error` 事件告诉界面文件被移到了哪里。读失败（非「不存在」）同样从空列表开始并告警，但不移动文件。
+
+#### 词典方案
+
+初次管理词典前沿用单本文件。原词典的标识为全零 UUID，未命名时显示译名。首次新建、复制或重命名时，将当前选择及全部词典写入 `dictionary-profiles.json`（schema 2），校验临时文件后原子安装，保留原单本文件。此后只认新文件。新文件无法读取时保留文件并禁止写入，避免用旧词条覆盖。
+
+- 一台设备最多 32 本，每本最多 500 条，名称去除首尾空白后为 1 到 40 个字符。名称不重复，词条标识跨本唯一。不同词典可以独立使用同一个误识别写法。复制生成新词条标识。删除当前词典时必须同时选择另一本，最后一本不能删除。
+- `UiState.dictionary` 和手机镜像仍只包含当前词典的词条。管理界面用 `dictionary_profiles` 读取名称、数量和选中目标。写入携带目标标识及修订号，切走又切回也要重开过期的编辑表单。录音开始时保留不可变的词典和规则，切换只影响之后的录音。服务端、导入、试运行和识别术语使用当前选择。
+- 历史记录的 `dictionary_id` 标明本次听写的词典，旧记录归入个人词典。学习建议、忽略列表按词典隔离，替换规则仍共用。备份保存整套词典和选择，同时保留旧版可读的当前词条列表。合并按词典标识保留当前选择，重名另行编号。恢复单本备份时只修改当前词典。
 
 ### 16.2 匹配语义
 
@@ -2838,7 +2859,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 | `--print-token` | 打印令牌（没有就先生成）后退出 | — |
 | `--list-models`、`--download-model <id>`、`--list-compute` | 与桌面版相同的模型命令（`voltip_asr_local::cli`，两个程序共用） | — |
 
-- **数据目录**：与桌面版相同（`ProjectDirs("dev","voltip","Voltip")`，Linux 上是 `~/.local/share/voltip`）；debug 构建可用 `VOLTIP_DEV_DATA_DIR` 换一个目录。服务端读 `settings.json`、`presets.json`、`scenes.json`、`dictionary.json`、`rules.json` 和模型目录；把 App 的这些文件复制到服务器的数据目录，服务端就按 App 的设置、预设、场景、词典和规则处理。
+- **数据目录**：与桌面版相同（`ProjectDirs("dev","voltip","Voltip")`，Linux 上是 `~/.local/share/voltip`）；debug 构建可用 `VOLTIP_DEV_DATA_DIR` 换一个目录。服务端读 `settings.json`、`presets.json`、`scenes.json`、`dictionary-profiles.json`（没有时读 `dictionary.json`，只取当前词典）、`rules.json` 和模型目录；把 App 的这些文件复制到服务器的数据目录，服务端就按 App 的设置、预设、场景、词典和规则处理。
 - **只读**（`FileSource`）：服务端从不改名、移动或改写这些文件。每个请求开始前按修改时间和大小检查，有变化就重新读取，再用命令行的选项覆盖引擎设置；解析出的引擎没变时沿用已有的客户端（已加载的本地模型不重新加载）。文件不能用时：
 
   | 文件 | 缺失 | 启动时不能用 | 运行中变得不能用 |

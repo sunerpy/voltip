@@ -4,13 +4,14 @@ import {
   ServicePrivacy,
   SettingsLinkRow,
   SettingsPane,
-  SettingsRows,
+  Icon,
   SettingsSection,
   SettingsSummary,
   TryPolish,
   useI18n,
   useUiState,
 } from "@voltip/ui";
+import type { ReactNode } from "react";
 import { useRouter } from "../../../app/router";
 import { GlossaryNote } from "../../../features/vocabulary/GlossaryNote";
 import { providersFor } from "./helpers";
@@ -20,7 +21,7 @@ import { RecognitionTrial } from "./RecognitionTrial";
 
 /** AI 与模型 › 语音模型 (docs/frontend.md §4, docs/dictation.md §3): one line on the language and the
  *  output mode, which are under 设置 › 说话 and are changed there; then the recognition providers
- *  as a grid of cards (the one in use tinted and marked 使用中; 设为当前 switches, a click opens the
+ *  as a list of services (the one in use tinted and marked 使用中; 设为当前 switches, a click opens the
  *  drawer that configures model, endpoint and key, and 本机's holds the model library),
  *  the trial and the fallback models.
  *  `provider`'s drawer is open at first. */
@@ -30,21 +31,25 @@ export function SpeechModelsPane({ provider }: { provider?: ProviderId | undefin
   const { t } = i18n;
   const state = useUiState();
   return (
-    <SettingsPane lede={t("engines.lede")} data-testid="speech-pane">
-      <SettingsRows>
-        <SettingsLinkRow
-          label={t("settings.models.options")}
-          help={t("settings.models.optionsHelp")}
-          value={
-            <SettingsSummary items={changedSettings(["language", "output_mode"], state, i18n)} />
-          }
-          data-testid="speech-options-link"
-          onOpen={() => {
-            navigate({ name: "settings", section: "speak", anchor: "text" });
-          }}
-        />
-      </SettingsRows>
-      <Providers kind="asr" initialOpen={provider} />
+    <SettingsPane className="model-pane" data-testid="speech-pane">
+      <Providers
+        kind="asr"
+        initialOpen={provider}
+        settings={
+          <SettingsLinkRow
+            icon="sliders"
+            label={t("settings.models.options")}
+            help={t("settings.models.optionsHelp")}
+            value={
+              <SettingsSummary items={changedSettings(["language", "output_mode"], state, i18n)} />
+            }
+            data-testid="speech-options-link"
+            onOpen={() => {
+              navigate({ name: "settings", section: "speak", anchor: "text" });
+            }}
+          />
+        }
+      />
     </SettingsPane>
   );
 }
@@ -66,39 +71,46 @@ export function AiModelsPane({
   const { t } = i18n;
   const state = useUiState();
   return (
-    <SettingsPane lede={t("engines.aiLede")} data-testid="ai-pane">
-      <SettingsRows>
-        <SettingsLinkRow
-          label={t("settings.models.polishScenes")}
-          help={t("settings.models.polishHelp")}
-          value={
-            <SettingsSummary
-              items={changedSettings(
-                ["refine", "output_language", "presets", "scenes"],
-                state,
-                i18n,
-                ["refine"],
-              )}
-            />
-          }
-          data-testid="ai-polish-link"
-          onOpen={() => {
-            navigate({ name: "settings", section: "ai", anchor: "polish" });
-          }}
-        />
-        <PolishService />
-      </SettingsRows>
-      <Providers kind="llm" initialOpen={provider} onClosed={onProviderClosed} />
+    <SettingsPane className="model-pane" data-testid="ai-pane">
+      <PolishService />
+      <Providers
+        kind="llm"
+        initialOpen={provider}
+        onClosed={onProviderClosed}
+        settings={
+          <SettingsLinkRow
+            icon="sliders"
+            label={t("settings.models.polishScenes")}
+            help={t("settings.models.polishHelp")}
+            value={
+              <SettingsSummary
+                items={changedSettings(
+                  ["refine", "output_language", "presets", "scenes"],
+                  state,
+                  i18n,
+                  ["refine"],
+                )}
+              />
+            }
+            data-testid="ai-polish-link"
+            onOpen={() => {
+              navigate({ name: "settings", section: "ai", anchor: "polish" });
+            }}
+          />
+        }
+      />
     </SettingsPane>
   );
 }
 
 function Providers({
+  settings,
   kind,
   initialOpen,
   onClosed,
 }: {
   kind: ServiceKind;
+  settings: ReactNode;
   initialOpen?: ProviderId | undefined;
   onClosed?: (() => void) | undefined;
 }) {
@@ -110,35 +122,52 @@ function Providers({
   // the card marked 使用中, and the title bar names it: nothing else repeats it here.
   const standIn = standInText(state, kind, i18n);
   const title = t(kind === "asr" ? "engines.asrSection.title" : "engines.llmSection.title");
+  const footer = (
+    <div className="model-notes">
+      <div className="model-privacy">
+        <Icon name="shield" size={15} className="shrink-0" />
+        <ServicePrivacy kind={kind} />
+      </div>
+      {/* docs/dictation.md §30.6: whether the dictionary's terms reach the recogniser. */}
+      {kind === "asr" && <GlossaryNote className="tabular-nums text-caption text-fg-subtle" />}
+      {/* docs/dictation.md §30.5: the newest kept recording, recognised with these settings. */}
+      {kind === "asr" && <RecognitionTrial />}
+      {/* docs/dictation.md §3.19: one fixed sentence through the service in use. */}
+      {kind === "llm" && <TryPolish className="model-trial" />}
+    </div>
+  );
   return (
     <>
-      <SettingsSection title={title} anchor="providers" data-testid={`providers-${kind}`}>
+      <SettingsSection
+        className="model-section"
+        title={title}
+        aside={<div className="model-settings">{settings}</div>}
+        anchor="providers"
+        data-testid={`providers-${kind}`}>
         {standIn !== undefined && (
           <p className="text-aux leading-normal text-warning" data-testid={`stand-in-${kind}`}>
             {standIn}
           </p>
         )}
         {providers.length === 0 ? (
-          <p className="text-aux text-fg-muted">{t("engines.waiting")}</p>
+          <>
+            <p className="text-aux text-fg-muted">{t("engines.waiting")}</p>
+            {footer}
+          </>
         ) : (
           <ProviderCards
             kind={kind}
             providers={providers}
             label={title}
+            layout="rows"
+            footer={footer}
             {...(initialOpen === undefined ? {} : { initialOpen })}
             {...(onClosed === undefined ? {} : { onClosed })}
           />
         )}
-        <ServicePrivacy kind={kind} />
-        {/* docs/dictation.md §30.6: whether the dictionary's terms reach the recogniser. */}
-        {kind === "asr" && <GlossaryNote className="tabular-nums text-caption text-fg-subtle" />}
-        {/* docs/dictation.md §30.5: the newest kept recording, recognised with these settings. */}
-        {kind === "asr" && <RecognitionTrial />}
-        {/* docs/dictation.md §3.19: one fixed sentence through the service in use. */}
-        {kind === "llm" && <TryPolish className="rounded-inner bg-inset px-3" />}
       </SettingsSection>
       {/* docs/dictation.md §3.14: the desktop moves on for failures too, if asked. */}
-      <FallbackSection kind={kind} outage />
+      <FallbackSection kind={kind} outage grouped />
     </>
   );
 }

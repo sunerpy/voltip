@@ -66,6 +66,9 @@ pub struct Cli {
     /// Start without showing the main window (tray and hotkey only).
     #[arg(long, conflicts_with_all = ["list_devices", "list_models", "transcribe_file"])]
     pub start_hidden: bool,
+    /// A login item is not a request to focus an already running application.
+    #[arg(long, hide = true, conflicts_with_all = ["quit", "toggle", "cancel", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "translate_selection", "copy_last", "learn_selection"])]
+    pub login_start: bool,
     /// Quit the running instance (what the tray's 退出 Voltip does); nothing happens when none runs.
     #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "translate_selection", "cancel", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub quit: bool,

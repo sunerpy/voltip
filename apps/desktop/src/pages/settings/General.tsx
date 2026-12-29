@@ -21,6 +21,7 @@ import {
 import { useRouter } from "../../app/router";
 import { useShell } from "../../app/shell-context";
 import { DisplayPart, RestoreAppearance, ThemeRows } from "./Appearance";
+import { StartupRows, QuitAction } from "./StartupRows";
 import { OverlayPart } from "./OverlayPart";
 
 /** `12582912 / 48000000` → `26%`; without a total, the received megabytes. */
@@ -156,7 +157,8 @@ export function General() {
   const { backend } = useBackend();
   const { navigate } = useRouter();
   const { t } = useI18n();
-  const { settings } = useUiState();
+  const { settings, identity } = useUiState();
+  const startup = identity?.platform === "windows" || identity?.platform === "linux";
   return (
     <SettingsPane data-testid="general-pane">
       <SettingsPart id="interface" title={t("settings.part.interface")}>
@@ -183,6 +185,11 @@ export function General() {
       </SettingsPart>
       <DisplayPart />
       <OverlayPart />
+      {startup && (
+        <SettingsPart id="startup" title={t("settings.part.startup")} aside={<QuitAction />}>
+          <StartupRows />
+        </SettingsPart>
+      )}
       <SettingsPart id="start" title={t("settings.part.start")}>
         <SettingsRows>
           <StatusRow
@@ -200,8 +207,8 @@ export function General() {
             </Button>
           </StatusRow>
         </SettingsRows>
+        <RestoreAppearance />
       </SettingsPart>
-      <RestoreAppearance />
     </SettingsPane>
   );
 }

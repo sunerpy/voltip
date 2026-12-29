@@ -65,6 +65,11 @@ import {
   type DictationPhase,
   type DictationFailureCode,
   type DictionaryEntry,
+  type DictionaryTarget,
+  type DictionaryCatalog,
+  type ProfileAction,
+  PERSONAL_DICTIONARY,
+  MAX_DICTIONARIES,
   type EntrySource,
   type ImportFailure,
   type ImportJob,
@@ -127,6 +132,8 @@ import {
   type OutputMode,
   type Permission,
   type PermissionReport,
+  type DesktopStartup,
+  type StartupChange,
   type RelayStatus,
   type SafetyCode,
   type Scene,
@@ -193,6 +200,9 @@ import {
   type ChatThinking,
   type HistoryHits,
   type HistoryPage,
+  type EntryEdits,
+  type HistoryEditRequest,
+  type TextVersion,
   type MirrorEntry,
   type MirrorProfile,
   type MirrorView,
@@ -294,10 +304,13 @@ import {
   validateSceneDraft,
 } from "./scenes";
 import { historyHitsOf, historyPageOf, historyStatsOf, recentTextsOf } from "./history-queries";
+import { profileChoices, profileNameIssue } from "./dictionary-profiles";
 export { MOCK_APP_ICONS } from "./fixtures/app-icons";
 export type { MockBackupFile } from "./backup-merge";
 import {
   type MockBackupFile,
+  type BackupDictionaries,
+  mergeDictionaries,
   mergeDictionary,
   mergeHistory,
   mergePresets,
@@ -367,6 +380,7 @@ export interface MockBackendOptions {
    *  §4), as the Windows and Linux shells answer; false unless a test asks, so the browser preview
    *  keeps the dialog. */
   settingsWindow?: boolean;
+  startup?: DesktopStartup;
   /** The local service's status at start, instead of the one the settings give (tests that need
    *  a status the preview passes through only for a moment, such as `starting`). */
   serve?: ServeStatus;
@@ -1641,6 +1655,10 @@ export class MockBackend implements Backend {
    *  the preset the status names once the clean-up is under way. */
   private takePresetId: PresetId = "proofread";
   private takePresets: readonly CustomPreset[] = [];
+  private takeVocabulary = Vocabulary.compile([], []);
+  private takeProfile: string | undefined;
+  private readonly profileWords = new Map<string, DictionaryEntry[]>();
+  private readonly profileIgnores = new Map<string, IgnoredPair[]>();
   private takePreset: PresetRef | undefined;
   /** `live_error` of a scene's streaming mode the take cannot serve. */
   private takeModeError: string | undefined;
@@ -1689,6 +1707,7 @@ export class MockBackend implements Backend {
   privacyOpens = 0;
   private meters = new Set<ReturnType<typeof setInterval>>();
   private permissions: PermissionReport | (() => PermissionReport);
+  private startup: DesktopStartup | null;
   private readonly preflight: InjectPreflight;
   private pasteOutcome: PasteOutcome;
   /** Every text a `pasteText` handed on, in order (tests). */
@@ -1843,6 +1862,17 @@ export class MockBackend implements Backend {
     this.foregroundApp = options.foregroundApp ?? null;
     this.icons = options.appIcons ?? MOCK_APP_ICONS;
     const host = hostOsOf(identity.platform);
+    this.startup =
+      this.role === "desktop" && (host === "windows" || host === "linux")
+        ? {
+            ...(options.startup ?? {
+              background: host === "windows",
+              recovery: host === "windows" ? "tray" : "none",
+              launcher_confirmed: false,
+              login: "off",
+            }),
+          }
+        : null;
     this.permissions = options.permissions ?? mockPermissions(host);
     this.preflight = options.injectPreflight ?? uncheckedPreflight(host);
     this.pasteOutcome = options.pasteOutcome ?? { kind: "pasted" };
@@ -2120,6 +2150,144 @@ export class MockBackend implements Backend {
   }
 
   /** `vocabulary_preview` with the core's semantics (regex rules on the JavaScript engine). */
+  private fromProfile() {
+    const id = this.state.dictionary_profiles?.target.id;
+    return id === undefined
+      ? this.history
+      : this.history.filter((e) => (e.dictionary_id ?? PERSONAL_DICTIONARY) === id);
+  }
+
+  private switchIgnored(old: string, active: string, keep: boolean) {
+    if (keep) this.profileIgnores.set(old, this.state.vocabulary_ignored);
+    this.ignoredJournal = [];
+    this.ignoredBase = this.profileIgnores.get(active) ?? [];
+    this.suggestionUndos.clear();
+    this.suggestionBatches.clear();
+    this.emit({ type: "vocabulary_ignored", pairs: this.ignoredBase });
+  }
+
+  private checkTarget(target?: DictionaryTarget | null) {
+    const current = this.state.dictionary_profiles;
+    if (target?.id !== current?.target.id || target?.revision !== current?.target.revision)
+      throw new Error("profile_stale");
+  }
+
+  async dictionaryManage(target: DictionaryTarget | null, action: ProfileAction): Promise<void> {
+    this.checkTarget(target);
+    const current = this.state.dictionary_profiles;
+    const old = current?.target.id ?? PERSONAL_DICTIONARY;
+    const profiles = profileChoices(this.state).map((p) => ({ ...p }));
+    const now = this.now();
+    const find = (id: string) => {
+      const profile = profiles.find((p) => p.id === id);
+      if (!profile) throw new Error("profile_missing");
+      return profile;
+    };
+    let active = old;
+    let entries = this.state.dictionary;
+    this.profileWords.set(old, entries);
+    if ("name" in action) {
+      const issue = profileNameIssue(
+        action.name,
+        profiles,
+        action.kind === "rename" ? action.id : undefined,
+      );
+      if (issue) throw new Error(issue);
+    }
+    switch (action.kind) {
+      case "create":
+      case "duplicate": {
+        if (profiles.length >= MAX_DICTIONARIES) throw new Error("profile_limit");
+        const source =
+          action.kind === "duplicate" ? (this.profileWords.get(find(action.id).id) ?? []) : [];
+        active = this.uuid();
+        entries = source.map((e) => ({
+          ...e,
+          id: this.uuid(),
+          source: { kind: "manual" },
+          created_at_ms: now,
+          updated_at_ms: now,
+        }));
+        profiles.push({ id: active, name: action.name.trim(), count: entries.length });
+        break;
+      }
+      case "select": {
+        active = find(action.id).id;
+        if (active === old) return;
+        entries = this.profileWords.get(active) ?? [];
+        break;
+      }
+      case "rename":
+        find(action.id).name = action.name.trim();
+        break;
+      case "delete": {
+        if (profiles.length === 1) throw new Error("profile_last");
+        const deleted = find(action.id);
+        if (old === action.id) {
+          if (!action.replacement || action.replacement === old)
+            throw new Error("profile_replacement");
+          active = find(action.replacement).id;
+          entries = this.profileWords.get(active) ?? [];
+        }
+        profiles.splice(profiles.indexOf(deleted), 1);
+        this.profileWords.delete(action.id);
+        this.profileIgnores.delete(action.id);
+        break;
+      }
+      case "add": {
+        const draft = validateDictionaryDraft(action.entry);
+        entries = [
+          ...entries,
+          {
+            id: this.uuid(),
+            ...draft,
+            source: action.historyId
+              ? { kind: "history", history_id: action.historyId }
+              : { kind: "manual" },
+            created_at_ms: now,
+            updated_at_ms: now,
+          },
+        ];
+        break;
+      }
+      case "update":
+      case "remove": {
+        if (!entries.some((e) => e.id === action.id)) throw new Error("profile_stale");
+        if (action.kind === "remove") entries = entries.filter((e) => e.id !== action.id);
+        else {
+          const draft = validateDictionaryDraft(action.entry);
+          entries = entries.map((e) =>
+            e.id === action.id ? { ...e, ...draft, updated_at_ms: now } : e,
+          );
+        }
+        break;
+      }
+      case "reorder": {
+        const ordered = permute(entries, action.ids);
+        if (!ordered) throw new Error("profile_stale");
+        entries = ordered;
+        break;
+      }
+    }
+    checkDictionary(entries);
+    find(active).count = entries.length;
+    if (active !== old) this.switchIgnored(old, active, action.kind !== "delete");
+    this.profileWords.set(active, entries);
+    const dictation = this.state.dictation;
+    const recording =
+      dictation.phase.phase === "listening" || dictation.phase.phase === "processing"
+        ? current?.recording?.session === dictation.session
+          ? current.recording
+          : { session: dictation.session, id: old }
+        : undefined;
+    const catalog: DictionaryCatalog = {
+      target: { id: active, revision: this.uuid() },
+      profiles,
+      ...(recording ? { recording } : {}),
+    };
+    this.emit({ type: "dictionary", entries, profiles: catalog });
+  }
+
   async vocabularyPreview(text: string, draft?: PreviewDraft): Promise<VocabularyPreview> {
     await Promise.resolve();
     return previewVocabulary(this.state.dictionary, this.state.rules, text, draft);
@@ -2134,7 +2302,7 @@ export class MockBackend implements Backend {
       throw new Error(`vocabulary_backtest: limit 1–${MAX_BACKTEST_LIMIT}`);
     }
     const exclude = args.historyId == null ? undefined : uuidArg(args.historyId);
-    const takes = recentTextsOf(this.history, limit);
+    const takes = recentTextsOf(this.fromProfile(), limit);
     return backtestVocabulary(this.state.dictionary, takes, args.draft, exclude);
   }
 
@@ -2147,7 +2315,7 @@ export class MockBackend implements Backend {
       throw new Error(`vocabulary_suggestions: limit 1–${MAX_SUGGESTIONS}`);
     }
     if (!this.state.settings.history.enabled) return { status: "history_off" };
-    const takes = recentTextsOf(this.history, MAX_BACKTEST_LIMIT);
+    const takes = recentTextsOf(this.fromProfile(), MAX_BACKTEST_LIMIT);
     const { dictionary, rules, vocabulary_ignored: ignored } = this.state;
     return suggestVocabulary(dictionary, rules, takes, ignored, max);
   }
@@ -2263,8 +2431,12 @@ export class MockBackend implements Backend {
 
   /** A batch 忽略 (`vocabulary_suggestions_ignore`): the pairs not ignored yet go to the end of the
    *  list, once, with one new list. */
-  async vocabularySuggestionsIgnore(pairs: SuggestionPair[]): Promise<BatchIgnoreOutcome> {
+  async vocabularySuggestionsIgnore(
+    pairs: SuggestionPair[],
+    target?: DictionaryTarget,
+  ): Promise<BatchIgnoreOutcome> {
     await Promise.resolve();
+    this.checkTarget(target);
     batchSize("vocabulary_suggestions_ignore", pairs.length);
     const wanted = pairs.map((p) => validateSuggestionPair(p.heard, p.polished));
     const batch = this.nextIgnoredBatch;
@@ -2339,7 +2511,11 @@ export class MockBackend implements Backend {
    *  the takes it recognised itself, docs/dictation.md §20.7). */
   async historyQuery(args: HistoryQueryArgs): Promise<HistoryPage> {
     await Promise.resolve();
-    return historyPageOf(this.history, args);
+    return historyPageOf(
+      this.history,
+      args,
+      this.role === "phone" ? (id) => this.edits.get(id)?.saved?.text : undefined,
+    );
   }
 
   /** `history_export` (docs/dictation.md §22): the preview's save dialog takes the offered name,
@@ -2349,6 +2525,7 @@ export class MockBackend implements Backend {
     format: ExportFormat,
     fileName: string,
     subtitles?: SegmentText,
+    textVersion?: TextVersion,
   ): Promise<ExportOutcome> {
     await Promise.resolve();
     const entry = this.history.find((e) => e.id === id);
@@ -2364,7 +2541,13 @@ export class MockBackend implements Backend {
         code: "empty",
         detail: "the entry has no segments",
       };
-    this.exports.push({ id, format, fileName, ...(subtitles === undefined ? {} : { subtitles }) });
+    this.exports.push({
+      id,
+      format,
+      fileName,
+      ...(subtitles === undefined ? {} : { subtitles }),
+      ...(textVersion === undefined ? {} : { textVersion }),
+    });
     if (this.role === "phone") return { kind: "shared" };
     return { kind: "saved", path: `${MOCK_EXPORT_DIR}/${fileName}.${format}` };
   }
@@ -2375,6 +2558,7 @@ export class MockBackend implements Backend {
     format: ExportFormat;
     fileName: string;
     subtitles?: SegmentText;
+    textVersion?: TextVersion;
   }[] = [];
 
   // ---- backup and migration (docs/dictation.md §4.6) -------------------------------------------
@@ -2465,7 +2649,34 @@ export class MockBackend implements Backend {
       if (changed(merged.report))
         this.emit({ type: "scenes", scenes: this.withBuiltinScenes(merged.list) });
     }
-    if (parts.dictionary) {
+    if (parts.dictionary && file.dictionaries) {
+      const before = this.dictionaries();
+      const { library, report } = mergeDictionaries(before, file.dictionaries, mode);
+      reports.push(report);
+      if (
+        changed(report) ||
+        !this.state.dictionary_profiles ||
+        library.books.length !== before.books.length
+      ) {
+        this.profileWords.clear();
+        for (const book of library.books) this.profileWords.set(book.id, book.entries);
+        const profiles = library.books.map((b) => ({
+          id: b.id,
+          name: b.name,
+          count: b.entries.length,
+        }));
+        if (library.active !== before.active)
+          this.switchIgnored(before.active, library.active, true);
+        this.emit({
+          type: "dictionary",
+          entries: this.profileWords.get(library.active) ?? [],
+          profiles: {
+            profiles,
+            target: { id: library.active, revision: this.uuid() },
+          },
+        });
+      }
+    } else if (parts.dictionary) {
       const merged = mergeDictionary(this.state.dictionary, file.dictionary, mode);
       reports.push(merged.report);
       if (changed(merged.report)) this.emit({ type: "dictionary", entries: merged.list });
@@ -2483,7 +2694,20 @@ export class MockBackend implements Backend {
         this.state.settings.history.keep,
       );
       reports.push(merged.report);
-      if (changed(merged.report) || merged.report.removed > 0) this.setHistory(merged.list);
+      if (changed(merged.report) || merged.report.removed > 0) {
+        const existing = new Set(mode === "replace" ? [] : this.history.map((e) => e.id));
+        if (mode === "replace") this.edits.clear();
+        for (const entry of merged.list) {
+          const saved = file.savedEdits?.[entry.id];
+          if (saved && !existing.has(entry.id))
+            this.edits.set(entry.id, {
+              revision: this.uuid(),
+              saved: structuredClone(saved),
+              draft: null,
+            });
+        }
+        this.setHistory(merged.list);
+      }
     }
     return {
       kind: "done",
@@ -2587,10 +2811,26 @@ export class MockBackend implements Backend {
     return { kind: "written", path: `${this.state.auto_backup.folder}/${file.name}` };
   }
 
+  private dictionaries(): BackupDictionaries {
+    const active = this.state.dictionary_profiles?.target.id ?? PERSONAL_DICTIONARY;
+    return {
+      active,
+      books: profileChoices(this.state).map(({ id, name }) => ({
+        id,
+        name,
+        entries: id === active ? this.state.dictionary : (this.profileWords.get(id) ?? []),
+      })),
+    };
+  }
+
   /** What `backupExport` writes. */
   private backupFile(): MockBackupFile {
+    const savedEdits: NonNullable<MockBackupFile["savedEdits"]> = {};
+    for (const [id, version] of this.edits) if (version.saved) savedEdits[id] = version.saved;
     const content = structuredClone({
       history: this.history,
+      ...(this.state.dictionary_profiles ? { dictionaries: this.dictionaries() } : {}),
+      savedEdits,
       dictionary: this.state.dictionary,
       rules: this.state.rules,
       scenes: this.state.scenes,
@@ -2608,6 +2848,42 @@ export class MockBackend implements Backend {
       },
       ...content,
     };
+  }
+
+  private readonly edits = new Map<string, EntryEdits>();
+
+  async historyEdits(ids: string[]): Promise<Record<string, EntryEdits>> {
+    await Promise.resolve();
+    return Object.fromEntries(
+      ids.flatMap((id) => {
+        const edit = this.edits.get(id);
+        return edit ? [[id, structuredClone(edit)]] : [];
+      }),
+    );
+  }
+
+  async historyEdit({ id, expected, change }: HistoryEditRequest): Promise<EntryEdits> {
+    await Promise.resolve();
+    if (!this.history.some((e) => e.id === id)) throw new Error("history_edit_gone");
+    const next: EntryEdits = {
+      ...(this.edits.get(id) ?? { revision: null, saved: null, draft: null }),
+    };
+    if (next.revision !== expected) throw new Error("history_edit_conflict");
+    if (change.kind === "save" || change.kind === "draft") {
+      if (!this.state.settings.history.enabled) throw new Error("history_edit_disabled");
+      if ((change.kind === "save" && !change.text.trim()) || change.text.includes("\0"))
+        throw new Error("history_edit_invalid");
+      const value = { source: change.source, text: change.text, at_ms: this.now() };
+      if (change.kind === "save") {
+        next.saved = value;
+        next.draft = null;
+      } else next.draft = value;
+    } else if (change.kind === "remove") next.saved = null;
+    else next.draft = null;
+    next.revision = this.uuid();
+    this.edits.set(id, next);
+    if (change.kind === "save" || change.kind === "remove") this.setHistory(this.history);
+    return structuredClone(next);
   }
 
   /** `history_entry`: one entry, `null` once it is gone. */
@@ -2764,6 +3040,10 @@ export class MockBackend implements Backend {
 
   /** Replace the whole history and tell the UI its newest entries and the total. */
   private setHistory(entries: HistoryEntry[]) {
+    if (this.edits.size > 0) {
+      const present = new Set(entries.map((e) => e.id));
+      for (const id of this.edits.keys()) if (!present.has(id)) this.edits.delete(id);
+    }
     this.history = entries;
     this.emit({
       type: "history",
@@ -2911,6 +3191,29 @@ export class MockBackend implements Backend {
     });
   }
 
+  async desktopStartup(change?: StartupChange): Promise<DesktopStartup | null> {
+    const current = this.startup;
+    if (!current || change?.kind === "quit") return null;
+    if (change) {
+      const hides = change.kind === "close" ? change.background : change.enabled && change.hidden;
+      if (hides && current.recovery === "launcher" && !current.launcher_confirmed) {
+        if (!change.confirm) throw new Error("startup_confirm");
+        current.launcher_confirmed = true;
+      }
+      if (change.kind === "close") current.background = change.background;
+      else {
+        if (
+          current.login === "unavailable" ||
+          current.login === "conflict" ||
+          (hides && current.recovery === "none")
+        )
+          throw new Error("startup_registration");
+        current.login = change.enabled ? (change.hidden ? "hidden" : "visible") : "off";
+      }
+    }
+    return { ...current };
+  }
+
   /** `settings_window_supported` (docs/frontend.md §4). */
   settingsWindowSupported(): Promise<boolean> {
     return Promise.resolve(this.ownSettingsWindow);
@@ -2921,6 +3224,11 @@ export class MockBackend implements Backend {
     if (!this.ownSettingsWindow) return Promise.resolve(false);
     this.settingsWindowOpens.push({ section, title });
     return Promise.resolve(true);
+  }
+
+  /** The preview never preloads a settings window or issues a ticket. */
+  settingsWindowStart(_ticket: number): Promise<string> {
+    return Promise.reject(new Error("settings_window_start: no preloaded window"));
   }
 
   /** `settings_window_ready`: no group was asked for while the page loaded. */
@@ -3804,11 +4112,13 @@ export class MockBackend implements Backend {
       this.commitDictionary(this.state.dictionary.filter((e) => e.id !== id));
     },
     vocabulary_suggestion_ignore: (args) => {
+      this.checkTarget(required(args).target);
       const { heard, polished } = required(args);
       const [h, p] = validateSuggestionPair(heard, polished);
       this.changeIgnored({ kind: "add", heard: h, polished: p, atMs: this.now() });
     },
     vocabulary_suggestion_unignore: (args) => {
+      this.checkTarget(required(args).target);
       const { heard, polished } = required(args);
       const [h, p] = validateSuggestionPair(heard, polished);
       if (!this.state.vocabulary_ignored.some((i) => i.heard === h && i.polished === p)) return;
@@ -4846,6 +5156,8 @@ export class MockBackend implements Backend {
       throw new Error(PHONE_TAKE_UNAVAILABLE);
     if (this.role === "desktop" && name === "phone_share_text") throw new Error(SHARE_UNAVAILABLE);
     const payload: CommandArgs[C] | undefined = args[0];
+    if (name.startsWith("dictionary_") && this.state.dictionary_profiles)
+      throw new Error("profile_stale");
     this.handlers[name](payload);
     const { committing } = this;
     this.committing = undefined;
@@ -5419,7 +5731,8 @@ export class MockBackend implements Backend {
 
   /** `Effect::Record`: nothing when history is off, the newest `keep` otherwise; a recording of
    *  an entry that dropped out goes too (§26). */
-  private recordHistory(entry: HistoryEntry) {
+  private recordHistory(entry: HistoryEntry, profile: string | null = this.takeProfile ?? null) {
+    if (profile && !entry.origin) entry = { ...entry, dictionary_id: profile };
     const { enabled, keep } = this.state.settings.history;
     if (!enabled) return;
     this.setHistory([entry, ...this.history].slice(0, keep));
@@ -5953,6 +6266,8 @@ export class MockBackend implements Backend {
     const jobs = paths.map((path): ImportJob => {
       const id = this.uuid();
       this.importRuns.set(id, {
+        vocabulary: Vocabulary.compile(this.state.dictionary, this.state.rules),
+        dictionaryId: this.state.dictionary_profiles?.target.id,
         path,
         asr,
         ...(refine === undefined ? {} : { refine }),
@@ -6136,7 +6451,7 @@ export class MockBackend implements Backend {
       return;
     }
     const { duration_ms } = this.importFile(run.path);
-    const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+    const vocabulary = run.vocabulary;
     const polished = run.refine !== undefined;
     const hits: VocabularyHits = { corrections: [], rules: [] };
     const segments: LiveSegment[] = [];
@@ -6188,7 +6503,7 @@ export class MockBackend implements Backend {
       kind: "dictation",
       file: { name: baseName(run.path), duration_ms },
     };
-    this.recordHistory(entry);
+    this.recordHistory(entry, run.dictionaryId ?? null);
     this.importRuns.delete(id);
     this.setJob(id, {
       state: { kind: "done", entry: entry.id, polish_failed: 0 },
@@ -6358,6 +6673,8 @@ export class MockBackend implements Backend {
     this.takeModeError = undefined;
     this.takePresetId = this.state.settings.engines.refine_preset;
     this.takePresets = this.state.presets;
+    this.takeVocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+    this.takeProfile = this.state.dictionary_profiles?.target.id;
     this.takePreset = undefined;
     this.takeSource = undefined;
     this.takeSegments = undefined;
@@ -6399,7 +6716,7 @@ export class MockBackend implements Backend {
     );
     const finish = () => {
       if (this.state.dictation.session !== session) return;
-      const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+      const vocabulary = this.takeVocabulary;
       const corrected = vocabulary.correct(MOCK_DICTATION_RAW);
       const written =
         target === undefined
@@ -6778,6 +7095,8 @@ export class MockBackend implements Backend {
     // §21: the preset of the start; switching or editing one mid-take applies to the next take.
     this.takePresetId = this.state.settings.engines.refine_preset;
     this.takePresets = this.state.presets;
+    this.takeVocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+    this.takeProfile = this.state.dictionary_profiles?.target.id;
     this.takePreset = undefined;
     // §22: what is typed for the user may come from the computer's sound; an instruction, a home
     // command and a question are spoken into the microphone.
@@ -7528,7 +7847,7 @@ export class MockBackend implements Backend {
           : "paste";
       // docs/dictation.md §16.3: the dictionary corrects the transcript, the (canned) LLM keeps the
       // glossary terms, the rules run last; an emptied text is no speech, nothing is inserted.
-      const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+      const vocabulary = this.takeVocabulary;
       const corrected = vocabulary.correct(raw);
       const written =
         target === undefined
@@ -7669,7 +7988,7 @@ export class MockBackend implements Backend {
     };
     this.laterDictation(asrMs, () => {
       if (this.state.dictation.session !== session) return;
-      const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+      const vocabulary = this.takeVocabulary;
       const recognised = vocabulary.correct(raw).text;
       if (mode === "live_inject") {
         // The tail is the last paste; nothing is refined (§12).
@@ -7762,7 +8081,7 @@ export class MockBackend implements Backend {
       if (this.state.dictation.session !== session) return;
       const selection = this.copiedSelection;
       this.copiedSelection = undefined;
-      const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+      const vocabulary = this.takeVocabulary;
       const question = vocabulary.correct(MOCK_ASK_QUESTION);
       if (question.text.trim().length === 0) {
         this.emitPhase({ phase: "failed", message: MOCK_NO_SPEECH, code: "no_speech" });
@@ -7861,7 +8180,7 @@ export class MockBackend implements Backend {
       const selection = this.copiedSelection;
       this.copiedSelection = undefined;
       if (selection === undefined) return; // refused by the copy
-      const vocabulary = Vocabulary.compile(this.state.dictionary, this.state.rules);
+      const vocabulary = this.takeVocabulary;
       const instruction = vocabulary.correct(MOCK_EDIT_INSTRUCTION);
       if (instruction.text.trim().length === 0) {
         this.emitPhase({
@@ -7967,7 +8286,7 @@ export class MockBackend implements Backend {
     this.laterDictation(MOCK_ASR_MS, () => {
       if (this.state.dictation.session !== session) return;
       const raw = this.homeOptions.heard;
-      const text = Vocabulary.compile(this.state.dictionary, this.state.rules).correct(raw).text;
+      const text = this.takeVocabulary.correct(raw).text;
       if (text.trim().length === 0) {
         this.emitPhase({ phase: "failed", message: MOCK_NO_SPEECH, code: "no_speech" });
         this.dwell(MOCK_DICTATION_DWELL_MS, session);
@@ -8375,6 +8694,21 @@ export class MockBackend implements Backend {
   }
 
   private emit(event: UiEvent) {
+    if (event.type === "dictionary" && !event.profiles && this.state.dictionary_profiles) {
+      const existing = this.state.dictionary_profiles;
+      const entries = event.entries;
+      this.profileWords.set(existing.target.id, entries);
+      event = {
+        ...event,
+        profiles: {
+          ...existing,
+          target: { ...existing.target, revision: this.uuid() },
+          profiles: existing.profiles.map((p) =>
+            p.id === existing.target.id ? { ...p, count: entries.length } : p,
+          ),
+        },
+      };
+    }
     if (event.type === "error" && this.refusals !== undefined) {
       this.refusals.push(event.message);
       return;
@@ -8413,6 +8747,8 @@ function withoutRefine(builtIn: { asr?: BuiltInService; llm?: BuiltInService }):
 
 /** What an import job was asked for and how far it got (docs/dictation.md §31). */
 interface MockImportRun {
+  vocabulary: Vocabulary;
+  dictionaryId: string | undefined;
   path: string;
   asr: RecognitionChoice;
   refine?: PolishModel;
@@ -8829,7 +9165,9 @@ function twoDigits(n: number): string {
 function backupCounts(content: Omit<MockBackupFile, "manifest">): BackupCounts {
   return {
     history: content.history.length,
-    dictionary: content.dictionary.length,
+    dictionary:
+      content.dictionaries?.books.reduce((sum, b) => sum + b.entries.length, 0) ??
+      content.dictionary.length,
     rules: content.rules.length,
     scenes: content.scenes.length,
     presets: content.presets.length,

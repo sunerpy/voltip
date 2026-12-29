@@ -27,7 +27,7 @@
 
 /* Six glass themes share the finish. The colour of the other four surfaces,
    button states and accent overrides is always the user's own. */
-.settings-panel[data-material="glass"] {
+:is(.settings-panel, .desktop-shell)[data-material="glass"] {
   --selected: color-mix(in srgb, var(--accent-text) 92%, var(--fg));
   --shell-radius: 27px;
   --nav-radius: 18px;
@@ -67,7 +67,7 @@
   --tint: color-mix(in srgb, var(--canvas) 74%, transparent);
   background: var(--tint);
 }
-.settings-panel[data-material="glass"][data-tone="dark"] {
+:is(.settings-panel, .desktop-shell)[data-material="glass"][data-tone="dark"] {
   --selected: var(--fg);
   --shine: rgb(223 242 255 / 0.22);
   --glint: rgb(163 199 255 / 0.17);
@@ -91,7 +91,8 @@
 }
 /* The blue pair has its own pools of light. The other pairs use the
    gradients in their theme so Dawn stays warm and Mint stays green. */
-:root:is([data-theme="glass"], [data-theme="glass_dark"]) .settings-panel[data-material="glass"] {
+:root:is([data-theme="glass"], [data-theme="glass_dark"])
+  :is(.settings-panel, .desktop-shell)[data-material="glass"] {
   --splash:
     radial-gradient(
       ellipse 34% 45% at 6% 80%,
@@ -119,7 +120,7 @@
       transparent
     );
 }
-:root[data-theme="glass"] .settings-panel[data-material="glass"] {
+:root[data-theme="glass"] :is(.settings-panel, .desktop-shell)[data-material="glass"] {
   --sky: #85bfff;
   --aqua: #99efd4;
   --violet: #d2baff;
@@ -136,7 +137,7 @@
   --side: linear-gradient(168deg, #f9fcff94, #e6f1ff6b 42%, #e0ebff4d 73%, #fafcff8a);
   --tint: linear-gradient(127deg, #fafeff8f, #f5faffb0 20%, #f7faffc2 51%, #eff6ffb3);
 }
-:root[data-theme="glass_dark"] .settings-panel[data-material="glass"] {
+:root[data-theme="glass_dark"] :is(.settings-panel, .desktop-shell)[data-material="glass"] {
   --sky: #267fe7;
   --aqua: #4bbdda;
   --violet: #7f68d9;
@@ -156,7 +157,7 @@
   --side: linear-gradient(161deg, #233c5c80, #0e193085 52%, #1729464a 73%, #2e415d45);
   --tint: linear-gradient(131deg, #1728469c, #10203ace 35%, #0e172bce 69%, #182640ca);
 }
-.settings-panel[data-material="glass"]::before {
+:is(.settings-panel, .desktop-shell)[data-material="glass"]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -221,7 +222,7 @@
 
 /* Light and Dark remain opaque. Separate the navigation, canvas and cards
    with neutral surfaces while keeping functional colours and the user's accent. */
-:root[data-theme="light"] .settings-panel {
+:root[data-theme="light"] :is(.settings-panel, .desktop-shell) {
   --page-ground: #f1f2f4;
   --nav-ground: #fcfcfd;
   --nav-edge: #dcdde1;
@@ -241,7 +242,7 @@
   --glint: #ffffff40;
   --border: #e5e6e9;
 }
-:root[data-theme="dark"] .settings-panel {
+:root[data-theme="dark"] :is(.settings-panel, .desktop-shell) {
   --page-ground: #141517;
   --nav-ground: #202124;
   --nav-edge: #393a3e;
@@ -261,7 +262,7 @@
   --glint: #ffffff75;
   --border: #3b3d41;
 }
-:root:is([data-theme="light"], [data-theme="dark"]) .settings-panel {
+:root:is([data-theme="light"], [data-theme="dark"]) :is(.settings-panel, .desktop-shell) {
   background-color: var(--page-ground);
   --nav-radius: 16px;
   --r-row: 10px;
@@ -272,7 +273,10 @@
   --lens: var(--accent-text);
   --selected: var(--canvas);
   --key-ink: var(--fg);
+}
 
+/* Settings controls stay scoped to the window or dialog. */
+:root:is([data-theme="light"], [data-theme="dark"]) .settings-panel {
   & .settings-nav {
     background: var(--nav-ground);
     border-color: var(--nav-edge);

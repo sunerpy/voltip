@@ -144,6 +144,7 @@ fn old_computer(dir: &std::path::Path, file: &std::path::Path) -> OldComputer {
         platform: None,
         created_at_ms: AT,
         dictionary: &lists.0,
+        dictionary_profiles: None,
         rules: &lists.1,
         scenes: &lists.2,
         presets: &lists.3,

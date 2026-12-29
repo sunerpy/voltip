@@ -3,6 +3,8 @@
 // which also moves it in the order and deletes it after a confirmation. A floating button adds one.
 import {
   type DictionaryEntry,
+  writeDictionary,
+  profileProblem,
   HEARD_AS_JOINER,
   MAX_DICTIONARY_ENTRIES,
   MAX_HEARD_AS,
@@ -18,6 +20,7 @@ import { Text, TouchableRipple } from "react-native-paper";
 import { useBackend, useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useShell } from "../shell";
+import { DictionaryProfiles } from "../features/DictionaryProfiles";
 import { Button, IconButton } from "../ui/Button";
 import { FullScreenDialog } from "../ui/FullScreenDialog";
 import {
@@ -46,7 +49,9 @@ function EntryEditor({
   const { backend } = useBackend();
   const shell = useShell();
   const { t } = useI18n();
-  const entries = useUiState().dictionary;
+  const { dictionary: entries, dictionary_profiles: books } = useUiState();
+  const [openedBook] = useState(books?.target.id);
+  const scope = books?.target;
   const [term, setTerm] = useState(entry?.term ?? "");
   const [heard, setHeard] = useState(entry?.heard_as.join(HEARD_AS_JOINER) ?? "");
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
@@ -59,29 +64,34 @@ function EntryEditor({
   );
   const index = entry === undefined ? -1 : entries.findIndex((e) => e.id === entry.id);
   const fail = (e: unknown) => {
-    shell.toast(t("mobile.toast.error", { message: errorText(e) }), "danger");
+    shell.toast(t("mobile.toast.error", { message: errorText(e, t) }), "danger");
   };
   const save = async () => {
     if (problem !== undefined) return;
     const draft = { term: term.trim(), heard_as: heardAs, enabled: entry?.enabled ?? true };
     try {
-      if (entry === undefined) await backend.invoke("dictionary_add", { entry: draft });
-      else await backend.invoke("dictionary_update", { id: entry.id, entry: draft });
+      if (openedBook !== scope?.id) throw new Error("profile_stale");
+      await writeDictionary(
+        backend,
+        scope,
+        entry === undefined
+          ? { kind: "add", entry: draft }
+          : { kind: "update", id: entry.id, entry: draft },
+      );
       onClose();
     } catch (e) {
-      setSaveError(errorText(e));
+      setSaveError(String(e).includes("profile_") ? profileProblem(e, t) : errorText(e));
     }
   };
   const move = (delta: -1 | 1) => {
-    backend
-      .invoke("dictionary_reorder", {
-        ids: movedBy(
-          entries.map((e) => e.id),
-          index,
-          delta,
-        ),
-      })
-      .catch(fail);
+    writeDictionary(backend, scope, {
+      kind: "reorder",
+      ids: movedBy(
+        entries.map((e) => e.id),
+        index,
+        delta,
+      ),
+    }).catch(fail);
   };
   const termProblem = term.length > 0 ? problem?.term : undefined;
   return (
@@ -170,7 +180,10 @@ function EntryEditor({
               body: t("mobile.dictionary.deleteBody"),
               confirmLabel: t("common.delete"),
               onConfirm: () => {
-                backend.invoke("dictionary_remove", { id: entry.id }).then(onClose, fail);
+                writeDictionary(backend, scope, { kind: "remove", id: entry.id }).then(
+                  onClose,
+                  fail,
+                );
               },
             });
           }}>
@@ -186,7 +199,8 @@ export function Dictionary() {
   const { backend } = useBackend();
   const shell = useShell();
   const { t } = useI18n();
-  const entries = useUiState().dictionary;
+  const { dictionary: entries, dictionary_profiles: books } = useUiState();
+  const scope = books?.target;
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<{ entry?: DictionaryEntry } | undefined>(undefined);
   const visible = useMemo(() => {
@@ -199,19 +213,19 @@ export function Dictionary() {
         );
   }, [entries, query]);
   const toggle = (entry: DictionaryEntry, enabled: boolean) => {
-    backend
-      .invoke("dictionary_update", {
-        id: entry.id,
-        entry: { term: entry.term, heard_as: entry.heard_as, enabled },
-      })
-      .catch((e: unknown) => {
-        shell.toast(t("mobile.toast.error", { message: errorText(e) }), "danger");
-      });
+    writeDictionary(backend, scope, {
+      kind: "update",
+      id: entry.id,
+      entry: { term: entry.term, heard_as: entry.heard_as, enabled },
+    }).catch((e: unknown) => {
+      shell.toast(t("mobile.toast.error", { message: errorText(e, t) }), "danger");
+    });
   };
   const full = entries.length >= MAX_DICTIONARY_ENTRIES;
   return (
     <View style={{ flex: 1 }}>
       <Page testID="phone-dictionary">
+        <DictionaryProfiles onSelected={() => setQuery("")} />
         <Lede>{t("dictionary.explain")}</Lede>
         <SearchField
           placeholder={t("dictionary.searchPlaceholder")}

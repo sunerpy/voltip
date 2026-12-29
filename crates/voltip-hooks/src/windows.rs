@@ -4,6 +4,8 @@
 //! - A modifier trigger is passed on to the focused application. When it goes down on its own, an
 //!   unassigned key ([`WINDOWS_MASK_VK`]) is tapped, so Windows never sees a lone Alt (the menu
 //!   bar), a lone Win (Start) or a lone Shift (the IME's Chinese / English switch) on release.
+//!   A WebView2 host can still receive the system-menu command. Our own windows guard that one
+//!   command after a lone Right Alt release ([`protect_alt_menu`]).
 //! - A mouse trigger is swallowed (the hook returns 1): the back button no longer navigates.
 //! - A second key that joined the held trigger is swallowed as well, from its press to its release,
 //!   when it types something: no space reaches the application, and Alt + Space opens no window
@@ -73,7 +75,7 @@ use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThrea
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyboardLayout, GetKeyboardLayoutList, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_CONTROL,
-    VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_MENU, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_SHIFT, VkKeyScanExW,
+    VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VkKeyScanExW,
 };
 use windows_sys::Win32::UI::Input::{
     GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RAWKEYBOARD, RID_INPUT, RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEKEYBOARD,
@@ -89,6 +91,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, XBUTTON1, XBUTTON2,
 };
 
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+use windows_sys::Win32::UI::WindowsAndMessaging::{SC_KEYMENU, WA_INACTIVE, WM_ACTIVATE, WM_NCDESTROY, WM_SYSCOMMAND};
+
+use crate::alt_menu::AltMenu;
 use crate::watch::{self, CALL_WITHIN_MS, Called, Click, Clicks, HookWatch, KeyboardReports, Recovery, What, later, recovery_for_message};
 
 // The constants the host-independent rules in `watch.rs` spell out themselves.
@@ -175,6 +181,8 @@ struct Verdict {
     swallow: bool,
     /// Tap the mask key once the state is unlocked.
     mask: bool,
+    /// Only an edge accepted by the trigger can arm the foreground window's Alt guard.
+    edge: Option<SoloEdge>,
 }
 
 impl Listener {
@@ -199,7 +207,7 @@ impl Listener {
     /// Fold one input of the trigger: send its edge, and say what to do with the event.
     fn fold(tracker: &mut SoloTracker, edges: &mut Edges, modifier: bool, origin: SoloOrigin, input: SoloInput) -> Verdict {
         let fold = tracker.fold_from(origin, input);
-        Verdict { swallow: fold.swallow, mask: Self::said(edges, modifier, fold.edge) }
+        Verdict { swallow: fold.swallow, mask: Self::said(edges, modifier, fold.edge), edge: fold.edge }
     }
 
     /// Tell `edge`; whether to tap the mask key. A modifier that just went down on its own, or one that
@@ -344,7 +352,7 @@ impl Listener {
                         Self::fold(tracker, edges, false, origin, if down { SoloInput::TriggerDown } else { SoloInput::TriggerUp });
                     }
                     // The application never sees the trigger button.
-                    return Verdict { swallow: true, mask: false };
+                    return Verdict { swallow: true, ..Verdict::default() };
                 }
                 if down { Self::fold(tracker, edges, vk.is_some(), origin, SoloInput::OtherDown) } else { Verdict::default() }
             }
@@ -382,7 +390,7 @@ impl Listener {
         if let Some(captured) = recorded.captured {
             let _ = tx.send(captured);
         }
-        Verdict { swallow: recorded.swallow, mask: recorded.lone_modifier }
+        Verdict { swallow: recorded.swallow, mask: recorded.lone_modifier, edge: None }
     }
 }
 
@@ -444,8 +452,28 @@ impl HookState {
         if self.listener.is_trigger_key(u32::from(name)) { What::Trigger } else { What::Key(u32::from(name)) }
     }
 
+    /// Keep the normal hook verdict, including the mask and the delivery of both Alt events.
+    /// Remember only a genuine trigger edge. Repeated key-downs have no edge.
+    fn on_key(&mut self, code: u32, down: bool, origin: SoloOrigin, foreground: impl FnOnce() -> Option<usize>) -> Verdict {
+        let verdict = self.listener.key(code, down, origin);
+        if self.listener.trigger() == Some(SoloKey::RightAlt) {
+            if code != u32::from(VK_RMENU) {
+                if down {
+                    *alt_menu() = AltMenu::Idle;
+                }
+            } else if let Some(edge) = verdict.edge {
+                let window = foreground();
+                alt_menu().edge(edge, window, Instant::now());
+            }
+        }
+        verdict
+    }
+
     /// The mouse hook was called for a button.
     fn on_button(&mut self, which: Option<WindowsButton>, down: bool, origin: SoloOrigin) -> Verdict {
+        if down && self.listener.trigger() == Some(SoloKey::RightAlt) {
+            *alt_menu() = AltMenu::Idle;
+        }
         let mut verdict = self.listener.button(which, down, origin);
         if !down
             && self.listener.is_trigger_button(which)
@@ -490,6 +518,10 @@ impl HookState {
 
     /// Fold what went past the hook. Whether to tap the mask key.
     fn catch_up(&mut self, Missed { what, down, origin }: Missed) -> bool {
+        // A delayed report cannot be matched to a window that is in front now.
+        if down || what == What::Trigger {
+            *alt_menu() = AltMenu::Idle;
+        }
         let input = match what {
             What::Trigger => {
                 return self.listener.trigger_passed(down, origin);
@@ -706,6 +738,7 @@ fn install(needs_keyboard: bool) -> Result<(), String> {
 
 /// Remove this thread's hooks (a hook the system already removed fails to unhook, harmlessly).
 fn uninstall() {
+    *alt_menu() = AltMenu::Idle;
     let (keyboard, mouse) = HOOKS.with(|hooks| hooks.replace((null_mut(), null_mut())));
     unhook(keyboard);
     unhook(mouse);
@@ -822,7 +855,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
                 && info.vkCode != u32::from(WINDOWS_MASK_VK)
                 && !windows_altgr_ctrl(info.vkCode, info.scanCode)
             {
-                verdict = hook.listener.key(info.vkCode, down, hook.origin(info.flags & LLKHF_INJECTED != 0));
+                verdict = hook.on_key(info.vkCode, down, hook.origin(info.flags & LLKHF_INJECTED != 0), lone_alt_window);
             }
             // Raw Input does not report what a hook keeps.
             if let Some(down) = down
@@ -939,17 +972,68 @@ fn register_keyboards(on: bool) -> bool {
     done || !on
 }
 
+const _: () = assert!(crate::alt_menu::SC_KEYMENU == SC_KEYMENU as usize);
+
+// The window procedure must never wait for STATE, or call back into the hook. Neither thread
+// makes any Win32 calls while holding this separate, short-lived lock.
+fn alt_menu() -> MutexGuard<'static, AltMenu> {
+    static MENU: Mutex<AltMenu> = Mutex::new(AltMenu::Idle);
+    MENU.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Install on the thread owning a Voltip top-level window. Windows identifies a subclass by the
+/// procedure and its id together. No window data or Rust reference is handed to the OS.
+pub fn protect_alt_menu(window: isize) -> bool {
+    let window = window as HWND;
+    // SAFETY: only the owning thread may install the subclass. Stale handles return a zero thread
+    // id. The callback has SUBCLASSPROC's signature and lives for the lifetime of this executable.
+    unsafe {
+        !window.is_null() && GetWindowThreadProcessId(window, null_mut()) == GetCurrentThreadId() && SetWindowSubclass(window, Some(alt_syscommand), 1, 0) != 0
+    }
+}
+
+unsafe extern "system" fn alt_syscommand(window: HWND, msg: u32, w: WPARAM, l: LPARAM, id: usize, _data: usize) -> LRESULT {
+    match msg {
+        WM_SYSCOMMAND if alt_menu().consume(window as usize, w, l, Instant::now()) => {
+            tracing::debug!("suppressed the window menu after a lone dictation trigger");
+            return 0;
+        }
+        WM_ACTIVATE if w & 0xffff == WA_INACTIVE as usize => alt_menu().leave(window as usize),
+        WM_NCDESTROY => {
+            alt_menu().leave(window as usize);
+            // SAFETY: this is the callback and id registered on this same window and thread.
+            unsafe { RemoveWindowSubclass(window, Some(alt_syscommand), id) };
+        }
+        _ => {}
+    }
+    // SAFETY: pass every other message along the subclass chain with its original arguments.
+    unsafe { DefSubclassProc(window, msg, w, l) }
+}
+
+fn lone_alt_window() -> Option<usize> {
+    let window = own_foreground()?;
+    // A modifier held before the trigger (including AltGr's Ctrl) never joins it as a new key.
+    // SAFETY: GetAsyncKeyState takes only a virtual-key code. The high bit means held.
+    let held = |key| unsafe { GetAsyncKeyState(i32::from(key)) < 0 };
+    (![VK_CONTROL, VK_SHIFT, VK_LMENU, VK_LWIN, VK_RWIN].into_iter().any(held)).then_some(window)
+}
+
 /// Whether the window in front is Voltip's own. `GetForegroundWindow` can name a window of the WebView2
 /// runtime inside it, so the top-level window counts.
 fn own_window_in_front() -> bool {
+    own_foreground().is_some()
+}
+
+fn own_foreground() -> Option<usize> {
     let mut process = 0;
     // SAFETY: plain Win32 calls; a null or stale window makes them return null and 0, and `process` is
     // a valid out-pointer.
     unsafe {
         let front = GetForegroundWindow();
         let root = GetAncestor(front, GA_ROOT);
-        GetWindowThreadProcessId(if root.is_null() { front } else { root }, &raw mut process);
-        process != 0 && process == GetCurrentProcessId()
+        let window = if root.is_null() { front } else { root };
+        GetWindowThreadProcessId(window, &raw mut process);
+        (process != 0 && process == GetCurrentProcessId()).then_some(window as usize)
     }
 }
 
@@ -1734,6 +1818,78 @@ mod tests {
             uninstall();
             *state() = None;
         }
+    }
+
+    /// 2026-12-28: the main window spent 10.8 s in GUI_SYSTEMMENUMODE after a lone Right Alt.
+    /// Exercise real subclass dispatch. No hook, keyboard simulation, menu or focus change is needed.
+    #[test]
+    #[ignore = "needs a Windows desktop for a private top-level window"]
+    fn regression_right_alt_does_not_open_our_system_menu() {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_F10;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SC_KEYMENU, SendMessageW, UnregisterClassW, WM_SYSCOMMAND};
+
+        const PASSED: LRESULT = 37;
+        unsafe extern "system" fn count(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            if message == WM_SYSCOMMAND {
+                return PASSED;
+            }
+            // SAFETY: forward the arguments Windows supplied to this procedure.
+            unsafe { DefWindowProcW(window, message, w, l) }
+        }
+
+        let _serial = serial();
+        let _hooks = NoHooks;
+        let rx = listening(SoloKey::RightAlt, &[SoloCombo::Space]);
+        let name: Vec<_> = "VoltipAltMenuTest\0".encode_utf16().collect();
+        // SAFETY: the class name and procedure live through destruction of both invisible windows.
+        let (module, window, other) = unsafe {
+            let module = GetModuleHandleW(std::ptr::null());
+            let class = WNDCLASSW { hInstance: module, lpfnWndProc: Some(count), lpszClassName: name.as_ptr(), ..Default::default() };
+            assert_ne!(RegisterClassW(&raw const class), 0);
+            let create = || CreateWindowExW(0, name.as_ptr(), name.as_ptr(), WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, null_mut(), null_mut(), module, null_mut());
+            (module, create(), create())
+        };
+        assert!(!window.is_null() && !other.is_null());
+        assert!(protect_alt_menu(window as isize) && protect_alt_menu(other as isize));
+        let key = |vk: u16, down: bool| {
+            let mut guard = state();
+            let hook = guard.as_mut().expect("listening");
+            let verdict = hook.on_key(u32::from(vk), down, SoloOrigin::Device, || Some(window as usize));
+            hook.tell();
+            verdict.swallow
+        };
+        // SAFETY: this sends only a pointer-free command to our own test procedure on this thread.
+        let menu = |target, character| unsafe { SendMessageW(target, WM_SYSCOMMAND, SC_KEYMENU as usize, character) };
+        let unarmed = menu(window, 0);
+        assert!(!key(RIGHT_ALT, true) && !key(RIGHT_ALT, false));
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [SoloEdge::Press, SoloEdge::Release]);
+        let unrelated = menu(other, 0);
+        let solo = menu(window, 0);
+        let repeat = menu(window, 0);
+        assert!(!key(RIGHT_ALT, true) && !key(RIGHT_ALT, false));
+        let mnemonic = menu(window, b'F' as isize);
+        assert!(!key(RIGHT_ALT, true));
+        assert!(key(SPACE, true) && key(SPACE, false));
+        assert!(!key(RIGHT_ALT, false));
+        let combo = menu(window, 0);
+        // If WebView2 already handled Alt, a real menu key must supersede that unused release.
+        for next in [VK_F10, VK_LMENU] {
+            assert!(!key(RIGHT_ALT, true) && !key(RIGHT_ALT, false));
+            assert!(!key(next, true) && !key(next, false));
+            assert_eq!(menu(window, 0), PASSED);
+        }
+        assert!(!key(RIGHT_ALT, true) && !key(RIGHT_ALT, false));
+        // SAFETY: a deactivation notification to this private window without changing focus.
+        unsafe { SendMessageW(window, WM_ACTIVATE, WA_INACTIVE as usize, 0) };
+        let deactivated = menu(window, 0);
+        // SAFETY: we created these windows and registered the class on this thread.
+        unsafe {
+            DestroyWindow(other);
+            DestroyWindow(window);
+            UnregisterClassW(name.as_ptr(), module);
+        }
+        assert_eq!([unarmed, unrelated, repeat, mnemonic, combo, deactivated], [PASSED; 6]);
+        assert_eq!(solo, 0, "the bare system menu command must not reach the window procedure");
     }
 
     /// docs/dictation.md §29.1: Windows stopped calling the hook, and nobody says so (2026-12-24:

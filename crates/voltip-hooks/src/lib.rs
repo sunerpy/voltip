@@ -39,6 +39,9 @@ pub use voltip_platform::solo_key::{SoloCombo, SoloEdge, SoloKey, SoloLoss};
 
 pub mod watch;
 
+#[cfg(any(target_os = "windows", test))]
+mod alt_menu;
+
 #[cfg(target_os = "macos")]
 #[path = "macos.rs"]
 mod backend;
@@ -51,6 +54,9 @@ mod backend;
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 pub use backend::{Backend, altgr, is_down, record, start};
+
+#[cfg(target_os = "windows")]
+pub use backend::protect_alt_menu;
 
 /// Whether `key` is physically down: without a backend, nobody knows.
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
