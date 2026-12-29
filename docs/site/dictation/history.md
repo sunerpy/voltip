@@ -104,7 +104,9 @@ Under **Settings → Privacy and data**:
 
 **On this device** on the home page counts the dictations and spoken translations saved in your history. Choose **Today**, **7 days**, **30 days** or **All**. Voltip starts with **All** and remembers your choice.
 
-- The chart beside **Time saved** shows hourly totals for **Today**, daily totals for **7 days** and **30 days**, and up to 12 months for **All**. The total for **All** includes older entries too. Point to a bar to see the period and the amount saved.
+When there's enough vertical space, each of the five figures has its own row, with the label on the left and the value on the right. In shorter windows, the four figures below **Time saved** appear in two columns.
+
+- **Time saved** shows the total for the selected period. The chart shows hourly totals for **Today**, daily totals for **7 days** and **30 days**, and up to 12 months for **All**. The total for **All** includes older entries too. Point to a bar to see the period and the amount saved.
 - **Time spoken** and **Text entered**: how long you spoke, and how many characters were recognised.
 - **Average speed**: characters per minute; it appears once the period has 30 seconds of speech.
 - **Dictations**: how many there were. Click the number to see those entries on the **History** page.

@@ -212,7 +212,7 @@ function Duration({ ms }: { ms: number }) {
   );
 }
 
-/** One of the four smaller numbers with what it is. */
+/** One of the four figures below the time saved. */
 function Figure({
   icon,
   label,
@@ -340,14 +340,12 @@ export function StatsCard({ now }: { now: number }) {
               <span aria-hidden className="home-saved-icon">
                 <Icon name="hourglass" size={24} />
               </span>
-              <div className="min-w-0">
-                <span className="flex items-center gap-1 text-aux text-fg-muted">
+              <div className="home-saved-detail min-w-0">
+                <div className="flex items-center gap-1 text-aux text-fg-muted">
                   {t("home.stats.saved")}
                   <Basis stats={stats} />
-                </span>
-                <span
-                  className="home-saved-total text-fg tabular-nums"
-                  data-testid="home-stat-saved">
+                </div>
+                <span className="home-amount text-fg tabular-nums" data-testid="home-stat-saved">
                   <Duration ms={total.savedMs} />
                 </span>
               </div>
