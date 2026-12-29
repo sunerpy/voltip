@@ -11,10 +11,10 @@ import {
   useRelayRecheck,
   useUiState,
 } from "@voltip/ui";
-import { type ReactNode, useCallback, useEffect, useMemo } from "react";
-import { useAppearance } from "../app/appearance";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useAppearance, useSurfaceAppearance } from "../app/appearance";
 import { buildCommands, historyCommands, settingCommands } from "../app/commands";
-import { SETTINGS_ROUTE, isDialogRoute, useRouter } from "../app/router";
+import { SETTINGS_ROUTE, useRouter } from "../app/router";
 import { useSetupGuide } from "../app/setup-guide";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { type TrayRequest, type TrayRequestSource, useTrayRequests } from "../app/tray-requests";
@@ -40,13 +40,27 @@ import { PAGE_SCROLL } from "./page-margins";
  *  its two columns against this area, and the home page fits as many rows as it holds. */
 export function PageArea({
   children,
+  pageName,
   covered = false,
 }: {
   children: ReactNode;
+  pageName?: string;
   covered?: boolean;
 }) {
+  const area = useRef<HTMLElement>(null);
+  const previous = useRef(pageName);
+  // Dialogs keep the underlying page name. A link within a page positions its own target.
+  useLayoutEffect(() => {
+    if (previous.current === pageName) return;
+    previous.current = pageName;
+    if (area.current) {
+      area.current.scrollTop = 0;
+      area.current.scrollLeft = 0;
+    }
+  }, [pageName]);
   return (
     <main
+      ref={area}
       className={`min-h-0 flex-1 ${PAGE_SCROLL}`}
       inert={covered}
       aria-hidden={covered || undefined}
@@ -75,9 +89,10 @@ function Starting() {
  *  sidebar's brand row and the page header *are* the window title bar: drag regions, with the
  *  window controls in the top-right corner on Windows / Linux. The header carries the title,
  *  the quick switches (the recording source, the speech model; `titleBarSwitches`) and the AI 润色
- *  chip with its preset and model. On home it is a strip with both pills, smaller and without the
- *  polish model. In a narrow window the sidebar gives way before the page does (`sidebar-layout.ts`). Until the core has said whether the setup
- *  guide opens, the window is the canvas under an empty strip (`useSetupGuide`). */
+ *  chip with its preset and model. The available width determines which controls fit on every page.
+ *  In a narrow window the sidebar gives way before the page does (`sidebar-layout.ts`). Until the
+ *  core has said whether the setup guide opens, the window is the canvas under an empty strip
+ *  (`useSetupGuide`). */
 export function Shell({
   children,
   traySource,
@@ -97,6 +112,7 @@ export function Shell({
   useMcpWriteToasts();
   const { t } = i18n;
   const appearance = useAppearance();
+  const { glass, dark, motion } = useSurfaceAppearance();
   const microphone = useMicrophoneReadout();
   const chrome = useWindowChrome(state.identity?.platform);
   useWindowSeen();
@@ -213,6 +229,8 @@ export function Shell({
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
+      // macOS owns ⌘H (Hide) and ⌥⌘H (Hide Others). History uses the advertised Ctrl H.
+      if (chrome.platform === "macos" && e.metaKey && key === "h") return;
       if (key === "k") {
         e.preventDefault();
         shell.setPaletteOpen(!shell.paletteOpen);
@@ -231,7 +249,7 @@ export function Shell({
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, [shell, navigate, sidebar, onboarding]);
+  }, [shell, navigate, sidebar, onboarding, chrome.platform]);
 
   // The tray's 设置… and 检查更新…, and the result card's 打开历史 (docs/dictation.md §28); the
   // shell has already brought the window up.
@@ -271,8 +289,6 @@ export function Shell({
   );
   useTrayRequests(onTray, traySource);
 
-  // Under a dialog the page beneath keeps its header.
-  const home = (isDialogRoute(route) ? background : route).name === "home";
   // A new version is in the sidebar, and here only while that is hidden.
   const updateBadge = sidebar.layout.hidden ? <UpdateBadge /> : undefined;
   // The overlay showcase is a chrome-less spec sheet of the pill.
@@ -293,19 +309,25 @@ export function Shell({
   }, [shell, appearance]);
 
   return (
-    <div className="app-canvas flex h-full min-h-0 text-fg">
+    <div
+      className={
+        "app-canvas flex h-full min-h-0 text-fg" + (sheet || onboarding ? "" : " desktop-shell")
+      }
+      data-material={glass ? "glass" : "solid"}
+      data-tone={dark ? "dark" : "light"}>
       {!sheet && !onboarding && (
         <ShellSidebar
           route={route}
           background={background}
           navigate={navigate}
           sidebar={sidebar}
+          motion={motion}
           onSearch={openPalette}
           trafficLights={chrome.platform === "macos"}
           onTheme={pickTheme}
         />
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="desktop-main flex min-w-0 flex-1 flex-col">
         {sheet ? (
           // The showcase gets the full width and a way back, but the strip is still the window's
           // title bar (drag region + window controls).
@@ -365,7 +387,7 @@ export function Shell({
         ) : (
           <TitleBar
             title={meta.title}
-            slim={home}
+            className="desktop-heading"
             left={
               sidebar.layout.hidden ? <RevealSidebarButton onReveal={sidebar.reveal} /> : undefined
             }
@@ -378,10 +400,8 @@ export function Shell({
             right={
               <>
                 {updateBadge}
-                {appearance.local.titleBarSwitches && (
-                  <QuickSwitches size={home ? "compact" : "regular"} />
-                )}
-                <PolishToggle size={home ? "compact" : "regular"} />
+                {appearance.local.titleBarSwitches && <QuickSwitches />}
+                <PolishToggle />
               </>
             }
           />

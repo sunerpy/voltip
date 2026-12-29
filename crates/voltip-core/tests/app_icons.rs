@@ -281,7 +281,16 @@ async fn regression_a_history_that_was_replaced_leaves_no_icon_of_this_run_behin
         counts: BackupCounts::default(),
     };
     let (dictionary, rules, scenes, presets) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let backup = Arc::new(Backup { manifest, history: vec![restored], dictionary, rules, scenes, presets });
+    let backup = Arc::new(Backup {
+        manifest,
+        history: vec![restored],
+        history_edits: Default::default(),
+        dictionary,
+        dictionary_profiles: None,
+        rules,
+        scenes,
+        presets,
+    });
     let parts = BackupParts { history: true, ..BackupParts::default() };
     let (reply, answer) = ImportReply::channel();
     node.send(CoreCommand::BackupImport { backup, parts, mode: ImportMode::Replace, reply }).await;

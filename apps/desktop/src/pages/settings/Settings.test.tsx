@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   DEFAULT_HOTKEY,
   MAX_ACTIVATION_MS,
@@ -25,6 +27,16 @@ import {
   clampActivationMs,
   soloKeyNotes,
 } from "./Hotkey";
+
+/** Exercise the visible path: the saved keys are in the summary, the actual controls in its editor. */
+async function openMode(user: ReturnType<typeof userEvent.setup>, id: string) {
+  const row = await screen.findByTestId(`mode-${id}`);
+  const summary = row.querySelector("summary");
+  if (!summary) throw new Error("Expected a mode summary");
+  if (!row.hasAttribute("open")) await user.click(summary);
+  expect(row).toHaveAttribute("open");
+  return summary;
+}
 
 describe("Settings · 外观", () => {
   it("regression: picking a tile calls settings_set_theme and repaints <html>; following the system offers the pairs", async () => {
@@ -646,8 +658,8 @@ describe("Settings · 对话框", () => {
     expect(
       within(dialog).getByRole("heading", { name: "通用与外观", level: 2 }),
     ).toBeInTheDocument();
-    // The header names the page and has the way out, and no state of anything on it.
-    expect(within(dialog).getByRole("banner")).toHaveTextContent(/^通用与外观$/);
+    // The header has the page name, a jump within it, the way out and no settings values.
+    expect(within(dialog).getByRole("banner")).toHaveTextContent(/^通用与外观跳到分区$/);
     expect(within(dialog).getByRole("button", { name: "关闭" })).toHaveAttribute(
       "title",
       "关闭（Esc）",
@@ -708,18 +720,26 @@ describe("Settings · 对话框", () => {
   it("regression: the settings dialog is fluid (no fixed 640 px column)", async () => {
     renderApp({ path: "/settings/appearance" });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
-    // Wide enough for the help text to fit on one line.
-    expect(dialog.className).toMatch(/w-\[min\(1120px,calc\(100vw-48px\)\)\]/);
-    expect(dialog.className).toMatch(/h-\[min\(660px,calc\(100vh-48px\)\)\]/);
+    // Sizes live in the settings stylesheet now. The window still takes the whole webview.
+    expect(dialog).toHaveClass("settings-panel");
+    expect(dialog).toHaveAttribute("data-frame", "dialog");
+    const settingsCss = readFileSync(resolve(import.meta.dirname, "settings.css"), "utf8");
+    const frame = settingsCss.match(/\.settings-panel\[data-frame="dialog"\]\s*\{([^}]+)\}/)?.[1];
+    expect(frame).toContain("width: min(1190px, calc(100vw - clamp(40px, 9vw, 154px)))");
+    expect(frame).toContain("height: min(798px, calc(100dvh - clamp(32px, 6.5vh, 76px)))");
     const nav = within(dialog).getByRole("tablist", { name: "设置分组" }).closest("nav");
     // Wide enough for the longest English name at the default text size; larger text wraps it instead
     // of cutting it.
-    expect(nav?.className).toMatch(/w-\[clamp\(220px,17rem,272px\)\]/);
+    expect(nav).toHaveClass("settings-nav");
+    expect(settingsCss).toMatch(/\.settings-nav\s*\{[^}]*width: clamp\(226px, 21vw, 266px\)/);
     for (const tab of within(dialog).getAllByRole("tab")) {
       expect(tab.outerHTML).not.toContain("truncate");
     }
     const content = within(dialog).getByTestId("settings-content");
-    expect(content).toHaveClass("min-h-0", "flex-1", "overflow-auto", "p-6");
+    expect(content).toHaveClass("settings-content", "min-h-0", "flex-1", "overflow-auto", "p-6");
+    expect(settingsCss).toMatch(
+      /\.settings-content\s*\{[^}]*padding-inline-start: var\(--page-start\)/,
+    );
     const fixed = [content, ...content.querySelectorAll("*")].filter((el) =>
       /w-\[640px\]|w-\[200px\]/.test(el.className),
     );
@@ -1153,7 +1173,7 @@ describe("Settings · 热键", () => {
     const headings = within(part)
       .getAllByRole("heading")
       .map((h) => h.textContent);
-    expect(headings.slice(0, 3)).toEqual(["按键", "录音方式", "翻译与 AI 助手"]);
+    expect(headings.slice(0, 4)).toEqual(["按键", "录音方式", "翻译", "AI 助手"]);
     expect(within(part).getByTestId("solo-key")).toHaveTextContent("与听写快捷键同时有效");
   });
 
@@ -1166,15 +1186,17 @@ describe("Settings · 热键", () => {
     expect(rows).toEqual([
       "translate_combo",
       "translate_hotkey",
-      "translate_targets",
       "translate_selection_combo",
       "translate_selection_hotkey",
+      "translate_targets",
       "ask_combo",
       "ask_hotkey",
       "edit_hotkey",
       "recommended_keys",
     ]);
-    expect(modes).toHaveTextContent("选中文字后使用 AI 助手，可以要求修改，也可以就这段文字提问。");
+    const ask = within(modes).getByTestId("mode-ask").querySelector("summary");
+    expect(ask).toHaveTextContent("语音提问");
+    expect(ask).toHaveTextContent("回答显示在悬浮窗中");
     // How the two differ is in their help.
     expect(modes).toHaveTextContent("回答显示在悬浮窗中；要求修改选中的文字时，直接替换原文。");
     expect(modes).toHaveTextContent(
@@ -1618,6 +1640,7 @@ describe("Settings · 热键", () => {
   it("regression: the voice-edit chord has its own recorder that saves through settings_set_edit_hotkey and never runs alongside the dictation recorder and turns off and on and refuses the dictation chord and shows the shell registration (section 19)", async () => {
     const user = userEvent.setup();
     const { backend } = renderApp({ path: "/settings/hotkey" });
+    await openMode(user, "edit");
     const edit = await screen.findByTestId("edit-hotkey-recorder");
     const dictation = screen.getByTestId("hotkey-recorder");
     expect(screen.getByText("语音编辑快捷键")).toBeInTheDocument();
@@ -1905,7 +1928,9 @@ describe("Settings · 热键", () => {
         settings: { solo_key: "right_alt", ask_hotkey: "Ctrl+Alt+Q" },
       }),
     });
-    const translate = await screen.findByRole("combobox", { name: "翻译的第二键" });
+    await openMode(user, "translate");
+    await openMode(user, "ask");
+    const translate = await screen.findByRole("combobox", { name: "语音翻译的第二键" });
     const ask = screen.getByRole("combobox", { name: "AI 助手的第二键" });
     expect(translate).toHaveValue("off");
     expect(within(translate).getAllByRole("option")[0]).toHaveTextContent("关闭");
@@ -1954,11 +1979,13 @@ describe("Settings · 热键", () => {
       path: "/settings/hotkey",
       backend: new MockBackend({ settings: { solo_key: "right_alt", ask_combo: "space" } }),
     });
+    await openMode(user, "translate");
+    await openMode(user, "ask");
     const translate = await screen.findByTestId("translate-hotkey-recorder");
     const ask = screen.getByTestId("ask-hotkey-recorder");
     expect(screen.getByTestId("translate-hotkey-status")).toHaveTextContent("未设置");
     // One recorder at a time.
-    await user.click(screen.getByRole("button", { name: "录制 · 翻译" }));
+    await user.click(screen.getByRole("button", { name: "录制 · 语音翻译" }));
     expect(translate).toHaveAttribute("data-recording", "true");
     await user.click(screen.getByRole("button", { name: "录制 · AI 助手" }));
     expect(translate).toHaveAttribute("data-recording", "false");
@@ -1971,7 +1998,7 @@ describe("Settings · 热键", () => {
       });
     });
     expect(screen.getByTestId("ask-hotkey-status")).toHaveTextContent("已生效");
-    await user.click(screen.getByRole("button", { name: "录制 · 翻译" }));
+    await user.click(screen.getByRole("button", { name: "录制 · 语音翻译" }));
     await user.keyboard("{Control>}{Alt>}{y>}{/y}{/Alt}{/Control}");
     await waitFor(() => {
       expect(backend.peek().settings).toMatchObject({
@@ -1992,6 +2019,7 @@ describe("Settings · 热键", () => {
       path: "/settings/hotkey",
       backend: new MockBackend({ settings: { solo_key: "right_alt", ask_combo: "slash" } }),
     });
+    await openMode(user, "translate-selection");
     const combo = await screen.findByRole("combobox", { name: "翻译选中文字的第二键" });
     expect(combo).toHaveValue("off");
     await user.selectOptions(combo, "句号");
@@ -2038,34 +2066,37 @@ describe("Settings · 热键", () => {
       },
     });
     renderApp({ path: "/settings/hotkey", backend });
+    const summary = await openMode(user, "translate-selection");
     const row = await screen.findByTestId("translate-selection-hotkey-recorder");
     expect(screen.getByTestId("solo-key-notes")).toHaveTextContent("松开 右 Alt 才开始听写");
-    const caps = () => [...row.querySelectorAll("kbd")].map((key) => key.textContent);
+    const caps = () => [...summary.querySelectorAll("kbd")].map((key) => key.textContent);
     expect(caps()).toEqual(["右 Alt", "句号", "Ctrl", "Alt", "U"]);
-    expect(screen.getByTestId("ask-hotkey-recorder")).toHaveTextContent("右 Alt+/");
-    expect(screen.getByTestId("translate-hotkey-recorder")).toHaveTextContent("右 Alt+右 Shift");
+    expect(screen.getByTestId("mode-ask").querySelector("summary")).toHaveTextContent("右 Alt+/");
+    expect(screen.getByTestId("mode-translate").querySelector("summary")).toHaveTextContent(
+      "右 Alt+右 Shift",
+    );
     await user.click(within(row).getByRole("button", { name: "清除 · 翻译选中文字" }));
     await waitFor(() => {
       expect(caps()).toEqual(["右 Alt", "句号"]);
     });
-    expect(row).not.toHaveTextContent("未设置");
-    expect(row).toHaveTextContent("已生效");
+    expect(summary).not.toHaveTextContent("未设置");
+    expect(summary).toHaveTextContent("已生效");
     const { hotkey } = backend.peek();
     act(() => {
       backend.publish({ type: "hotkey", ...hotkey, combos_error: "主键没有生效" });
     });
-    expect(row).toHaveTextContent("未能生效");
-    expect(row).not.toHaveTextContent("已生效");
+    expect(summary).toHaveTextContent("未能生效");
+    expect(summary).not.toHaveTextContent("已生效");
     act(() => {
       backend.publish({ type: "hotkey", ...hotkey, solo_registered: undefined });
     });
-    expect(row).toHaveTextContent("等待生效");
+    expect(summary).toHaveTextContent("等待生效");
     await user.selectOptions(
       screen.getByRole("combobox", { name: "翻译选中文字的第二键" }),
       "关闭",
     );
     await waitFor(() => {
-      expect(row).toHaveTextContent("未设置");
+      expect(summary).toHaveTextContent("未设置");
     });
   });
 
@@ -2074,6 +2105,7 @@ describe("Settings · 热键", () => {
     const user = userEvent.setup();
     const backend = new MockBackend({ settings: { solo_key: "right_alt" } });
     renderApp({ path: "/settings/hotkey", backend });
+    const summary = await openMode(user, "translate-selection");
     const row = await screen.findByTestId("translate-selection-hotkey-recorder");
     await user.click(within(row).getByRole("button", { name: "录制 · 翻译选中文字" }));
     await waitFor(() => {
@@ -2101,7 +2133,7 @@ describe("Settings · 热键", () => {
       "句号",
     );
     await waitFor(() => {
-      expect(row).toHaveTextContent("右 Alt+句号");
+      expect(summary).toHaveTextContent("右 Alt+句号");
     });
     expect(screen.queryByText(/已设为第二键/)).toBeNull();
   });
@@ -2130,7 +2162,8 @@ describe("Settings · 热键", () => {
       });
       await user.keyboard("{/AltRight}");
     };
-    await screen.findByTestId("translate-selection-hotkey-recorder");
+    const saved = await openMode(user, "translate-selection");
+    await openMode(user, "translate");
     await record("录制 · 翻译选中文字", "period");
     expect(await screen.findByText("已设为第二键：右 Alt + 句号")).toBeInTheDocument();
     expect(screen.queryByText(/只按了修饰键/)).toBeNull();
@@ -2140,13 +2173,13 @@ describe("Settings · 热键", () => {
     });
     expect(backend.peek().settings).not.toHaveProperty("translate_selection_hotkey");
     expect(screen.getByRole("combobox", { name: "翻译选中文字的第二键" })).toHaveValue("period");
-    const saved = screen.getByTestId("translate-selection-hotkey-recorder");
+    expect(screen.getByTestId("translate-selection-hotkey-status")).toHaveTextContent("未设置");
     expect(saved).toHaveTextContent("右 Alt+句号");
     expect(saved).not.toHaveTextContent("未设置");
-    await record("录制 · 翻译", "space");
+    await record("录制 · 语音翻译", "space");
     expect(await screen.findByText("已设为第二键：右 Alt + 空格")).toBeInTheDocument();
     // The assistant's key is taken: the core says so, and nothing is said to be set.
-    await record("录制 · 翻译", "slash");
+    await record("录制 · 语音翻译", "slash");
     await waitFor(() => {
       expect(backend.log.some((e) => e.type === "error")).toBe(true);
     });
@@ -2172,6 +2205,8 @@ describe("Settings · 热键", () => {
     await waitFor(() => {
       expect(saved()).toEqual([["en", "zh"], "zh"]);
     });
+    expect(within(row).queryByRole("list")).toBeNull();
+    await user.click(within(row).getByRole("button", { name: "管理语言" }));
     const add = within(row).getByRole("combobox", { name: "添加目标语言" });
     expect(within(add).queryByRole("option", { name: /中文/ })).toBeNull();
     await user.selectOptions(add, "ja");
@@ -2198,6 +2233,7 @@ describe("Settings · 热键", () => {
     // Square corners, a red 「移除」 on every row and 「English · en」, while the home page says English.
     renderApp({ path: "/settings/hotkey" });
     const row = await screen.findByTestId("translate-targets");
+    await userEvent.setup().click(within(row).getByRole("button", { name: "管理语言" }));
     const list = within(row).getByRole("list");
     expect(list).toHaveClass("rounded-inner");
     expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent(/^English$/);

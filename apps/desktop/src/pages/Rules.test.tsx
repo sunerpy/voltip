@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { renderApp } from "../test/render";
 
 /** Fixed pixel panel sizes and two-fixed-column grids broke the 1440 / 1920 px windows (Windows
- *  test 2026-09-24); `max-w-[…]` / `min-w-[…]` caps stay allowed (the root is `max-w-[1440px]`). */
+ *  test 2026-09-24); `max-w-[…]` / `min-w-[…]` caps stay allowed (the root is `max-w-(--desktop-page-width)`). */
 const FIXED_SIZE = /(?:^|\s)w-\[\d+px\]|(?:^|\s)h-\[604px\]|grid-cols-\[[^\]]*\d+px_\d+px[^\]]*\]/;
 
 function fixedSizeOffenders(root: HTMLElement): string[] {
@@ -87,18 +87,75 @@ function seeded(dictionary: DictionaryEntry[] = []) {
 }
 
 describe("Rules page", () => {
+  it("regression: the R3 table finds replacement text and locks ordering until the search is cleared", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/rules", backend: seeded() });
+    const search = await screen.findByLabelText("搜索规则");
+    await user.keyboard("{Control>}f{/Control}");
+    expect(search).toHaveFocus();
+    await user.keyboard("#$1");
+    expect(within(screen.getByRole("table", { name: "规则" })).getAllByRole("row")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "上移 PR 编号" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "上移 PR 编号" })).toBeEnabled();
+    await user.click(screen.getByRole("radio", { name: "正则表达式" }));
+    expect(screen.getByRole("button", { name: "上移 PR 编号" })).toBeDisabled();
+  });
+
+  it("regression: the R3 trial switches the active dictionary and does not present obsolete results", async () => {
+    const user = userEvent.setup();
+    const backend = seeded();
+    await backend.dictionaryManage(null, { kind: "create", name: "工作" });
+    await backend.dictionaryManage(backend.peek().dictionary_profiles?.target ?? null, {
+      kind: "add",
+      entry: { term: "给他", heard_as: ["给它"], enabled: true },
+    });
+    renderApp({ path: "/rules", backend });
+    const trial = await screen.findByRole("region", { name: "试运行" });
+    const input = within(trial).getByLabelText("识别原文");
+    await user.type(input, "给它push{Control>}{Enter}{/Control}");
+    expect(await within(trial).findByTestId("dry-run-after")).toHaveTextContent("git push");
+    expect(within(trial).getByTestId("dry-run-corrected").querySelector("ins")).toHaveTextContent(
+      "给他",
+    );
+    await user.selectOptions(within(trial).getByRole("combobox", { name: "当前词典" }), "个人词典");
+    expect(input).toHaveValue("给它push");
+    expect(within(trial).queryByTestId("dry-run-result")).toBeNull();
+    await user.click(within(trial).getByRole("button", { name: /^运行/ }));
+    expect(await within(trial).findByTestId("dry-run-after")).toHaveTextContent("给它push");
+    await user.type(input, "更新");
+    expect(within(trial).queryByTestId("dry-run-result")).toBeNull();
+    await user.click(within(trial).getByRole("button", { name: "查看词典" }));
+    expect(await screen.findByTestId("page-dictionary")).toBeInTheDocument();
+  });
+
+  it("regression: an R3 rule edit keeps the selected book until the draft is saved or cancelled", async () => {
+    const user = userEvent.setup();
+    const backend = seeded();
+    await backend.dictionaryManage(null, { kind: "create", name: "来宾" });
+    renderApp({ path: "/rules", backend });
+    const picker = await screen.findByRole("combobox", { name: "当前词典" });
+    await user.click(screen.getByRole("button", { name: "编辑 PR 编号" }));
+    expect(picker).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(picker).toBeEnabled();
+    expect(picker).toHaveDisplayValue("来宾");
+  });
+
   it("regression: rules is fluid (no fixed-width panels)", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/rules", backend: seeded() });
     const page = await screen.findByTestId("page-rules");
-    expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1440px]", "p-6");
+    expect(page).toHaveClass("mx-auto", "w-full", "max-w-(--desktop-page-width)", "p-6");
     // Allow-list: none (the search Input keeps a spacing width).
     expect(fixedSizeOffenders(page)).toEqual([]);
-    const split = page.querySelector(".grid");
-    expect(split?.className).toContain("grid-cols-1");
-    expect(split?.className).toMatch(
-      /@min-\[72rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(300px,24rem\)\]/,
-    );
+    // R3 replaces the former two-panel breakpoint with a full-width table above three stages.
+    const table = await within(page).findByRole("table", { name: "规则" });
+    const trial = within(page).getByRole("region", { name: "试运行" });
+    expect(table.closest(".vocab-scroll")).toBeInTheDocument();
+    expect(trial.closest(".vocab-scroll")).toBeNull();
+    expect(table.compareDocumentPosition(trial)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(trial.querySelectorAll(".vocab-stage")).toHaveLength(3);
     // A rule's name, its pattern and its replacement keep a readable width.
     for (const [name, width] of [
       ["名称", "96px"],

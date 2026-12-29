@@ -24,6 +24,7 @@ import {
   formatRemaining,
   formatSeconds,
   coreMessageText,
+  errorEventText,
   hostOf,
   hotkeyMethodText,
   joinLiveText,
@@ -90,6 +91,12 @@ describe("compactCount", () => {
 });
 
 describe("coreMessageText", () => {
+  it("regression: dictionary storage and stale editor notices respect the interface language", () => {
+    // An unreadable library is kept in place. The notice must not show a file name or code.
+    expect(errorEventText({ message: "profile_read" }, "en")).toMatch(/original file/i);
+    expect(errorEventText({ message: "profile_stale" }, "zh-CN")).toContain("词典已变化");
+    expect(errorEventText({ message: "vocabulary: profile_write" }, "zh-TW")).toMatch(/檔案權限/);
+  });
   it("regression: a core refusal shows without its machine prefix (docs/frontend.md §8)", () => {
     expect(coreMessageText("scenes: 已有名为「聊天」的场景")).toBe("已有名为「聊天」的场景");
     expect(coreMessageText("phone text: 没有要发送的文字")).toBe("没有要发送的文字");

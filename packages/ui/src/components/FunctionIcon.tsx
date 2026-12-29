@@ -29,6 +29,8 @@ const TONE_CLASS: Readonly<Record<FunctionKind, string>> = {
 
 export interface FunctionIconProps {
   kind: FunctionKind;
+  /** Two actions of one function can have different glyphs, e.g. spoken and selected text. */
+  icon?: IconName;
   /** The block's side in px. */
   size?: number;
   /** Its name, when nothing beside it says what it is; decorative otherwise. */
@@ -37,7 +39,7 @@ export interface FunctionIconProps {
 }
 
 /** The tinted block that stands for one function. */
-export function FunctionIcon({ kind, size = 40, label, className }: FunctionIconProps) {
+export function FunctionIcon({ kind, icon, size = 40, label, className }: FunctionIconProps) {
   return (
     <span
       role={label === undefined ? undefined : "img"}
@@ -50,7 +52,7 @@ export function FunctionIcon({ kind, size = 40, label, className }: FunctionIcon
         className,
       )}
       style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }}>
-      <Icon name={FUNCTION_ICONS[kind]} size={Math.round(size * 0.48)} strokeWidth={1.9} />
+      <Icon name={icon ?? FUNCTION_ICONS[kind]} size={Math.round(size * 0.48)} strokeWidth={1.9} />
     </span>
   );
 }

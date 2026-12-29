@@ -25,7 +25,6 @@ import {
   Banner,
   Button,
   CardGrid,
-  cx,
   IconButton,
   type IconName,
   Input,
@@ -38,14 +37,7 @@ import {
   StatusRow,
 } from "@voltip/ui";
 import { useBackend, useI18n, useUiState } from "@voltip/ui";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { copyWithToast, useShell } from "../../app/shell-context";
 import { type ChordRecorder, useChordRecorder } from "../../features/hotkey/useChordRecorder";
 
@@ -117,7 +109,10 @@ export function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapa
       description={t("settings.hotkey.capabilities.description")}
       data-testid="hotkey-capabilities">
       <SettingsRows>
-        <StatusRow label={t("settings.hotkey.capabilities.global")} data-testid="capability-global">
+        <StatusRow
+          icon="keyboard"
+          label={t("settings.hotkey.capabilities.global")}
+          data-testid="capability-global">
           <LampText tone={capabilities.global ? "ok" : "danger"} size="sm">
             {capabilities.global
               ? t("settings.hotkey.capabilities.globalYes")
@@ -125,13 +120,17 @@ export function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapa
           </LampText>
         </StatusRow>
         <StatusRow
+          icon="globe"
           label={t("settings.hotkey.capabilities.everywhere")}
           data-testid="capability-everywhere">
           <LampText tone={everywhere.tone} size="sm">
             {everywhere.text}
           </LampText>
         </StatusRow>
-        <StatusRow label={t("settings.hotkey.capabilities.hold")} data-testid="capability-hold">
+        <StatusRow
+          icon="clock"
+          label={t("settings.hotkey.capabilities.hold")}
+          data-testid="capability-hold">
           <LampText tone={capabilities.hold ? "ok" : "idle"} size="sm">
             {capabilities.hold
               ? t("settings.hotkey.capabilities.holdYes")
@@ -139,6 +138,7 @@ export function SessionCapabilities({ capabilities }: { capabilities: HotkeyCapa
           </LampText>
         </StatusRow>
         <StatusRow
+          icon="terminal"
           label={t("settings.hotkey.capabilities.command")}
           help={t("settings.hotkey.capabilities.commandHelp")}
           data-testid="capability-command">
@@ -277,6 +277,8 @@ export function SoloKeyRow({
       : undefined;
   return (
     <StatusRow
+      icon="keyboard"
+      iconKind="talk"
       label={t("settings.hotkey.solo.label")}
       help={t("settings.hotkey.solo.help")}
       anchor="solo_key"
@@ -298,7 +300,7 @@ export function SoloKeyRow({
           </span>
         ) : undefined
       }>
-      <div className="flex items-center gap-3">
+      <div className="flex max-w-full flex-wrap items-center gap-3">
         {lamp !== undefined && (
           <LampText tone={lamp.tone} pulse={status.solo_pressed === true} size="sm">
             <span data-testid="solo-key-status">{lamp.text}</span>
@@ -568,6 +570,37 @@ export function useShortcuts(): Record<ShortcutId, Shortcut> {
   };
 }
 
+/** Both the overview and the recorder report the shell's registration, not just a saved key. */
+export function ShortcutKeys({
+  keys,
+  failed,
+  active,
+  testId,
+}: {
+  keys: string | readonly string[];
+  failed: boolean;
+  active: boolean;
+  testId?: string;
+}) {
+  const { t } = useI18n();
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1.5">
+      <Keycaps keys={keys} plus className="flex-wrap" />
+      <span className="text-aux text-fg-subtle" data-testid={testId}>
+        <LampText size="sm" tone={failed ? "danger" : active ? "ok" : "idle"}>
+          {t(
+            failed
+              ? "settings.hotkey.savedFailed"
+              : active
+                ? "settings.hotkey.savedOk"
+                : "settings.hotkey.savedWaiting",
+          )}
+        </LampText>
+      </span>
+    </span>
+  );
+}
+
 export interface ShortcutRowProps {
   shortcut: Shortcut;
   anchor: string;
@@ -577,8 +610,7 @@ export interface ShortcutRowProps {
   note?: string;
   /** `edit-hotkey` marks `edit-hotkey-recorder` and `edit-hotkey-status`. */
   testId: string;
-  /** The dictation key plus a second key, alongside any independent shortcut. */
-  combination?: ReactNode;
+  icon?: IconName;
   /** Shown while neither way is set. */
   none?: string;
   /** The record button: its words, and its name where those are another row's too. */
@@ -597,7 +629,7 @@ export function ShortcutRow({
   help,
   note,
   testId,
-  combination,
+  icon,
   none,
   record,
   cancelLabel,
@@ -612,16 +644,12 @@ export function ShortcutRow({
         help={help}
         note={note}
         anchor={anchor}
-        className={cx(
-          shortcut.error !== undefined && "border-b-0",
-          combination !== undefined &&
-            "max-[1000px]:flex-col max-[1000px]:items-start max-[1000px]:gap-2 max-[1000px]:[&>div:last-child]:max-w-full",
-        )}>
+        icon={icon}
+        className={shortcut.error === undefined ? "" : "border-b-0"}>
         <div
           className={`flex min-h-11 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1.5 rounded-inner bg-surface px-3 py-1.5 ${recording ? "border-2 border-primary" : "hairline"}`}
           data-testid={`${testId}-recorder`}
           data-recording={recording ? "true" : "false"}>
-          {!recording && combination}
           {recording ? (
             shortcut.preview ? (
               <Keycaps keys={shortcut.preview} />
@@ -631,33 +659,16 @@ export function ShortcutRow({
               </LampText>
             )
           ) : chord === null ? (
-            combination === undefined && (
-              <span className="text-aux text-fg-subtle" data-testid={`${testId}-status`}>
-                {none}
-              </span>
-            )
+            <span className="text-aux text-fg-subtle" data-testid={`${testId}-status`}>
+              {none}
+            </span>
           ) : (
-            <>
-              {combination !== undefined && (
-                <span className="text-aux text-fg-muted">
-                  {t("settings.hotkey.modes.independent")}
-                </span>
-              )}
-              <Keycaps keys={chord} className="flex-wrap" />
-              <span className="text-aux text-fg-subtle" data-testid={`${testId}-status`}>
-                <LampText
-                  size="sm"
-                  tone={
-                    shortcut.error !== undefined ? "danger" : shortcut.registered ? "ok" : "idle"
-                  }>
-                  {shortcut.error !== undefined
-                    ? t("settings.hotkey.savedFailed")
-                    : shortcut.registered
-                      ? t("settings.hotkey.savedOk")
-                      : t("settings.hotkey.savedWaiting")}
-                </LampText>
-              </span>
-            </>
+            <ShortcutKeys
+              keys={chord}
+              failed={shortcut.error !== undefined}
+              active={shortcut.registered}
+              testId={`${testId}-status`}
+            />
           )}
           <span className="flex shrink-0 items-center gap-3">
             <Button
@@ -816,6 +827,7 @@ export function ActivationTimings() {
   return (
     <>
       <StatusRow
+        icon="clock"
         label={t("settings.hotkey.extraRecording")}
         help={t("settings.hotkey.extraRecordingHelp")}
         anchor="extra_recording"
@@ -833,6 +845,7 @@ export function ActivationTimings() {
       </StatusRow>
       {activation.activation === "hold_or_toggle" && (
         <StatusRow
+          icon="clock"
           label={t("settings.hotkey.holdThreshold")}
           help={t("settings.hotkey.holdThresholdHelp")}
           anchor="hold_threshold">

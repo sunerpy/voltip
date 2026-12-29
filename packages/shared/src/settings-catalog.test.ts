@@ -82,7 +82,13 @@ describe("settings catalogue", () => {
         .map((id) => zh.t(partLabel(id)));
     expect(partsOf("speak")).toEqual(["按键", "麦克风与录音", "识别语言与文字", "写入方式"]);
     expect(partsOf("ai")).toEqual(["服务商与模型", "AI 润色", "场景", "词典与规则"]);
-    expect(partsOf("general")).toEqual(["界面语言与主题", "窗口显示", "悬浮窗", "启动与引导"]);
+    expect(partsOf("general")).toEqual([
+      "界面语言与主题",
+      "窗口显示",
+      "悬浮窗",
+      "启动与关闭",
+      "向导与还原",
+    ]);
     expect(partsOf("data")).toEqual(["历史", "录音", "发送给 AI 的上下文", "备份"]);
     // 悬浮球 is the phone's alone: it has no entry, and so no part, on the desktop.
     expect(partsOf("connect")).toEqual(["手机", "悬浮球", "网络代理", "服务与集成"]);
@@ -193,11 +199,13 @@ describe("settings search", () => {
     expect(found("翻译")).toEqual([
       "translate_combo",
       "translate_hotkey",
-      "translate_targets",
       "translate_selection_combo",
       "translate_selection_hotkey",
+      "translate_targets",
       "output_language",
     ]);
+    expect(found("语音翻译")).toEqual(["translate_combo", "translate_hotkey"]);
+    expect(found("选文翻译")).toEqual(["translate_selection_combo", "translate_selection_hotkey"]);
     expect(found("粘贴")).toEqual(
       expect.arrayContaining(["inject", "clipboard_after", "switched_window", "insert_check"]),
     );

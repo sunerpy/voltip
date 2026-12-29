@@ -18,13 +18,28 @@ These options are passed to the Voltip that is already running. Without a runnin
 | `--ask-toggle` | Starts the [assistant](/dictation/voice-edit) to ask a question or change the selected text, or ends the recording |
 | `--edit-toggle` | Starts or finishes a [voice edit](/dictation/voice-edit#a-separate-voice-edit-shortcut), which only changes the selected text |
 | `--cancel` | Cancels the current recording or result |
-| `--start-hidden` | Starts without showing the main window, with the tray and the shortcut only |
+| `--start-hidden` | Hides the main window for this launch. Open Voltip again to restore it. For sign-in, see [Startup and closing](/guide/updates#startup-and-closing) |
 | `--quit` | Quits the running Voltip, as **Quit Voltip** in the tray menu does |
 | `--copy-last` | Puts the latest result on the clipboard, as **Copy Last Result** in the tray menu does |
 | `--learn-selection` | [Learns from the text selected](/recognition/dictionary#learn-from-selection) in the app in front |
 | `--home-toggle` | Starts a [smart home command](/dictation/smart-home), or ends it and sends it to Home Assistant <StatusTag status="building" /> |
 
 On Linux with Wayland, bind system shortcuts to `--toggle`, `--translate-toggle`, `--translate-selection`, `--ask-toggle`, `--edit-toggle`, `--cancel`, `--copy-last`, `--learn-selection` and `--home-toggle`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
+
+## Installing a signed update on a Mac <StatusTag status="building" />
+
+Open the installed copy of Voltip. Finish any recording or file import. Download the update for your Mac and its matching `.sig` file into the same folder. Choose `_aarch64.app.tar.gz` for Apple silicon or `_x64.app.tar.gz` for Intel. Keep the original filenames.
+
+Run the command from the installed app, replacing the sample path with the file you downloaded.
+
+```bash
+/Applications/Voltip.app/Contents/MacOS/voltip-desktop --install-update "$HOME/Downloads/Voltip_<version>_aarch64.app.tar.gz"
+```
+
+- `--install-update` requires a newer version.
+- To test a different signed build of the current version, use `--install-candidate` instead. Both options refuse downgrades.
+
+Voltip uses the same signature checks and keychain handover as an in-app update. The command prints `installed` once the app confirms installation. Voltip then restarts. If the command cannot confirm the result, check the app before retrying. If the installed version's `--help` does not list these options, use **Check for updates** in Voltip first. Copying over the app can trigger keychain prompts again.
 
 ## Without a window
 

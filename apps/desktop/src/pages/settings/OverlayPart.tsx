@@ -1,3 +1,4 @@
+import { SettingDetails } from "./SettingDetails";
 import {
   OVERLAY_COLORS,
   OVERLAY_FIXED_WAVES,
@@ -25,7 +26,6 @@ import {
   SettingsLinkRow,
   SettingsPart,
   SettingsRows,
-  SettingsSection,
   StatusRow,
   type WaveMode,
   exampleMoment,
@@ -360,6 +360,7 @@ export function OverlayPart() {
     <SettingsPart id="overlay" title={t("settings.part.overlay")}>
       <div ref={previews.box} onFocusCapture={previews.show} className="flex flex-col gap-4">
         <OverlayPreview
+          prepared={previews.phase !== "cold"}
           look={style}
           theme={theme}
           placement={settings.overlay}
@@ -367,81 +368,91 @@ export function OverlayPart() {
           onKind={setKind}
           history={voice}
         />
-        <SettingsSection
-          title={t("settings.appearance.overlayStyle.layout")}
-          anchor="overlay_layout">
-          <PreviewTiles<OverlayLayout>
-            label={t("settings.appearance.overlayStyle.layout")}
-            min={170}
-            value={style.layout}
-            onChange={(layout) => {
-              setStyle("layout", layout);
-            }}
-            options={(["split", "panel", "minimal"] as const).map((value) => ({
-              value,
-              name: t(`settings.appearance.overlayStyle.layouts.${value}`),
-              description: t(`settings.appearance.overlayStyle.layoutHelp.${value}`),
-              caption:
-                value === defaultOverlayStyle().layout
-                  ? t("settings.appearance.defaultCaption")
-                  : undefined,
-            }))}
-            preview={(layout) => <LayoutPicture layout={layout} />}
-          />
-        </SettingsSection>
-        <SettingsSection
-          title={t("settings.appearance.overlayStyle.wave")}
-          description={t("settings.appearance.overlayStyle.waveHelp")}
-          anchor="overlay_wave">
-          <PreviewTiles<OverlayWave>
-            label={t("settings.appearance.overlayStyle.wave")}
-            // Seven to a group: one row of them, or four and three.
-            columns="grid-cols-4 @min-[56rem]:grid-cols-7"
-            value={style.wave}
-            onChange={(wave) => {
-              setStyle("wave", wave);
-            }}
-            options={OVERLAY_WAVES.map((value) => ({
-              value,
-              name: t(`settings.appearance.overlayStyle.waves.${value}`),
-              caption:
-                value === defaultOverlayStyle().wave
-                  ? t("settings.appearance.defaultCaption")
-                  : undefined,
-              group: t(
-                `settings.appearance.overlayStyle.waveGroups.${OVERLAY_FIXED_WAVES.includes(value) ? "own" : "color"}`,
-              ),
-            }))}
-            preview={(wave, playing) => (
-              <WavePicture
-                ready={previews.phase !== "cold"}
-                wave={wave}
-                look={style}
-                mode={mode}
+        <SettingsRows>
+          <SettingDetails
+            icon="grid"
+            value={t(`settings.appearance.overlayStyle.layouts.${style.layout}`)}
+            help={t(`settings.appearance.overlayStyle.layoutHelp.${style.layout}`)}
+            title={t("settings.appearance.overlayStyle.layout")}
+            anchor="overlay_layout">
+            <PreviewTiles<OverlayLayout>
+              label={t("settings.appearance.overlayStyle.layout")}
+              min={170}
+              value={style.layout}
+              onChange={(layout) => {
+                setStyle("layout", layout);
+              }}
+              options={(["split", "panel", "minimal"] as const).map((value) => ({
+                value,
+                name: t(`settings.appearance.overlayStyle.layouts.${value}`),
+                description: t(`settings.appearance.overlayStyle.layoutHelp.${value}`),
+                caption:
+                  value === defaultOverlayStyle().layout
+                    ? t("settings.appearance.defaultCaption")
+                    : undefined,
+              }))}
+              preview={(layout) => <LayoutPicture layout={layout} />}
+            />
+          </SettingDetails>
+          <SettingDetails
+            icon="wave"
+            value={t(`settings.appearance.overlayStyle.waves.${style.wave}`)}
+            title={t("settings.appearance.overlayStyle.wave")}
+            help={t("settings.appearance.overlayStyle.waveHelp")}
+            anchor="overlay_wave">
+            <PreviewTiles<OverlayWave>
+              label={t("settings.appearance.overlayStyle.wave")}
+              // Seven to a group: one row of them, or four and three.
+              columns="grid-cols-4 @min-[56rem]:grid-cols-7"
+              value={style.wave}
+              onChange={(wave) => {
+                setStyle("wave", wave);
+              }}
+              options={OVERLAY_WAVES.map((value) => ({
+                value,
+                name: t(`settings.appearance.overlayStyle.waves.${value}`),
+                caption:
+                  value === defaultOverlayStyle().wave
+                    ? t("settings.appearance.defaultCaption")
+                    : undefined,
+                group: t(
+                  `settings.appearance.overlayStyle.waveGroups.${OVERLAY_FIXED_WAVES.includes(value) ? "own" : "color"}`,
+                ),
+              }))}
+              preview={(wave, playing) => (
+                <WavePicture
+                  ready={previews.phase !== "cold"}
+                  wave={wave}
+                  look={style}
+                  mode={mode}
+                  theme={theme}
+                  history={playing && !still ? voice : undefined}
+                />
+              )}
+            />
+          </SettingDetails>
+          {color !== undefined && (
+            <SettingDetails
+              icon="palette"
+              value={color.options.find((o) => o.value === style.color)?.label}
+              title={t(color.label)}
+              help={t("settings.appearance.overlayStyle.colorHelp")}
+              anchor="overlay_color">
+              <ColorSwatches
+                row={color}
+                color={style.color}
                 theme={theme}
-                history={playing && !still ? voice : undefined}
+                onColor={(value) => {
+                  setStyle("color", value);
+                }}
               />
-            )}
-          />
-        </SettingsSection>
+            </SettingDetails>
+          )}
+        </SettingsRows>
       </div>
-      {color !== undefined && (
-        <SettingsSection
-          title={t(color.label)}
-          description={t("settings.appearance.overlayStyle.colorHelp")}
-          anchor="overlay_color">
-          <ColorSwatches
-            row={color}
-            color={style.color}
-            theme={theme}
-            onColor={(value) => {
-              setStyle("color", value);
-            }}
-          />
-        </SettingsSection>
-      )}
       <SettingsRows>
         <StatusRow
+          icon="pin"
           anchor="overlay"
           label={t("settings.appearance.overlay")}
           help={t(
@@ -467,7 +478,11 @@ export function OverlayPart() {
         {rows
           .filter(({ field }) => field === "surface" || field === "size" || field === "text")
           .map(({ field, label, options }) => (
-            <StatusRow key={field} anchor={`overlay_${field}`} label={t(label)}>
+            <StatusRow
+              icon={field === "surface" ? "palette" : field === "size" ? "maximize" : "text"}
+              key={field}
+              anchor={`overlay_${field}`}
+              label={t(label)}>
               <Segmented
                 label={t(label)}
                 options={options}
@@ -480,6 +495,7 @@ export function OverlayPart() {
           ))}
         {/* How long a result stays is set where the writing is (说话 › 写入方式). */}
         <SettingsLinkRow
+          icon="clock"
           label={t("settings.dictation.doneDwellLabel")}
           value={settingValues.doneDwell(state, i18n)}
           onOpen={() => {

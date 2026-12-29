@@ -16,6 +16,14 @@ mod ignored;
 pub mod learn;
 mod matcher;
 pub mod packs;
+mod profiles;
+/// Names of the translatable personal dictionary, reserved while that dictionary is unnamed.
+pub(crate) const PERSONAL_NAMES: [&str; 4] = ["个人词典", "個人詞典", "personal", "personal dictionary"];
+
+pub use profiles::{
+    DictionaryCatalog, DictionaryLibrary, DictionaryProfile, DictionaryTarget, MAX_DICTIONARIES, MAX_PROFILE_NAME, PROFILES_FILE_NAME, ProfileAction,
+    ProfileSummary, RecordingProfile,
+};
 mod store;
 mod suggest;
 mod toml_io;
@@ -365,6 +373,12 @@ pub fn check_dictionary(entries: &[DictionaryEntry]) -> Result<(), VocabularyErr
     if entries.len() > MAX_DICTIONARY_ENTRIES {
         return Err(dict_err(format!("词典最多 {MAX_DICTIONARY_ENTRIES} 条")));
     }
+    // Profile switches revalidate every book. The common case (no repeated spelling)
+    // is linear. Only an ambiguous list needs the detailed, ordered diagnostics below.
+    let mut seen = std::collections::HashSet::with_capacity(entries.len());
+    if entries.iter().flat_map(|e| std::iter::once(&e.term).chain(&e.heard_as)).all(|word| seen.insert(word.to_ascii_lowercase())) {
+        return Ok(());
+    }
     // Each entry against the ones before it, so a conflict names the entry that was there first
     // (new entries are appended).
     for (i, a) in entries.iter().enumerate() {
@@ -590,6 +604,8 @@ struct CompiledRule {
 /// `Arc`): the correction matcher, the rules in order, and the glossary.
 #[derive(Clone)]
 pub struct Vocabulary {
+    /// Stable identity captured at the beginning of a take, never a display name.
+    pub(crate) dictionary_id: Option<Uuid>,
     corrections: Option<LiteralMatcher>,
     /// Matcher target → (entry id, term).
     terms: Vec<(Uuid, String)>,
@@ -613,7 +629,7 @@ impl Default for Vocabulary {
 impl Vocabulary {
     /// No dictionary, no rules, no glossary: every step passes its text through.
     pub fn empty() -> Self {
-        Self { corrections: None, terms: Vec::new(), rules: Vec::new(), glossary: Vec::new() }
+        Self { dictionary_id: None, corrections: None, terms: Vec::new(), rules: Vec::new(), glossary: Vec::new() }
     }
 
     /// Compile the enabled entries and the rules that run ([`ReplacementRule::runs`]: on, and not
@@ -656,7 +672,7 @@ impl Vocabulary {
                 }
             })
             .collect();
-        Self { corrections, terms, rules: compiled, glossary: build_glossary(dictionary) }
+        Self { dictionary_id: None, corrections, terms, rules: compiled, glossary: build_glossary(dictionary) }
     }
 
     /// No correction and no rule would ever fire, and the glossary is empty.

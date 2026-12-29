@@ -14,17 +14,18 @@ describe("Settings · 更多选项", () => {
     const keys = await screen.findByTestId("keys-advanced");
     expect(keys).not.toHaveAttribute("open");
     // Off here, where a new install records a moment longer.
-    expect(keys.querySelector("summary")).toHaveTextContent(/^更多选项停止后继续录音：0 毫秒$/);
+    expect(keys.querySelector("summary")).toHaveTextContent(
+      /^其他快捷键与录音时间停止后继续录音：0 毫秒$/,
+    );
     const advanced = screen.getByTestId("recording-advanced");
     expect(advanced).not.toHaveAttribute("open");
     const summary = advanced.querySelector("summary") as HTMLElement;
-    expect(summary).toHaveTextContent("更多选项");
-    expect(summary).toHaveTextContent("更多选项均为默认设置");
+    expect(summary).toHaveTextContent(/^「可以说话」提示音关$/);
     await user.click(summary);
     expect(advanced).toHaveAttribute("open");
     await user.click(within(advanced).getByRole("switch", { name: "「可以说话」提示音" }));
     await waitFor(() => {
-      expect(summary).toHaveTextContent(/「可以说话」提示音：[开关]$/);
+      expect(summary).toHaveTextContent(/^「可以说话」提示音开$/);
     });
     await user.click(summary);
     expect(advanced).not.toHaveAttribute("open");
@@ -41,25 +42,25 @@ describe("Settings · 更多选项", () => {
       }),
     });
     const keys = (await screen.findByTestId("keys-advanced")).querySelector("summary");
-    expect(keys).toHaveTextContent(/^更多选项停止后继续录音：200 毫秒$/);
+    expect(keys).toHaveTextContent(/^其他快捷键与录音时间停止后继续录音：200 毫秒$/);
     const insert = screen.getByTestId("insert-advanced").querySelector("summary") as HTMLElement;
-    expect(insert).toHaveTextContent(/^更多选项检查文字是否写入：关$/);
+    expect(insert).toHaveTextContent(/^剪贴板、写入检查与提示检查文字是否写入：关$/);
     expect(within(insert).getByText("检查文字是否写入：")).toHaveClass("text-fg-muted");
     expect(within(insert).getByText("关")).toHaveClass("text-fg");
   });
 
-  it("regression: the appearance and the recordings kept name what differs from the defaults the same way", async () => {
+  it("regression: single controls show their current value, a group names its non-default recording limit", async () => {
     const user = userEvent.setup();
     const general = renderApp({ path: "/settings/general" });
     const looks = await screen.findByTestId("interface-advanced");
     const colours = looks.querySelector("summary");
     const display = screen.getByTestId("display-advanced").querySelector("summary") as HTMLElement;
-    expect(colours).toHaveTextContent(/^更多选项均为默认设置$/);
-    expect(display).toHaveTextContent(/^更多选项均为默认设置$/);
+    expect(colours).toHaveTextContent(/^强调色跟随主题$/);
+    expect(display).toHaveTextContent(/^减少动效关$/);
     await user.click(within(looks).getByRole("radio", { name: "绿色" }));
     await user.click(screen.getByRole("switch", { name: "减少动效" }));
-    expect(colours).toHaveTextContent(/^更多选项强调色：绿色$/);
-    expect(display).toHaveTextContent(/^更多选项减少动效：开$/);
+    expect(colours).toHaveTextContent(/^强调色绿色$/);
+    expect(display).toHaveTextContent(/^减少动效开$/);
     general.unmount();
     renderApp({
       path: "/settings/data",
@@ -68,7 +69,7 @@ describe("Settings · 更多选项", () => {
       }),
     });
     const recordings = (await screen.findByTestId("recordings-advanced")).querySelector("summary");
-    expect(recordings).toHaveTextContent(/^更多选项[^：]+：500 MB$/);
+    expect(recordings).toHaveTextContent(/^存储空间与清理[^：]+：500 MB$/);
   });
 
   it("regression: unfolds by itself when the shell cannot listen for the shortcut", async () => {
@@ -126,7 +127,7 @@ describe("Settings · 更多选项", () => {
       backend: new MockBackend({ settings: { edit_hotkey: null, extra_recording_ms: 200 } }),
     });
     const keys = (await screen.findByTestId("keys-advanced")).querySelector("summary");
-    expect(keys).toHaveTextContent(/^更多选项停止后继续录音：200 毫秒$/);
+    expect(keys).toHaveTextContent(/^其他快捷键与录音时间停止后继续录音：200 毫秒$/);
     expect(screen.getByTestId("edit-hotkey-status")).toHaveTextContent("已关闭");
   });
 

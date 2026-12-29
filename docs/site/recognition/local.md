@@ -4,7 +4,9 @@ description: The speech models that run on your computer, how to download them, 
 
 # Local recognition
 
-With a local model, your recordings are recognised on your computer and no audio leaves it. Open **AI and models** in the sidebar, choose **This computer** on the **Speech models** page, and download a model. Once it is downloaded, you can also switch to it under **Speech** in the **In use** card on the home page, or from the speech model name in the title bar.
+With a local model, your recordings are recognised on your computer and no audio leaves it. Open **AI and models** in the sidebar, choose **Speech models** and click **This computer** to see the model library. Click **Download** beside a speech model. If it isn't already active when the download finishes, choose **Use this model** to switch to local recognition.
+
+To switch between downloaded models later, open **Speech** under **In use** on the home page or click the speech model name in the title bar. To change the language or output mode, click **Recognition language and output** on the **Speech models** page.
 
 <ScreenFigure src="/screens/local-en-light.webp" width="1440" height="900"
   alt="The This computer settings on the Speech models page: where the models are saved at the top, then the model in use, Balanced, and the ones to download: Accurate, Light, Light · Chinese and Medical dictation."
@@ -110,11 +112,13 @@ On x86 computers, Qwen3-ASR and MedASR need a processor with AVX2: Intel process
 
 ## When a local model fails
 
-The fallback list on the Speech models page can include downloaded local models (see [Also switch when a service fails](/recognition/cloud#also-switch-when-a-service-fails)). While the selected model is a local model:
+On the **Speech models** page, click **Add fallback model** beside **Fallback models**. Choose **This computer** under **Provider**, select a downloaded speech model and click **Add**. If **This computer** is missing, download a local speech recognition model first. See [Also switch when a service fails](/recognition/cloud#also-switch-when-a-service-fails).
 
-- With **Use other models when the quota runs out** and **Also switch when a service fails** on, a recording whose graphics card, memory or model fails, and fails again on the processor, is recognised by the next local model in the list.
+When a local model is selected, the following rules apply.
+
+- Turn on both **When a model's quota runs out** and **Also switch when a service fails**. If the graphics card, memory or model fails and a second attempt on the processor also fails, the next local model in the list recognises the recording.
 - The online providers in the list are not used: a failure of local recognition never uploads the recording. With only online providers in the list, the dictation reports the failure as before.
-- Local models have no quota, so with only **Use other models when the quota runs out** on, nothing switches.
+- Local models have no quota, so turning on **When a model's quota runs out** alone leaves the current model in use.
 
 While the selected model is an online provider, a local model in the list can also take over when the quota runs out or the service fails.
 

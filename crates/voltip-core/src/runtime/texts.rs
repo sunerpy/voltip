@@ -176,6 +176,7 @@ impl Runtime {
             corrected: None,
             file: None,
             timing: None,
+            dictionary_id: None,
             glossary_sent: None,
         };
         self.record_history(entry);

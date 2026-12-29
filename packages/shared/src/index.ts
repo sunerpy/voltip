@@ -5,6 +5,7 @@ export * from "./labels";
 export * from "./themes";
 export * from "./refine";
 export * from "./vocabulary";
+export * from "./dictionary-profiles";
 export * from "./scenes";
 export * from "./engine-drafts";
 export * from "./engine-patch";

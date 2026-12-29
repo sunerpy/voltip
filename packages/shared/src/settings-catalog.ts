@@ -42,6 +42,7 @@ export const SETTINGS_PARTS = {
   interface: { section: "general", label: "settings.part.interface" },
   display: { section: "general", label: "settings.part.display" },
   overlay: { section: "general", label: "settings.part.overlay" },
+  startup: { section: "general", label: "settings.part.startup" },
   start: { section: "general", label: "settings.part.start" },
   history: { section: "data", label: "settings.part.history" },
   recordings: { section: "data", label: "settings.part.recordings" },
@@ -135,6 +136,8 @@ export interface SettingEntry {
    *  their page has no such row. */
   anchor: string;
   label: MessageKey;
+  /** A visible subheading, matched as part of the label so its actions stay together. */
+  heading?: MessageKey;
   /** What the phone calls it, where that differs. */
   phone?: MessageKey;
   /** Its name before its value in a folded row's line, where the label is a sentence. */
@@ -197,6 +200,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "keys",
     anchor: "translate_combo",
     label: "settings.hotkey.modes.translateCombo",
+    heading: "home.modes.translate.name",
     platforms: DESKTOP,
     value: values.soloCombo((s) => s.settings.translate_combo),
   },
@@ -205,23 +209,16 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "keys",
     anchor: "translate_hotkey",
     label: "settings.hotkey.modes.translateShortcut",
+    heading: "home.modes.translate.name",
     platforms: DESKTOP,
     value: values.shortcut((s) => s.settings.translate_hotkey),
-  },
-  {
-    id: "translate_targets",
-    part: "keys",
-    anchor: "translate_targets",
-    label: "settings.hotkey.modes.targets",
-    platforms: DESKTOP,
-    names: ["settings.hotkey.modes.targetAdd"],
-    value: values.translateTarget,
   },
   {
     id: "translate_selection_combo",
     part: "keys",
     anchor: "translate_selection_combo",
     label: "settings.hotkey.modes.translateSelectionCombo",
+    heading: "home.modes.translate.name",
     platforms: DESKTOP,
     value: values.soloCombo((s) => s.settings.translate_selection_combo),
   },
@@ -230,8 +227,19 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "keys",
     anchor: "translate_selection_hotkey",
     label: "settings.hotkey.modes.translateSelectionShortcut",
+    heading: "home.modes.translate.name",
     platforms: DESKTOP,
     value: values.shortcut((s) => s.settings.translate_selection_hotkey),
+  },
+  {
+    id: "translate_targets",
+    part: "keys",
+    anchor: "translate_targets",
+    label: "settings.hotkey.modes.targets",
+    heading: "home.modes.translate.name",
+    platforms: DESKTOP,
+    names: ["settings.hotkey.modes.targetAdd"],
+    value: values.translateTarget,
   },
   {
     id: "ask_combo",
@@ -617,6 +625,7 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "polish",
     anchor: "refine",
     label: "engines.refineToggle",
+    names: ["settings.polishDictation"],
     platforms: BOTH,
     value: values.polish,
   },
@@ -801,7 +810,27 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     available: values.overlayUses("text"),
     value: values.overlayStyle("text"),
   },
-  // ---- 通用与外观 › 启动与引导 ----
+  // ---- 通用与外观 › 启动与关闭，向导与还原 ----
+  {
+    id: "login_start",
+    part: "startup",
+    anchor: "login_start",
+    label: "settings.startup.login",
+    names: ["settings.startup.hidden"],
+    platforms: DESKTOP,
+    available: (state) =>
+      state.identity?.platform === "linux" || state.identity?.platform === "windows",
+  },
+  {
+    id: "close_window",
+    part: "startup",
+    anchor: "close_window",
+    label: "settings.startup.close",
+    names: ["settings.startup.background", "settings.startup.exit", "settings.startup.quit"],
+    platforms: DESKTOP,
+    available: (state) =>
+      state.identity?.platform === "linux" || state.identity?.platform === "windows",
+  },
   {
     id: "guide",
     part: "start",
@@ -1297,7 +1326,7 @@ export function searchSettings(
     const hit = settingHit(entry, state, i18n, platform);
     const unseen = [settingKeywords(entry), ...(entry.names ?? [])];
     const words = {
-      label: normalise(hit.label),
+      label: normalise(entry.heading ? i18n.t(entry.heading) + " " + hit.label : hit.label),
       keywords: normalise(
         [...unseen.map((key) => i18n.t(key)), entry.terms?.(i18n) ?? ""].join(" "),
       ),

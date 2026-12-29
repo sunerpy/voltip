@@ -116,9 +116,8 @@ voltip-tauri-bridge.workspace = true
 # "resource path `resources\windows\onnxruntime_providers_shared.dll` doesn't exist").
 sherpa-onnx-sys.workspace = true
 
-# The tray (src/platform/tray.rs) exists where the shell is a background utility. Linux keeps the
-# base feature set: `tray-icon` there needs libayatana-appindicator at link time, and the Linux
-# shell has no tray. The macOS and Windows tables inherit `tauri` from the workspace: Tauri CLI
+# On Linux the tray uses StatusNotifierItem over D-Bus, without libayatana-appindicator.
+# The macOS and Windows tables inherit `tauri` from the workspace: Tauri CLI
 # 2.12 merges the features of every `tauri` table it reads, whatever their target, and a
 # `tray-icon` among them makes a Linux bundle require appindicator and depend on it
 # (tauri-apps/tauri#16250); it neither reads nor writes a table that inherits (tests/bundle.rs,
@@ -156,6 +155,9 @@ tempfile.workspace = true
 # The foreground application on X11 / XWayland (docs/dictation.md §18.2, `src/platform/linux.rs`);
 # the version enigo already pulls.
 [target.'cfg(target_os = "linux")'.dependencies]
+# Use zbus 6's existing runtime (voltip-focus, voltip-inject).
+ksni = { version = "=0.4.0", default-features = false, features = ["zruntime"] }
+tempfile.workspace = true
 x11rb = { version = "=0.14.0", features = ["xinput"] }
 # The pill's X11 window id for its restacking (src/overlay.rs, docs/dictation.md §32): the trait
 # tauri implements its window handles with, at the version it pulls.
@@ -167,6 +169,7 @@ gtk = "=0.18.2"
 libc = "=0.2.191"
 
 [target.'cfg(target_os = "windows")'.dependencies]
+windows-registry = "=0.101.0"
 tauri = { workspace = true, features = ["tray-icon"] }
 # Win32 features for src/platform/windows.rs: foreground window → process → token integrity
 # level, the input desktop name, the CapabilityAccessManager consent store in the registry, for

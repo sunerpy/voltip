@@ -1,5 +1,13 @@
 @import "tailwindcss";
 @import "../../../packages/ui/src/tokens.css";
+@import "./pages/settings/settings.css";
+@import "./shell/desktop.css";
+@import "./pages/home.css";
+@import "./pages/history.css";
+@import "./pages/usage.css";
+@import "./pages/devices.css";
+@import "./pages/models.css";
+@import "./pages/vocabulary.css";
 @source "../../../packages/ui/src";
 
 html,

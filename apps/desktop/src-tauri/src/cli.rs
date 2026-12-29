@@ -66,6 +66,9 @@ pub struct Cli {
     /// Start without showing the main window (tray and hotkey only).
     #[arg(long, conflicts_with_all = ["list_devices", "list_models", "transcribe_file"])]
     pub start_hidden: bool,
+    /// A login item is not a request to focus an already running application.
+    #[arg(long, hide = true, conflicts_with_all = ["quit", "toggle", "cancel", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "translate_selection", "copy_last", "learn_selection"])]
+    pub login_start: bool,
     /// Quit the running instance (what the tray's 退出 Voltip does); nothing happens when none runs.
     #[arg(long, conflicts_with_all = ["toggle", "edit_toggle", "home_toggle", "translate_toggle", "ask_toggle", "translate_selection", "cancel", "start_hidden", "list_devices", "list_compute", "list_models", "download_model", "transcribe_file"])]
     pub quit: bool,
@@ -122,6 +125,18 @@ pub struct Cli {
     /// With --transcribe-file: inference threads (default: the settings, else the engine's own).
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..=i64::from(voltip_core::MAX_LOCAL_THREADS)), requires = "transcribe_file")]
     pub threads: Option<u16>,
+    /// macOS: have the running Voltip install a newer signed .app.tar.gz with its adjacent .sig.
+    #[cfg(any(target_os = "macos", test))]
+    #[arg(long, exclusive = true, value_name = "PACKAGE")]
+    pub install_update: Option<PathBuf>,
+    /// macOS: install a signed test build the same way, also accepting the current version.
+    #[cfg(any(target_os = "macos", test))]
+    #[arg(long, exclusive = true, value_name = "PACKAGE")]
+    pub install_candidate: Option<PathBuf>,
+    // Only the nonce goes through the single-instance plugin. Never a path or a key.
+    #[cfg(any(target_os = "macos", test))]
+    #[arg(long, exclusive = true, hide = true)]
+    pub(crate) apply_staged_update: Option<String>,
 }
 
 fn parse_device(text: &str) -> Result<LocalDevice, String> {
@@ -190,6 +205,17 @@ pub enum Action {
     CopyLast,
     /// `--learn-selection`: the same way, for 从选中文字学习 (a new instance has no history open).
     LearnSelection,
+    /// Ask the running Mac app to verify a local package and install it through its updater.
+    #[cfg(any(target_os = "macos", test))]
+    InstallUpdate {
+        /// Path of the local signed updater archive.
+        path: PathBuf,
+        /// Explicit consent to install another build of the same version.
+        candidate: bool,
+    },
+    /// The one-time request forwarded to the running Mac app.
+    #[cfg(any(target_os = "macos", test))]
+    ApplyStagedUpdate,
     /// `--list-devices`.
     ListDevices,
     /// `--list-compute`.
@@ -228,6 +254,10 @@ impl Action {
             Self::Quit => "quit",
             Self::CopyLast => "copy-last",
             Self::LearnSelection => "learn-selection",
+            #[cfg(any(target_os = "macos", test))]
+            Self::InstallUpdate { .. } => "install-update",
+            #[cfg(any(target_os = "macos", test))]
+            Self::ApplyStagedUpdate => "apply-staged-update",
             Self::ListDevices => "list-devices",
             Self::ListCompute => "list-compute",
             Self::ListModels => "list-models",
@@ -271,6 +301,15 @@ impl Cli {
 
     /// What to do.
     pub fn action(&self) -> Action {
+        #[cfg(any(target_os = "macos", test))]
+        {
+            if let Some(path) = self.install_update.as_ref().or(self.install_candidate.as_ref()) {
+                return Action::InstallUpdate { path: path.clone(), candidate: self.install_candidate.is_some() };
+            }
+            if self.apply_staged_update.is_some() {
+                return Action::ApplyStagedUpdate;
+            }
+        }
         if let Some(path) = &self.transcribe_file {
             return Action::TranscribeFile {
                 path: path.clone(),
@@ -326,6 +365,22 @@ pub fn copy_last_from_args(args: &[String]) -> bool {
 /// Whether a second instance's arguments ask this one for 从选中文字学习 (`--learn-selection`).
 pub fn learn_selection_from_args(args: &[String]) -> bool {
     Cli::parse_args(args).is_ok_and(|cli| cli.learn_selection)
+}
+
+/// 2026-12-27: the signed Mac 0.4.0 → 0.4.0 test installation had no CLI update
+/// action. Replacing the bundle directly caused three keychain authorisation requests.
+#[test]
+fn regression_signed_mac_packages_have_an_exclusive_install_action() {
+    for flag in ["--install-update", "--install-candidate"] {
+        let path = "Voltip_0.4.0_aarch64.app.tar.gz";
+        let parsed = Cli::parse_args(["voltip", flag, path]);
+        assert_eq!(parsed.map(|c| c.action()).ok(), Some(Action::InstallUpdate { path: path.into(), candidate: flag == "--install-candidate" }));
+        assert!(Cli::parse_args(["voltip", flag]).is_err());
+        for other in ["--quit", "--toggle", "--start-hidden", "--list-models"] {
+            assert!(Cli::parse_args(["voltip", flag, path, other]).is_err());
+        }
+    }
+    assert!(Cli::parse_args(["voltip", "--install-update", "one", "--install-candidate", "two"]).is_err());
 }
 
 /// What `--transcribe-file --json` prints.
@@ -606,6 +661,10 @@ pub fn run_headless(action: &Action, data_dir: &Path, out: &mut dyn Write, err: 
             };
             transcribe_file(&transcriber, &args, out, err)
         }
+        #[cfg(any(target_os = "macos", test))]
+        Action::InstallUpdate { path, candidate } => crate::update::local::submit(path, *candidate, out, err),
+        #[cfg(any(target_os = "macos", test))]
+        Action::ApplyStagedUpdate => ExitCode::Failed,
         Action::Gui { .. } | Action::Quit | Action::CopyLast | Action::LearnSelection => ExitCode::Ok,
     }
 }

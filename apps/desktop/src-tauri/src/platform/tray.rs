@@ -13,11 +13,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
-use serde::Serialize;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter as _, Manager as _, Runtime};
+use tauri::{AppHandle, Manager as _, Runtime};
 use voltip_core::EngineSettingsPatch;
 use voltip_core::ui::UiEvent;
 use voltip_platform::HostOs;
@@ -31,15 +30,6 @@ use super::glyph_for;
 
 /// Tray icon id (one per process).
 pub const TRAY_ID: &str = "voltip-tray";
-/// Event to the main window for a menu entry the webview completes once the window is up
-/// (`{ "action": "settings" | "update" | "feedback" }`, `TrayAction::webview_action`).
-pub const TRAY_EVENT: &str = crate::MAIN_REQUEST_EVENT;
-
-#[derive(Clone, Copy, Debug, Serialize)]
-struct TrayRequest {
-    action: &'static str,
-}
-
 /// What the icon and the menu show. Managed as Tauri state once the tray is up.
 pub struct TrayState {
     shown: Mutex<Shown>,
@@ -118,9 +108,16 @@ fn image(glyph: TrayGlyph) -> Image<'static> {
     Image::new_owned(render_tray_icon(glyph, size, TrayStyle::for_host(os)), size, size)
 }
 
+/// Install the tray at launch or on reopen and keep it in step with the core.
+pub(super) fn install<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, updater: bool) -> tauri::Result<()> {
+    let events = super::install_tray_menu(bridge, |locale, polish| create(app, locale, updater, polish))?;
+    follow_dictation(app.clone(), bridge.clone(), events);
+    Ok(())
+}
+
 /// Create the tray icon and its menu in `locale` with the AI 润色 submenu `polish`; `updater`
 /// adds 检查更新….
-pub fn install<R: Runtime>(app: &AppHandle<R>, locale: TrayLocale, updater: bool, polish: TrayPolish) -> tauri::Result<()> {
+fn create<R: Runtime>(app: &AppHandle<R>, locale: TrayLocale, updater: bool, polish: TrayPolish) -> tauri::Result<()> {
     let model = MenuModel { locale, updater, polish, has_last: false };
     let menu = build_menu(app, &model)?;
     let macos = cfg!(target_os = "macos");
@@ -135,7 +132,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, locale: TrayLocale, updater: bool
         .on_menu_event(|app, event: MenuEvent| {
             let id = event.id().as_ref();
             if let Some(action) = TrayAction::from_id(id) {
-                run(app, action);
+                super::run_tray_action(app, action);
             } else if let Some(action) = TrayPolishAction::from_id(id) {
                 run_polish(app, action);
             } else {
@@ -402,26 +399,6 @@ fn run_polish<R: Runtime>(app: &AppHandle<R>, action: TrayPolishAction<'_>) {
     tauri::async_runtime::spawn(async move { sync(&app, &bridge, true) });
 }
 
-/// A menu entry: every one but 复制上一条结果 and 退出 brings the main window up first; the webview
-/// finishes the ones that open a dialog.
-pub fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction) {
-    tracing::info!(?action, "tray menu");
-    if action == TrayAction::Quit {
-        app.exit(0);
-        return;
-    }
-    if !action.opens_window() {
-        crate::copy_last::run(app, "tray");
-        return;
-    }
-    crate::show_main_window(app);
-    if let Some(action) = action.webview_action()
-        && let Err(e) = app.emit_to(crate::MAIN_WINDOW, TRAY_EVENT, TrayRequest { action })
-    {
-        tracing::warn!(error = %e, action, "tray request not delivered");
-    }
-}
-
 /// `RunEvent::Reopen` (macOS Dock click / `open -a`): put the tray back when it is missing (the
 /// install failed at launch) and wire it to the running core again. Nothing to do before the core
 /// is up or when the tray exists.
@@ -430,13 +407,9 @@ pub fn ensure_installed<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     let Some(bridge) = app.try_state::<Bridge>() else { return };
-    let bridge = bridge.inner().clone();
     let updater = app.try_state::<std::sync::Arc<crate::update::UpdateSlot>>().is_some_and(|slot| slot.enabled());
-    let state = bridge.state();
-    let locale = super::tray_locale(state.settings.locale);
-    match install(app, locale, updater, super::tray_polish(&state, locale)) {
-        Ok(()) => follow_dictation(app.clone(), bridge),
-        Err(e) => tracing::warn!(error = %e, "tray icon reinstall failed"),
+    if let Err(e) = install(app, bridge.inner(), updater) {
+        tracing::warn!(error = %e, "tray icon reinstall failed");
     }
 }
 
@@ -498,8 +471,7 @@ fn sync<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, force: bool) {
 /// Keep the badge in step with `UiEvent::Dictation` for as long as the bridge lives (the same
 /// subscription shape as `overlay::follow_dictation`), and the menu with the language, the engine
 /// settings and the custom presets.
-pub fn follow_dictation<R: Runtime>(app: AppHandle<R>, bridge: Bridge) {
-    let mut events = bridge.events();
+fn follow_dictation<R: Runtime>(app: AppHandle<R>, bridge: Bridge, mut events: tokio::sync::broadcast::Receiver<UiEvent>) {
     tauri::async_runtime::spawn(async move {
         loop {
             match events.recv().await {

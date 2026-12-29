@@ -34,7 +34,8 @@ pub trait SecretStore: Send + Sync {
     /// Human-readable backend name for diagnostics (`keychain`, `credential-manager`, `memory`).
     fn backend_name(&self) -> &'static str;
     /// What an update should hand to the next build ([`crate::handoff`]); `None` for a store
-    /// whose items every build reads alike.
+    /// whose items every build reads alike, or when a complete snapshot is unavailable.
+    /// A per-build platform must refuse an update in the latter case.
     fn handoff_state(&self) -> Option<Entries> {
         None
     }

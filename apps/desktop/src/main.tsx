@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { installContextMenuPolicy } from "./app/context-menu";
 import { installErrorReports } from "./app/error-reports";
+import { startPreparedSettings } from "./app/settings-window";
 import "./index.css";
 
 async function createBackend(): Promise<Backend> {
@@ -77,8 +78,10 @@ const backend = await createBackend();
 installErrorReports(window, backend);
 /** The mounted app: a test unmounts it before its environment goes away. */
 export const root = createRoot(container);
-root.render(
-  <StrictMode>
-    <App backend={backend} />
-  </StrictMode>,
-);
+if (await startPreparedSettings(backend)) {
+  root.render(
+    <StrictMode>
+      <App backend={backend} />
+    </StrictMode>,
+  );
+}

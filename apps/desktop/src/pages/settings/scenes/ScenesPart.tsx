@@ -10,6 +10,7 @@ import {
   useUiState,
 } from "@voltip/ui";
 import { useCallback, useState } from "react";
+import { SettingDetails } from "../SettingDetails";
 import { useRouter } from "../../../app/router";
 
 /** 设置 › AI 与模型 › 场景 (docs/frontend.md §4): the scenes in matching order (docs/dictation.md §18;
@@ -31,8 +32,6 @@ export function ScenesPart() {
       <SettingsPart
         id="scenes"
         title={t("settings.scenes.title")}
-        description={t("settings.scenes.lede")}
-        anchor="scenes"
         data-testid="scene-list"
         aside={
           <Button
@@ -45,14 +44,28 @@ export function ScenesPart() {
             {t("settings.scenes.add")}
           </Button>
         }>
-        <SceneCards
-          onEdit={(scene) => {
-            setEditing({ scene });
-          }}
-        />
-        <div className="tabular-nums text-caption text-fg-subtle">
-          {t("settings.scenes.footnote", { limit: MAX_SCENES })}
-        </div>
+        <SettingsRows>
+          <SettingDetails
+            title={t("settings.sceneRules")}
+            icon="grid"
+            iconKind="polish"
+            help={t("settings.sceneHelp")}
+            value={enabledOf(state.scenes, { t })}
+            anchor="scenes"
+            alert={editing !== undefined}>
+            <p className="mb-3 text-aux leading-normal text-fg-muted">
+              {t("settings.scenes.lede")}
+            </p>
+            <SceneCards
+              onEdit={(scene) => {
+                setEditing({ scene });
+              }}
+            />
+            <div className="tabular-nums text-caption text-fg-subtle">
+              {t("settings.scenes.footnote", { limit: MAX_SCENES })}
+            </div>
+          </SettingDetails>
+        </SettingsRows>
       </SettingsPart>
 
       {editing !== undefined && (
@@ -73,6 +86,7 @@ export function WordsPart() {
     <SettingsPart id="words" title={t("settings.part.words")}>
       <SettingsRows>
         <SettingsLinkRow
+          icon="book"
           label={t("page.title.dictionary")}
           help={t("settings.words.dictionaryHelp")}
           value={enabledOf(state.dictionary, i18n)}
@@ -82,6 +96,7 @@ export function WordsPart() {
           }}
         />
         <SettingsLinkRow
+          icon="sliders"
           label={t("settings.words.rules")}
           help={t("settings.words.rulesHelp")}
           value={enabledOf(state.rules, i18n)}

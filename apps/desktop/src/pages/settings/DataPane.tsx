@@ -113,6 +113,7 @@ export function DataPane() {
         }>
         <SettingsRows>
           <StatusRow
+            icon="history"
             label={t("settings.brief.privacy.record")}
             help={t("settings.brief.privacy.recordHelp")}
             anchor="history_record">
@@ -125,6 +126,7 @@ export function DataPane() {
             />
           </StatusRow>
           <StatusRow
+            icon="calendar"
             label={t("settings.brief.privacy.keep")}
             help={t("settings.brief.privacy.keepHelp")}
             anchor="history_keep">
@@ -142,6 +144,7 @@ export function DataPane() {
             />
           </StatusRow>
           <StatusRow
+            icon="trash"
             label={t("settings.brief.privacy.clear")}
             help={t("settings.brief.privacy.clearHelp")}
             anchor="history_clear">
@@ -166,6 +169,7 @@ export function DataPane() {
         description={t("settings.scenes.context.lede")}>
         <SettingsRows>
           <StatusRow
+            icon="monitor"
             label={t("settings.scenes.context.appName")}
             help={t("settings.scenes.context.appNameHelp")}
             anchor="context_app">
@@ -178,6 +182,7 @@ export function DataPane() {
             />
           </StatusRow>
           <StatusRow
+            icon="text"
             label={t("settings.scenes.context.windowTitle")}
             help={t("settings.scenes.context.windowTitleHelp")}
             anchor="context_title">
@@ -191,14 +196,15 @@ export function DataPane() {
           </StatusRow>
         </SettingsRows>
         <SettingsAdvanced
-          summary={t("settings.brief.privacy.sentTitle")}
+          label={t("settings.brief.privacy.sentTitle")}
           data-testid="context-advanced">
-          <SettingsSection
-            title={t("settings.brief.privacy.sentTitle")}
-            anchor="data_sent"
+          <section
+            aria-label={t("settings.brief.privacy.sentTitle")}
+            data-setting="data_sent"
             data-testid="privacy-sent">
             <SettingsRows>
               <StatusRow
+                icon="mic"
                 label={t("settings.brief.privacy.audio")}
                 help={t("settings.brief.privacy.audioHelp")}>
                 <LampText tone={audioTarget === undefined ? "ok" : "idle"} size="sm">
@@ -210,6 +216,7 @@ export function DataPane() {
                 </LampText>
               </StatusRow>
               <StatusRow
+                icon="text"
                 label={t("settings.brief.privacy.text")}
                 help={t("settings.brief.privacy.textHelp")}>
                 <LampText tone={!textSent || textTarget === undefined ? "ok" : "idle"} size="sm">
@@ -223,6 +230,7 @@ export function DataPane() {
                 </LampText>
               </StatusRow>
               <StatusRow
+                icon="shield"
                 label={t("settings.brief.privacy.context")}
                 help={t("settings.brief.privacy.contextHelp")}>
                 <span className="text-aux text-fg" data-testid="privacy-context">
@@ -233,6 +241,7 @@ export function DataPane() {
               </StatusRow>
               {/* docs/dictation.md §36: a home take's command goes to the user's own Home Assistant. */}
               <StatusRow
+                icon="home"
                 label={t("settings.brief.privacy.home")}
                 help={t("settings.brief.privacy.homeHelp")}>
                 <LampText tone={homeSent ? "idle" : "ok"} size="sm">
@@ -244,6 +253,7 @@ export function DataPane() {
                 </LampText>
               </StatusRow>
               <StatusRow
+                icon="history"
                 label={t("settings.brief.privacy.history")}
                 help={t("settings.brief.privacy.historyHelp")}>
                 <LampText tone={synced ? "idle" : "ok"} size="sm">
@@ -255,7 +265,7 @@ export function DataPane() {
                 </LampText>
               </StatusRow>
             </SettingsRows>
-          </SettingsSection>
+          </section>
         </SettingsAdvanced>
       </SettingsPart>
 
@@ -263,6 +273,7 @@ export function DataPane() {
         <SettingsSection title={t("settings.brief.privacy.keysTitle")}>
           <SettingsRows>
             <StatusRow
+              icon="lock"
               label={t("settings.brief.privacy.keys")}
               help={t("settings.brief.privacy.keysHelp")}
               anchor="keys">

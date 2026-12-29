@@ -29,6 +29,53 @@ async function openPreview(backend: MockBackend) {
 }
 
 describe("MockBackend backups (docs/dictation.md section 4.6)", () => {
+  it("regression: restores every dictionary, keeps the active choice on merge, and never restores pending drafts", async () => {
+    const backend = new MockBackend({ now: () => NOW, dictionary: [] });
+    const entry = backend.peek().history_recent[0];
+    if (!entry) throw new Error("expected a history entry");
+    const change = { kind: "save", source: "result", text: "Room A310" } as const;
+    const edit = await backend.historyEdit({ id: entry.id, expected: null, change });
+    await backend.historyEdit({
+      id: entry.id,
+      expected: edit.revision,
+      change: { ...change, kind: "draft", text: "unfinished" },
+    });
+    await backend.invoke("dictionary_add", {
+      entry: { term: "星禾", heard_as: ["星河"], enabled: true },
+    });
+    await backend.dictionaryManage(null, { kind: "create", name: "Meetings" });
+    const target = () => backend.peek().dictionary_profiles?.target ?? null;
+    const meeting = target()?.id ?? "";
+    await backend.dictionaryManage(target(), {
+      kind: "add",
+      entry: { term: "星合", heard_as: ["星河"], enabled: true },
+    });
+    const exported = await backend.backupExport("Two");
+    expect(exported).toMatchObject({ kind: "saved", counts: { dictionary: 2 } });
+    const personal = backend.peek().dictionary_profiles?.profiles[0]?.id ?? "";
+    await backend.dictionaryManage(target(), {
+      kind: "delete",
+      id: meeting,
+      replacement: personal,
+    });
+    const imported = await backend.backupImport((await openPreview(backend)).token, ALL, "merge");
+    expect(imported).toMatchObject({ kind: "done" });
+    expect(target()?.id).toBe(personal);
+    expect(backend.peek().dictionary_profiles?.profiles).toHaveLength(2);
+    expect((await backend.vocabularyPreview("星河")).corrected).toBe("星禾");
+    expect((await backend.historyEdits([entry.id]))[entry.id]?.draft?.text).toBe("unfinished");
+    await backend.invoke("history_delete", { id: entry.id });
+    expect((await backend.historyEdits([entry.id]))[entry.id]).toBeUndefined();
+    const replaced = await backend.backupImport((await openPreview(backend)).token, ALL, "replace");
+    expect(replaced).toMatchObject({ kind: "done" });
+    expect(target()?.id).toBe(meeting);
+    expect((await backend.vocabularyPreview("星河")).corrected).toBe("星合");
+    expect((await backend.historyEdits([entry.id]))[entry.id]).toMatchObject({
+      saved: { text: "Room A310" },
+      draft: null,
+    });
+  });
+
   it("exports every part as the state holds it, and opens the last export", async () => {
     const backend = new MockBackend({ now: () => NOW });
     await backend.invoke("dictionary_add", {

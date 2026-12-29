@@ -19,21 +19,21 @@ import {
   splitDrop,
   syncsToPhones,
   takeKeys,
+  takeKindLabel,
   wasSpoken,
 } from "@voltip/shared";
 import {
   Badge,
   Button,
-  Card,
+  FUNCTION_ICONS,
+  FunctionIcon,
+  Icon,
+  TAKE_FUNCTIONS,
   EmptyState,
   IconButton,
   Input,
-  Lamp,
   KindBadge,
-  LampText,
   MoreMenu,
-  Panel,
-  Readout,
   SegmentedFit,
   Select,
   useBackend,
@@ -70,29 +70,26 @@ import { ImportQueue } from "../features/history/ImportQueue";
 import { UnrecognisedRecordings } from "../features/history/Recordings";
 import { ResultActions } from "../features/history/ResultActions";
 import { shortModel } from "../shell/page-meta";
-import { HistoryDetail, type View, shownText } from "./history/HistoryDetail";
+import { HistoryDetail, type View, sentAsText, shownText } from "./history/HistoryDetail";
+import { SearchMatch } from "./history/FixText";
 import { HistoryPager } from "./history-list/HistoryPager";
 import {
   SPLIT_FILLS,
   revealTop,
   useDetailStartsAtTop,
   useRowsStartAtTop,
+  useRowNavigation,
   useSplitHeight,
 } from "./history-list/layout";
 import { useHistoryPageSize } from "./history-list/page-size";
 import { useHistoryPages } from "./history-list/useHistoryPages";
-import { PAGE_MARGINS } from "../shell/page-margins";
+import { DESKTOP_PAGE } from "../shell/page-margins";
 
 export interface HistoryProps {
   /** One of `DESKTOP_HISTORY_FILTERS` (the home statistics lead to their span), or an entry id. */
   initialFilter?: string;
   /** What the search field starts with. */
   initialQuery?: string;
-}
-
-/** A phone's text rather than a recognised take (docs/dictation.md §20.6): no model, no timings. */
-function sentAsText(entry: HistoryEntry): boolean {
-  return entry.origin?.kind === "typed" || entry.origin?.kind === "clipboard";
 }
 
 /** How an entry ended, as its row and the detail's header say it: an imported file's text was
@@ -218,6 +215,8 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
   useSplitHeight(pageRef, splitRef);
   const logId = useId();
   const rowsRef = useRowsStartAtTop(list.view);
+  const onRowKey = useRowNavigation(rowsRef, list, pageSize, setSelectedId);
+  const highlight = list.settled ? search.trim() : "";
   // Another page or page size from the foot of a long page starts reading at the top of the log.
   const showPage = (page: number) => {
     list.goTo(page);
@@ -294,18 +293,444 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
   return (
     <div
       ref={pageRef}
-      className={`mx-auto flex w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
+      className={`history-page flex flex-col gap-4 ${DESKTOP_PAGE}`}
       data-testid="page-history">
-      <Card
-        padding="none"
-        className="flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 px-[var(--card-pad)] py-3">
-        <Lamp tone={retention.enabled && total > 0 ? "ok" : "idle"} />
-        <div className="min-w-0 grow basis-60">
-          <div className="text-body font-medium text-fg" data-testid="history-banner-title">
+      {/* docs/dictation.md §31: the files being imported, until Voltip closes. */}
+      <ImportQueue
+        onView={(entry) => {
+          setSelectedId(entry);
+        }}
+      />
+
+      {/* docs/dictation.md §26: the kept recordings no text came from, for 重新识别. */}
+      <UnrecognisedRecordings />
+
+      {importing !== undefined && (
+        <ImportDialog
+          paths={importing.paths}
+          skipped={importing.skipped}
+          onClose={() => {
+            setImporting(undefined);
+          }}
+        />
+      )}
+
+      {/* Keep query controls and pagination with the log. The controls span both
+          columns, including the detail of an entry opened from another page. */}
+      <div
+        ref={splitRef}
+        className={`history-split grid grid-cols-1 gap-4 lg:grid-cols-[minmax(280px,2fr)_minmax(0,3fr)] ${SPLIT_FILLS}`}>
+        <div
+          id={logId}
+          data-testid="history-log"
+          className="history-log min-w-0 scroll-mt-6 lg:min-h-0">
+          <div className="history-tools">
+            <Input
+              className="history-search"
+              id={searchId}
+              icon="search"
+              keys="Ctrl F"
+              placeholder={t("history.search.placeholder")}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+              }}
+              size="sm"
+              aria-label={t("history.search.label")}
+            />
+            {/* One line: how far back, then what is shown of it; the two hold together. */}
+            <div
+              className="history-filters flex min-w-0 items-center gap-2"
+              data-testid="history-filters">
+              <div className="history-range">
+                <Icon name="calendar" />
+                <Select
+                  size="sm"
+                  className="shrink-0"
+                  aria-label={t("history.filter.rangeLabel")}
+                  value={filter.range}
+                  onChange={(range) => {
+                    setFilter({ ...filter, range });
+                  }}
+                  options={HISTORY_RANGES.map((range) => ({
+                    value: range,
+                    label: historyRangeLabel(range, t),
+                  }))}
+                />
+              </div>
+              <SegmentedFit
+                label={t("history.filter.label")}
+                variant="soft"
+                size="sm"
+                value={filter.show}
+                onChange={(show) => {
+                  setFilter({ ...filter, show });
+                }}
+                className="[&_button]:px-2"
+                options={HISTORY_SHOWS.map((show) => ({
+                  value: show,
+                  label: historyFilterLabel(show, t),
+                }))}
+              />
+            </div>
+            {imports.available && (
+              <Button
+                size="md"
+                className="history-import"
+                variant="outline"
+                icon="upload"
+                title={t("history.imports.buttonHint")}
+                data-testid="history-import"
+                onClick={() => {
+                  if (!retention.enabled) {
+                    historyOffToast();
+                    return;
+                  }
+                  void pickFiles();
+                }}>
+                {t("history.imports.button")}
+              </Button>
+            )}
+          </div>
+          <section className="desktop-card history-list">
+            <header className="sr-only">
+              <div>
+                <span data-panel-title="">
+                  {t("history.logCount", { n: list.matching, count: formatCount(list.matching) })}
+                </span>
+              </div>
+            </header>
+            {total === 0 && (
+              <EmptyState compact icon="history" title={t("history.empty.none")}>
+                {t("history.empty.noneBody", {
+                  hint: activationHint(
+                    state.settings.activation,
+                    takeKeys(state, t).talk?.join("+") ?? state.settings.hotkey,
+                    locale,
+                  ),
+                })}
+              </EmptyState>
+            )}
+            {/* Only for an answer to the current filter and search, and in the words of that search
+              (the box may already hold newer text): no flash before the first answer. */}
+            {total > 0 && list.settled && list.matching === 0 && (
+              // A search inside a filter says where it looked and can widen to all entries.
+              <EmptyState
+                compact
+                icon={search ? "search" : "history"}
+                title={
+                  search
+                    ? everything
+                      ? t("history.empty.noMatch", { query: search })
+                      : t("history.empty.noMatchInFilter", {
+                          filter: historyChoiceLabel(filter, t),
+                          query: search,
+                        })
+                    : t("history.empty.noneInFilter", { filter: historyChoiceLabel(filter, t) })
+                }
+                actions={
+                  search ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="text"
+                        onClick={() => {
+                          setQuery("");
+                        }}>
+                        {t("history.empty.clearSearch")}
+                      </Button>
+                      {!everything && (
+                        <Button
+                          size="sm"
+                          variant="text"
+                          onClick={() => {
+                            setFilter(historyChoice("all"));
+                          }}>
+                          {t("history.empty.searchAll")}
+                        </Button>
+                      )}
+                    </>
+                  ) : undefined
+                }>
+                {search
+                  ? everything
+                    ? t("history.empty.noMatchBody", { n: formatCount(total) })
+                    : t("history.empty.noMatchInFilterBody")
+                  : emptyChoiceHint(filter, t)}
+              </EmptyState>
+            )}
+            <ul
+              ref={rowsRef}
+              className="history-rows flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+              data-testid="history-rows"
+              aria-label={t("history.log")}>
+              {groups.map((g) => (
+                <li key={g.day} className="history-group">
+                  <div className="history-date">
+                    <span>{g.day}</span>
+                    <span className="tabular-nums">
+                      {t("history.recordings.count", { n: g.items.length })}
+                    </span>
+                  </div>
+                  <ul>
+                    {g.items.map((e) => {
+                      const active = e.id === selected?.id;
+                      const outcome = entryOutcome(e, t, locale);
+                      // The model and its times, or an imported file's length (§31); a phone's text
+                      // has neither, and a selection's translation (§39.11) no speech model.
+                      const facts = sentAsText(e)
+                        ? undefined
+                        : {
+                            model: wasSpoken(e) ? shortModel(e.asr_model) : undefined,
+                            took:
+                              e.file !== undefined
+                                ? formatTakeLength(e.file.duration_ms, locale)
+                                : formatMs(e.asr_ms + (e.refine_ms ?? 0)),
+                          };
+                      const meta = [facts?.model, facts?.took, outcome.text]
+                        .filter((part) => part !== undefined)
+                        .join(" · ");
+                      const title =
+                        e.app?.name ??
+                        e.file?.name ??
+                        e.origin?.device ??
+                        takeKindLabel(e.kind, locale);
+                      const source = e.edit?.instruction ?? e.raw_text;
+                      const paired =
+                        e.kind === "ask" ||
+                        e.kind === "translate_selection" ||
+                        (e.kind === "edit" && e.edit !== undefined);
+                      const preview = entryPreview(e);
+                      const searched = search.trim().toLowerCase();
+                      const showRaw =
+                        searched !== "" &&
+                        !preview.toLowerCase().includes(searched) &&
+                        source.toLowerCase().includes(searched);
+                      return (
+                        <li
+                          key={e.id}
+                          data-testid="history-row"
+                          data-entry-id={e.id}
+                          className={`history-row group relative rounded-row ${active ? "row-selected" : ""}`}>
+                          <button
+                            type="button"
+                            aria-pressed={active}
+                            title={meta}
+                            onKeyDown={(event) => onRowKey(event, e.id)}
+                            onClick={() => setSelectedId(e.id)}
+                            className="history-row-open">
+                            {e.app ? (
+                              <span className="history-app-icon">
+                                <AppTile app={e.app} size="line" />
+                              </span>
+                            ) : (
+                              <FunctionIcon
+                                kind={e.origin ? "phone" : TAKE_FUNCTIONS[e.kind]}
+                                icon={
+                                  e.file
+                                    ? "paper"
+                                    : e.origin
+                                      ? "phone"
+                                      : FUNCTION_ICONS[TAKE_FUNCTIONS[e.kind]]
+                                }
+                                size={32}
+                              />
+                            )}
+                            <span className="history-row-body">
+                              <span className="history-row-head">
+                                {e.app ? (
+                                  <span
+                                    className="history-context"
+                                    data-testid="history-context"
+                                    title={t("history.context.label")}>
+                                    <strong data-user-text title={e.app.name}>
+                                      <SearchMatch text={e.app.name} query={highlight} />
+                                    </strong>
+                                    {e.scene && (
+                                      <span
+                                        className="history-scene"
+                                        {...(e.scene.builtin === undefined
+                                          ? { "data-user-text": "" }
+                                          : {})}>
+                                        {sceneLabel(e.scene, locale)}
+                                      </span>
+                                    )}
+                                  </span>
+                                ) : (
+                                  <strong data-user-text title={title}>
+                                    {title}
+                                  </strong>
+                                )}
+                                {e.starred && (
+                                  <Icon
+                                    name="star"
+                                    size={13}
+                                    className="star-on"
+                                    fill="currentColor"
+                                  />
+                                )}
+                                {outcome.tone !== "ok" && (
+                                  <span className="history-row-warning">
+                                    <Icon name="alert" size={14} />
+                                    {t("history.filter.failed")}
+                                  </span>
+                                )}
+                                <time>{clockLabel(e.at_ms).slice(0, 5)}</time>
+                              </span>
+                              {paired ? (
+                                <span
+                                  className="history-preview truncate"
+                                  data-testid={`history-${e.kind}-row`}>
+                                  <span className="text-fg-muted" data-user-text>
+                                    {source}
+                                  </span>
+                                  <span className="px-1 text-fg-subtle" aria-hidden>
+                                    →
+                                  </span>
+                                  <span data-user-text>{preview}</span>
+                                </span>
+                              ) : (
+                                <span className="history-preview truncate" data-user-text>
+                                  <SearchMatch
+                                    text={showRaw ? source : preview}
+                                    query={highlight}
+                                  />
+                                </span>
+                              )}
+                              <span className="history-row-info">
+                                {e.file !== undefined && (
+                                  // docs/dictation.md §31: an imported file, by its name.
+                                  <span
+                                    className="flex min-w-0 shrink items-center gap-1"
+                                    data-testid="history-file"
+                                    title={e.file.name}>
+                                    <Badge tone="accent">{t("history.imports.badge")}</Badge>
+                                    <span className="truncate text-fg-muted" data-user-text>
+                                      {e.file.name}
+                                    </span>
+                                  </span>
+                                )}
+                                {e.origin !== undefined && (
+                                  // docs/dictation.md §20.6: a phone's take or text.
+                                  <span data-testid="history-origin" data-origin={e.origin.kind}>
+                                    <Badge>
+                                      <span data-user-text>
+                                        {t(`history.origin.${e.origin.kind}`, {
+                                          device: e.origin.device,
+                                        })}
+                                      </span>
+                                    </Badge>
+                                  </span>
+                                )}
+                                {e.mode !== "whole_take" && (
+                                  // docs/dictation.md §12: only the streaming modes get a badge; the
+                                  // whole take is the default and stays quiet.
+                                  <span data-testid="history-mode" data-mode={e.mode}>
+                                    <Badge tone="accent">{outputModeLabel(e.mode, locale)}</Badge>
+                                  </span>
+                                )}
+                                <KindBadge kind={e.kind} testId="history-kind" />
+                                {/* How it ended reads whole; a long model name gives way to it. */}
+                                <span
+                                  className="history-row-meta"
+                                  title={meta}
+                                  data-testid="history-row-meta">
+                                  {facts !== undefined && (
+                                    <>
+                                      {facts.model !== undefined && (
+                                        <span className="min-w-0 shrink-[99] truncate">
+                                          {facts.model}
+                                        </span>
+                                      )}
+                                      <span className="shrink-0">
+                                        {`${facts.model === undefined ? "" : " · "}${facts.took} · `}
+                                      </span>
+                                    </>
+                                  )}
+                                  <span
+                                    className={`min-w-0 truncate ${
+                                      outcome.tone === "danger"
+                                        ? "text-danger"
+                                        : outcome.tone === "warn"
+                                          ? "text-warning"
+                                          : ""
+                                    }`}>
+                                    {outcome.text}
+                                  </span>
+                                </span>
+                              </span>
+                            </span>
+                          </button>
+                          <span className="history-row-actions">
+                            <span>
+                              <IconButton
+                                icon="star"
+                                label={starLabel(e)}
+                                className={e.starred ? "star-on!" : undefined}
+                                onClick={() => {
+                                  star(e);
+                                }}
+                              />
+                            </span>
+                            {/* Copy, or paste into the window the user came from. */}
+                            <ResultActions entry={e} />
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+            {list.matching > 0 && (
+              // docs/dictation.md §4.4: where the page is, the page buttons and the page size.
+              <HistoryPager
+                page={list.page}
+                pages={list.pages}
+                matching={list.matching}
+                searching={search.trim() !== ""}
+                size={pageSize}
+                onPage={showPage}
+                onSize={showPageSize}
+              />
+            )}
+          </section>
+        </div>
+        <section className="desktop-card history-reader lg:min-h-0 lg:overflow-y-auto">
+          {!selected ? (
+            <EmptyState icon="history" title={t("history.empty.pick")}>
+              {t("history.empty.pickHint")}
+            </EmptyState>
+          ) : (
+            <HistoryDetail
+              entry={selected}
+              when={`${dayLabel(selected.at_ms, now, locale)} · ${clockLabel(selected.at_ms)}`}
+              outcome={entryOutcome(selected, t, locale)}
+              query={highlight}
+              view={view}
+              onView={setView}
+              onCopy={() => {
+                copy(selected);
+              }}
+              onStar={() => {
+                star(selected);
+              }}
+              onRemove={() => {
+                remove(selected);
+              }}
+              starLabel={starLabel(selected)}
+            />
+          )}
+        </section>
+      </div>
+      <footer className="history-storage flex flex-wrap items-center">
+        <Icon name="monitor" size={16} />
+        <div className="flex min-w-0 grow basis-60 flex-wrap items-center gap-x-2">
+          <div className="history-storage-title" data-testid="history-banner-title">
             {synced ? t("history.banner.titleSynced") : t("history.banner.title")}
           </div>
           <div
-            className="text-aux text-fg-muted"
+            className="history-storage-limit"
             data-testid="history-retention"
             data-enabled={retention.enabled}>
             {retention.enabled
@@ -313,30 +738,12 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
               : t("history.banner.off", { n: formatCount(total) })}
           </div>
         </div>
-        {/* Together: in a narrow window they move under the words as one. */}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-          <Readout
-            label={t("history.banner.saved")}
-            value={`${formatCount(total)} / ${formatCount(retention.keep)}`}
-            size="sm"
-          />
-          {imports.available && (
-            <Button
-              size="sm"
-              variant="outline"
-              icon="upload"
-              title={t("history.imports.buttonHint")}
-              data-testid="history-import"
-              onClick={() => {
-                if (!retention.enabled) {
-                  historyOffToast();
-                  return;
-                }
-                void pickFiles();
-              }}>
-              {t("history.imports.button")}
-            </Button>
-          )}
+        <div className="history-storage-actions">
+          <span
+            className="tabular-nums"
+            title={t(
+              "history.banner.saved",
+            )}>{`${formatCount(total)} / ${formatCount(retention.keep)}`}</span>
           <Button
             size="sm"
             variant="text"
@@ -365,404 +772,7 @@ export function History({ initialFilter, initialQuery = "" }: HistoryProps) {
             onSelect={clearAll}
           />
         </div>
-      </Card>
-
-      {/* docs/dictation.md §31: the files being imported, until Voltip closes. */}
-      <ImportQueue
-        onView={(entry) => {
-          setSelectedId(entry);
-        }}
-      />
-
-      {/* docs/dictation.md §26: the kept recordings no text came from, for 重新识别. */}
-      <UnrecognisedRecordings />
-
-      {importing !== undefined && (
-        <ImportDialog
-          paths={importing.paths}
-          skipped={importing.skipped}
-          onClose={() => {
-            setImporting(undefined);
-          }}
-        />
-      )}
-
-      {/* session log left, entry detail right, two parts to three: at 1440 px the log is wide
-          enough for a row's model, time and result on one line, and never narrower than 280 px; below `lg` they stack. From `lg` on both fill the
-          window's height and scroll inside themselves (`SPLIT_FILLS`). */}
-      <div
-        ref={splitRef}
-        className={`grid grid-cols-1 gap-4 lg:grid-cols-[minmax(280px,2fr)_minmax(0,3fr)] ${SPLIT_FILLS}`}>
-        <Panel
-          id={logId}
-          data-testid="history-log"
-          eyebrow={t("history.logCount", { n: list.matching, count: formatCount(list.matching) })}
-          className="min-h-[552px] scroll-mt-6 lg:min-h-0"
-          bodyClassName="flex flex-col gap-3 lg:min-h-0">
-          <Input
-            id={searchId}
-            icon="search"
-            keys="Ctrl F"
-            placeholder={t("history.search.placeholder")}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-            }}
-            size="sm"
-            aria-label={t("history.search.label")}
-          />
-          {/* One line: how far back, then what is shown of it; the two hold together. */}
-          <div className="flex items-center gap-2" data-testid="history-filters">
-            <Select
-              size="sm"
-              className="shrink-0"
-              aria-label={t("history.filter.rangeLabel")}
-              value={filter.range}
-              onChange={(range) => {
-                setFilter({ ...filter, range });
-              }}
-              options={HISTORY_RANGES.map((range) => ({
-                value: range,
-                label: historyRangeLabel(range, t),
-              }))}
-            />
-            <SegmentedFit
-              label={t("history.filter.label")}
-              variant="ink"
-              size="sm"
-              value={filter.show}
-              onChange={(show) => {
-                setFilter({ ...filter, show });
-              }}
-              className="[&_button]:px-2"
-              options={HISTORY_SHOWS.map((show) => ({
-                value: show,
-                label: historyFilterLabel(show, t),
-              }))}
-            />
-          </div>
-          {total === 0 && (
-            <EmptyState compact icon="history" title={t("history.empty.none")}>
-              {t("history.empty.noneBody", {
-                hint: activationHint(
-                  state.settings.activation,
-                  takeKeys(state, t).talk?.join("+") ?? state.settings.hotkey,
-                  locale,
-                ),
-              })}
-            </EmptyState>
-          )}
-          {/* Only for an answer to the current filter and search, and in the words of that search
-              (the box may already hold newer text): no flash before the first answer. */}
-          {total > 0 && list.settled && list.matching === 0 && (
-            // A search inside a filter says where it looked and can widen to all entries.
-            <EmptyState
-              compact
-              icon={search ? "search" : "history"}
-              title={
-                search
-                  ? everything
-                    ? t("history.empty.noMatch", { query: search })
-                    : t("history.empty.noMatchInFilter", {
-                        filter: historyChoiceLabel(filter, t),
-                        query: search,
-                      })
-                  : t("history.empty.noneInFilter", { filter: historyChoiceLabel(filter, t) })
-              }
-              actions={
-                search ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="text"
-                      onClick={() => {
-                        setQuery("");
-                      }}>
-                      {t("history.empty.clearSearch")}
-                    </Button>
-                    {!everything && (
-                      <Button
-                        size="sm"
-                        variant="text"
-                        onClick={() => {
-                          setFilter(historyChoice("all"));
-                        }}>
-                        {t("history.empty.searchAll")}
-                      </Button>
-                    )}
-                  </>
-                ) : undefined
-              }>
-              {search
-                ? everything
-                  ? t("history.empty.noMatchBody", { n: formatCount(total) })
-                  : t("history.empty.noMatchInFilterBody")
-                : emptyChoiceHint(filter, t)}
-            </EmptyState>
-          )}
-          <ul
-            ref={rowsRef}
-            className="flex flex-col lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
-            data-testid="history-rows"
-            aria-label={t("history.log")}>
-            {groups.map((g) => (
-              <li key={g.day}>
-                <div className="flex items-center justify-between py-1 pr-2.5 text-aux text-fg-muted">
-                  <span>{g.day}</span>
-                  <span className="tabular-nums">{g.items.length}</span>
-                </div>
-                <ul>
-                  {g.items.map((e) => {
-                    const active = e.id === selected?.id;
-                    const outcome = entryOutcome(e, t, locale);
-                    // The model and its times, or an imported file's length (§31); a phone's text
-                    // has neither, and a selection's translation (§39.11) no speech model.
-                    const facts = sentAsText(e)
-                      ? undefined
-                      : {
-                          model: wasSpoken(e) ? shortModel(e.asr_model) : undefined,
-                          took:
-                            e.file !== undefined
-                              ? formatTakeLength(e.file.duration_ms, locale)
-                              : formatMs(e.asr_ms + (e.refine_ms ?? 0)),
-                        };
-                    const meta = [facts?.model, facts?.took, outcome.text]
-                      .filter((part) => part !== undefined)
-                      .join(" · ");
-                    // The buttons sit at the end of the first line: on the chosen row, and on the
-                    // others while hovered or focused; the text has the whole width until then.
-                    const reveal = active
-                      ? "flex"
-                      : "flex max-w-0 overflow-hidden opacity-0 group-focus-within:max-w-none group-focus-within:overflow-visible group-focus-within:opacity-100 group-hover:max-w-none group-hover:overflow-visible group-hover:opacity-100";
-                    const room = active
-                      ? "mr-[72px]"
-                      : `group-focus-within:mr-[72px] group-hover:mr-[72px] ${e.starred ? "mr-6" : ""}`;
-                    return (
-                      <li
-                        key={e.id}
-                        data-testid="history-row"
-                        data-entry-id={e.id}
-                        className={`group relative rounded-row transition-colors ${active ? "row-selected" : "hover:bg-inset"}`}>
-                        <button
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => {
-                            setSelectedId(e.id);
-                          }}
-                          className="flex w-full min-w-0 items-start gap-2.5 rounded-row px-2.5 py-2 text-left">
-                          <span className="pt-0.5 text-aux text-fg-subtle tabular-nums">
-                            {clockLabel(e.at_ms).slice(0, 5)}
-                          </span>
-                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                            {e.kind === "ask" ||
-                            e.kind === "translate_selection" ||
-                            (e.kind === "edit" && e.edit !== undefined) ? (
-                              // docs/dictation.md §19.5, §39.3, §39.11: instruction → result,
-                              // question → answer, selected text → translation.
-                              <span
-                                className={`block truncate text-body text-fg ${room}`}
-                                data-testid={`history-${e.kind}-row`}>
-                                <span className="text-fg-muted" data-user-text>
-                                  {e.edit?.instruction ?? e.raw_text}
-                                </span>
-                                <span className="px-1 text-fg-subtle" aria-hidden>
-                                  →
-                                </span>
-                                <span data-user-text>{entryPreview(e)}</span>
-                              </span>
-                            ) : (
-                              <span
-                                className={`block truncate text-body text-fg ${room}`}
-                                data-user-text>
-                                {e.text}
-                              </span>
-                            )}
-                            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-subtle tabular-nums">
-                              <KindBadge kind={e.kind} testId="history-kind" />
-                              {e.file !== undefined && (
-                                // docs/dictation.md §31: an imported file, by its name.
-                                <span
-                                  className="flex min-w-0 shrink items-center gap-1"
-                                  data-testid="history-file"
-                                  title={e.file.name}>
-                                  <Badge tone="accent">{t("history.imports.badge")}</Badge>
-                                  <span className="truncate text-fg-muted" data-user-text>
-                                    {e.file.name}
-                                  </span>
-                                </span>
-                              )}
-                              {e.origin !== undefined && (
-                                // docs/dictation.md §20.6: a phone's take or text.
-                                <span data-testid="history-origin" data-origin={e.origin.kind}>
-                                  <Badge>
-                                    <span data-user-text>
-                                      {t(`history.origin.${e.origin.kind}`, {
-                                        device: e.origin.device,
-                                      })}
-                                    </span>
-                                  </Badge>
-                                </span>
-                              )}
-                              {e.mode !== "whole_take" && (
-                                // docs/dictation.md §12: only the streaming modes get a badge; the
-                                // whole take is the default and stays quiet.
-                                <span data-testid="history-mode" data-mode={e.mode}>
-                                  <Badge tone="accent">{outputModeLabel(e.mode, locale)}</Badge>
-                                </span>
-                              )}
-                              {e.app !== undefined && (
-                                // docs/dictation.md §18.6: the app the take was dictated into and
-                                // the scene that ran it. A name longer than its first few letters
-                                // is cut before the line breaks: its icon says the same.
-                                <span
-                                  className="contents"
-                                  data-testid="history-context"
-                                  title={t("history.context.label")}>
-                                  <span className="flex max-w-max min-w-0 grow basis-[3.5rem] items-center gap-1">
-                                    <AppTile app={e.app} size="line" />
-                                    <span className="truncate text-fg-muted" data-user-text>
-                                      {e.app.name}
-                                    </span>
-                                  </span>
-                                  {e.scene !== undefined && (
-                                    <Badge>
-                                      <span
-                                        {...(e.scene.builtin === undefined
-                                          ? { "data-user-text": "" }
-                                          : {})}>
-                                        {sceneLabel(e.scene, locale)}
-                                      </span>
-                                    </Badge>
-                                  )}
-                                </span>
-                              )}
-                              {/* How it ended reads whole; a long model name gives way to it. */}
-                              <span
-                                className="flex max-w-full min-w-0 whitespace-pre"
-                                title={meta}
-                                data-testid="history-row-meta">
-                                {facts !== undefined && (
-                                  <>
-                                    {facts.model !== undefined && (
-                                      <span className="min-w-0 shrink-[99] truncate">
-                                        {facts.model}
-                                      </span>
-                                    )}
-                                    <span className="shrink-0">
-                                      {`${facts.model === undefined ? "" : " · "}${facts.took} · `}
-                                    </span>
-                                  </>
-                                )}
-                                <span
-                                  className={`min-w-0 truncate ${
-                                    outcome.tone === "danger"
-                                      ? "text-danger"
-                                      : outcome.tone === "warn"
-                                        ? "text-warning"
-                                        : ""
-                                  }`}>
-                                  {outcome.text}
-                                </span>
-                              </span>
-                            </span>
-                          </span>
-                        </button>
-                        <span className="absolute top-1.5 right-2 flex items-center">
-                          <span className={e.starred ? "flex" : reveal}>
-                            <IconButton
-                              icon="star"
-                              label={starLabel(e)}
-                              className={e.starred ? "star-on!" : undefined}
-                              onClick={() => {
-                                star(e);
-                              }}
-                            />
-                          </span>
-                          {/* Copy, or paste into the window the user came from. */}
-                          <ResultActions entry={e} className={reveal} />
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </li>
-            ))}
-          </ul>
-          {list.matching > 0 && (
-            // docs/dictation.md §4.4: where the page is, the page buttons and the page size.
-            <HistoryPager
-              page={list.page}
-              pages={list.pages}
-              matching={list.matching}
-              searching={search.trim() !== ""}
-              size={pageSize}
-              onPage={showPage}
-              onSize={showPageSize}
-            />
-          )}
-        </Panel>
-
-        <Panel
-          eyebrow={
-            selected
-              ? `${dayLabel(selected.at_ms, now, locale)} · ${clockLabel(selected.at_ms)}`
-              : undefined
-          }
-          className="min-h-[552px] lg:min-h-0 lg:overflow-y-auto"
-          right={
-            selected && (
-              <span className="flex items-center gap-2">
-                <KindBadge kind={selected.kind} testId="history-detail-kind" />
-                {selected.origin !== undefined && (
-                  <span data-testid="history-detail-origin" data-origin={selected.origin.kind}>
-                    <Badge>
-                      <span data-user-text>
-                        {t(`history.origin.${selected.origin.kind}`, {
-                          device: selected.origin.device,
-                        })}
-                      </span>
-                    </Badge>
-                  </span>
-                )}
-                {selected.mode !== "whole_take" && (
-                  <span data-testid="history-detail-mode" data-mode={selected.mode}>
-                    <Badge tone="accent">{outputModeLabel(selected.mode, locale)}</Badge>
-                  </span>
-                )}
-                {selected.file !== undefined && (
-                  <span data-testid="history-detail-file">
-                    <Badge tone="accent">{t("history.imports.badge")}</Badge>
-                  </span>
-                )}
-                <LampText tone={entryOutcome(selected, t, locale).tone}>
-                  {entryOutcome(selected, t, locale).text}
-                </LampText>
-              </span>
-            )
-          }>
-          {!selected ? (
-            <EmptyState icon="history" title={t("history.empty.pick")}>
-              {t("history.empty.pickHint")}
-            </EmptyState>
-          ) : (
-            <HistoryDetail
-              entry={selected}
-              view={view}
-              onView={setView}
-              onCopy={() => {
-                copy(selected);
-              }}
-              onStar={() => {
-                star(selected);
-              }}
-              onRemove={() => {
-                remove(selected);
-              }}
-              starLabel={starLabel(selected)}
-            />
-          )}
-        </Panel>
-      </div>
+      </footer>
     </div>
   );
 }

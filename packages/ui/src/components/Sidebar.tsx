@@ -75,6 +75,9 @@ export const SIDEBAR_FOOTER_BUTTON_CLASS =
 export const SIDEBAR_TALL_ONLY = "hidden [@container_sidebar_(min-height:39rem)]:flex";
 
 export interface SidebarProps {
+  /** An optional decorative layer for a selection moving between entries. */
+  navRef?: RefObject<HTMLElement | null>;
+  selection?: ReactNode;
   groups: readonly SidebarGroup[];
   activeId: string;
   onNavigate: (id: string) => void;
@@ -294,6 +297,8 @@ function useMoreBelow(list: RefObject<HTMLElement | null>): boolean {
  *  rail closes up first and gives its usage up last. A list that is still cut fades out at its
  *  lower edge. */
 export function Sidebar({
+  navRef,
+  selection,
   groups,
   activeId,
   onNavigate,
@@ -325,6 +330,7 @@ export function Sidebar({
     );
   return (
     <nav
+      ref={navRef}
       aria-label={t("ui.sidebar.nav")}
       data-collapsed={collapsed}
       data-floating={floating}
@@ -337,13 +343,14 @@ export function Sidebar({
         floating ? "shadow-win glass-blur" : "shadow-sidebar",
         className,
       )}>
+      {selection}
       {/* Brand row: `deep` lets the brand text drag the window too (Tauri's drag script leaves
           buttons alone); the lamp is not clickable. */}
       <div
         data-tauri-drag-region="deep"
         data-testid="sidebar-brand"
         className={cx(
-          "flex h-16 shrink-0 items-center select-none",
+          "sidebar-brand flex h-16 shrink-0 items-center select-none",
           collapsed
             ? "justify-center [@container_sidebar_(max-height:39rem)]:h-12"
             : trafficLights
@@ -384,7 +391,7 @@ export function Sidebar({
           title={t("ui.titleBar.search")}
           onClick={onSearch}
           className={cx(
-            "flex h-control shrink-0 items-center rounded-control border border-field-edge bg-field text-control text-fg-subtle shadow-field transition-colors hover:border-fg-subtle hover:text-fg",
+            "sidebar-search flex h-control shrink-0 items-center rounded-control border border-field-edge bg-field text-control text-fg-subtle shadow-field transition-colors hover:border-fg-subtle hover:text-fg",
             collapsed ? "justify-center" : "gap-2 pr-2 pl-2.5",
           )}>
           <Icon name="search" size={16} className="shrink-0" />
@@ -403,7 +410,7 @@ export function Sidebar({
         data-testid="sidebar-nav"
         data-more={more || undefined}
         className={cx(
-          "mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto",
+          "sidebar-list mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto",
           collapsed
             ? "[scrollbar-width:none] [@container_sidebar_(max-height:39rem)]:mt-1.5 [@container_sidebar_(max-height:45rem)]:gap-2"
             : "[@container_sidebar_(max-height:37rem)]:gap-2",
@@ -461,7 +468,7 @@ export function Sidebar({
         <div
           data-testid="sidebar-footer"
           className={cx(
-            "mt-3 flex border-t border-line pt-2.5",
+            "sidebar-footer mt-3 flex border-t border-line pt-2.5",
             collapsed
               ? "flex-col items-center gap-1 [@container_sidebar_(max-height:39rem)]:mt-2 [@container_sidebar_(max-height:39rem)]:gap-0 [@container_sidebar_(max-height:39rem)]:pt-1.5"
               : "flex-wrap items-center gap-0.5",

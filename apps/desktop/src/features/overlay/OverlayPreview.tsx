@@ -110,6 +110,7 @@ export function OverlayPreview({
   kind,
   onKind,
   history,
+  prepared,
 }: {
   look: OverlayStyle;
   /** The theme the pill is drawn in. */
@@ -118,6 +119,8 @@ export function OverlayPreview({
   kind: PreviewKind;
   onKind: (kind: PreviewKind) => void;
   history: LevelHistory;
+  /** The controls and the reserved height are always present. Only the picture waits. */
+  prepared: boolean;
 }) {
   const { t } = useI18n();
   const take = useExampleTake(kind);
@@ -128,27 +131,31 @@ export function OverlayPreview({
       role="group"
       aria-label={t("settings.appearance.overlayStyle.preview.label")}
       data-testid="overlay-preview">
-      <div aria-hidden className="contents">
-        <Grounds />
-      </div>
-      <div
-        inert
-        aria-hidden
-        data-theme={theme}
-        data-testid="overlay-preview-pill"
-        className={`absolute inset-x-2 flex justify-center ${top ? "top-5" : "bottom-5"}`}>
-        <Pill
-          {...take}
-          state="listening"
-          look={look}
-          theme={theme}
-          grows={top ? "down" : "up"}
-          readout="00:12"
-          history={history}
-          onStop={nothing}
-          onCancel={nothing}
-        />
-      </div>
+      {prepared && (
+        <div aria-hidden className="contents">
+          <Grounds />
+        </div>
+      )}
+      {prepared && (
+        <div
+          inert
+          aria-hidden
+          data-theme={theme}
+          data-testid="overlay-preview-pill"
+          className={`absolute inset-x-2 flex justify-center ${top ? "top-5" : "bottom-5"}`}>
+          <Pill
+            {...take}
+            state="listening"
+            look={look}
+            theme={theme}
+            grows={top ? "down" : "up"}
+            readout="00:12"
+            history={history}
+            onStop={nothing}
+            onCancel={nothing}
+          />
+        </div>
+      )}
       <Segmented<PreviewKind>
         size="sm"
         label={t("settings.appearance.overlayStyle.preview.kind")}

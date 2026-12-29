@@ -84,7 +84,17 @@ fn takes(n: usize) -> Vec<HistoryEntry> {
 }
 
 fn input<'a>(dictionary: &'a [DictionaryEntry], rules: &'a [ReplacementRule], scenes: &'a [Scene], presets: &'a [CustomPreset]) -> ExportInput<'a> {
-    ExportInput { app_version: "0.1.4", device: "Studio", platform: Some(Platform::Windows), created_at_ms: AT, dictionary, rules, scenes, presets }
+    ExportInput {
+        app_version: "0.1.4",
+        device: "Studio",
+        platform: Some(Platform::Windows),
+        created_at_ms: AT,
+        dictionary,
+        dictionary_profiles: None,
+        rules,
+        scenes,
+        presets,
+    }
 }
 
 /// The history of `dir`, newest first, as the store's JSON.
@@ -105,6 +115,73 @@ fn stored(dir: &Path) -> Vec<Value> {
 fn stats(dir: &Path) -> crate::history::HistoryStats {
     let boundaries: Vec<u64> = (0..MAX_STATS_BOUNDARIES as u64).map(|d| AT - 86_400_000 + d * 86_400_000).collect();
     HistoryReader::new(dir).stats(&boundaries).unwrap()
+}
+
+/// A new reader restores the selected id *and* all the inactive books. A version 1 reader
+/// without profiles still sees a self-consistent dictionary and its original item count.
+#[test]
+fn dictionary_profiles_round_trip_and_detect_an_inconsistent_legacy_view() {
+    use crate::vocabulary::{DictionaryLibrary, DictionaryProfile};
+    let source = tempfile::tempdir().unwrap();
+    let mut file = Vec::new();
+    let mut books = DictionaryLibrary::personal(vec![dict("星禾", &["星河"]), dict("Voltip", &[])]);
+    let id = Uuid::new_v4();
+    books.profiles.push(DictionaryProfile { id, name: Some("客户会议".into()), entries: vec![dict("星合", &["星河"])] });
+    books.active_id = id;
+    let export = ExportInput { dictionary_profiles: Some(&books), ..input(books.active(), &[], &[], &[]) };
+    let counts = write_backup(&mut file, &source.path().join(HISTORY_DB_FILE_NAME), &export).unwrap();
+    assert_eq!(counts.dictionary, 3);
+    let backup = parse(&file).unwrap();
+    assert_eq!(backup.manifest.counts, counts);
+    assert_eq!(backup.dictionary_profiles.as_ref(), Some(&books));
+    let mut raw: Value = serde_json::from_slice(&file).unwrap();
+    assert_eq!(raw["counts"]["dictionary"], 1);
+    let profiles = raw.as_object_mut().unwrap().remove("dictionary_profiles").unwrap();
+    let legacy = parse(&serde_json::to_vec(&raw).unwrap()).unwrap();
+    assert_eq!(legacy.dictionary, books.active());
+    assert!(legacy.dictionary_profiles.is_none());
+    raw["dictionary_profiles"] = profiles;
+    raw["dictionary"][0]["term"] = json!("different");
+    assert!(matches!(parse(&serde_json::to_vec(&raw).unwrap()), Err(BackupError::Damaged(_))));
+
+    let target = tempfile::tempdir().unwrap();
+    let mut store = DictionaryStore::open(target.path()).0;
+    let (restored, report) = merge::profiles(store.snapshot(), backup.dictionary_profiles.as_ref().unwrap(), ImportMode::Replace);
+    assert_eq!((report.in_file, report.restored), (3, 3));
+    store.install_library(restored).unwrap();
+    let reopened = DictionaryStore::open(target.path()).0;
+    assert_eq!(reopened.profile_id(), Some(id));
+    assert_eq!(reopened.entries(), books.active());
+    assert_eq!(reopened.snapshot().profiles[0].entries, books.profiles[0].entries);
+    assert_ne!(reopened.snapshot().revision, books.revision);
+    let (same, report) = merge::profiles(reopened.snapshot(), &books, ImportMode::Merge);
+    assert_eq!(&same, reopened.snapshot());
+    assert_eq!((report.restored, report.skipped.duplicate), (0, 3));
+}
+
+/// Feedback 06a34883. A user can delete the original personal book, reuse its display name,
+/// and later import a different device's unnamed personal book. Both must remain accessible.
+#[test]
+fn regression_merging_profiles_after_reusing_the_personal_name() {
+    use crate::vocabulary::{DictionaryLibrary, DictionaryProfile};
+    let id = Uuid::new_v4();
+    let mut here = DictionaryLibrary::personal(Vec::new());
+    here.profiles = vec![DictionaryProfile { id, name: Some("个人词典".into()), entries: vec![dict("星禾", &["星河"])] }];
+    here.active_id = id;
+    let mut other = DictionaryLibrary::personal(vec![dict("星合", &["星河"])]);
+    other.profiles.push(DictionaryProfile { id: Uuid::new_v4(), name: Some("客户".into()), entries: vec![here.active()[0].clone()] });
+    here.profiles.push(DictionaryProfile { id: Uuid::new_v4(), name: Some("客户".into()), entries: vec![] });
+    here.validate().unwrap();
+    other.validate().unwrap();
+    let (merged, report) = merge::profiles(&here, &other, ImportMode::Merge);
+    merged.validate().unwrap();
+    assert_eq!(merged.active_id, id);
+    assert_eq!(merged.active(), here.active());
+    assert_eq!(merged.profiles[2].name.as_deref(), Some("个人词典 (2)"));
+    assert_eq!(merged.profiles[2].entries, other.active());
+    assert_eq!(merged.profiles[3].name.as_deref(), Some("客户 (2)"));
+    assert!(merged.profiles[3].entries.is_empty());
+    assert_eq!((report.in_file, report.restored, report.skipped.conflict), (2, 1, 1));
 }
 
 /// Every part goes out as the stores keep it and comes back equal; the file is one member and one
@@ -530,4 +607,35 @@ fn twenty_thousand_entries_export_and_import_in_time() {
     for (step, took) in [("export", exported), ("read", parsed), ("import", imported)] {
         assert!(took < Duration::from_secs(60), "{step} took {took:?}");
     }
+}
+
+#[test]
+fn only_saved_local_edits_move_with_the_entries_actually_restored() {
+    use crate::history::{EditChange, EditSource};
+    let from = tempfile::tempdir().unwrap();
+    let entry = take(1, AT);
+    let id = entry.id;
+    let mut store = HistoryStore::open(from.path());
+    store.push(entry.clone(), 5).unwrap();
+    let written = store.change_edit(id, None, EditChange::Save { source: EditSource::Result, text: "published revision".into() }).unwrap();
+    store.change_edit(id, written.revision, EditChange::Draft { source: EditSource::Result, text: "pending change".into() }).unwrap();
+    let mut bytes = Vec::new();
+    write_backup(&mut bytes, &from.path().join(HISTORY_DB_FILE_NAME), &input(&[], &[], &[], &[])).unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("pending change"));
+    let backup = parse(&bytes).unwrap();
+    assert_eq!(backup.history, [entry]);
+    assert_eq!(backup.history_edits[&id].text, "published revision");
+    let to = tempfile::tempdir().unwrap();
+    let mut target = HistoryStore::open(to.path());
+    let read = HistoryReader::new(to.path());
+    target.restore_with_edits(&backup.history, &backup.history_edits, true, 50).unwrap();
+    let restored = read.edits(&[id]).unwrap().remove(&id).unwrap();
+    assert_eq!(restored.saved, written.saved);
+    assert!(restored.draft.is_none());
+    assert_ne!(restored.revision, written.revision);
+    let here = target.change_edit(id, restored.revision, EditChange::Save { source: EditSource::Raw, text: "newer local version".into() }).unwrap();
+    target.restore_with_edits(&backup.history, &backup.history_edits, false, 50).unwrap();
+    assert_eq!(read.edits(&[id]).unwrap()[&id], here, "merge keeps an existing entry and its edits");
+    target.push(take(2, AT + 10), 1).unwrap();
+    assert!(read.edits(&[id]).unwrap().is_empty(), "retention also drops local text");
 }

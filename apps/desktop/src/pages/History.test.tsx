@@ -21,7 +21,7 @@ import { timelineSteps } from "./history/DetailParts";
 import { writeHistoryPageSize } from "./history-list/page-size";
 
 /** Fixed pixel panel sizes and two-fixed-column grids broke the 1440 / 1920 px windows (Windows
- *  test 2026-09-24); `max-w-[…]` / `min-w-[…]` caps stay allowed (the root is `max-w-[1440px]`). */
+ *  test 2026-09-24); `max-w-[…]` / `min-w-[…]` caps stay allowed (the root is `max-w-(--desktop-page-width)`). */
 const FIXED_SIZE = /(?:^|\s)w-\[\d+px\]|(?:^|\s)h-\[604px\]|grid-cols-\[[^\]]*\d+px_\d+px[^\]]*\]/;
 
 function fixedSizeOffenders(root: HTMLElement): string[] {
@@ -245,7 +245,7 @@ describe("History page", () => {
   it("regression: history is fluid (no fixed-width panels)", async () => {
     renderApp({ path: "/history" });
     const page = await screen.findByTestId("page-history");
-    expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1440px]", "p-6");
+    expect(page).toHaveClass("mx-auto", "w-full", "max-w-(--desktop-page-width)", "p-6");
     expect(fixedSizeOffenders(page)).toEqual([]);
     const split = page.querySelector(".grid");
     expect(split?.className).toContain("grid-cols-1");

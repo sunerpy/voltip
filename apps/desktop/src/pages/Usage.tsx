@@ -18,11 +18,11 @@ import {
   Icon,
   ProviderMark,
   USAGE_ICON,
-  USAGE_ICON_TONE,
   USAGE_TEXT_TONE,
   UsageBar,
   UsageShares,
   UsageWeekChart,
+  FunctionIcon,
   cx,
   hasProviderMark,
   useBackend,
@@ -32,8 +32,9 @@ import {
   useUsageBreakdown,
   useUsageNow,
 } from "@voltip/ui";
-import { useEffect } from "react";
-import { PAGE_MARGINS } from "../shell/page-margins";
+import { type ComponentProps, useEffect, useState } from "react";
+import { useRouter } from "../app/router";
+import { DESKTOP_PAGE } from "../shell/page-margins";
 
 /** 用量 (Penpot 「用量与额度」 board 14; docs/dictation.md §27): the built-in recognition and
  *  clean-up today against their limits with the last seven days, what today was made of, and this
@@ -41,6 +42,9 @@ import { PAGE_MARGINS } from "../shell/page-margins";
  *  numbers are asked for again as the page opens. A build without the built-in clean-up (§27.6)
  *  shows no limit for it, only what this computer recorded before. */
 export function Usage() {
+  const [day, select] = useState<string>();
+  const [preview, inspect] = useState<string>();
+  const selection = { day, preview, inspect, select };
   const { t, locale } = useI18n();
   const { backend } = useBackend();
   const { usage } = useUiState();
@@ -50,19 +54,25 @@ export function Usage() {
   }, [backend]);
   const recorded = usageWeek(usage, "llm", now).some((d) => d.value > 0);
   return (
-    <div
-      className={`mx-auto flex w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
-      data-testid="page-usage">
-      <p className="text-body text-fg-muted" data-testid="usage-intro">
-        {t("usage.view.intro", { reset: dailyResetLine(now, locale) })}
-      </p>
+    <div className={`usage-page flex flex-col gap-4 ${DESKTOP_PAGE}`} data-testid="page-usage">
+      <div className="desktop-section-heading">
+        <h2>{t("usage.title")}</h2>
+        <p className="flex items-center gap-2 text-aux text-fg-muted" data-testid="usage-intro">
+          <Icon name="clock" size={15} />
+          {t("usage.view.intro", { reset: dailyResetLine(now, locale) })}
+        </p>
+      </div>
       <div
         className={cx(
-          "grid grid-cols-1 gap-4",
+          "usage-pair grid grid-cols-1 gap-4",
           (usage.builtin_refine || recorded) && "lg:grid-cols-2",
         )}>
-        <ServiceCard kind="asr" />
-        {usage.builtin_refine ? <ServiceCard kind="llm" /> : recorded && <StoppedCard />}
+        <ServiceCard selection={selection} kind="asr" />
+        {usage.builtin_refine ? (
+          <ServiceCard selection={selection} kind="llm" />
+        ) : (
+          recorded && <StoppedCard selection={selection} />
+        )}
       </div>
       <TodayDetail />
       <OtherProviders />
@@ -72,12 +82,13 @@ export function Usage() {
 
 /** The built-in clean-up after it stopped (docs/dictation.md §3.19): the last week as recorded, no
  *  number of today and no limit. */
-function StoppedCard() {
+type WeekSelection = NonNullable<ComponentProps<typeof UsageWeekChart>["selection"]>;
+function StoppedCard({ selection }: { selection: WeekSelection }) {
   const { t } = useI18n();
   return (
     <Card
       padding="none"
-      className="flex flex-col gap-3 px-6 py-5"
+      className="desktop-card usage-service flex flex-col gap-3 px-6 py-5"
       data-testid="usage-card-llm-stopped">
       <div className="flex min-w-0 items-center gap-2">
         <Icon name={USAGE_ICON.llm} size={16} className="shrink-0 text-fg-muted" />
@@ -89,19 +100,14 @@ function StoppedCard() {
         </span>
       </div>
       <p className="text-aux leading-normal text-fg-muted">{t("usage.view.stopped")}</p>
-      <div className="mt-auto flex flex-col gap-2 border-t border-border pt-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-aux font-medium text-fg-muted">{t("usage.view.week")}</span>
-          <span className="text-caption text-fg-subtle">{t("usage.view.weekUnitNoLimit.llm")}</span>
-        </div>
-        <UsageWeekChart kind="llm" />
-      </div>
+      <UsageWeekChart selection={selection} height={96} kind="llm" />
     </Card>
   );
 }
 
 /** One built-in service: today's number against the limit, when it resets, and the last week. */
-function ServiceCard({ kind }: { kind: ServiceKind }) {
+function ServiceCard({ kind, selection }: { kind: ServiceKind; selection: WeekSelection }) {
+  const { navigate } = useRouter();
   const { t, locale } = useI18n();
   const { backend } = useBackend();
   const state = useUiState();
@@ -114,20 +120,21 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
   return (
     <Card
       padding="none"
-      className="flex flex-col gap-3 px-6 py-5"
+      className="desktop-card usage-service flex flex-col gap-3 px-6 py-5"
       data-testid={`usage-card-${kind}`}
       data-tone={usage.tone}>
       <div className="flex min-w-0 items-center gap-2">
-        <Icon
-          name={USAGE_ICON[kind]}
-          size={16}
-          className={cx("shrink-0", usage.tone === "out" ? "text-danger" : USAGE_ICON_TONE[kind])}
-        />
-        <h2 className="min-w-0 flex-1 truncate text-body font-medium text-fg">{title}</h2>
+        <FunctionIcon kind={kind === "asr" ? "talk" : "polish"} icon={USAGE_ICON[kind]} size={34} />
+        <h3 className="min-w-0 flex-1 text-body font-semibold text-fg">{title}</h3>
         {inUse && model.length > 0 && (
-          <span className="mono shrink-0 truncate text-caption text-fg-subtle">
-            {shortModel(model)}
-          </span>
+          <button
+            type="button"
+            className="usage-model"
+            title={model}
+            onClick={() => navigate({ name: kind === "asr" ? "speech" : "ai" })}>
+            <span className="truncate">{shortModel(model)}</span>
+            <Icon name="chevronRight" size={14} />
+          </button>
         )}
       </div>
       <Numbers usage={usage} />
@@ -177,20 +184,12 @@ function ServiceCard({ kind }: { kind: ServiceKind }) {
           })}
         </p>
       )}
-      <div className="mt-1 flex flex-col gap-2 border-t border-border pt-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-aux font-medium text-fg-muted">{t("usage.view.week")}</span>
-          <span className="text-caption text-fg-subtle">
-            {usage.limit === undefined
-              ? t(`usage.view.weekUnitNoLimit.${kind}`)
-              : t(`usage.view.weekUnit.${kind}`)}
-          </span>
-        </div>
-        <UsageWeekChart
-          kind={kind}
-          {...(usage.limit === undefined ? {} : { limit: usage.limit })}
-        />
-      </div>
+      <UsageWeekChart
+        selection={selection}
+        kind={kind}
+        height={96}
+        {...(usage.limit === undefined ? {} : { limit: usage.limit })}
+      />
     </Card>
   );
 }
@@ -256,11 +255,16 @@ function TodayDetail() {
       : []),
   ];
   return (
-    <Card padding="none" className="flex flex-col gap-4 px-6 py-5" data-testid="usage-detail">
+    <section className="usage-detail" data-testid="usage-detail">
       <h2 className="text-body font-medium text-fg">{t("usage.view.detail")}</h2>
-      <div className={cx("grid grid-cols-1 gap-6", parts.length > 1 && "lg:grid-cols-2 lg:gap-10")}>
+      <div
+        className={cx("usage-pair grid grid-cols-1 gap-4", parts.length > 1 && "lg:grid-cols-2")}>
         {parts.map(({ kind, title, breakdown }) => (
-          <section key={kind} className="flex flex-col gap-3" data-testid={`usage-detail-${kind}`}>
+          <section
+            key={kind}
+            className="desktop-card usage-parts"
+            data-service={kind}
+            data-testid={`usage-detail-${kind}`}>
             <div className="flex items-baseline justify-between gap-3 text-aux">
               <span className="font-medium text-fg-muted">{title}</span>
               <span className="text-fg-subtle">
@@ -275,7 +279,7 @@ function TodayDetail() {
           </section>
         ))}
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -284,30 +288,32 @@ function OtherProviders() {
   const { t } = useI18n();
   const { usage } = useUiState();
   return (
-    <Card padding="none" className="flex flex-col gap-3 px-6 py-5" data-testid="usage-others">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <section className="usage-others" data-testid="usage-others">
+      <div className="desktop-section-heading">
         <h2 className="text-body font-medium text-fg">{t("usage.view.others")}</h2>
         <span className="text-aux text-fg-subtle">{t("usage.view.othersNote")}</span>
       </div>
-      {usage.others.length === 0 ? (
-        <p className="text-aux text-fg-subtle">{t("usage.view.othersEmpty")}</p>
-      ) : (
-        <table className="w-full table-fixed text-left text-body">
-          <thead>
-            <tr className="border-b border-border text-caption text-fg-subtle">
-              <th className="w-[44%] py-2 font-normal">{t("usage.view.othersHead.provider")}</th>
-              <th className="w-[20%] py-2 font-normal">{t("usage.view.othersHead.used")}</th>
-              <th className="py-2 font-normal">{t("usage.view.othersHead.quota")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {usage.others.map((use) => (
-              <OtherRow key={`${use.provider}-${use.service}-${use.model ?? ""}`} use={use} />
-            ))}
-          </tbody>
-        </table>
-      )}
-    </Card>
+      <div className="desktop-card usage-table">
+        {usage.others.length === 0 ? (
+          <p className="text-aux text-fg-subtle">{t("usage.view.othersEmpty")}</p>
+        ) : (
+          <table className="w-full table-fixed text-left text-body">
+            <thead>
+              <tr className="border-b border-border text-caption text-fg-subtle">
+                <th className="w-[44%] py-2 font-normal">{t("usage.view.othersHead.provider")}</th>
+                <th className="w-[20%] py-2 font-normal">{t("usage.view.othersHead.used")}</th>
+                <th className="py-2 font-normal">{t("usage.view.othersHead.quota")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {usage.others.map((use) => (
+                <OtherRow key={`${use.provider}-${use.service}-${use.model ?? ""}`} use={use} />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </section>
   );
 }
 

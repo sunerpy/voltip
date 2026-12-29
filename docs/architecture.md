@@ -64,6 +64,9 @@ apps/server              无头服务端 voltip-server（Linux x64 tar.gz）：�
 | Identity 私钥 | 平台安全存储：Windows Credential Manager / macOS Keychain（`keyring`；macOS 发布包按构建建条目，应用内更新时交接，见 `docs/runbook.md` 发布），Android Keystore（移动端 `SecretStore` 实现），测试用内存实现 |
 | Trusted devices | `app_data_dir/trusted-devices.json`（只含公钥指纹、名称、平台、last_seen、connection_type） |
 | Settings | `app_data_dir/settings.json`（主题、relay url、热键等） |
+| 后台运行和关闭偏好 | `app_data_dir/startup.json` 只记录本机选择及恢复方式确认。登录启动由当前系统账户登记 |
+| 个人词典 | 初始沿用 `dictionary.json`，启用方案后由 `dictionary-profiles.json` 保存所有词典及选择。手机镜像只收到当前词条 |
+| 录音稿编辑 | `history.sqlite3` 中独立的 `history_edits` 表。与原记录一起删除，编辑稿随备份导出，草稿只留本机 |
 | 主窗口的大小 | `app_data_dir/window.json`（逻辑像素，用户调整过才有；不进备份和手机同步，`docs/frontend.md` §4） |
 | 设置窗口的大小和位置（Windows、Linux） | `app_data_dir/settings-window.json`（用户移动或调整过才有；不进备份和手机同步，`docs/frontend.md` §4） |
 | 手动代理的密码 | 平台安全存储的 `network-proxy-password` 条目，与服务商密钥相同；`settings.json` 只有方式、地址、用户名和不使用代理的地址（`docs/dictation.md` §24.3） |

@@ -101,7 +101,10 @@ function useCoreEvents(register: (fn: (e: UiEvent) => void) => void) {
   useEffect(() => {
     register((event) => {
       if (event.type === "error")
-        shell.toast(t("mobile.toast.error", { message: coreMessageText(event.message) }), "danger");
+        shell.toast(
+          t("mobile.toast.error", { message: coreMessageText(event.message, t) }),
+          "danger",
+        );
       else if (event.type === "trusted")
         shell.toast(t("mobile.toast.trusted", { name: event.name }));
       else if (event.type === "unpaired")
