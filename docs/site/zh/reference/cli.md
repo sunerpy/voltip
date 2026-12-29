@@ -18,7 +18,7 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 | `--ask-toggle` | 开始使用 [AI 助手](/zh/dictation/voice-edit)提问或修改选中的文字，或结束录音 |
 | `--edit-toggle` | 开始或结束一次[语音编辑](/zh/dictation/voice-edit#单独的语音编辑快捷键)，只修改选中的文字 |
 | `--cancel` | 取消当前的录音或结果 |
-| `--start-hidden` | 启动时不显示主窗口，只保留托盘和快捷键 |
+| `--start-hidden` | 本次启动不显示主窗口。再次打开 Voltip 可恢复窗口。要随系统登录启动，见[启动与关闭](/zh/guide/updates#启动与关闭) |
 | `--quit` | 退出正在运行的 Voltip，与托盘菜单中的「退出 Voltip」相同 |
 | `--copy-last` | 把最近一次结果放到剪贴板，与托盘菜单中的「复制上一条结果」相同 |
 | `--learn-selection` | 从当前应用中选中的文字学习，见[从选中文字学习](/zh/recognition/dictionary#从选中文字学习) |

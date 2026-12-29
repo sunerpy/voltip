@@ -135,6 +135,23 @@ fn windows_bundle_installs_per_user_refuses_downgrades_and_names_the_webview_mod
     }
 }
 
+/// Tauri's pre-uninstall hook precedes the running-app check, where the user can cancel.
+#[test]
+fn regression_only_a_completed_uninstall_can_remove_its_own_login_item() {
+    let config = merged(Target::Windows);
+    let hooks = config.bundle.windows.nsis.as_ref().and_then(|n| n.installer_hooks.as_ref()).expect("installer hooks");
+    let text = read(&tauri_dir().join(hooks));
+    let (before, after) = text.split_once("!macro NSIS_HOOK_POSTUNINSTALL").expect("defer cleanup until after uninstall");
+    let (cleanup, _) = after.split_once("!macroend").unwrap();
+    assert!(!before.contains("DeleteRegValue"));
+    assert!(cleanup.contains("${If} $UpdateMode != 1"));
+    assert!(cleanup.contains(r#"ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Voltip""#));
+    for suffix in ["", " --start-hidden"] {
+        assert!(cleanup.contains(&format!(r#"$0 == '"$INSTDIR\${{MAINBINARYNAME}}.exe" --login-start{suffix}'"#)));
+    }
+    assert!(cleanup.contains(r#"DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Voltip""#));
+}
+
 /// Without a path of their own the installer and the uninstaller carry NSIS's generic icon.
 #[test]
 fn the_windows_installer_and_uninstaller_carry_the_app_icon() {

@@ -1527,6 +1527,11 @@ impl DictationEngine {
         self.vocabulary = vocabulary;
     }
 
+    /// The immutable dictionary that this take actually started with.
+    pub(crate) fn take_dictionary_id(&self) -> Option<uuid::Uuid> {
+        self.take.vocabulary.dictionary_id
+    }
+
     /// The scenes the runs that start from now on match against (docs/dictation.md §18); a run
     /// already going keeps the list it started with.
     pub fn set_scenes(&mut self, scenes: Arc<Vec<Scene>>) {
@@ -4712,6 +4717,7 @@ impl DictationEngine {
             segments: segments.clone(),
             live_error: live_error.clone(),
             vocabulary: vocabulary.into_option(),
+            dictionary_id: self.take_dictionary_id(),
             kind: self.status.kind,
             edit: edit.map(|e| *e),
             app: self.take.app.as_ref().map(|a| AppRef { id: a.app_id.clone(), name: a.name.clone() }),

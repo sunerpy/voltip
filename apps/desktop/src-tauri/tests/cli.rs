@@ -872,3 +872,17 @@ fn real_binary_transcribe_file_with_debug_logs_finishes_and_prints_json() {
     assert!(parsed.text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "expected Chinese text: {}", parsed.text);
     assert!(stderr.contains("local transcription done"), "the recogniser's own log line reaches stderr:\n{stderr}");
 }
+
+/// Login can race a manual launch. It must not turn the second launch into a request to open
+/// the window or change dictation (Linux / Windows feedback 4398c645).
+#[test]
+fn regression_a_login_launch_can_be_identified_even_when_started_hidden() {
+    for hidden in [false, true] {
+        let mut args = vec!["voltip", "--login-start"];
+        if hidden {
+            args.push("--start-hidden");
+        }
+        let arg = Cli::parse_args(args).expect("a current-user login item");
+        assert_eq!(arg.action(), Action::Gui { start_hidden: hidden, remote: None });
+    }
+}

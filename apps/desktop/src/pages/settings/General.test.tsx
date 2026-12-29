@@ -5,6 +5,7 @@ import {
   MOCK_UPDATE_TICK_MS,
   MOCK_UPDATE_TICKS,
   MockBackend,
+  desktopIdentity,
 } from "@voltip/shared/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -192,4 +193,74 @@ describe("Settings · 通用与外观 / 关于与更新", () => {
       "This build has no update source",
     );
   });
+});
+
+describe("Startup and close", () => {
+  it("regression: closing the window and starting at login are independent device choices", async () => {
+    // Linux 0.3.3 feedback 4398c645. Only a user's own choice creates a login item.
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/general" });
+    const login = await screen.findByRole("switch", { name: "登录时启动 Voltip" });
+    expect(login).not.toBeChecked();
+    expect(screen.queryByRole("switch", { name: "启动时隐藏主窗口" })).toBeNull();
+    await user.click(login);
+    const quiet = await screen.findByRole("switch", { name: "启动时隐藏主窗口" });
+    expect(quiet).toBeChecked();
+    await user.click(quiet);
+    await user.click(screen.getByRole("radio", { name: "退出应用" }));
+    expect(await backend.desktopStartup()).toMatchObject({ background: false, login: "visible" });
+    await user.click(login);
+    expect(await backend.desktopStartup()).toMatchObject({ background: false, login: "off" });
+  });
+});
+
+it("explains launcher-only recovery before hiding, with a separate choice to quit now", async () => {
+  const user = userEvent.setup();
+  const { backend } = renderApp({
+    path: "/settings/general",
+    mock: {
+      identity: { ...desktopIdentity(), platform: "linux" },
+      startup: { background: false, login: "off", recovery: "launcher", launcher_confirmed: false },
+    },
+  });
+  await user.click(await screen.findByRole("radio", { name: "后台运行" }));
+  const ask = await screen.findByRole("button", { name: "知道了，允许隐藏" });
+  expect(await backend.desktopStartup()).toMatchObject({ background: false });
+  await user.click(ask);
+  await waitFor(() => expect(screen.getByRole("radio", { name: "后台运行" })).toBeChecked());
+  expect(await backend.desktopStartup()).toMatchObject({
+    background: true,
+    launcher_confirmed: true,
+  });
+  const save = vi.spyOn(backend, "desktopStartup");
+  await user.click(screen.getByRole("button", { name: "退出 Voltip" }));
+  expect(save).not.toHaveBeenCalledWith({ kind: "quit" });
+  const proceed = within(
+    await screen.findByRole("dialog", { name: "要退出 Voltip 吗？" }),
+  ).getByRole("button", { name: "退出 Voltip" });
+  await user.click(proceed);
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ kind: "quit" }));
+});
+it("keeps login visible when recovery is unavailable and rolls back a rejected request", async () => {
+  const user = userEvent.setup();
+  const { backend } = renderApp({
+    path: "/settings/general",
+    mock: { identity: { ...desktopIdentity(), platform: "linux" } },
+  });
+  const toggle = await screen.findByRole("switch", { name: "登录时启动 Voltip" });
+  await user.click(toggle);
+  expect(await screen.findByRole("switch", { name: "启动时隐藏主窗口" })).toBeDisabled();
+  vi.spyOn(backend, "desktopStartup").mockRejectedValueOnce(new Error("registration"));
+  await user.click(toggle);
+  expect(await screen.findByRole("alert")).toHaveTextContent("更改没有保存");
+  expect(toggle).toBeChecked();
+});
+it("does not offer Windows or Linux startup actions on macOS", async () => {
+  const { backend } = renderApp({
+    path: "/settings/general",
+    mock: { identity: { ...desktopIdentity(), platform: "macos" } },
+  });
+  expect(await screen.findByText("设置向导")).toBeInTheDocument();
+  expect(await backend.desktopStartup()).toBeNull();
+  expect(screen.queryByRole("switch", { name: "登录时启动 Voltip" })).toBeNull();
 });

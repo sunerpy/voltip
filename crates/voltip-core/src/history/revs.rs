@@ -295,6 +295,7 @@ fn shallow(entry: &HistoryEntry) -> HistoryEntry {
         corrected: None,
         file: None,
         timing: entry.timing,
+        dictionary_id: entry.dictionary_id,
         glossary_sent: entry.glossary_sent,
     }
 }

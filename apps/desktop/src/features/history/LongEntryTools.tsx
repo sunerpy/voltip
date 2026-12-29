@@ -1,4 +1,5 @@
 import {
+  activeDictionary,
   type ExportFormat,
   type HistoryEntry,
   SEGMENT_TEXTS,
@@ -38,7 +39,8 @@ export function LongEntryTools({
   const shell = useShell();
   const { backend } = useBackend();
   const { t, locale } = useI18n();
-  const { settings, presets, engines } = useUiState();
+  const state = useUiState();
+  const { settings, presets, engines } = state;
   const [preset, setPreset] = useState<string>(settings.engines.refine_preset);
   const [subtitles, setSubtitles] = useState<SegmentText>("refined");
   const polished = hasPolishedSegments(entry);
@@ -105,6 +107,11 @@ export function LongEntryTools({
           </Button>
         )}
       </div>
+      {state.dictionary_profiles && !running && (
+        <p className="text-aux text-fg-muted wrap-anywhere">
+          {t("dictionary.profiles.process", { name: activeDictionary(state, t) })}
+        </p>
+      )}
       {running && (
         <div className="flex items-center gap-3" data-testid="history-long-progress">
           <Progress

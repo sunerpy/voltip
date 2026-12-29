@@ -118,21 +118,51 @@ describe("the statistics (docs/dictation.md §4.5)", () => {
     expect(bars()).toEqual([0, 0, 0, 0, 0, 3.8]);
   });
 
-  it("regression: a tall card gives its room to the chart, and the rest evenly between its parts", async () => {
-    // At 1920 × 1080 the chart kept its 14 rem and everything over it was one blank above it.
+  // At 23:25 in a 960 × 1080 window, 24 full labels overlapped in 13
+  // places on the 288 px axis. Every hour must still have a bar and a readout.
+  it("regression: a full day spaces out the hour labels without dropping bars", async () => {
+    const late = new Date(2026, 9, 13, 23, 25).getTime();
+    vi.setSystemTime(late);
+    window.localStorage.setItem("voltip.home.stats", "today");
+    renderApp({
+      mock: {
+        now: () => late,
+        history: Array.from({ length: 24 }, (_, i) =>
+          take(late - i * 60 * MINUTE, 2 * MINUTE, "说话"),
+        ),
+      },
+    });
+    await waitFor(() => expect(figure("count")).toHaveTextContent("24 次"));
+    const chart = screen.getByTestId("home-stats-chart");
+    const labels = [...chart.querySelectorAll(".home-chart-axis > span")].map(
+      (el) => el.textContent,
+    );
+    expect(bars()).toHaveLength(24);
+    expect(labels.filter(Boolean)).toEqual(["0", "6", "12", "18", "23时"]);
+    const unlabelled = chart.querySelectorAll("[data-bar]")[22];
+    if (!unlabelled) throw new Error("bar");
+    fireEvent.pointerEnter(unlabelled);
+    expect(screen.getByTestId("home-stats-chart-value")).toHaveTextContent("22时");
+  });
+
+  // R3 at 2000 × 1203 gave each empty spacer 81 px and squeezed the
+  // 231 px tall chart into a 151 px column beside the total.
+  it("regression: the chart has a full row available without padding out the figures", async () => {
     app();
     await settled("2 小时 24 分");
     const chart = screen.getByTestId("home-stats-chart");
-    const parts = [...(chart.parentElement?.children ?? [])];
-    const spacer = (el: Element | undefined) =>
-      el?.childElementCount === 0 &&
-      el.hasAttribute("data-grow") &&
-      el.classList.contains("flex-1");
-    // Title, saved time, the four figures, chart: the room left is on either side of the figures.
-    expect(parts.map(spacer)).toEqual([false, false, true, false, true, false]);
-    expect(parts[3]).toContainElement(screen.getByTestId("home-stat-spoken"));
-    // The chart takes nearly all of it up to nearly twice its former height.
-    expect(chart).toHaveClass("flex-[1000]", "max-h-[26rem]");
+    const panel = chart.closest(".home-stats-panel");
+    expect(chart.parentElement).toBe(panel);
+    expect(panel?.children).toHaveLength(3);
+    expect(panel?.querySelectorAll(":scope > :empty")).toHaveLength(0);
+    expect(panel?.querySelector(".home-saved")).toContainElement(figure("saved"));
+    const metrics = panel?.querySelector(".home-figures");
+    for (const item of ["spoken", "speed", "chars", "count"]) {
+      expect(metrics).toContainElement(screen.getByTestId("home-stat-" + item));
+    }
+    expect(chart.querySelectorAll("[data-bar]")).toHaveLength(6);
+    expect(chart.querySelector(".home-chart-axis")?.children).toHaveLength(6);
+    expect(chart.querySelector(".home-bars")).toHaveClass("flex-1");
   });
 
   it("remembers the span chosen for the next start", async () => {

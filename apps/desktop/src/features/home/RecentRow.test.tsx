@@ -1,5 +1,5 @@
 import type { HistoryEntry } from "@voltip/shared";
-import type { MockBackendOptions } from "@voltip/shared/mock";
+import { MOCK_APP_ICONS, type MockBackendOptions } from "@voltip/shared/mock";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../../test/render";
@@ -43,6 +43,125 @@ async function row(at = 0): Promise<HTMLElement> {
 }
 
 describe("a recent entry", () => {
+  // The History import fixture uses the clipboard transport although no text was inserted.
+  // Marking all successful records as written on Home would give it a false destination.
+  it("regression: file imports keep their source, and phone text has no recording", async () => {
+    const user = userEvent.setup();
+    app([
+      entry("file", {
+        file: { name: "team-sync.mp4", duration_ms: 24_000 },
+        outcome: { kind: "inserted", via: "clipboard" },
+      }),
+      entry("text", {
+        at_ms: now - 120_000,
+        origin: { device: "Pixel 8", kind: "typed" },
+        duration_ms: 0,
+        asr_ms: 0,
+      }),
+    ]);
+    const file = await row(0);
+    expect(file).toHaveTextContent("team-sync.mp4");
+    expect(file).toHaveTextContent("24.0 s");
+    expect(file).toHaveTextContent("从文件导入");
+    expect(file).not.toHaveTextContent("已写入");
+    await user.click(within(file).getByTestId("home-row-open"));
+    expect(screen.getByTestId("home-row-meta")).toHaveTextContent("从文件导入");
+    const text = await row(1);
+    expect(text).toHaveTextContent("手机输入 · Pixel 8");
+    expect(text).not.toHaveTextContent("0.0 s");
+    await user.click(within(text).getByTestId("home-row-open"));
+    expect(screen.getByTestId("home-row-meta")).not.toHaveTextContent(/录音时长|识别耗时|识别模型/);
+  });
+
+  // User report: a click on the text went straight to History. Keep the destination and
+  // outcome on the disclosure, with a separate shortcut to the exact entry, even on a failed paste.
+  it("regression: recent text expands in place and the separate history button opens this take", async () => {
+    const user = userEvent.setup();
+    const first = entry("00000000-0000-4000-8000-000000000001", { text: "第一条。" });
+    const missed = entry("00000000-0000-4000-8000-000000000002", {
+      app: { id: "code", name: "Visual Studio Code" },
+      at_ms: now - 120_000,
+      outcome: { kind: "inserted", via: "paste", check: "not_written" },
+    });
+    app([first, missed]);
+    const missedRow = await row(1);
+    const target = within(missedRow).getByTestId("home-entry");
+    expect(target).toHaveAccessibleName(/今天的会议改到三点。.*Visual Studio Code.*未写入/);
+    expect(target).toHaveTextContent("今天的会议改到三点。");
+    expect(target).toHaveTextContent("3.0 s");
+    expect(target).toHaveTextContent("未写入");
+    expect(target).toContainElement(screen.getByTestId("home-row-app"));
+    expect(within(await row()).getByText("已写入")).toBeVisible();
+    await user.click(within(target).getByText(missed.text));
+    expect(screen.getByTestId("page-home")).toBeInTheDocument();
+    expect(screen.getByTestId("home-row-text")).toHaveTextContent(missed.text);
+    expect(within(missedRow).queryByTestId("home-entry-history")).toBeNull();
+    expect(
+      within(screen.getByTestId("home-row-detail")).getByRole("button", {
+        name: "在历史记录中打开",
+      }),
+    ).toBeVisible();
+    await user.click(target);
+    expect(screen.queryByTestId("home-row-detail")).toBeNull();
+    const history = within(missedRow).getByRole("button", { name: "在历史记录中打开" });
+    expect(history).toBeVisible();
+    expect(history).toBeEnabled();
+    expect(history.tabIndex).toBe(0);
+    expect(history).toHaveAttribute("title", "在历史记录中打开");
+    expect(history).toHaveAccessibleDescription(/Visual Studio Code.*未写入/);
+    expect(history.closest(".home-row-actions")).toBeNull();
+    expect(history.querySelector('[data-icon="history"]')).not.toBeNull();
+    expect(missedRow.querySelector("button button")).toBeNull();
+    history.focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByTestId("entry-text")).toHaveTextContent(missed.text);
+  });
+
+  // The app icon was part of the old History shortcut too. It must toggle the same
+  // detail as the text, the keyboard and the arrow without leaving Home or losing focus.
+  it("regression: the recent app icon and keyboard toggle the same detail as the arrow", async () => {
+    const user = userEvent.setup();
+    app([entry("a", { app: { id: "code", name: "VS Code" } })], { appIcons: MOCK_APP_ICONS });
+    const current = await row();
+    const target = within(current).getByTestId("home-entry");
+    const arrow = within(current).getByTestId("home-row-open");
+    const icon = await within(target).findByTestId("app-icon");
+    expect(icon).toHaveAttribute("src", MOCK_APP_ICONS["code"]);
+    const expanded = () => {
+      expect(screen.getByTestId("page-home")).toBeInTheDocument();
+      const detail = screen.getByTestId("home-row-detail");
+      const id = detail.parentElement?.id;
+      expect(id).toBeTruthy();
+      for (const control of [target, arrow]) {
+        expect(control).toHaveAttribute("aria-expanded", "true");
+        expect(control).toHaveAttribute("aria-controls", id);
+      }
+    };
+    const collapsed = () => {
+      expect(screen.getByTestId("page-home")).toBeInTheDocument();
+      expect(screen.queryByTestId("home-row-detail")).toBeNull();
+      for (const control of [target, arrow]) {
+        expect(control).toHaveAttribute("aria-expanded", "false");
+        expect(control).not.toHaveAttribute("aria-controls");
+      }
+    };
+    await user.click(icon);
+    expanded();
+    await user.click(arrow);
+    collapsed();
+    target.focus();
+    await user.keyboard("{Enter}");
+    expanded();
+    expect(target).toHaveFocus();
+    await user.keyboard(" ");
+    collapsed();
+    expect(target).toHaveFocus();
+    await user.click(within(target).getByText("VS Code"));
+    expanded();
+    await user.click(icon);
+    collapsed();
+  });
+
   it("opens in place with what was recognised beside what was written, one at a time", async () => {
     const user = userEvent.setup();
     app([
@@ -78,7 +197,9 @@ describe("a recent entry", () => {
     expect(await screen.findByText("已粘贴到上一个窗口")).toBeInTheDocument();
     // One that did get there offers nothing of the kind.
     expect(within(await row(1)).queryByTestId("home-paste-again")).toBeNull();
-    expect(within(await row(1)).queryByTestId("home-outcome")).toBeNull();
+    const written = within(await row(1)).getByTestId("home-outcome");
+    expect(written).toHaveAttribute("data-tone", "ok");
+    expect(written).toHaveTextContent("已写入");
   });
 
   it("a translation shows what it was written as, a question what was asked and its answer", async () => {
@@ -177,12 +298,14 @@ describe("a recent entry", () => {
   });
 
   // At 1440 px 「Visual Studio Code」 was cut although the row had room.
-  it("regression: the column of applications is wider where the list is", async () => {
+  it("regression: a long app name can use the available width beside the entry metadata", async () => {
     app([entry("a", { app: { id: "com.microsoft.VSCode", name: "Visual Studio Code" } })]);
-    expect(within(await row(0)).getByTestId("home-row-app")).toHaveClass(
-      "@min-[44rem]:w-[7rem]",
-      "@min-[50rem]:w-[10rem]",
-    );
+    const origin = within(await row(0)).getByTestId("home-row-app");
+    // R3 gives the name the free space on the second line instead of fixed 7/10 rem columns.
+    expect(origin).toHaveClass("min-w-0", "max-w-full");
+    expect(origin).toHaveAttribute("title", "Visual Studio Code");
+    expect(within(origin).getByText("Visual Studio Code")).toHaveClass("truncate");
+    expect(origin).not.toHaveClass("hidden");
   });
 
   it("regression: an answer shows its words in the row, and its formatting once the row is open", async () => {

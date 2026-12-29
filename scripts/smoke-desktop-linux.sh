@@ -78,7 +78,7 @@ ui_guard_ok='the window runs the interface the program carries window='
 # Wait for the main window of the app that writes <log>, its page included; sets win and geometry.
 wait_main_window() { # <log>
   # The window appears once the WebView is up; the core is already running by then (setup hook).
-  if ! timeout "$window_timeout" sh -c "until DISPLAY=$display xdotool search --name '^Voltip$' >/dev/null 2>&1; do sleep 1; done"; then
+  if ! timeout "$window_timeout" sh -c "until DISPLAY=$display xdotool search --onlyvisible --name '^Voltip$' >/dev/null 2>&1; do sleep 1; done"; then
     echo "smoke-desktop-linux: window did not appear within ${window_timeout}s"; cat "$1"; exit 1
   fi
   # The interface check (docs/dictation.md §33.4) ran in the main window and found the program's
@@ -86,9 +86,9 @@ wait_main_window() { # <log>
   if ! timeout 30 sh -c 'until sed -E "s/\x1b\[[0-9;]*m//g" "$1" | grep -qF "$2\"main\""; do sleep 0.5; done' _ "$1" "$ui_guard_ok"; then
     echo "smoke-desktop-linux: the main window's interface check reported no program interface"; voltip_smoke_plain "$1" | grep -F 'ui_guard' | tail -6; exit 1
   fi
-  # First paint of the React app after the window maps; the WebView gives no event we can wait on.
+  # Let the opening animation settle. The home page also waits for its sidebar below.
   sleep 3
-  win=$(DISPLAY=$display xdotool search --name '^Voltip$' | head -1)
+  win=$(DISPLAY=$display xdotool search --onlyvisible --name '^Voltip$' | head -1)
   geometry=$(DISPLAY=$display xwininfo -id "$win" | awk '/Absolute upper-left X/ {x=$4} /Absolute upper-left Y/ {y=$4} /Width/ {w=$2} /Height/ {h=$2} END {printf "%dx%d+%d+%d", w, h, x, y}')
 }
 wait_main_window "$data/app.log"
@@ -101,32 +101,52 @@ Image.open(path).crop((x, y, x + w, y + h)).save(path)
 PYCROP
 }
 # The settings written above make this an install that was used before: it opens on the home page.
-shoot "$out"
-# Devices page: identity fingerprint and the (empty) trusted list come from the real core over IPC.
-# The sidebar's rows are 43 px apart under the search field: 首页 … 规则, a gap, then AI 与模型 and
-# 手机; 手机 is the last row, centred at y = 366.
-devices_y=366
-# Click that row of the page pictured in <before> and picture the page it opens in <after>. A sidebar
-# with other rows, or a window without one, leaves the click on another page or on none: the row has
-# to be lit now, and to be the last one.
-open_devices() { # <before> <after>
-  # The pointer leaves the row at once: its tooltip would cover what is below it.
-  DISPLAY=$display xdotool mousemove --window "$win" 85 "$devices_y" click 1 mousemove --window "$win" 260 700
-  sleep 2
-  shoot "$2"
-  "$PY" - "$1" "$2" "$devices_y" <<'PYROW'
+# The tall sidebar at 1280×800 uses 44 px buttons. The last row (手机) spans y = 366…409.
+# At the former centre (366), the check below sampled the row's text instead of empty space
+# (Xvfb, 2026-12-29: contrast 47). Click and sample the centre of the new row.
+devices_y=388
+# CI 2026-12-29: the interface check passed but both screenshots were plain white.
+# Wait for the row's ink before the one click and after it. A blank frame on just one
+# side would otherwise count as a change with empty space below it.
+wait_devices_row() { # <capture> [<before>]
+  local deadline=$((SECONDS + 15)) reason
+  while true; do
+    shoot "$1" || return 1
+    if reason=$("$PY" - "$1" "$devices_y" "${2:-}" <<'PYROW'
 import sys
 from PIL import Image, ImageChops
-before, after = (Image.open(path).convert("L") for path in sys.argv[1:3])
-y = int(sys.argv[3])
+path, y, before = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+frame = Image.open(path).convert("L")
 row, below = ((30, top, 200, top + 24) for top in (y - 12, y + 30))
-lit = ImageChops.difference(before.crop(row), after.crop(row)).getextrema()[1]
-low, high = after.crop(below).getextrema()
-sys.exit(0 if lit > 8 and high - low < 24 else f"row changed by {lit}, contrast below it {high - low}")
+low, high = frame.crop(row).getextrema()
+if high - low < 24:
+    print(f"row not drawn (contrast {high - low})")
+    sys.exit(1)
+if before:
+    lit = ImageChops.difference(Image.open(before).convert("L").crop(row), frame.crop(row)).getextrema()[1]
+    low, high = frame.crop(below).getextrema()
+    if lit <= 8 or high - low >= 24:
+        print(f"row changed by {lit}, contrast below it {high - low}")
+        sys.exit(1)
 PYROW
+    ); then return 0; fi
+    if (( SECONDS >= deadline )); then
+      echo "smoke-desktop-linux: $reason (see $1)"
+      DISPLAY=$display xwininfo -id "$win" | grep 'Map State' || true
+      return 1
+    fi
+    sleep 0.25
+  done
+}
+open_devices() { # <before> <after>
+  wait_devices_row "$1" || return 1
+  # The pointer leaves the row at once: its tooltip would cover what is below it.
+  DISPLAY=$display xdotool mousemove --window "$win" 85 "$devices_y" click 1 mousemove --window "$win" 260 700 || return 1
+  sleep 2
+  wait_devices_row "$2" "$1"
 }
 if ! open_devices "$out" "${out%.png}-devices.png"; then
-  echo "smoke-desktop-linux: the click at y = $devices_y did not open 手机, the sidebar's last row"; exit 1
+  echo "smoke-desktop-linux: could not open 手机, the sidebar's last row at y = $devices_y"; exit 1
 fi
 # Global hotkey → prewarmed overlay pill: press Ctrl+Alt+Space and let it go (XTEST goes through the
 # X server, so the XGrabKey registration fires), screenshot the whole screen with the pill at the
@@ -464,8 +484,8 @@ if ! grep -qF "${ui_guard_ok}\"overlay\"" <<<"$ui_guard" || grep -vF "$ui_guard_
   echo "smoke-desktop-linux: the interface check reported:"; echo "$ui_guard"; exit 1
 fi
 echo "smoke-desktop-linux: the interface check found the program's interface in both windows, none replaced"
-# The title bar's × quits on Linux (no tray, docs/dictation.md §15.4). Before 2026-09-28 it destroyed
-# the window while the prewarmed pill window kept the process running with nothing left to show.
+# This existing Linux installation has settings but no close preference. Its × still quits
+# (§15.4). The prewarmed pill must not keep the process alive after the main window closes.
 # The close button is the right-most 46 px of the 40 px title bar. `ps` sees an exited child as a
 # zombie (stat Z) until it is reaped, so the wait ends on either.
 win_width=${geometry%%x*}
@@ -504,8 +524,11 @@ fi
 voltip_smoke_stop "$app_pid"
 app_pid=""
 start_fresh "$data/second-start.log"
-shoot "${out%.png}-second-start.png"
-if guide_pending || ! open_devices "${out%.png}-second-start.png" "$data/second-start-devices.png"; then
+if guide_pending; then
+  shoot "${out%.png}-second-start.png"
+  echo "smoke-desktop-linux: the setup guide was still pending on the second start"; exit 1
+fi
+if ! open_devices "${out%.png}-second-start.png" "$data/second-start-devices.png"; then
   echo "smoke-desktop-linux: the second start of a new install did not open the home page (see ${out%.png}-second-start.png)"; exit 1
 fi
 voltip_smoke_stop "$app_pid"

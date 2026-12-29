@@ -314,7 +314,7 @@ export function SettingsPanel({
       <nav
         ref={nav}
         className="settings-nav flex shrink-0 flex-col rounded-panel border border-panel-edge bg-panel shadow-panel">
-        <i aria-hidden className="settings-selection" />
+        <i aria-hidden data-nav-highlight="" className="settings-selection" />
         {/* In its own window the title row and the header drag that window (docs/frontend.md §4). */}
         <div {...drag} className="settings-brand flex select-none items-center">
           <Logo className="settings-logo" size={31} />

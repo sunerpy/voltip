@@ -8,6 +8,30 @@ use serde::{Deserialize, Serialize};
 use super::HistoryEntry;
 use crate::dictation::Segment;
 
+/// TXT selection from the phone version switch. Subtitle timing always uses the original segments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextVersion {
+    /// Unprocessed recognition.
+    Raw,
+    /// What was delivered.
+    Result,
+    /// A later AI preset's output.
+    Processed,
+    /// A locally saved manual edit, never an interrupted draft.
+    Edited,
+}
+
+/// What a phone can put on the system share sheet.
+pub enum PhoneExport {
+    /// The history entry has been deleted.
+    Gone,
+    /// The selected version or subtitles are not available.
+    Empty,
+    /// Contents of the TXT or SRT file.
+    File(String),
+}
+
 /// What an export writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

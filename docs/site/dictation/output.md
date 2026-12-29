@@ -70,7 +70,7 @@ After a paste, Voltip reads the input field that has the focus again, on this co
 
 With **Type as you speak**, Voltip does not check: you see each sentence appear.
 
-When Voltip cannot tell, it treats the text as inserted and shows nothing more. That is the case when the field cannot be read, another field has taken the focus, the field changed in another way (an app completed a word, for example), or the app is a terminal, a remote desktop or a virtual machine. When Voltip cannot tell which app the text went to (on a pure Wayland session on Linux, for example), it does not read the field at all. Password fields are never read. The history entry's **Technical details** then say **Not confirmed as written**.
+When Voltip cannot tell, it treats the text as inserted and shows nothing more. That is the case when the field cannot be read, another field has taken the focus, the field changed in another way (an app completed a word, for example), or the app is a terminal, a remote desktop or a virtual machine. When Voltip cannot tell which app the text went to (on a pure Wayland session on Linux, for example), it does not read the field at all. Password fields are never read. Open the entry in **History** and expand **Entry information** to see **Not confirmed as written** under **Result**.
 
 - **Windows**: Voltip reads the field through UI Automation. The first reading makes apps built on Chromium (browsers such as Chrome, and many Electron apps) turn on their accessibility support until they are closed, which can slow down very large pages.
 - **Mac**: through the Accessibility permission that pasting already needs.
@@ -107,11 +107,12 @@ A card stays until you close it or start the next dictation, and so does an answ
 
 ## Copy or paste a result again
 
-Every row on the **History** page has two buttons. On the home page, click a row under **Recent** to open it; the same two are below its text.
+Under **Recent** on the home page, click the app icon or text to expand the entry. Choose **Copy this result** or **Paste into the last window** at the bottom of the entry. If the text did not reach the field, the paste button reads **Paste again**. Scroll down within **Recent** if you need more room to see the buttons.
 
-- **Copy** puts the text on the clipboard.
-- **Paste into the previous window** (on the home page: **Paste into the last window**) hides Voltip, waits for the window you used before to come back to the front, and pastes the text there. If a different window comes to the front, the text is only copied.
+Click the entry again to collapse it. You can still copy or paste from **More actions**. To use the original or processed text, click **Open in the history**.
 
-For a voice edit, both buttons use the rewritten text; for the assistant, the answer or the rewritten text.
+In **History**, the copy and paste buttons in the list use the result of that entry. To use the original transcript or a later version, choose **Original** or **Processed** in the details first. Then click **Copy** or **Paste again** below the text. **Compare** uses the final result. For a voice edit, both buttons use the rewritten text. For the assistant, they use the answer or the rewritten text.
+
+Copying puts the text on the clipboard. When you paste again, Voltip hides its main window, waits for the previous window to return to the front and pastes the text there. If a different window comes to the front, Voltip only copies the text.
 
 **Copy last result** puts the latest result on the clipboard without opening Voltip, and the overlay says **Copied the last result**. It is in the tray menu on Windows and macOS (greyed until there is a result), on a shortcut you can set under **Settings → Speaking → Keys → More shortcuts and timing** (none by default), and on the command `voltip-desktop --copy-last`. Voltip keeps the latest result in memory until it quits, also when the history is turned off.

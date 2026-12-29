@@ -97,6 +97,10 @@ A new version installs over the old one and keeps the pairing, because every rel
 
 From 0.0.50 the Android app is the new version whose screens use Android's own controls (released on its own as Voltip RN from 0.0.46 to 0.0.49). Install it over Voltip 0.0.49 or earlier to update; the pairing, settings and history stay. A Voltip RN installed before is another app: its pairing, settings and history do not move to the new version, and once the new version works you can uninstall it.
 
+#### Android 8.0 and 8.1 <StatusTag status="building" />
+
+Some builds can close immediately after launch on these versions of Android. The upcoming update fixes the startup issue. Install it over your current version to keep your history and pairing.
+
 ## Check a download
 
 Compare the file with its line in `SHA256SUMS` (`sha256sum`, or `shasum -a 256` on a Mac), and confirm that it was built by this repository's release workflow:

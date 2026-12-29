@@ -40,7 +40,13 @@ The built-in service counts each device's use by day. Every device can use 60 mi
 - Recordings a phone sends to a computer count toward that computer; recordings a phone recognises itself count toward the phone.
 - For a while after this feature arrives, the built-in service only counts, without a limit, and the app shows only the amount used, for example **Used today: 12 min**. Once the limits apply, the app shows the amount used against the daily limit, for example **12 / 60 min used**, from your next use of the built-in service or the usage check Voltip makes every 10 minutes; no update is needed.
 
-On a computer, the **Usage** card in the sidebar shows today's use of the built-in service and the time of the reset; click it to open the **Usage** page: the last 7 days, where today's use came from, and other providers' use this month as this computer recorded it (a dictation recognised while you speak counts the audio sent). The **In use** card on the home page and the built-in service's cards on the Speech models and Polish and answer models pages show today's use too. On a phone, the **Talk** page shows today's use while the phone recognises, and **Settings › AI and models › Usage** has the details.
+On a computer, click **Usage** in the sidebar. The top of the page shows today's usage and when it resets. When you're using a built-in service, click its model name to open the corresponding model page.
+
+- **Last 7 days** shows minutes of speech recognition and the number of AI polish requests per day. Point to a day or press <kbd>Tab</kbd> to focus its column. Both charts show the figures for that day. Click or press <kbd>Enter</kbd> to keep the date selected. Click the same day again, select today or press <kbd>Esc</kbd> in the chart to return to today.
+- **Today's breakdown** groups recognition by source and AI use by purpose, including polish, voice edits and the assistant. Selecting another day changes only the charts. The breakdown always shows today.
+- **Other providers · this month** uses this computer's records, which may differ from the provider's bill. Recognition while you speak counts the length of the audio sent. Where available, **View quota** opens the provider's quota page.
+
+When the phone recognises speech itself, **Talk** shows today's usage. For details, open **Settings → AI and models → Usage**.
 
 From 80 % of a limit, the home page (on a phone, the **Talk** page) says how much is left. Once a limit is used up:
 
@@ -79,7 +85,7 @@ Other providers and local models are not limited by it. Each device has a device
 | [Ollama](/recognition/providers#ollama), on this computer | — | Yes | Not needed |
 | [Custom](/recognition/providers#custom), any OpenAI-compatible endpoint | Yes | Yes | Optional; the endpoint address is required |
 
-A provider that offers both services uses one key for both. The provider cards show each provider's logo. On the Speech models page a card also names what the provider can do: **Realtime** means it has a model that recognises while you speak, and **Hot words** means the terms of your [dictionary](/recognition/dictionary) go with its requests; on the computer the built-in service also shows **Live preview**.
+A provider that offers both services uses one key for both. The **Speech models** page lists capabilities beside provider names. **Realtime** means the provider offers a model that recognises speech while you talk. **Hot words** means Voltip sends terms from your [dictionary](/recognition/dictionary) with recognition requests. The built-in service on the computer also shows **Live preview**. Click **Show all** beside **More providers** to see the capabilities of the other providers.
 
 What each provider needs to be activated and where its credentials are is in [Provider setup](/recognition/providers).
 
@@ -89,10 +95,12 @@ Recognition can also run on a GPU server of your own, used as the custom endpoin
 
 ## Setting up a provider
 
-1. On the Speech models or Polish and answer models page, select the provider's card. Its settings open in a panel on the right, or from the bottom on the phone. **How to set up** in the settings says what the provider needs to be activated and where its credentials are, with links to activate the service and to get a key; **Full guide** opens its section of [Provider setup](/recognition/providers).
+1. Under **AI and models**, open **Speech models** or **Polish and answer models** and click a provider's name. Its settings open on the right on a computer and from the bottom on a phone. If you don't see the provider on your computer, click **Show all** beside **More providers**. **How to set up** gives steps and links for activating the service and getting a key. **Full guide** opens the corresponding section of [Provider setup](/recognition/providers).
 2. Choose a model, and for a custom endpoint enter its address. Each provider suggests up to three models, the first being the default, so a provider works as soon as its key is entered. Once a key is saved, the model list shows every model the provider offers after **Other model…** (the **From the provider** group, with their number), updated each time the list opens, so there is no need to type a model ID. A speech recognition model that recognises while you speak is marked **realtime** in the list. Under the model, the panel says how the selected model recognises, while you speak or the whole recording when it ends (the built-in service, in **While you speak** and **Type as you speak**, recognises each sentence once you finish it, and the panel says what the overlay shows while you speak), and whether the dictionary's terms go to it as hot words, as a prompt, or not at all.
 3. Enter your key. A provider whose credential has several parts (Tencent Cloud's AppId, SecretId and SecretKey, for example) takes them one field each; a saved field left blank stays as it is. **Test connection** checks the address and the key and shows how many models the provider offers, the same number as in the model list. For a provider that publishes no model list (Volcengine Doubao Speech, Tencent Cloud, iFlytek and Baidu), the model list holds the suggested models and **Other model…** takes any other model ID; **Test connection** checks the credential only and says **Credentials accepted**. When it fails, the result ends with what the service answered, for example **The key was refused: Incorrect API key provided**. The Speech models page lists speech recognition models only, and the Polish and answer models page leaves out speech, image and embedding models.
-4. Choose **Save and set as current** to save what you entered and switch to the provider; **Save** keeps the settings without switching. For an AI polish provider, while AI polish is off, **Set as current and turn on polish** saves, switches and turns AI polish on. **Set as current** on a card switches to a provider that is already set up, without opening its settings.
+4. Choose **Save and set as current** to switch to this provider, or **Save** to keep using your current provider. If AI polish is off, choose **Set as current and turn on polish** to turn it on as well.
+
+On your computer, providers you have set up appear in the upper list. Before switching, you can click **Test connection** on a provider's row to check the saved endpoint and credentials. Click **Set as current** to switch. The active provider is marked **In use**.
 
 Many of the models used for AI polish think before they answer. So that polish finishes quickly, Voltip turns thinking off in its requests; models that cannot stop thinking, such as Kimi K3 and GLM-5.3, are asked for a low reasoning effort.
 
@@ -114,9 +122,9 @@ Kimi, Zhipu GLM and StepFun each have a China site and an international site (Zh
 
 Recognition and AI polish can each list fallback models: when the selected model's quota is used up, Voltip moves on to the next model in the list, and the dictation still goes through. Each of Model Studio's models has its own free quota, so you can list several models with a free quota one after another.
 
-1. On the Speech models or Polish and answer models page, find **When a model's quota runs out** and turn on **Use other models when the quota runs out**.
-2. Below it, choose a provider and a model, and choose **Add** on the same row. A provider can be added with several of its models, up to 8 in all; each uses the address and the key set on the provider's card.
-3. Use the move up and move down buttons to change the order, and **Remove** beside a model to take it off the list. The first row is the selected model.
+1. Open **Speech models** or **Polish and answer models**. On a computer, look under **Fallback models** and turn on the switch beside **When a model's quota runs out**. On a phone, turn on **Use other models when the quota runs out**.
+2. On your computer, click **Add fallback model** to show the provider and model options. On your phone, these options are already visible. Choose a provider and a model, then select **Add**. Each list holds up to eight fallback models. Several can come from the same provider. They use the endpoint and key saved for that provider.
+3. The first row shows your selected model. Use the arrows to reorder fallback models, or click **Remove** to take one off the list. On a computer, collapsing the form keeps the list and switch settings intact.
 
 - By default Voltip moves on only when the provider answers that the quota is used up. Other errors, such as a network failure, a wrong key or too many requests, are reported as before and do not switch models; on the computer you can also turn on [Also switch when a service fails](#also-switch-when-a-service-fails).
 - A model whose quota is used up is skipped for 24 hours and then tried again; the list shows when. **Check again** starts over with the selected model at once, and so does restarting Voltip or changing the provider's key.
@@ -130,7 +138,7 @@ Recognition and AI polish can each list fallback models: when the selected model
 
 ### Also switch when a service fails
 
-On the computer, the fallback list on the Speech models and Polish and answer models pages also has **Also switch when a service fails**. It is off by default and needs **Use other models when the quota runs out** turned on. With it on, Voltip also moves on to the next model in the list when:
+On your computer, **Also switch when a service fails** is off by default. To use it, turn on **When a model's quota runs out** first. With both switches on, Voltip also tries the next model in the following situations.
 
 - A request times out, the network fails, or the provider answers with a server error, says it is busy or reports too many requests.
 - During local recognition, the graphics card, the memory or the model fails.
@@ -146,7 +154,7 @@ An invalid key or a malformed request does not switch models and is reported as 
 
 ## Switching models
 
-The **In use** card on the home page shows the speech model, the AI polish model and the microphone in use. Select a row to switch there. The title bar has the speech model on every page and, on every page but home when the window is wide enough, the polish model next to the **AI Polish** switch. Click either name for a menu:
+On the home page, open **Speech** or **AI Polish** under **In use** to switch models. Click **Manage** to open **AI and models**. With **Quick switches in the title bar** on, you can also click the speech model name in the title bar. Other pages show a polish model menu beside the **AI Polish** switch when the window is wide enough.
 
 - The speech model menu lists the built-in service, each provider you have set up, and the local models you have downloaded.
 - The AI polish model menu, to the right of the **AI Polish** switch, lists the models of the built-in service (until January 15, 2027) and of each provider you have set up.
@@ -179,5 +187,5 @@ Voltip does not support PAC files, automatic proxy detection (WPAD) or `https://
 
 - **Recognition**: the recording, the model name and your key. If your [dictionary](/recognition/dictionary) has entries, their correct spellings go to the recognition services that take a glossary. With a model that recognises while you speak, the recording is sent while you speak.
 - **AI polish**: the recognised text, never audio, together with the app's name unless you turn that off. See [Privacy](/privacy) for the details.
-- **Fallback models**: with **Use other models when the quota runs out** turned on, the recording or the text goes to the provider of the next model in the list once the selected model's quota is used up (and, with **Also switch when a service fails** on the computer, once the service fails). A local model in the list works on this computer and sends nothing.
+- **Fallback models** can send the recording or text to the next model's provider when the selected model runs out of quota. On a computer, **Also switch when a service fails** allows the same handover after a service failure. A local fallback model processes the recording on this computer.
 - **Model lists**: when a provider's settings or a model list opens, Voltip asks that provider for its models with the saved key; no recording or text goes with it.

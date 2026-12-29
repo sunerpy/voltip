@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { renderApp } from "../test/render";
 
 /** Fixed pixel panel sizes and two-fixed-column grids broke the 1440 / 1920 px windows (Windows
- *  test 2026-09-24); `max-w-[…]` / `min-w-[…]` caps stay allowed (the root is `max-w-[1440px]`). */
+ *  test 2026-09-24); `max-w-[…]` / `min-w-[…]` caps stay allowed (the root is `max-w-(--desktop-page-width)`). */
 const FIXED_SIZE = /(?:^|\s)w-\[\d+px\]|(?:^|\s)h-\[604px\]|grid-cols-\[[^\]]*\d+px_\d+px[^\]]*\]/;
 
 function fixedSizeOffenders(root: HTMLElement): string[] {
@@ -96,19 +96,68 @@ async function entriesShown(count: number) {
 }
 
 describe("Dictionary page", () => {
+  it("regression: the R3 search focuses from the keyboard and never moves a term past hidden entries", async () => {
+    // R3 2026-12-28. A move in a filtered table used to change the order of hidden entries.
+    const user = userEvent.setup();
+    const backend = seeded();
+    renderApp({ path: "/dictionary", backend });
+    const search = await screen.findByLabelText("搜索词条");
+    await user.keyboard("{Control>}f{/Control}");
+    expect(search).toHaveFocus();
+    await user.keyboard("谷歌");
+    expect(screen.getByRole("button", { name: "上移 good idea" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "下移 good idea" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(search).toHaveValue("");
+    expect(screen.getByRole("button", { name: "上移 good idea" })).toBeEnabled();
+    await user.selectOptions(screen.getByRole("combobox", { name: "词条筛选" }), "disabled");
+    expect(screen.getByRole("button", { name: "上移 fetchUser" })).toBeDisabled();
+    expect(backend.peek().dictionary.map((item) => item.id)).toEqual([VOLTIP, GOOD, FETCH]);
+  });
+
+  it("regression: the R3 trial marks corrections and links the next processing step", async () => {
+    const user = userEvent.setup();
+    renderApp({ path: "/dictionary", backend: seeded() });
+    await entriesShown(3);
+    const trial = screen.getByRole("region", { name: "试运行" });
+    await user.click(within(trial).getByRole("button", { name: "用最近一次听写" }));
+    const result = await within(trial).findByTestId("corrected");
+    expect([...result.querySelectorAll("ins")].map((item) => item.textContent)).toEqual([
+      "Voltip",
+      "good idea",
+    ]);
+    await user.click(within(trial).getByRole("button", { name: "查看规则" }));
+    expect(await screen.findByTestId("page-rules")).toBeInTheDocument();
+  });
+
+  it("regression: searching after a delete request never leaves a hidden confirmation locking the book", async () => {
+    // The R3 table scrolls independently. A filtered-out row cannot keep the picker disabled.
+    const user = userEvent.setup();
+    renderApp({ path: "/dictionary", backend: seeded() });
+    await entriesShown(3);
+    await user.click(screen.getByRole("button", { name: "删除 Voltip" }));
+    expect(screen.getByRole("button", { name: "管理当前词典" })).toBeDisabled();
+    await user.type(screen.getByLabelText("搜索词条"), "fetch");
+    expect(screen.getByRole("button", { name: "管理当前词典" })).toBeEnabled();
+    await user.clear(screen.getByLabelText("搜索词条"));
+    expect(screen.queryByRole("button", { name: "删除" })).toBeNull();
+  });
+
   it("regression: dictionary is fluid (no fixed-width panels)", async () => {
     const user = userEvent.setup();
     renderApp({ path: "/dictionary", backend: seeded() });
     const page = await screen.findByTestId("page-dictionary");
     await entriesShown(3);
-    expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1440px]", "p-6");
+    expect(page).toHaveClass("mx-auto", "w-full", "max-w-(--desktop-page-width)", "p-6");
     // Allow-list: none (the search Input keeps a spacing width; the table stretches).
     expect(fixedSizeOffenders(page)).toEqual([]);
-    const split = page.querySelector(".grid");
-    expect(split?.className).toContain("grid-cols-1");
-    expect(split?.className).toMatch(
-      /@min-\[66rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(280px,360px\)\]/,
-    );
+    // The approved R3 layout keeps the trial below the full-width table at all widths.
+    const table = within(page).getByRole("table", { name: "词条表" });
+    expect(table.closest(".vocab-scroll")).toBeInTheDocument();
+    const trial = within(page).getByRole("region", { name: "试运行" });
+    expect(trial.closest(".vocab-scroll")).toBeNull();
+    expect(table.compareDocumentPosition(trial)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(trial.querySelectorAll(".vocab-stage")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: /添加词条/ }));
     await user.click(screen.getByRole("button", { name: "编辑 Voltip" }));
     expect(fixedSizeOffenders(page)).toEqual([]);
@@ -230,7 +279,7 @@ describe("Dictionary page", () => {
     const table = screen.getByRole("table", { name: "词条表" });
     expect(within(table).getAllByRole("row")).toHaveLength(2);
     await user.clear(screen.getByLabelText("搜索词条"));
-    await user.click(screen.getByRole("radio", { name: "已停用" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "词条筛选" }), "已停用");
     expect(screen.getByText("没有匹配的词条")).toBeInTheDocument();
   });
 
@@ -298,7 +347,7 @@ describe("Dictionary page", () => {
     expect(page.querySelectorAll('[data-tone="ok"]')).toHaveLength(0);
     // Nothing to search or filter; one main button, which gives way to the editor's own.
     expect(within(page).queryByLabelText("搜索词条")).toBeNull();
-    expect(within(page).queryByRole("radiogroup", { name: "词条筛选" })).toBeNull();
+    expect(within(page).queryByRole("combobox", { name: "词条筛选" })).toBeNull();
     const main = () =>
       [...page.querySelectorAll("button")].filter((b) => b.className.includes("bg-primary"));
     expect(main().map((b) => b.textContent)).toEqual(["添加词条"]);
@@ -310,7 +359,7 @@ describe("Dictionary page", () => {
     renderApp({ path: "/dictionary", backend: seeded() });
     await entriesShown(3);
     const search = screen.getByLabelText("搜索词条");
-    const filter = screen.getByRole("radiogroup", { name: "词条筛选" });
+    const filter = screen.getByRole("combobox", { name: "词条筛选" });
     expect(search.compareDocumentPosition(filter)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
@@ -345,7 +394,7 @@ describe("Dictionary page · entries an AI tool wrote (docs/dictation.md §25)",
     await entriesShown(3);
     const table = screen.getByRole("table", { name: "词条表" });
     // No such entry yet: no such filter.
-    expect(screen.queryByRole("radio", { name: "外部工具" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "外部工具" })).toBeNull();
     let id = "";
     act(() => {
       id = backend.simulateMcpEntry("Claude Code", {
@@ -359,7 +408,9 @@ describe("Dictionary page · entries an AI tool wrote (docs/dictation.md §25)",
     const source = within(rows[3] ?? table).getByText("外部工具 · Claude Code");
     expect(source).toHaveAttribute("data-user-text");
     expect(source.closest("[title]")).toHaveAttribute("title", "外部工具 · Claude Code");
-    await user.click(screen.getByRole("radio", { name: "外部工具" }));
+    const filter = screen.getByRole("combobox", { name: "词条筛选" });
+    await user.selectOptions(filter, "外部工具");
+    expect(filter).toHaveDisplayValue("外部工具");
     expect(
       within(table)
         .getAllByRole("row")
@@ -370,8 +421,8 @@ describe("Dictionary page · entries an AI tool wrote (docs/dictation.md §25)",
     await act(async () => {
       await backend.invoke("dictionary_remove", { id });
     });
-    expect(screen.queryByRole("radio", { name: "外部工具" })).toBeNull();
-    expect(screen.getByRole("radio", { name: "全部" })).toBeChecked();
+    expect(screen.queryByRole("option", { name: "外部工具" })).toBeNull();
+    expect(filter).toHaveDisplayValue("全部");
     expect(within(table).getAllByRole("row")).toHaveLength(4);
   });
 
@@ -383,7 +434,7 @@ describe("Dictionary page · entries an AI tool wrote (docs/dictation.md §25)",
     // Regression (make verify 2026-10-13): the table can render before the core's lists arrive,
     // so the entry and its filter are waited for, not read at once.
     expect(await within(table).findByText("External tool · Codex")).toBeInTheDocument();
-    expect(await screen.findByRole("radio", { name: "External tools" })).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "External tools" })).toBeInTheDocument();
   });
 });
 
@@ -442,6 +493,26 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
   function suggestionTable(): HTMLElement {
     return screen.getByRole("table", { name: "学习建议" });
   }
+
+  it("regression: searching learning suggestions limits both select-all and ignore-all to the visible pairs", async () => {
+    // R3 keeps the batch actions. A hidden pair must never enter a batch.
+    const user = userEvent.setup();
+    renderApp({ path: "/dictionary", backend: learning() });
+    await openSuggestions(user, /^学习建议（1）$/);
+    await showAll(user);
+    const search = screen.getByLabelText("搜索学习建议");
+    await user.click(screen.getByRole("checkbox", { name: "全选" }));
+    await user.type(search, "VOLTIP");
+    expect(shownPairs()).toEqual([["维他命→Voltip", "1", "5 小时前"]]);
+    expect(screen.getByText("已选 1 组")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "全部忽略（1）" })).toBeInTheDocument();
+    await user.clear(search);
+    expect(screen.getByText("已选 1 组")).toBeInTheDocument();
+    await user.type(search, "不在建议里");
+    await user.click(screen.getByRole("button", { name: "清除搜索和筛选" }));
+    expect(search).toHaveValue("");
+    expect(screen.queryByTestId("suggestions-selection")).toBeNull();
+  });
 
   /** The table's suggestion rows (not the detail rows under them): pair, count, last time, the
    *  cells after the check box. */
@@ -628,7 +699,7 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
     expect(screen.getByTestId("add-row")).toBeInTheDocument();
   });
 
-  it("regression: 学习建议 takes the page's whole width, and the test panel comes back with the entries", async () => {
+  it("regression: 学习建议 takes the page's whole width above the shared trial", async () => {
     // The real app at its default 1152 × 720 window (2026-10-30): beside the test panel the pair
     // column was cut to 「维… → Vol…」 and its header ran into 次数.
     const user = userEvent.setup();
@@ -636,8 +707,11 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
     await user.type(await screen.findByLabelText("识别文本"), "又是非书");
     await openSuggestions(user, /^学习建议（1）$/);
     const page = screen.getByTestId("page-dictionary");
-    expect(screen.queryByLabelText("识别文本")).toBeNull();
-    expect(page.querySelector(".grid")?.className).not.toMatch(/:grid-cols-/);
+    const trial = within(page).getByRole("region", { name: "试运行" });
+    expect(within(trial).getByLabelText("识别文本")).toHaveValue("又是非书");
+    expect(trial.closest(".vocab-list")).toBeNull();
+    expect(suggestionTable().closest(".vocab-list")).toBeInTheDocument();
+    expect(suggestionTable().compareDocumentPosition(trial)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(fixedSizeOffenders(page)).toEqual([]);
     const header = within(suggestionTable()).getByRole("columnheader", {
       name: "识别结果 → 正确写法",
@@ -645,9 +719,10 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
     expect(header.style.minWidth).toBe("160px");
     await user.click(screen.getByRole("tab", { name: "词条" }));
     expect(screen.getByLabelText("识别文本")).toHaveValue("又是非书");
-    expect(page.querySelector(".grid")?.className).toMatch(
-      /@min-\[66rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(280px,360px\)\]/,
-    );
+    expect(within(page).getByRole("region", { name: "试运行" })).toBe(trial);
+    expect(
+      screen.getByRole("table", { name: "词条表" }).closest(".vocab-list"),
+    ).toBeInTheDocument();
   });
 
   it("加入词典 saves the pair, the row stays in place with 撤销, and 撤销 takes it back even after switching views", async () => {
@@ -1353,4 +1428,90 @@ describe("Dictionary page · learning suggestions (docs/dictation.md §16.10)", 
       screen.getByRole("button", { name: "Undo: Added 3 pairs to the dictionary." }),
     ).toBeEnabled();
   });
+});
+
+describe("Dictionary profiles", () => {
+  it("regression: switches a complete, independent dictionary in one click and previews only that one", async () => {
+    // Windows 0.3.3 feedback 06a34883. One spelling may point to different answers across profiles.
+    const user = userEvent.setup();
+    const backend = seeded();
+    renderApp({ path: "/dictionary", backend });
+    await user.click(await screen.findByRole("button", { name: "新建词典" }));
+    const name = await screen.findByRole("textbox", { name: "词典名称" });
+    await user.type(name, "内容制作");
+    await user.click(screen.getByRole("button", { name: "创建并启用" }));
+    expect(await screen.findByRole("radio", { name: "内容制作" })).toBeChecked();
+    expect(backend.peek().dictionary).toHaveLength(0);
+    const scope = backend.peek().dictionary_profiles?.target;
+    await act(() =>
+      backend.dictionaryManage(scope ?? null, {
+        kind: "add",
+        entry: { term: "维他命", heard_as: ["沃提普"], enabled: true },
+      }),
+    );
+    const input = screen.getByRole("textbox", { name: "识别文本" });
+    await user.type(input, "沃提普");
+    await waitFor(() => expect(screen.getByTestId("corrected")).toHaveTextContent("维他命"));
+    await user.click(screen.getByRole("radio", { name: "个人词典" }));
+    await waitFor(() => expect(screen.getByTestId("corrected")).toHaveTextContent("Voltip"));
+    expect(backend.peek().dictionary[0]?.id).toBe(VOLTIP);
+    expect(backend.peek().dictionary.map((d) => d.term)).not.toContain("维他命");
+    await expect(
+      backend.dictionaryManage(scope ?? null, { kind: "remove", id: VOLTIP }),
+    ).rejects.toThrow("profile_stale");
+  });
+});
+
+it("copies entries with independent ids, validates renamed books and deletes only with a replacement", async () => {
+  const user = userEvent.setup();
+  const backend = seeded();
+  renderApp({ path: "/dictionary", backend });
+  const openMenu = async (name: string) => {
+    await user.click(await screen.findByRole("button", { name: "管理当前词典" }));
+    await user.click(await screen.findByRole("menuitem", { name }));
+  };
+  await openMenu("复制词典");
+  const name = await screen.findByRole("textbox", { name: "词典名称" });
+  await user.clear(name);
+  await user.type(name, "个人词典");
+  expect(screen.getByRole("button", { name: "复制并启用" })).toBeDisabled();
+  await user.clear(name);
+  await user.type(name, "客户 A");
+  await user.click(screen.getByRole("button", { name: "复制并启用" }));
+  expect(await screen.findByRole("radio", { name: "客户 A" })).toBeChecked();
+  expect(backend.peek().dictionary.map((d) => d.term)).toEqual(dictionary().map((d) => d.term));
+  expect(backend.peek().dictionary[0]?.id).not.toBe(VOLTIP);
+  await user.click(screen.getByRole("switch", { name: "启用 Voltip" }));
+  expect(backend.peek().dictionary[0]?.enabled).toBe(false);
+  await openMenu("重命名词典");
+  const rename = screen.getByRole("textbox", { name: "词典名称" });
+  await user.clear(rename);
+  await user.type(rename, "品牌设计");
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "保存" }));
+  expect(await screen.findByRole("radio", { name: "品牌设计" })).toBeChecked();
+  await openMenu("删除词典");
+  const dialog = await screen.findByRole("dialog", { name: "删除「品牌设计」？" });
+  expect(within(dialog).getByText("删除后使用")).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "删除词典" }));
+  await waitFor(() => expect(backend.peek().dictionary_profiles?.profiles).toHaveLength(1));
+  expect(backend.peek().dictionary[0]).toMatchObject({ id: VOLTIP, enabled: true });
+});
+
+it("identifies the profile of a running take and keeps the editor from changing books", async () => {
+  const backend = seeded();
+  const user = userEvent.setup();
+  renderApp({ path: "/dictionary", backend });
+  await act(async () => {
+    await backend.dictionaryManage(null, { kind: "create", name: "采访" });
+    backend.publish({
+      type: "dictation",
+      ...backend.peek().dictation,
+      session: 12,
+      phase: { phase: "listening", started_at: NOW, ready: true, locked: false },
+    });
+  });
+  await user.click(await screen.findByRole("radio", { name: "个人词典" }));
+  expect(await screen.findByText(/本次仍用「采访」/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "编辑 Voltip" }));
+  expect(screen.getByRole("radio", { name: "采访" })).toBeDisabled();
 });

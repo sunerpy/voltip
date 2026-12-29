@@ -45,6 +45,7 @@ pub(super) fn entry(text: &str) -> HistoryEntry {
         corrected: None,
         file: None,
         timing: None,
+        dictionary_id: None,
         glossary_sent: None,
     }
 }
@@ -1124,7 +1125,7 @@ fn a_database_from_before_gets_its_entries_numbered() {
     let store = HistoryStore::open(imported.path());
     assert_eq!(store.changes_since(None, 0, ALL).unwrap().upserts.len(), 3);
     let conn = rusqlite::Connection::open(imported.path().join(HISTORY_DB_FILE_NAME)).unwrap();
-    assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0)).unwrap(), 2);
+    assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0)).unwrap(), 3);
 }
 
 #[test]
@@ -1419,4 +1420,71 @@ fn recent_texts_are_the_newest_recognised_takes() {
     assert_eq!(reader.recent_texts(1).unwrap().len(), 1);
     assert!(reader.recent_texts(0).is_err());
     assert!(reader.recent_texts(MAX_RECENT_TEXTS + 1).is_err());
+}
+
+/// Android feedback 4a3a5032: a user-written revision must not falsify what was recognised,
+/// delivered, uploaded or learnt. In particular, never upload a revision that was saved offline.
+#[test]
+fn regression_editing_an_android_transcript_is_local_versioned_and_searchable() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = entry("Meeting A301");
+    let id = original.id;
+    let mut store = HistoryStore::open(dir.path());
+    store.push(original.clone(), 20).unwrap();
+    let reader = HistoryReader::new(dir.path());
+    let head = store.head();
+    let outbox = store.outbox(512000, 20, 512000).unwrap();
+    let stats = reader.stats(&[0, u64::MAX]).unwrap();
+    let find = |s: &str| HistoryQuery { query: s.to_owned(), limit: 10, ..Default::default() };
+    let draft = store.change_edit(id, None, EditChange::Draft { source: EditSource::Raw, text: "Unfinished B201".into() }).unwrap();
+    assert_eq!(reader.query_local(&find("b201")).unwrap().matching, 0);
+    assert!(reader.edits(&[id]).unwrap()[&id].draft.is_some());
+    let save = || EditChange::Save { source: EditSource::Raw, text: "Meeting A310\n改好后再分享。".into() };
+    assert!(store.change_edit(id, None, save()).is_err(), "stale editor");
+    let saved = store.change_edit(id, draft.revision, save()).unwrap();
+    assert!(saved.draft.is_none());
+    assert!(store.change_edit(id, draft.revision, EditChange::Remove).is_err());
+    assert_eq!(reader.query_local(&find("a310")).unwrap().entries.as_slice(), std::slice::from_ref(&original));
+    assert_eq!(reader.query_local(&find("A301")).unwrap().matching, 1);
+    assert_eq!(reader.query(&find("A310")).unwrap().matching, 0, "external queries do not see edits");
+    assert_eq!(reader.stats(&[0, u64::MAX]).unwrap(), stats);
+    assert_eq!(store.head(), head);
+    assert_eq!(store.outbox(512000, 20, 512000).unwrap().records, outbox.records);
+    assert_eq!(store.get(id).unwrap(), Some(original.clone()));
+    drop(store);
+    let mut store = HistoryStore::open(dir.path());
+    assert_eq!(reader.edits(&[id]).unwrap()[&id], saved);
+    assert!(store.change_edit(id, saved.revision, EditChange::Save { source: EditSource::Result, text: "   ".into() }).is_err());
+    let removed = store.change_edit(id, saved.revision, EditChange::Remove).unwrap();
+    assert!(removed.saved.is_none());
+    assert_eq!(reader.query_local(&find("a310")).unwrap().matching, 0);
+    let undo = store.change_edit(id, removed.revision, save()).unwrap();
+    store.delete(id).unwrap();
+    assert!(reader.edits(&[id]).unwrap().is_empty());
+    assert!(store.change_edit(id, undo.revision, save()).is_err());
+}
+
+/// The 20,000-row search regression also affects a last page shorter than the
+/// requested limit. Count a record once even if its original and edit both match.
+#[test]
+fn regression_phone_search_keeps_the_last_page_and_empty_offsets_consistent() {
+    use super::{EditChange, EditSource};
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = HistoryStore::open(dir.path());
+    let reader = HistoryReader::new(dir.path());
+    let mut rows = entries(6, 1_758_700_000_000);
+    rows[0].text = "A310".into();
+    for row in rows.iter().rev() {
+        store.push(row.clone(), 50).unwrap();
+    }
+    for row in &rows[..3] {
+        store.change_edit(row.id, None, EditChange::Save { source: EditSource::Result, text: "A310".into() }).unwrap();
+    }
+    let search = HistoryQuery { query: "a310".into(), limit: 2, ..HistoryQuery::default() };
+    assert_eq!(reader.query(&search).unwrap().matching, 1);
+    for (offset, expected) in [(0, &rows[..2]), (2, &rows[2..3]), (3, &rows[0..0]), (u32::MAX, &rows[0..0])] {
+        let page = reader.query_local(&HistoryQuery { offset, ..search.clone() }).unwrap();
+        assert_eq!(page.entries, expected);
+        assert_eq!((page.matching, page.total), (3, 6));
+    }
 }

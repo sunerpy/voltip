@@ -178,6 +178,12 @@ fn take_running(phase: &DictationPhase) -> bool {
 }
 
 impl Runtime {
+    /// A late answer or a notice from the old book cannot write into the active one.
+    pub(super) fn reset_learn_selection(&mut self) {
+        self.learn.request += 1;
+        self.set_learn_notice(None);
+    }
+
     /// `LearnSelection`: read the selection and learn from it, unless a take is under way (the key
     /// belongs to it then) or the history is off.
     pub(super) fn learn_selection(&mut self, source: EdgeSource) {
@@ -200,8 +206,9 @@ impl Runtime {
             }
         };
         let (probe, injector, reader, tx) = (self.dictation.probe(), self.dictation.injector(), self.learn.reader.clone(), self.learn.tx.clone());
+        let profile = self.dictionary.profile_id();
         tokio::spawn(async move {
-            let result = read_and_compare(probe, injector, reader, held).await;
+            let result = read_and_compare(probe, injector, reader, held, profile).await;
             let _ = tx.send(LearnInbound::Compared { request, result }).await;
         });
     }
@@ -271,9 +278,10 @@ impl Runtime {
         }
         let (dictionary, rules, ignored) = (self.dictionary.entries().to_vec(), self.rules.rules().to_vec(), self.ignored.list().to_vec());
         let (reader, tx) = (self.learn.reader.clone(), self.learn.tx.clone());
+        let profile = self.dictionary.profile_id();
         tokio::spawn(async move {
             let picks = tokio::task::spawn_blocking(move || {
-                let history = reader.recent_texts(MAX_RECENT_TEXTS).map_err(|e| e.to_string())?;
+                let history = reader.recent_for_profile(MAX_RECENT_TEXTS, profile).map_err(|e| e.to_string())?;
                 Ok(edit_picks(&dictionary, &rules, &history, &ignored, &kept))
             })
             .await
@@ -393,6 +401,7 @@ async fn read_and_compare(
     injector: Arc<dyn crate::dictation::Injector>,
     reader: Arc<HistoryReader>,
     held: Vec<crate::hotkey::Modifier>,
+    profile: Option<Uuid>,
 ) -> Result<Compared, LearnOutcome> {
     // §19.2: no key is pressed before the probe said which application is in front; a terminal's
     // selection is program output. No answer (pure Wayland, a slow probe): copied anyway, but
@@ -450,7 +459,7 @@ async fn read_and_compare(
         "learn selection: read"
     );
     tokio::task::spawn_blocking(move || {
-        let takes = reader.recent_texts(LEARN_TAKES).map_err(|e| LearnOutcome::Failed { message: e.to_string() })?;
+        let takes = reader.recent_for_profile(LEARN_TAKES, profile).map_err(|e| LearnOutcome::Failed { message: e.to_string() })?;
         let around = context.as_ref().map(|c| match_around(&c.before, &c.selected, &c.after, &takes)).unwrap_or_default();
         // A paragraph that holds no take at the selection (a stale or unusual reading): the
         // selection alone, as before the context was read.

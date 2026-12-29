@@ -52,6 +52,26 @@ Voltip looks for updates on this site first and downloads them from here; this s
 
 Voltip 0.0.52 and earlier ask GitHub only.
 
+## Startup and closing <StatusTag status="building" />
+
+On Windows or Linux, open **Settings** › **General and appearance** › **Startup and closing**. You can choose what happens at sign-in and what happens when you close the main window independently.
+
+- **Start Voltip at sign-in** is off by default. Turn it on for your account on this computer. You can also choose **Hide the window at sign-in**. Waiting in the background leaves the microphone idle.
+- Under **When I close the main window**, choose **Keep running** to continue dictating after you close it. **Quit** also stops the dictation shortcuts. Closing the settings window only dismisses settings.
+- To stop the current task and exit now, choose **Quit Voltip** and confirm. You can also quit from the tray menu.
+
+<ScreenFigure src="/screens/startup-en-light.webp" width="1440" height="900"
+  alt="Start Voltip at sign-in and Hide the window at sign-in are on. Keep running is selected."
+  caption="Choose how to start and how to close the window separately. Quit Voltip at the top right exits once." />
+
+### Finding the window again on Linux
+
+After an upgrade, closing the window still quits Voltip. On a new installation with a working tray icon, Voltip defaults to staying in the background. Open the window, go to settings or quit from the tray menu.
+
+Some desktops have no tray. If your app launcher can restore the window, Voltip explains how before you allow it to hide. Open Voltip again from that launcher to bring back the same window. With no reliable way back, **Keep running** minimises the window and signing in shows it. The setup guide stays visible on first use.
+
+If you move the portable app or AppImage and see a warning about its path, turn **Start Voltip at sign-in** off and on. If the system has disabled the entry, you can enable it in your system's startup settings.
+
 ## Where your data is kept
 
 Settings, the history, the dictionary, the rules, the scenes, the kept recordings and the downloaded models are stored in one folder per user:
@@ -68,7 +88,7 @@ Keys for cloud providers and this computer's device identity are kept in the sys
 
 ## Uninstall
 
-1. Quit Voltip. On Windows and macOS, choose **Quit Voltip** from the tray menu; closing the window only hides it there.
+1. Turn off sign-in startup if enabled. Choose **Quit Voltip** or use [`--quit`](/reference/cli) to exit the app.
 2. Remove the app:
    - **Windows**: Settings → Apps → Installed apps → Voltip → Uninstall. For the portable version, delete its folder.
    - **macOS**: move Voltip from Applications to the Trash.

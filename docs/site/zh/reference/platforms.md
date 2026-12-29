@@ -15,7 +15,7 @@ Voltip 在各个桌面系统上是同一个应用。本页列出各平台之间�
 - **安全桌面**：登录界面和权限提升提示会拒绝其他应用的输入。
 - **AltGr**：键盘布局把右 Alt 用作 AltGr 时，默认的听写按键是 <kbd>右 Ctrl</kbd>，而不是 <kbd>右 Alt</kbd>。
 - **AI 助手**用 <kbd>Ctrl</kbd> <kbd>Insert</kbd> 复制选中的文字。单独的[语音编辑快捷键](/zh/dictation/voice-edit#单独的语音编辑快捷键)设为 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>E</kbd> 时，在用 AltGr 输入字符的键盘布局中可能与 AltGr+E 冲突，请换一个快捷键。
-- **托盘**：单击或双击图标打开 Voltip，右键打开菜单。关闭窗口后，Voltip 会继续在托盘中运行。
+- **托盘**图标可以单击或双击来打开 Voltip，右键打开菜单。默认关闭主窗口后仍在托盘中运行。关闭方式和登录启动选项见[启动与关闭](/zh/guide/updates#启动与关闭)。
 - **GPU**：Vulkan，需要显卡驱动支持 Vulkan。Vulkan 加载器随 Voltip 一起提供。
 - **系统音频**：录制所选输出设备的声音，无需额外设置。
 
@@ -35,7 +35,7 @@ Voltip 在各个桌面系统上是同一个应用。本页列出各平台之间�
 ## Linux
 
 - **安装包**：`.deb` 和 AppImage，x64。在 Ubuntu 22.04 上构建，需要 glibc 2.34 或更高版本。
-- **会话**：支持 X11 和 Wayland。Linux 上没有托盘图标，因此关闭窗口即退出 Voltip。
+- **会话**支持 X11 和 Wayland。0.3.3 关闭主窗口即退出。新版的托盘、恢复窗口和登录启动选项见[启动与关闭](/zh/guide/updates#启动与关闭)。
 - **翻译、翻译选中文字和 AI 助手**各有快捷键，在 X11 上依次是 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd>、<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>U</kbd> 和 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd>；不支持按住听写按键再按第二键。见[三种说话方式](/zh/dictation/shortcuts#三种说话方式)。
 - **GPU**：Vulkan，需要支持 Vulkan 的驱动（`libvulkan1`）。
 - **系统音频**：通过 PulseAudio 录制默认输出设备的监听源；PipeWire 的 PulseAudio 服务（`pipewire-pulse`）同样可用。没有音频服务时这个选项置灰。麦克风的录制方式不受音频服务影响。

@@ -893,6 +893,7 @@ fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
         wait_state(webview, |s| s.identity.is_some());
         let supported = voltip_desktop_lib::settings_window::supported();
         assert_eq!(invoke(webview, "settings_window_supported", json!({})), Ok(Value::Bool(supported)));
+        assert_eq!(invoke(webview, "settings_window_start", json!({"ticket":1})), Err(json!("settings_window_only")));
         let opened = invoke(webview, "settings_window_open", json!({ "section": "speak", "title": "设置 - Voltip" }));
         assert_eq!(opened, Ok(Value::Bool(supported)));
         if !supported {
@@ -900,6 +901,7 @@ fn settings_open_in_a_window_of_their_own_once_where_the_shell_has_one() {
             return;
         }
         let window = app.get_webview_window("settings").expect("the settings window");
+        assert_eq!(invoke(&window, "settings_window_start", json!({"ticket":1})), Err(json!("settings_window_inactive")));
         let url = window.url().unwrap();
         assert!(url.as_str().ends_with("#/settings-window/speak"), "{url}");
 
@@ -2187,7 +2189,7 @@ fn a_second_instance_forwards_toggle_and_cancel_to_the_running_core() {
         assert_eq!(voltip_desktop_lib::MAIN_WINDOW, "main");
         assert_eq!(
             ShellOptions::PRODUCTION.hidden(true),
-            ShellOptions { global_hotkey: true, start_hidden: true, opens_folders: true, shows_notices: true, owns_windows: true }
+            ShellOptions { global_hotkey: true, start_hidden: true, login_start: false, opens_folders: true, shows_notices: true, owns_windows: true }
         );
         const { assert!(!ShellOptions::HEADLESS.start_hidden && !ShellOptions::PRODUCTION.start_hidden) };
         // The tests call every command: on the mock runtime no folder opens on the desktop.
@@ -2711,6 +2713,9 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "app_icons",
             "history_query",
             "history_entry",
+            "history_edits",
+            "history_edit",
+            "dictionary_manage",
             "history_stats",
             "history_hits",
             "mirror_history_query",
@@ -2730,7 +2735,9 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "open_suggestions",
             "open_privacy",
             "settings_window_supported",
+            "desktop_startup",
             "settings_window_open",
+            "settings_window_start",
             "settings_window_ready",
             "main_window_navigate",
             "link_open",
@@ -3171,4 +3178,27 @@ fn production_wiring_helpers_are_well_formed() {
     assert_eq!(voltip_desktop_lib::update::UPDATE_PUBKEY_ENV, "VOLTIP_UPDATE_PUBKEY");
     assert!(voltip_desktop_lib::update::UpdaterConfig::from_values(None, None, Some("key")).is_none());
     assert!(voltip_desktop_lib::update::AUTO_CHECK_DELAY >= Duration::from_secs(5), "the window settles before the automatic check");
+}
+
+/// Feedback 4398c645: routing this through a normal settings patch would silently copy a login
+/// preference to another installation. The headless shell must never register a real startup item.
+#[test]
+fn regression_desktop_startup_is_local_and_never_hides_a_window_we_cannot_recover() {
+    with_running_app(|_, webview, _| {
+        let initial = wait_state(webview, |s| s.identity.is_some());
+        let read = || invoke(webview, "desktop_startup", json!({})).unwrap();
+        if !cfg!(any(windows, target_os = "linux")) {
+            assert_eq!(read(), Value::Null);
+            return;
+        }
+        assert_eq!(read()["login"], "unavailable");
+        assert!(invoke(webview, "desktop_startup", json!({"change":{"kind":"login","enabled":true,"hidden":true}})).is_err());
+        for value in [true, false] {
+            let changed = invoke(webview, "desktop_startup", json!({"change":{"kind":"close","background":value,"confirm":false}})).unwrap();
+            assert_eq!(changed["background"], value);
+            assert_eq!(read(), changed);
+            assert_eq!(changed["recovery"], "none");
+        }
+        assert_eq!(core_state(webview).settings, initial.settings);
+    });
 }

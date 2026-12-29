@@ -27,6 +27,7 @@ import {
 } from "@voltip/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Route, SETTINGS_ROUTE, SPEECH_ROUTE, isDialogRoute } from "../app/router";
+import { useNavigationSelection } from "../app/navigation-selection";
 import { usePermissionGate } from "../features/permissions/usePermissionGate";
 import { UpdateEntry } from "../features/update/UpdateEntry";
 import { useUpdateAction } from "../features/update/useUpdateAction";
@@ -140,6 +141,7 @@ export function routeForNav(id: string): Route {
 }
 
 export interface ShellSidebarProps {
+  motion: boolean;
   route: Route;
   /** The page a settings route floats over. */
   background: Route;
@@ -156,6 +158,7 @@ export interface ShellSidebarProps {
  *  preview. The preview closes when the pointer moves past its right edge: `mouseleave` cannot do
  *  it, since the panel appears under a pointer that has not moved and no `mouseenter` ever fired. */
 export function ShellSidebar({
+  motion,
   route,
   background,
   navigate,
@@ -193,6 +196,7 @@ export function ShellSidebar({
   const settings = state.settings;
   // A dialog route floats over the page beneath (`background`), whose entry stays lit.
   const activeId = navIdFor(isDialogRoute(route) ? background : route);
+  const highlight = useNavigationSelection(activeId, motion, 220);
   const tooOld = relayTooOld(state.relay);
   const update = useUpdateAction();
   // Why no take can be recognised, once the core and the system have said so.
@@ -241,6 +245,9 @@ export function ShellSidebar({
   const updateSaid = Boolean(status) && !collapsed && state.update.state === "available";
   const rail = (floating: boolean): ReactNode => (
     <Sidebar
+      className="desktop-nav"
+      navRef={highlight}
+      selection={<i data-nav-highlight="" aria-hidden />}
       groups={navGroups(
         {
           history: state.history_total,
@@ -351,7 +358,12 @@ export function ShellSidebar({
   );
 
   // Docked, the panel floats 16 px from the window's top, left and bottom edges.
-  if (!layout.hidden) return <div className="flex h-full shrink-0 py-4 pl-4">{rail(false)}</div>;
+  if (!layout.hidden)
+    return (
+      <div className={cx("flex h-full shrink-0", trafficLights ? "py-4 pl-4" : "py-3 pl-3")}>
+        {rail(false)}
+      </div>
+    );
   return (
     <>
       <div

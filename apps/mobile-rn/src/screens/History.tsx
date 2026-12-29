@@ -30,6 +30,7 @@ import { useUiState } from "../backend/BackendProvider";
 import { useI18n } from "../backend/i18n";
 import { useNow } from "../backend/useNow";
 import { useDebounced, useHistoryList } from "../hooks/useHistoryList";
+import { usePublishedEdits } from "../hooks/usePublishedEdits";
 import { useHomeStats } from "../hooks/useHomeStats";
 import { type TabParams, openSettingsGroup, useRootNavigation } from "../routes";
 import { Button } from "../ui/Button";
@@ -211,6 +212,7 @@ export function History() {
   const filter = filters.includes(chosen) ? chosen : "all";
   const search = useDebounced(query, SEARCH_DEBOUNCE_MS);
   const list = useHistoryList(filter, search, now, desktop);
+  const edits = usePublishedEdits(desktop === undefined ? list.entries : []);
   const groups = useMemo(() => groupByDay(list.entries, now, locale), [list.entries, now, locale]);
   const filterLabel = (f: HistoryFilter) =>
     f === "failed" ? t("mobile.history.failed") : historyFilterLabel(f, t);
@@ -340,6 +342,11 @@ export function History() {
         <Section key={group.day} title={group.day} right={<Mono>{group.items.length}</Mono>}>
           {group.items.map((entry, i) => {
             const outcome = outcomeLabel(entry.outcome, locale);
+            const edited = desktop === undefined ? edits?.get(entry.id) : undefined;
+            const matched =
+              search.trim() && edited
+                ? edited.toLowerCase().includes(search.trim().toLowerCase())
+                : undefined;
             return (
               <View key={entry.id}>
                 {i > 0 && <RowDivider />}
@@ -352,13 +359,25 @@ export function History() {
                   }}>
                   <View style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 4 }}>
                     <Text variant="bodyLarge" numberOfLines={2}>
-                      {entry.text.trim().length > 0 ? entryPreview(entry) : entry.raw_text}
+                      {edited ??
+                        (entry.text.trim().length > 0 ? entryPreview(entry) : entry.raw_text)}
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <Mono style={{ color: theme.voltip.subtle }}>
                         {shortClockLabel(entry.at_ms)}
                       </Mono>
                       <KindLabel kind={entry.kind} />
+                      {edited !== undefined && (
+                        <Text style={{ color: theme.colors.primary }} variant="labelSmall">
+                          {t(
+                            matched === undefined
+                              ? "mobile.entry.edited"
+                              : matched
+                                ? "mobile.entry.editedMatch"
+                                : "mobile.entry.originalMatch",
+                          )}
+                        </Text>
+                      )}
                       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
                         {outcome.text}
                       </Text>

@@ -18,6 +18,8 @@ use crate::vocabulary::{BacktestDraft, DictionaryEntry, ReplacementRule, backtes
 pub struct Lists {
     /// The dictionary, in order.
     pub dictionary: Vec<DictionaryEntry>,
+    /// Restrict learning and backtesting to the same snapshot as the dictionary.
+    pub dictionary_id: Option<uuid::Uuid>,
     /// The rules, in order.
     pub rules: Vec<ReplacementRule>,
 }
@@ -68,7 +70,7 @@ pub fn run(request: &McpRequest, settings: &McpSettings, lists: &Lists, reader: 
             Ok((serde_json::to_value(answer).map_err(failed)?, ActivityDraft::new(McpAction::Preview)))
         }
         McpRequest::Backtest { draft, exclude, limit } => {
-            let texts = reader.recent_texts(*limit).map_err(|e| history_unreadable(&e))?;
+            let texts = reader.recent_for_profile(*limit, lists.dictionary_id).map_err(|e| history_unreadable(&e))?;
             let mut answer = backtest(&lists.dictionary, &texts, draft, *exclude).map_err(failed)?;
             let withheld = settings.read < McpRead::Summary && !answer.examples.is_empty();
             if settings.read < McpRead::Summary {
@@ -92,7 +94,7 @@ pub fn run(request: &McpRequest, settings: &McpSettings, lists: &Lists, reader: 
             Ok((value, ActivityDraft::new(McpAction::Backtest).subject(subject).count(matched)))
         }
         McpRequest::Candidates { since_ms, limit } => {
-            let texts = reader.recent_texts(MAX_RECENT_TEXTS).map_err(|e| history_unreadable(&e))?;
+            let texts = reader.recent_for_profile(MAX_RECENT_TEXTS, lists.dictionary_id).map_err(|e| history_unreadable(&e))?;
             let mut answer = candidates(&lists.dictionary, &lists.rules, &texts, *since_ms, *limit);
             while !answer.pairs.is_empty() && json_len(&answer) > MAX_RESULT_BYTES {
                 answer.pairs.pop();

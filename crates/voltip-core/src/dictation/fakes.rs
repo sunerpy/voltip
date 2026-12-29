@@ -2145,6 +2145,7 @@ pub fn history_entry(text: &str) -> crate::HistoryEntry {
         corrected: None,
         file: None,
         timing: None,
+        dictionary_id: None,
         glossary_sent: None,
     }
 }

@@ -11,11 +11,9 @@ import {
 import {
   Badge,
   Button,
-  Card,
   Checkbox,
   EmptyState,
   IconButton,
-  Panel,
   Segmented,
   Table,
   type TableColumn,
@@ -25,6 +23,7 @@ import {
 } from "@voltip/ui";
 import { type ReactNode, useId } from "react";
 import { useRouter } from "../../app/router";
+import { ClearFilters, Search } from "../../features/vocabulary/Workspace";
 import { useBacktest } from "../history/useBacktest";
 import { IgnoredList } from "./IgnoredList";
 import { Line, Pair, ROW_BAND } from "./parts";
@@ -46,6 +45,32 @@ const CLASH_KEY = {
   disabled: "disabled",
   too_many: "tooMany",
 } as const;
+
+/** Keep the search and scope visible when the list scrolls. */
+export function SuggestionTools({ view }: { view: SuggestionsView }) {
+  const { t } = useI18n();
+  if (
+    view.load.kind !== "answered" ||
+    view.load.answer.status !== "ready" ||
+    (!view.load.answer.total && !view.rows.length)
+  )
+    return null;
+  return (
+    <>
+      <Search label={t("dictionary.searchHints")} query={view.query} onChange={view.setQuery} />
+      <Segmented<SuggestionsFilter>
+        label={t("dictionary.suggestions.filter.label")}
+        size="sm"
+        value={view.filter}
+        onChange={view.setFilter}
+        options={[
+          { value: "repeated", label: t("dictionary.suggestions.filter.repeated") },
+          { value: "all", label: t("dictionary.suggestions.filter.all") },
+        ]}
+      />
+    </>
+  );
+}
 
 function refusalText(refusal: SuggestionRefusal, row: Suggestion, t: TFunction): string {
   switch (refusal.kind) {
@@ -577,6 +602,20 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
         }>
         {t("dictionary.suggestions.empty.historyOff")}
       </EmptyState>
+    ) : view.query.trim() ? (
+      <EmptyState
+        compact
+        icon="search"
+        title={t("dictionary.noHints")}
+        actions={
+          <ClearFilters
+            clear={() => {
+              view.setQuery("");
+              view.setFilter("all");
+            }}
+          />
+        }
+      />
     ) : load.answer.refined === 0 && load.answer.edited === 0 ? (
       <EmptyState icon="sparkles" title={t("dictionary.suggestions.empty.noPolishedTitle")}>
         {t("dictionary.suggestions.empty.noPolished")}
@@ -614,7 +653,9 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
     if (answer?.status !== "ready") return undefined;
     // The suggestions the filter takes, of all of them, and how many the answer lists.
     const inView = view.filter === "all" ? answer.total : answer.repeated;
-    const listed = answer.pairs.filter((p) => passes(p, view.filter)).length;
+    const listed = view.query.trim()
+      ? visible.length
+      : answer.pairs.filter((p) => passes(p, view.filter)).length;
     const hiddenOnce = view.filter === "repeated" ? answer.total - answer.repeated : 0;
     return [
       t("dictionary.suggestions.footer", { n: answer.scanned, refined: answer.refined }),
@@ -627,41 +668,28 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
     ].join(" · ");
   })();
 
-  /** Over the list once there is something to choose from: the filter and 全部忽略. */
-  const tools =
-    answer?.status === "ready" && (answer.total > 0 || view.rows.length > 0) ? (
-      <>
-        <Segmented<SuggestionsFilter>
-          label={t("dictionary.suggestions.filter.label")}
-          variant="ink"
-          size="sm"
-          value={view.filter}
-          onChange={view.setFilter}
-          options={[
-            { value: "repeated", label: t("dictionary.suggestions.filter.repeated") },
-            { value: "all", label: t("dictionary.suggestions.filter.all") },
-          ]}
-        />
-        {selectable.length > 0 && (
-          <Button size="sm" variant="text-muted" disabled={view.busy} onClick={view.ignoreShown}>
-            {t("dictionary.suggestions.ignoreAll", { n: selectable.length })}
-          </Button>
-        )}
-      </>
-    ) : undefined;
-
   return (
-    <>
-      <Card className="flex flex-col" data-testid="suggestions-explain">
-        <div className="text-body font-medium text-fg">
+    <div className="vocab-suggestions">
+      <div className="vocab-explain" data-testid="suggestions-explain">
+        <div className="flex items-center justify-between gap-3 text-body font-medium text-fg">
           {t("dictionary.suggestions.explainTitle")}
+          {selectable.length > 0 && (
+            <Button size="sm" variant="text-muted" disabled={view.busy} onClick={view.ignoreShown}>
+              {t("dictionary.suggestions.ignoreAll", { n: selectable.length })}
+            </Button>
+          )}
         </div>
-        <div className="text-aux leading-normal text-fg-muted">
-          {t("dictionary.suggestions.explain")}
-        </div>
-        <div className="mt-1 text-caption text-fg-subtle">
-          {t("dictionary.suggestions.filterNote")} {t("dictionary.suggestions.undoNote")}
-        </div>
+        <details>
+          <summary className="cursor-pointer text-aux text-fg-muted">
+            {t("dictionary.suggestions.filterNote")}
+          </summary>
+          <div className="text-aux leading-normal text-fg-muted">
+            {t("dictionary.suggestions.explain")}
+          </div>
+          <div className="mt-1 text-caption text-fg-subtle">
+            {t("dictionary.suggestions.undoNote")}
+          </div>
+        </details>
         {/* docs/dictation.md §35: how the user's corrections get here, while no shortcut is set. */}
         {learnHotkey == null && (
           <div
@@ -679,31 +707,29 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
             </Button>
           </div>
         )}
-      </Card>
-      <Panel eyebrow={t("dictionary.suggestions.list")} right={tools}>
-        <SelectionBar view={view} />
-        <BatchNotices view={view} />
-        {visible.length === 0 ? (
-          empty
-        ) : (
-          <Table
-            bleed
-            label={t("dictionary.suggestions.table")}
-            columns={columns}
-            rows={visible}
-            rowKey={suggestionKey}
-            expandRow={more}
-          />
-        )}
-        {footer !== undefined && (
-          <div
-            className="tabular-nums mt-2 text-caption text-fg-subtle"
-            data-testid="suggestions-footer">
-            {footer}
-          </div>
-        )}
-      </Panel>
+      </div>
+      <SelectionBar view={view} />
+      <BatchNotices view={view} />
+      {visible.length === 0 ? (
+        empty
+      ) : (
+        <Table
+          className="vocab-table vocab-pair-table"
+          label={t("dictionary.suggestions.table")}
+          columns={columns}
+          rows={visible}
+          rowKey={suggestionKey}
+          expandRow={more}
+        />
+      )}
+      {footer !== undefined && (
+        <div
+          className="tabular-nums mt-2 text-caption text-fg-subtle"
+          data-testid="suggestions-footer">
+          {footer}
+        </div>
+      )}
       <IgnoredList />
-    </>
+    </div>
   );
 }

@@ -918,3 +918,147 @@ describe("the words' layout (wordUnits)", () => {
     ).toEqual(["「」", "好"]);
   });
 });
+
+describe("Local transcript versions", () => {
+  it("regression: edits a saved recording without overwriting the result or sending it again", async () => {
+    // Android 0.3.3 feedback 4a3a5032, an entire manual version beyond word correction.
+    const { backend, invoke } = await openEntry({ history: [SAMPLE] });
+    const paste = jest.spyOn(backend, "pasteText");
+    await fireEvent.press(await screen.findByTestId("entry-edit"));
+    const field = await screen.findByTestId("transcript-input");
+    expect(field.props.value).toBe(TEXT);
+    expect(screen.getByTestId("transcript-save")).toBeDisabled();
+    await fireEvent.changeText(field, "  ");
+    expect(screen.getByTestId("transcript-save")).toBeDisabled();
+    await fireEvent.changeText(field, "A310\n会议记录 ✏️");
+    await fireEvent.press(screen.getByTestId("transcript-save"));
+    expect(await screen.findByTestId("phone-entry-text")).toHaveTextContent("A310\n会议记录 ✏️");
+    expect(paste).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.some(([name]) => name === "phone_share_text")).toBe(false);
+    expect(await backend.historyEntry(SAMPLE.id)).toEqual(SAMPLE);
+    expect((await backend.historyQuery({ query: "a310", limit: 10 })).matching).toBe(1);
+    await fireEvent.press(screen.getByText("复制"));
+    expect(paste).toHaveBeenCalledWith("A310\n会议记录 ✏️");
+    await fireEvent.press(screen.getByText("原文"));
+    expect(screen.getByTestId("phone-entry-text")).toHaveTextContent(RAW);
+    await fireEvent.press(screen.getByText("编辑稿"));
+    expect(screen.getByTestId("phone-entry-text")).toHaveTextContent("A310\n会议记录 ✏️");
+  });
+});
+
+describe("Transcript editor recovery", () => {
+  it("regression: leaving a conflicted editor shows the newer saved version", async () => {
+    // A newer history event can arrive before the old editor gets its CAS refusal.
+    const { backend } = await openEntry({ history: [SAMPLE] });
+    await fireEvent.press(await screen.findByTestId("entry-edit"));
+    await fireEvent.changeText(screen.getByTestId("transcript-input"), "我的草稿");
+    await act(async () => {
+      await backend.historyEdit({
+        id: SAMPLE.id,
+        expected: null,
+        change: { kind: "save", source: "raw", text: "其他窗口的更新" },
+      });
+    });
+    await fireEvent.press(screen.getByTestId("transcript-save"));
+    await fireEvent.press(await screen.findByTestId("transcript-copy"));
+    await waitFor(() => expect(backend.phoneClipboard).toBe("我的草稿"));
+    await fireEvent.press(screen.getByTestId("transcript-cancel"));
+    await fireEvent.press(await screen.findByText("放弃修改"));
+    await waitFor(() =>
+      expect(screen.getByTestId("phone-entry-text")).toHaveTextContent("其他窗口的更新"),
+    );
+  });
+
+  it("regression: a failed discard must not trap the author in the editor", async () => {
+    // The copy already exists on disk when a later write fails, e.g. after running out of space.
+    const { backend } = await openEntry({ history: [SAMPLE] });
+    await act(async () => {
+      await backend.historyEdit({
+        id: SAMPLE.id,
+        expected: null,
+        change: { kind: "draft", source: "result", text: "之前的草稿" },
+      });
+    });
+    await back();
+    await fireEvent.press((await screen.findAllByTestId("phone-history-row"))[0] ?? failMissing());
+    await fireEvent.press(await screen.findByText("继续编辑"));
+    jest.spyOn(backend, "historyEdit").mockRejectedValue(new Error("history_edit_write"));
+    await fireEvent.press(screen.getByTestId("transcript-cancel"));
+    await fireEvent.press(await screen.findByText("放弃修改"));
+    expect(await screen.findByTestId("transcript-copy")).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByTestId("transcript-leave"));
+    expect((await backend.historyEdits([SAMPLE.id]))[SAMPLE.id]?.draft?.text).toBe("之前的草稿");
+    expect(await screen.findByTestId("phone-entry-text")).toHaveTextContent(TEXT);
+  });
+
+  it("keeps input after a failed save, confirms leaving, and supports undo after retry", async () => {
+    const { backend } = await openEntry({ history: [SAMPLE] });
+    await fireEvent.press(await screen.findByTestId("entry-edit"));
+    const field = await screen.findByTestId("transcript-input");
+    await fireEvent.changeText(field, "本地修改");
+    jest.spyOn(backend, "historyEdit").mockRejectedValueOnce(new Error("history_edit_write"));
+    await fireEvent.press(screen.getByTestId("transcript-save"));
+    expect(await screen.findByTestId("transcript-copy")).toBeOnTheScreen();
+    expect(screen.getByTestId("transcript-input").props.value).toBe("本地修改");
+    await back();
+    expect(await screen.findByText("放弃未保存的修改？")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("继续编辑"));
+    await fireEvent.press(screen.getByTestId("transcript-save"));
+    await fireEvent.press(await screen.findByText("撤销"));
+    await waitFor(() => expect(screen.getByTestId("phone-entry-text")).toHaveTextContent(TEXT));
+    expect((await backend.historyEdits([SAMPLE.id]))[SAMPLE.id]?.saved).toBeNull();
+  });
+  it("resumes an interrupted edit, keeps subtitles, confirms replacement, and removes only the edit", async () => {
+    const long = {
+      ...SAMPLE,
+      duration_ms: 185000,
+      segments: [{ start_ms: 0, end_ms: 5000, text: RAW }],
+    };
+    const { backend } = await openEntry({ history: [long] });
+    await fireEvent.press(await screen.findByTestId("entry-edit"));
+    await fireEvent.changeText(screen.getByTestId("transcript-input"), "草稿 A310");
+    await waitFor(
+      async () =>
+        expect((await backend.historyEdits([SAMPLE.id]))[SAMPLE.id]?.draft?.text).toBe("草稿 A310"),
+      { timeout: 4000 },
+    );
+    await screen.unmount();
+    await renderApp({ backend });
+    await openTab("history");
+    const first = (await screen.findAllByTestId("phone-history-row"))[0];
+    if (!first) throw new Error("no entry");
+    await fireEvent.press(first);
+    await fireEvent.press(await screen.findByText("继续编辑"));
+    expect(screen.getByTestId("transcript-input").props.value).toBe("草稿 A310");
+    await fireEvent.press(screen.getByTestId("transcript-save"));
+    await fireEvent.press(await screen.findByText("分享文本（TXT）"));
+    await fireEvent.press(screen.getByText("分享字幕（SRT）"));
+    await waitFor(() => expect(backend.exports).toHaveLength(2));
+    expect(backend.exports[0]?.textVersion).toBe("edited");
+    expect(backend.exports[1]?.textVersion).toBeUndefined();
+    await fireEvent.press(screen.getByText("原文"));
+    await fireEvent.press(screen.getByTestId("entry-edit"));
+    await fireEvent.changeText(screen.getByTestId("transcript-input"), "改原文");
+    await fireEvent.press(screen.getByTestId("transcript-save"));
+    expect(await screen.findByText("替换已有编辑稿？")).toBeOnTheScreen();
+    expect((await backend.historyEdits([SAMPLE.id]))[SAMPLE.id]?.saved?.text).toBe("草稿 A310");
+    await fireEvent.press(screen.getByText("替换编辑稿"));
+    expect(await screen.findByTestId("phone-entry-text")).toHaveTextContent("改原文");
+    await fireEvent.press(screen.getByTestId("entry-remove-edit"));
+    await fireEvent.press((await screen.findAllByText("移除编辑稿")).slice(-1)[0] ?? failMissing());
+    await waitFor(() => expect(screen.getByTestId("phone-entry-text")).toHaveTextContent(TEXT));
+    expect(await backend.historyEntry(SAMPLE.id)).toEqual(long);
+  });
+  it("lets the author copy input after the history row is deleted", async () => {
+    const { backend } = await openEntry({ history: [SAMPLE] });
+    await fireEvent.press(await screen.findByTestId("entry-edit"));
+    await fireEvent.changeText(screen.getByTestId("transcript-input"), "还没保存");
+    await act(() => backend.invoke("history_delete", { id: SAMPLE.id }));
+    await fireEvent.press(await screen.findByTestId("transcript-copy"));
+    await waitFor(() => expect(backend.phoneClipboard).toBe("还没保存"));
+    expect(await backend.historyEntry(SAMPLE.id)).toBeNull();
+  });
+});
+function failMissing(): never {
+  throw new Error("missing confirm");
+}
