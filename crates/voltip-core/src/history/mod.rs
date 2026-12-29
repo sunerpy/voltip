@@ -13,6 +13,8 @@ use crate::scenes::{AppRef, SceneRef};
 use crate::vocabulary::VocabularyHits;
 
 mod derived;
+mod edits;
+pub use edits::{EditChange, EditSource, EditedText, EntryEdits};
 pub mod export;
 pub mod process;
 mod reader;
@@ -165,6 +167,9 @@ pub struct HistoryEntry {
     /// none did, and in entries written before the vocabulary.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vocabulary: Option<VocabularyHits>,
+    /// The profile used for this recording. No name or inactive terms are saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dictionary_id: Option<Uuid>,
     /// Dictation or voice edit (docs/dictation.md §19); always written, entries from before read as
     /// `dictation`.
     #[serde(default)]

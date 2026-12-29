@@ -1,8 +1,108 @@
-import { act, renderHook, screen } from "@testing-library/react";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderApp } from "../test/render";
 import { GUTTER_VAR, PAGE_MARGINS, useScrollGutter } from "./page-margins";
 
 describe("a page beside its scroll bar", () => {
+  // On a page change the same <main> kept the previous page's scroll offset, hiding
+  // the first rows beneath the title. The two model tabs also share this scroll area.
+  it("regression: changing pages starts at the top left of the same scroll area", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByTestId("page-home");
+    const area = screen.getByRole("main");
+    const nav = within(screen.getByTestId("sidebar-nav"));
+    for (const [button, page] of [
+      [nav.getByRole("button", { name: /^历史记录/ }), "page-history"],
+      [nav.getByRole("button", { name: "AI 与模型" }), "page-speech"],
+    ] as const) {
+      area.scrollTop = 360;
+      area.scrollLeft = 15;
+      await user.click(button);
+      await screen.findByTestId(page);
+      expect(screen.getByRole("main")).toBe(area);
+      expect(area.scrollTop).toBe(0);
+      expect(area.scrollLeft).toBe(0);
+    }
+    area.scrollTop = 220;
+    await user.click(screen.getByRole("tab", { name: "润色与问答模型" }));
+    await screen.findByTestId("page-ai");
+    expect(area.scrollTop).toBe(0);
+  });
+
+  it.each([
+    ["sidebar-settings", "设置"],
+    ["sidebar-feedback", "反馈"],
+  ])("regression: %s keeps the main scroll position while open and on return", async (id, name) => {
+    const user = userEvent.setup();
+    renderApp({ path: "/speech" });
+    await screen.findByTestId("page-speech");
+    const area = screen.getByRole("main");
+    area.scrollTop = 240;
+    await user.click(screen.getByTestId(id));
+    await screen.findByRole("dialog", { name });
+    expect(screen.getByTestId("page-background")).toBe(area);
+    expect(area.scrollTop).toBe(240);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("main")).toBe(area));
+    expect(area.scrollTop).toBe(240);
+  });
+
+  it("regression: a same-page model link and clearing its anchor leave the target in view", async () => {
+    let request: ((payload: unknown) => void) | undefined;
+    renderApp({
+      path: "/ai",
+      traySource: {
+        available: () => true,
+        listen(handler) {
+          request = handler;
+          return Promise.resolve(() => {
+            request = undefined;
+          });
+        },
+      },
+    });
+    const area = await screen.findByRole("main");
+    const row = await screen.findByTestId("fallback-llm");
+    area.scrollTop = 65;
+    // jsdom has no layout. Simulate the position the browser reaches at the anchor.
+    const before: number[] = [];
+    row.scrollIntoView = () => {
+      before.push(area.scrollTop);
+      area.scrollTop = 510;
+    };
+    act(() => {
+      request?.({ action: "navigate", path: "/ai?focus=fallback" });
+    });
+    await waitFor(() => {
+      expect(within(row).getByRole("switch", { name: "额度用完后改用备用模型" })).toHaveFocus();
+    });
+    expect(before).toEqual([65]);
+    expect(area.scrollTop).toBe(510);
+  });
+
+  // In a 2000 px window, a 1600 px Home and a 1440 px History moved each edge
+  // by 80 px. All eight destinations now take their column from the shell.
+  it.each([
+    ["/", "page-home"],
+    ["/history", "page-history"],
+    ["/dictionary", "page-dictionary"],
+    ["/rules", "page-rules"],
+    ["/speech", "page-models"],
+    ["/ai", "page-models"],
+    ["/devices", "page-devices"],
+    ["/usage", "page-usage"],
+  ])("regression: %s uses the same column as the persistent heading", async (path, id) => {
+    renderApp({ path });
+    const page = await screen.findByTestId(id);
+    expect(page.parentElement).toBe(screen.getByRole("main"));
+    expect(page).toHaveClass("desktop-page", "mx-auto", "w-full", "max-w-(--desktop-page-width)");
+    expect([...page.classList].filter((c) => c.startsWith("max-w-"))).toEqual([
+      "max-w-(--desktop-page-width)",
+    ]);
+    expect(screen.getByTestId("title-bar")).toHaveClass("desktop-heading");
+  });
+
   // Every page but the home page moved about 9 px to the left when its scroll bar came.
   it.each([
     ["/", "page-home"],

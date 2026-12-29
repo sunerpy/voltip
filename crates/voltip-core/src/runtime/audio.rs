@@ -24,7 +24,6 @@ use crate::serve::{Catalog, Defaults, Profile, resolve_recipe};
 use crate::settings::{AudioCacheSettings, Settings};
 use crate::trial::{self, TRIAL_BUSY, TrialFailure, TrialJob, TrialView};
 use crate::usage::UsageOrigin;
-use crate::vocabulary::Vocabulary;
 
 /// Whether the takes keep their recordings: this app keeps some, the cache is on, and so is the
 /// history (a recording is reached from it).
@@ -177,7 +176,7 @@ impl Runtime {
             self.emit(CoreEvent::RecognitionTrial(TrialView::Failed { recording: Some(recording.id), failure }));
             return Ok(());
         }
-        let vocabulary = Arc::new(Vocabulary::compile(self.dictionary.entries(), self.rules.rules()));
+        let vocabulary = Arc::new(self.dictionary.compile(self.rules.rules()));
         let defaults = Defaults { app: recording.app.as_ref().map(|app| app.id.clone()), ..Defaults::default() };
         let catalog = Catalog { settings: &self.settings, presets: self.presets.presets(), scenes: self.scenes.scenes(), vocabulary: &vocabulary };
         let mut recipe = resolve_recipe(&defaults, &Profile::Default, None, catalog).map_err(|e| CoreError::Invalid(e.to_string()))?;

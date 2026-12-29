@@ -221,9 +221,15 @@ describe("Settings · 悬浮窗", () => {
       const waves = await group("波形");
       const pictures = () => within(waves).queryAllByTestId("level-wave");
       const timer = () => set.mock.calls.findIndex(([, ms]) => ms === 1000 / 30);
+      // 2026-12-28: the offscreen example's own pill-wave still forced a 41 ms
+      // layout during setup. Keep the keyboard controls and defer the drawing.
+      const example = screen.getByTestId("overlay-preview");
+      expect(within(example).getByRole("radiogroup")).toBeInTheDocument();
+      expect(within(example).queryByTestId("overlay-preview-pill")).toBeNull();
       expect(pictures()).toHaveLength(0);
       expect(timer()).toBe(-1);
       act(() => notice?.(true));
+      expect(within(example).getByTestId("overlay-preview-pill")).toBeInTheDocument();
       expect(pictures()).toHaveLength(OVERLAY_WAVES.length);
       expect(timer()).toBeGreaterThanOrEqual(0);
       act(() => notice?.(false));
@@ -260,6 +266,7 @@ describe("Settings · 悬浮窗", () => {
         fireEvent.scroll(screen.getByTestId("settings-content"));
       }
       expect(within(waves).queryAllByTestId("level-wave")).toHaveLength(OVERLAY_WAVES.length);
+      expect(screen.getByTestId("overlay-preview-pill")).toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
     }

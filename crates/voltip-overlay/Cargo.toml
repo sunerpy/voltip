@@ -53,7 +53,7 @@ x11rb = "=0.14.0"
 # pulls, moved by the steps of `voltip_platform::main_window`; tests/active_windows.rs: that window
 # and the pill, both of that library.
 [target.'cfg(target_os = "windows")'.dev-dependencies]
-tao = { version = "=0.37.2", default-features = false }
+tao = { version = "=0.37.3", default-features = false }
 voltip-platform = { path = "../voltip-platform" }
 windows-sys = { version = "=0.101.0", features = [
     "Win32_Foundation",

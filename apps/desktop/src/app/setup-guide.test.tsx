@@ -186,7 +186,9 @@ describe("the first start of a new install", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SETUP_GUIDE_WAIT_MS);
     });
-    await user.click(screen.getByRole("button", { name: /历史记录/ }));
+    await user.click(
+      within(screen.getByTestId("sidebar-nav")).getByRole("button", { name: /^历史记录/ }),
+    );
     await answer();
     expect(await screen.findByTestId("page-history")).toBeInTheDocument();
     expect(screen.queryByTestId("onboarding")).toBeNull();
@@ -347,7 +349,9 @@ describe("leaving the guide", () => {
     const app = await openGuide();
     await user.click(screen.getByRole("button", { name: "稍后设置" }));
     await expectLeft(app);
-    await user.click(screen.getByRole("button", { name: /历史记录/ }));
+    await user.click(
+      within(screen.getByTestId("sidebar-nav")).getByRole("button", { name: /^历史记录/ }),
+    );
     await user.click(screen.getByRole("button", { name: /^首页$/ }));
     expect(await screen.findByTestId("page-home")).toBeInTheDocument();
     expect(screen.queryByTestId("onboarding")).toBeNull();

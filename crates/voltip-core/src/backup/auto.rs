@@ -368,7 +368,17 @@ mod tests {
     }
 
     fn input<'a>(device: &'a str) -> ExportInput<'a> {
-        ExportInput { app_version: "0.3.0", device, platform: None, created_at_ms: 1_793_000_000_000, dictionary: &[], rules: &[], scenes: &[], presets: &[] }
+        ExportInput {
+            app_version: "0.3.0",
+            device,
+            platform: None,
+            created_at_ms: 1_793_000_000_000,
+            dictionary: &[],
+            dictionary_profiles: None,
+            rules: &[],
+            scenes: &[],
+            presets: &[],
+        }
     }
 
     fn parsed(stamp: NaiveDateTime, kind: AutoKind, device: &str, same: u32) -> Option<AutoName> {

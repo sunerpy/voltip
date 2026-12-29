@@ -184,6 +184,44 @@ describe("设置 in a window of its own (user request 2026-12-02)", () => {
     );
   });
 
+  // 2026-12-28: only the first open waits for the prepared window to paint.
+  // A later request can already be queued when that first call reports a timeout.
+  it("regression: a late settings window failure opens the dialog on the last requested row", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ settingsWindow: true });
+    let timeout: () => void = () => undefined;
+    const first = new Promise<boolean>((resolve) => {
+      timeout = () => resolve(false);
+    });
+    const open = vi.spyOn(backend, "openSettingsWindow").mockReturnValueOnce(first);
+    const { unmount } = renderApp({ backend });
+    try {
+      await screen.findByRole("heading", { name: "首页", level: 1 });
+      await settle();
+      await user.click(screen.getByTestId("sidebar-settings"));
+      await user.click(screen.getByTestId("home-activation"));
+      await waitFor(() => {
+        expect(open.mock.calls.map(([place]) => place)).toEqual([
+          "general",
+          "speak?focus=activation",
+        ]);
+      });
+      expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
+      await act(async () => {
+        timeout();
+      });
+      const dialog = await screen.findByRole("dialog", { name: "设置" });
+      expect(within(dialog).getByRole("tab", { selected: true })).toHaveAccessibleName("说话");
+      expect(dialog.querySelector('[data-setting="activation"]')).toHaveAttribute(
+        "data-setting-shown",
+      );
+    } finally {
+      unmount();
+      timeout();
+      backend.destroy();
+    }
+  });
+
   it("a page the settings window hands over opens in the main window", async () => {
     const tray = fakeTray();
     renderApp({ traySource: tray.source });

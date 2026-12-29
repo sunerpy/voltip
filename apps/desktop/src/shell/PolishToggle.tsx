@@ -10,23 +10,15 @@ import { cx, Icon, useBackend, useI18n, useUiState } from "@voltip/ui";
 import { polishSetupRoute, useRouter } from "../app/router";
 import { PresetMenu } from "../features/presets/PresetMenu";
 import { PolishModelMenu } from "../features/switchers/SwitcherMenus";
-import { CHIP, CHIP_RULE, CHIP_SIZE, type ChipSize } from "./title-chip";
+import { CHIP, CHIP_RULE, CHIP_SIZE } from "./title-chip";
 
 /** The width of the header, inside its margins and in rem of the 字号 setting, up to which the
  *  preset's name is left out: the header needs the room for its title and for what the chip says
- *  now. The strip of the home page has no title. In between, or with a long name, the name is cut
- *  short. */
+ *  now. In between, or with a long name, the name is cut short. */
 const NAME_LEAVES = {
-  regular: {
-    plain: "[@container_titlebar_(max-width:38rem)]:hidden",
-    setup: "[@container_titlebar_(max-width:44rem)]:hidden",
-    state: "[@container_titlebar_(max-width:53rem)]:hidden",
-  },
-  compact: {
-    plain: undefined,
-    setup: undefined,
-    state: "[@container_titlebar_(max-width:36rem)]:hidden",
-  },
+  plain: "[@container_titlebar_(max-width:38rem)]:hidden",
+  setup: "[@container_titlebar_(max-width:44rem)]:hidden",
+  state: "[@container_titlebar_(max-width:53rem)]:hidden",
 } as const;
 
 /** The room of 「需要设置」 from the right end of the switch's button: its padding, the switch and the
@@ -59,16 +51,15 @@ function SwitchPicture({ state }: { state: keyof typeof SWITCH }) {
 }
 
 /** AI 润色 on the title bar of every page, one pill: the switch, a rule, the current preset with the
- *  preset menu of the home page (docs/dictation.md §21) and, beside a page's title in a wide
- *  window, the model the clean-up runs on; home has the model on its services card, and a smaller
- *  pill (`compact`).
+ *  preset menu of the home page (docs/dictation.md §21) and, in a wide window, the model the
+ *  clean-up runs on.
  *
  *  The icon, the name and the small switch are one button: a click writes `settings_patch_engines
  *  { refine_enabled }`, and `aria-pressed` follows what the core reports back. On, while a take
  *  still gets something else (docs/dictation.md §3.19), the switch is amber and the state stands
  *  after the name: with nothing to run the polish 「需要设置」, a button that leads to the services,
  *  otherwise the words of `polishStatusText`, a part of the switch's button. */
-export function PolishToggle({ size = "regular" }: { size?: ChipSize }) {
+export function PolishToggle() {
   const { backend } = useBackend();
   const i18n = useI18n();
   const { t, locale } = i18n;
@@ -88,10 +79,9 @@ export function PolishToggle({ size = "regular" }: { size?: ChipSize }) {
       : t("shell.polish.tooltipOff");
   const preset = state.settings.engines.refine_preset;
   const presetName = presetLabel(preset, state.presets, locale);
-  const look = CHIP_SIZE[size];
   const ink = on ? "text-fg" : "text-fg-muted";
   return (
-    <div data-testid="polish-chip" data-size={size} className={cx(CHIP, look.chip)}>
+    <div data-testid="polish-chip" data-size="regular" className={CHIP}>
       <span className="relative inline-flex items-center">
         <button
           type="button"
@@ -110,16 +100,16 @@ export function PolishToggle({ size = "regular" }: { size?: ChipSize }) {
               : setup
                 ? "grid-cols-[auto_auto_auto_auto]"
                 : "grid-cols-[auto_auto_minmax(0,auto)_auto]",
-            look.button,
+            CHIP_SIZE.button,
           )}>
           <Icon
             name="sparkles"
-            size={look.icon}
+            size={CHIP_SIZE.icon}
             className={on ? "text-fn-polish-icon" : "text-fg-subtle"}
           />
           <span
             data-testid="polish-toggle-label"
-            className={cx("font-medium whitespace-nowrap", look.text, ink)}>
+            className={cx("font-medium whitespace-nowrap", CHIP_SIZE.text, ink)}>
             {t("shell.polish.label")}
           </span>
           {setup ? (
@@ -169,8 +159,8 @@ export function PolishToggle({ size = "regular" }: { size?: ChipSize }) {
           title={t("presets.menu.trigger", { name: presetName })}
           triggerClassName={cx(
             "inline-flex min-w-0 items-center gap-1 rounded-pill px-2 font-medium whitespace-nowrap transition-colors hover:bg-inset hover:text-fg",
-            look.button,
-            look.text,
+            CHIP_SIZE.button,
+            CHIP_SIZE.text,
             ink,
           )}
           trigger={
@@ -179,7 +169,7 @@ export function PolishToggle({ size = "regular" }: { size?: ChipSize }) {
                 data-testid="polish-preset-name"
                 className={cx(
                   "max-w-[12em] min-w-0 truncate",
-                  NAME_LEAVES[size][setup ? "setup" : other ? "state" : "plain"],
+                  NAME_LEAVES[setup ? "setup" : other ? "state" : "plain"],
                 )}
                 {...(isBuiltinPreset(preset) ? {} : { "data-user-text": "" })}>
                 {presetName}
@@ -191,24 +181,22 @@ export function PolishToggle({ size = "regular" }: { size?: ChipSize }) {
       </span>
       {/* Only where the header is wide enough: the menu's own `inline-flex` would win over a `hidden`
           beside it, so a wrapper hides it. */}
-      {size === "regular" && (
-        <span
-          className={cx(
-            "hidden",
-            other
-              ? "[@container_titlebar_(min-width:78rem)]:contents"
-              : "[@container_titlebar_(min-width:70rem)]:contents",
-          )}>
-          <PolishModelMenu
-            align="end"
-            data-testid="polish-model"
-            triggerClassName={cx(
-              "mono inline-flex h-9 max-w-[160px] min-w-0 items-center gap-1 rounded-pill px-2 text-caption transition-colors hover:bg-inset hover:text-fg",
-              on ? "text-fg-muted" : "text-fg-subtle",
-            )}
-          />
-        </span>
-      )}
+      <span
+        className={cx(
+          "hidden",
+          other
+            ? "[@container_titlebar_(min-width:78rem)]:contents"
+            : "[@container_titlebar_(min-width:70rem)]:contents",
+        )}>
+        <PolishModelMenu
+          align="end"
+          data-testid="polish-model"
+          triggerClassName={cx(
+            "mono inline-flex h-9 max-w-[160px] min-w-0 items-center gap-1 rounded-pill px-2 text-caption transition-colors hover:bg-inset hover:text-fg",
+            on ? "text-fg-muted" : "text-fg-subtle",
+          )}
+        />
+      </span>
     </div>
   );
 }

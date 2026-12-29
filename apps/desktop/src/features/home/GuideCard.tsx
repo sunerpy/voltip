@@ -9,8 +9,9 @@ import { Button, Card, type LevelHistory, cx, useI18n, useUiState } from "@volti
 import { type ReactNode, useState } from "react";
 import { useRouter } from "../../app/router";
 import { resultCardFor } from "../../pages/Overlay";
-import { type RecordingSourceState, SourceSwitch } from "../audio/RecordingSource";
+import type { RecordingSourceState } from "../audio/RecordingSource";
 import type { DictationControls } from "../dictation/useDictation";
+import { HomeInputs } from "./HomeInputs";
 import { KeyCaps } from "./KeyCaps";
 import { LiveMicButton } from "./LiveMicButton";
 import { LiveTake } from "./LiveTake";
@@ -18,6 +19,7 @@ import { ModeCards } from "./ModeCards";
 import { micButtonState } from "./mic-state";
 import { SLOT, Sentence } from "./Sentence";
 import { takeMode } from "./take-modes";
+import { VoiceSignature } from "./VoiceSignature";
 
 /** Something that keeps a take from starting, or from being recognised, and the way out. */
 export interface GuideProblem {
@@ -137,101 +139,16 @@ export function GuideCard({
         : undefined;
   return (
     <Card
-      className="relative z-30 flex flex-col gap-4 has-[button[aria-expanded=true]]:z-50"
+      padding="none"
+      className="desktop-card home-hero relative z-30 shrink-0 has-[button[aria-expanded=true]]:z-50"
       data-testid="home-hero">
       <p role="status" className="sr-only" data-testid="home-readiness">
         {readiness}
       </p>
-      <div className="flex items-stretch gap-6">
-        <div className="relative flex min-h-[10.75rem] min-w-0 flex-1 flex-col">
-          {/* It keeps its room while a take covers it. */}
-          <div
-            inert={covered}
-            className={cx("flex flex-1 flex-col gap-3", covered && "invisible")}
-            data-testid="home-guide">
-            <h2 className="flex min-h-[1.5em] flex-wrap items-center gap-x-[0.4em] gap-y-1 pt-1 text-title leading-tight font-bold text-fg">
-              {problem !== undefined ? (
-                problem.title
-              ) : talk === undefined ? (
-                t("home.guide.title.noKey")
-              ) : (
-                <Sentence text={t(`home.guide.title.${activation}`, { key: SLOT })}>
-                  <span
-                    className="inline-flex text-[0.8em]"
-                    data-testid="home-hotkey"
-                    aria-label={talk.join(" ")}>
-                    <KeyCaps caps={talk} size="lg" tone="accent" />
-                  </span>
-                </Sentence>
-              )}
-            </h2>
-            <div className="relative text-body leading-normal">
-              <div
-                data-room
-                inert={ended}
-                className={cx("flex flex-wrap items-center gap-x-3 gap-y-1", ended && "invisible")}>
-                <span
-                  className={cx("min-w-0", blocked ? "text-fn-warn-text" : "text-fg-muted")}
-                  title={how}
-                  data-testid={busy || ended ? undefined : "home-phase"}>
-                  {how}
-                </span>
-                {problem !== undefined ? (
-                  problem.actions
-                ) : (
-                  <Button
-                    variant="text"
-                    size="sm"
-                    className="px-0!"
-                    data-testid="home-activation"
-                    onClick={() => {
-                      navigate({
-                        name: "settings",
-                        section: "speak",
-                        anchor: talk === undefined ? "keys" : "activation",
-                      });
-                    }}>
-                    {t(talk === undefined ? "home.guide.setKey" : "home.guide.changeActivation")}
-                  </Button>
-                )}
-              </div>
-              {ended && !covered && (
-                <p
-                  className={cx(
-                    "absolute inset-x-0 top-0 line-clamp-2",
-                    label.tone === "danger" || label.tone === "warn"
-                      ? "text-fn-warn-text"
-                      : "font-medium text-fg",
-                  )}
-                  title={label.text}
-                  data-testid="home-phase">
-                  {label.text}
-                </p>
-              )}
-            </div>
-            <div className="mt-auto flex min-w-0 items-center gap-3">
-              <span className="shrink-0 text-aux text-fg-muted">{t("home.guide.source")}</span>
-              <SourceSwitch
-                state={source}
-                testId="home-recording-source"
-                home
-                disabled={sourceLocked}
-              />
-            </div>
-          </div>
-          {covered && (
-            <LiveTake
-              status={status}
-              now={now}
-              history={history}
-              finishKey={stopKeys(state, t)}
-              onCancel={dictation.cancel}
-              onFinish={dictation.stop}
-            />
-          )}
-        </div>
+      <div className="home-guide-head">
+        {!covered && !problem && <VoiceSignature />}
         <div
-          className="flex w-[13rem] shrink-0 flex-col items-center @max-[60rem]:w-[10.5rem]"
+          className="home-mic relative flex shrink-0 flex-col items-center"
           style={{ paddingTop: ball.above, gap: ball.below }}>
           <LiveMicButton
             pulse="soft"
@@ -258,7 +175,11 @@ export function GuideCard({
               dictation.start();
             }}
           />
-          <div className="grid max-w-full text-aux text-fg-muted [&>*]:[grid-area:1/1]">
+          <div
+            className={cx(
+              "home-mic-note grid text-aux text-fg-muted [&>*]:[grid-area:1/1]",
+              caption === undefined && "home-mic-hint",
+            )}>
             {caption !== undefined && (
               <span data-room aria-hidden className={cx(CAPTION, "invisible")}>
                 {start}
@@ -272,6 +193,92 @@ export function GuideCard({
               {caption ?? start}
             </span>
           </div>
+        </div>
+        <div className="home-guide-body relative min-w-0 flex-1">
+          {/* It keeps its room while a take covers it. */}
+          <div
+            inert={covered}
+            className={cx("home-guide flex min-w-0 flex-col", covered && "invisible")}
+            data-testid="home-guide">
+            <div className="home-instructions">
+              <h2 className="flex min-w-0 flex-wrap items-center gap-x-[0.4em] gap-y-1 text-fg">
+                {problem !== undefined ? (
+                  problem.title
+                ) : talk === undefined ? (
+                  t("home.guide.title.noKey")
+                ) : (
+                  <Sentence text={t(`home.guide.title.${activation}`, { key: SLOT })}>
+                    <span
+                      className="inline-flex min-w-0 text-[0.8em]"
+                      data-testid="home-hotkey"
+                      aria-label={talk.join(" ")}>
+                      <KeyCaps caps={talk} size="lg" tone="accent" wrap />
+                    </span>
+                  </Sentence>
+                )}
+              </h2>
+              {problem === undefined && (
+                <Button
+                  variant="text"
+                  size="sm"
+                  icon="keyboard"
+                  className="home-change px-0!"
+                  data-testid="home-activation"
+                  onClick={() => {
+                    navigate({
+                      name: "settings",
+                      section: "speak",
+                      anchor: talk === undefined ? "keys" : "activation",
+                    });
+                  }}>
+                  {t(talk === undefined ? "home.guide.setKey" : "home.guide.changeActivation")}
+                </Button>
+              )}
+            </div>
+            <div className="home-description relative leading-normal">
+              <div
+                data-room
+                inert={ended}
+                className={cx("flex flex-wrap items-center gap-x-3 gap-y-1", ended && "invisible")}>
+                <span
+                  className={cx(
+                    "min-w-0 wrap-anywhere",
+                    blocked ? "text-fn-warn-text" : "text-fg-muted",
+                  )}
+                  title={how}
+                  data-testid={busy || ended ? undefined : "home-phase"}>
+                  {how}
+                </span>
+                {problem?.actions}
+              </div>
+              {ended && !covered && (
+                <p
+                  className={cx(
+                    "absolute inset-x-0 top-0 line-clamp-2",
+                    label.tone === "danger" || label.tone === "warn"
+                      ? "text-fn-warn-text"
+                      : "font-medium text-fg",
+                  )}
+                  title={label.text}
+                  data-testid="home-phase">
+                  {label.text}
+                </p>
+              )}
+            </div>
+          </div>
+          {/* Input devices are fixed for the take. The dictionary can still be chosen for the next
+              one, even if a system shortcut started this take with the chooser already open. */}
+          <HomeInputs source={source} locked={sourceLocked || covered} live={covered} />
+          {covered && (
+            <LiveTake
+              status={status}
+              now={now}
+              history={history}
+              finishKey={stopKeys(state, t)}
+              onCancel={dictation.cancel}
+              onFinish={dictation.stop}
+            />
+          )}
         </div>
       </div>
       <ModeCards

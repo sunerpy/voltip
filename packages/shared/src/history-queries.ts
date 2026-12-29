@@ -108,6 +108,7 @@ export function recentTextsOf(entries: readonly HistoryEntry[], limit: number): 
 export function historyPageOf(
   entries: readonly HistoryEntry[],
   args: HistoryQueryArgs,
+  localText?: (id: string) => string | undefined,
 ): HistoryPage {
   if (!Number.isInteger(args.limit) || args.limit < 1 || args.limit > HISTORY_QUERY_LIMIT) {
     throw new Error(`history_query: limit 1–${HISTORY_QUERY_LIMIT}`);
@@ -127,7 +128,11 @@ export function historyPageOf(
         e.kind === args.kind ||
         // A selection's translation is listed with what was spoken for one (§39.11).
         (args.kind === "translate" && e.kind === "translate_selection")) &&
-      matchesHistoryQuery(e, args.query ?? ""),
+      (matchesHistoryQuery(e, args.query ?? "") ||
+        (localText?.(e.id)
+          ?.toLowerCase()
+          .includes(args.query?.trim().toLowerCase() ?? "") ??
+          false)),
   );
   const offset = args.offset ?? 0;
   return {

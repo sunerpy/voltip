@@ -3,3 +3,6 @@
 [bindings.kotlin]
 package_name = "dev.voltip.rn.uniffi"
 cdylib_name = "voltip_rn"
+# API 26–27 lack Reference.reachabilityFence. Use UniFFI's Java 8 lifetime guard
+# while Rust clones a handle, including when the connectivity callback fires at boot.
+java_8_compatible = true

@@ -69,6 +69,7 @@ const DESKTOP_ONLY: &[&str] = &[
     // 设置's own window (docs/frontend.md §4).
     "settings_window_supported",
     "settings_window_open",
+    "settings_window_start",
     "settings_window_ready",
     "main_window_navigate",
     // A link of an answer (docs/dictation.md §39.3): the desktop's cards and history detail.
@@ -515,6 +516,33 @@ fn a_take_on_the_phone_meters_lands_on_the_clipboard_and_shares_its_export() {
     let (name, content, mime) = file.expect("the export reached the share sheet");
     assert_eq!((name.as_str(), mime.as_str()), ("Voltip 2026-10-07 10.00.txt", "text/plain"));
     assert!(content.contains(&text), "{content}");
+
+    // 4a3a5032: a phone edit is a new local version. It neither repeats the original
+    // clipboard write nor changes what a later reader sees as the recorded outcome.
+    // Saving refreshes history asynchronously. Counting all callbacks raced that refresh
+    // (34 vs 33 in the coverage run). Wait for each history event, and compare every host
+    // capability call separately so even a second write of the same text is detected.
+    let published = || running.host.events().into_iter().filter(|e| e["type"] == "history" && e["recent"][0]["id"] == id).collect::<Vec<_>>();
+    wait_for(|| published().into_iter().next());
+    let before = published().len();
+    let side_effects = || running.host.calls().into_iter().filter(|c| !matches!(c, HostCall::Event(_) | HostCall::Channel(..))).collect::<Vec<_>>();
+    let calls = side_effects();
+    let edit = running.invoke("history_edit", json!({"id":id,"expected":null,"change":{"kind":"save","source":"result","text":"会议改在 A310"}})).unwrap();
+    assert_eq!(edit["saved"]["text"], "会议改在 A310");
+    assert_eq!(running.host.clipboard().as_deref(), Some(text.as_str()));
+    let refreshed = wait_for(|| published().into_iter().nth(before));
+    assert_eq!(refreshed["recent"][0]["text"], text);
+    assert!(!refreshed.to_string().contains("A310"));
+    assert_eq!(side_effects(), calls);
+    let edits = running.invoke("history_edits", json!({"ids":[id]})).unwrap();
+    assert_eq!(edits[id.as_str().unwrap()], edit);
+    assert_eq!(running.invoke("history_entry", json!({"id":id})).unwrap()["text"], text);
+    assert_eq!(running.invoke("history_query", json!({"query":"A310","limit":20})).unwrap()["matching"], 1);
+    assert!(running.invoke("history_edit", json!({"id":id,"expected":null,"change":{"kind":"remove"}})).is_err());
+    running.invoke("history_export", json!({"id":id,"format":"txt","fileName":"edited","textVersion":"edited"})).unwrap();
+    assert!(running.host.calls().iter().any(|c| matches!(c,HostCall::ShareFile{text,..} if text=="会议改在 A310\n")));
+    running.invoke("history_edit", json!({"id":id,"expected":edit["revision"],"change":{"kind":"remove"}})).unwrap();
+    assert_eq!(running.invoke("history_query", json!({"query":"A310","limit":20})).unwrap()["matching"], 0);
     // A whole take has no subtitles; a share sheet that fails is the answer's reason.
     let subtitles = running.invoke("history_export", json!({ "id": id, "format": "srt", "fileName": "x" })).unwrap();
     assert_eq!(subtitles["code"], "empty", "{subtitles}");

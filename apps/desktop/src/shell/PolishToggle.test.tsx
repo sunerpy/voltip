@@ -21,22 +21,23 @@ function backendWith(engines: Partial<EngineSettings>, options: MockBackendOptio
 const RETIRED: MockBackendOptions = { builtinRefine: false };
 
 describe("the AI 润色 chip on the home page", () => {
-  it("regression: home's strip has the switch and the preset too, smaller, and the services card keeps its own", async () => {
+  it("regression: Home keeps the same polish switch, preset and model as History and shares them with its services card", async () => {
     // On the home page the polish could only be turned on or off in a card at the end of the page.
     const user = userEvent.setup();
     const { backend } = renderApp();
     await screen.findByRole("heading", { name: "首页", level: 1 });
     await screen.findByText(/^可以开始听写/);
-    expect(screen.getByTestId("title-bar")).toHaveAttribute("data-slim", "true");
-    expect(chip()).toHaveAttribute("data-size", "compact");
-    expect(chip()).toHaveClass("h-[calc(34px*var(--type-scale))]", "my-2");
-    // The switch and the preset; the model is on the card below.
+    expect(screen.getByTestId("title-bar")).toHaveAttribute("data-slim", "false");
+    expect(chip()).toHaveAttribute("data-size", "regular");
+    expect(chip()).toHaveClass("desktop-switches", "h-12");
     expect(
       within(chip())
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["AI 润色 · 开/关", "润色预设：校对"]);
-    expect(bar().queryByTestId("polish-model")).toBeNull();
+    ).toEqual(["AI 润色 · 开/关", "润色预设：校对", "AI 润色模型：qwen3.8-27b"]);
+    const model = bar().getByTestId("polish-model");
+    expect(model).toHaveTextContent("qwen3.8-27b");
+    expect(screen.getByTestId("home-refine-model")).toHaveTextContent("qwen3.8-27b");
     expect(screen.getByTestId("home-refine-toggle")).toBeInTheDocument();
     expect(screen.getByTestId("home-preset")).toBeInTheDocument();
     expect(drawn()).toHaveAttribute("data-state", "on");
@@ -54,11 +55,12 @@ describe("the AI 润色 chip on the home page", () => {
       expect(backend.peek().settings.engines.refine_preset).toBe("prompt");
     });
     expect(bar().getByTestId("polish-preset-name")).toHaveTextContent("提示词优化");
-    // The other pages have the larger one, with the model.
+    // Navigation keeps the controls, their placement and the selected preset.
     await user.click(screen.getByRole("button", { name: /^历史记录/ }));
     expect(chip()).toHaveAttribute("data-size", "regular");
     expect(chip()).toHaveClass("h-12");
-    expect(bar().getByTestId("polish-model")).toBeInTheDocument();
+    expect(bar().getByTestId("polish-model")).toBe(model);
+    expect(bar().getByTestId("polish-preset-name")).toHaveTextContent("提示词优化");
   });
 
   it("stands after a new version while the sidebar is hidden, and stays under a dialog", async () => {
@@ -76,7 +78,8 @@ describe("the AI 润色 chip on the home page", () => {
     expect(bar().getByRole("button", { name: /^显示侧栏/ })).toBeInTheDocument();
     await user.keyboard("{Control>},{/Control}");
     await screen.findByRole("dialog", { name: "设置" });
-    expect(chip()).toHaveAttribute("data-size", "compact");
+    expect(chip()).toHaveAttribute("data-size", "regular");
+    expect(bar().getByTestId("polish-model")).toBeInTheDocument();
   });
 
   it("the setup guide and the overlay sheet have none", async () => {
@@ -109,16 +112,17 @@ describe("the small switch of the AI 润色 chip", () => {
 });
 
 describe("the AI 润色 chip while the polish does not run", () => {
-  it.each([
-    ["/", "compact"],
-    ["/history", "regular"],
-  ])(
+  it.each(["/", "/history"])(
     "regression: on %s it says 需要设置 where only a dot's colour did, and leads to the services",
-    async (path, size) => {
+    async (path) => {
       const user = userEvent.setup();
       const { backend } = renderApp({ path, backend: backendWith({}, RETIRED) });
       const setup = await bar().findByRole("button", { name: "需要设置 · AI 润色" });
-      expect(chip()).toHaveAttribute("data-size", size);
+      expect(chip()).toHaveAttribute("data-size", "regular");
+      expect(bar().getByTestId("polish-model").closest(".hidden")).toHaveClass(
+        "hidden",
+        "[@container_titlebar_(min-width:78rem)]:contents",
+      );
       expect(setup).toHaveTextContent(/^需要设置$/);
       expect(setup).toHaveClass("text-warning");
       expect(setup.title).toContain("内置 AI 润色已停止提供");
@@ -246,7 +250,7 @@ describe("the AI 润色 chip in a narrow window", () => {
     expect(nameLeavesAt()).toBeGreaterThan(0);
   });
 
-  it("the longer what it says, the wider the window in which the preset's name stays; home has no title to share the line with", async () => {
+  it("leaves room for longer status text at the same widths on Home and History", async () => {
     const widths: Record<string, number> = {};
     for (const path of ["/", "/history"])
       for (const [state, backend] of [
@@ -267,13 +271,16 @@ describe("the AI 润色 chip in a narrow window", () => {
         widths[`${path} ${state}`] = nameLeavesAt();
         unmount();
       }
-    // At the smallest window (960 px, the rail beside it) a header at the default type size is
-    // 59 rem wide inside its margins, and home's 51 rem beside the window controls: the name shows.
+    // The switch remains available as the preset's name makes room for longer messages.
     expect(widths["/history ready"]).toBeLessThan(widths["/history setup"] ?? 0);
     expect(widths["/history setup"]).toBeLessThan(widths["/history live"] ?? 0);
     expect(widths["/history live"]).toBeLessThan(59);
-    expect(widths["/ live"]).toBeLessThan(widths["/history live"] ?? 0);
-    expect(widths["/ ready"]).toBe(0);
+    expect(widths["/ ready"]).toBe(38);
+    expect(widths["/ setup"]).toBe(44);
+    expect(widths["/ live"]).toBe(53);
+    for (const state of ["ready", "setup", "live"]) {
+      expect(widths[`/ ${state}`]).toBe(widths[`/history ${state}`]);
+    }
   });
 
   it("says it in the other languages as well", async () => {

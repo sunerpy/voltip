@@ -90,6 +90,9 @@ pub enum UiEvent {
     Dictionary {
         /// Entries in order.
         entries: Vec<DictionaryEntry>,
+        /// Only the active list is sent. Metadata lets the local editor select another.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profiles: Option<crate::vocabulary::DictionaryCatalog>,
     },
     /// Replacement rules, full replacement, in execution order (docs/dictation.md §16).
     Rules {
@@ -688,6 +691,9 @@ pub struct UiState {
     /// Personal dictionary (docs/dictation.md §16).
     #[serde(default)]
     pub dictionary: Vec<DictionaryEntry>,
+    /// Local dictionary selector. Empty for a legacy single dictionary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dictionary_profiles: Option<crate::vocabulary::DictionaryCatalog>,
     /// Replacement rules in execution order (docs/dictation.md §16).
     #[serde(default)]
     pub rules: Vec<ReplacementRule>,
@@ -837,6 +843,7 @@ impl Default for UiState {
             models: Vec::new(),
             models_location: crate::models_location::ModelsLocationView::default(),
             dictionary: Vec::new(),
+            dictionary_profiles: None,
             rules: Vec::new(),
             vocabulary_ignored: Vec::new(),
             learn_notice: None,
@@ -943,7 +950,13 @@ impl UiState {
             }
             CoreEvent::Dictionary(entries) => {
                 self.dictionary = entries.clone();
-                UiEvent::Dictionary { entries }
+                self.dictionary_profiles = None;
+                UiEvent::Dictionary { entries, profiles: None }
+            }
+            CoreEvent::DictionaryProfiled(entries, catalog) => {
+                self.dictionary = entries.clone();
+                self.dictionary_profiles = Some(catalog.clone());
+                UiEvent::Dictionary { entries, profiles: Some(catalog) }
             }
             CoreEvent::Rules(rules) => {
                 self.rules = rules.clone();
@@ -1212,6 +1225,7 @@ mod tests {
             corrected: None,
             file: None,
             timing: None,
+            dictionary_id: None,
             glossary_sent: None,
         };
         let ev = st.apply(CoreEvent::History { recent: vec![entry.clone()], total: 7 });

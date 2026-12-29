@@ -17,7 +17,7 @@ import {
   useUiState,
   useUsageNow,
 } from "@voltip/ui";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { useAppearance } from "../app/appearance";
 import { SPEECH_ROUTE, speechSetupRoute, useRouter } from "../app/router";
 import { useRecordingSource, useTakeSource } from "../features/audio/RecordingSource";
@@ -25,7 +25,6 @@ import { useAudioMeter } from "../features/audio/useAudioMeter";
 import { useChosenMicrophone } from "../features/audio/useMicrophoneTest";
 import { useDictation, useTickingNow } from "../features/dictation/useDictation";
 import { HomeRecordings } from "../features/history/Recordings";
-import { dayStarts, useRowsThatFit } from "../features/history/recent-rows";
 import { GuideCard, type GuideProblem } from "../features/home/GuideCard";
 import { HomeNotices } from "../features/home/HomeNotices";
 import { RecentCard } from "../features/home/RecentCard";
@@ -39,16 +38,7 @@ import {
   useNarrowWindow,
   useShortWindow,
 } from "../shell/sidebar-layout";
-import { PAGE_MARGINS } from "../shell/page-margins";
-
-/** The fewest recent rows; a taller window, or a taller column beside them, has more. */
-const ROWS_MIN = 4;
-
-function heldHeight(height: number | undefined) {
-  if (height === undefined) return undefined;
-  const style: CSSProperties & Record<"--held-h", string> = { "--held-h": `${height}px` };
-  return style;
-}
+import { DESKTOP_PAGE } from "../shell/page-margins";
 
 /** Home: the guide card (how a take starts, what it records, the take itself while it runs), then
  *  the recent entries beside the statistics and the services at work, which move under them in a
@@ -239,24 +229,11 @@ export function Home() {
               ]),
         ].join(" · "));
 
-  const page = useRef<HTMLDivElement>(null);
-  const aside = useRef<HTMLDivElement>(null);
-  const card = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  // The column beside the list as tall as it was before an entry was opened: the entry's text makes
-  // the list longer, and the statistics must not stretch along with it.
-  const [held, setHeld] = useState<number | undefined>(undefined);
-  const rows = useRowsThatFit(
-    { page, card, list, aside },
-    ROWS_MIN,
-    dayStarts(state.history_recent),
-  );
   return (
     <div
-      ref={page}
       className={cx(
-        "@container mx-auto flex min-h-full w-full max-w-[1600px] flex-col pt-0",
-        PAGE_MARGINS,
+        "home-page @container/home flex min-h-full flex-col pt-0",
+        DESKTOP_PAGE,
         gap,
         short ? "pb-3" : "pb-4",
         // The compact density has less already.
@@ -280,36 +257,19 @@ export function Home() {
         short={short}
         keysWait={permissions.blocking.includes("accessibility")}
       />
-      {/* Side by side, the two columns end on one line, whichever has more, and no higher than the
-          window. */}
-      <div
-        className={cx(
-          "grid grid-cols-1 @min-[60rem]:flex-1 @min-[60rem]:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)]",
-          gap,
-        )}>
-        <div className={cx("flex min-w-0 flex-col", gap)}>
+      {/* In the wide layout the recent list and the services end on the same line. */}
+      <div className={cx("home-columns grid grid-cols-1", gap)}>
+        <div className={cx("home-records flex min-w-0 flex-col", gap)}>
           {/* docs/dictation.md §26: the recordings no text came from, for 重新识别 in place. */}
           <HomeRecordings />
-          <RecentCard
-            card={card}
-            list={list}
-            rows={rows}
-            now={now}
-            onOpenChange={(open) => {
-              const height = aside.current?.getBoundingClientRect().height;
-              setHeld((was) => (open ? (was ?? height) : undefined));
-            }}
-          />
+          <RecentCard now={now} />
         </div>
         <div
-          ref={aside}
           data-testid="home-aside"
           className={cx(
-            "grid min-w-0 grid-cols-1 @min-[44rem]:grid-cols-2 @min-[60rem]:flex @min-[60rem]:flex-col",
+            "home-aside grid min-w-0 grid-cols-1 @min-[42rem]:grid-cols-2 @min-[48rem]:flex @min-[48rem]:flex-col",
             gap,
-            held !== undefined && "@min-[60rem]:min-h-(--held-h) @min-[60rem]:self-start",
-          )}
-          style={heldHeight(held)}>
+          )}>
           <StatsCard now={now} />
           <ServicesCard
             source={source}

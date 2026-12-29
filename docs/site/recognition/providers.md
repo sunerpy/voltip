@@ -6,7 +6,9 @@ description: What each provider Voltip supports needs to be activated, where its
 
 This page shows, for each provider Voltip supports, what to activate, where to get the credentials and where to enter them. For the steps every provider shares, see [Setting up a provider](/recognition/cloud#setting-up-a-provider); for the built-in service, see [The built-in service](/recognition/cloud#the-built-in-service); for local models, see [Local recognition](/recognition/local).
 
-When you open a provider's settings on the Speech models or Polish and answer models page, **How to set up** gives short steps and direct links: the page where the service is activated, the app is created or credit is added, **Get a key**, and **Full guide**, which opens the provider's section on this page. The page addresses below were checked against each provider's official documentation in November 2026; the provider's own website is the reference for console names, free quotas and prices.
+On your computer, open **AI and models** in the sidebar and choose **Speech models** or **Polish and answer models**. The upper list includes the current provider, providers you have set up and those on your fallback list. To set up another provider, click its name under **More providers**. Choose **Show all** if you don't see the provider you need.
+
+In the provider's settings, **How to set up** gives steps and links for activating the service, creating an app or adding credit. **Get a key** opens the provider's key page. **Full guide** takes you to the corresponding section below. These links were checked against each provider's official documentation in November 2026. Check the provider's website for current console names, free quotas and prices.
 
 <ScreenFigure src="/screens/providers-en-light.webp" width="1440" height="900"
   alt="xAI Grok settings on the Speech models page: the API key, the endpoint and Test connection at the top, then How to set up with two steps and the links Buy credits, Get a key and Full guide, and the recognition model below."

@@ -112,6 +112,10 @@ const DRAWER_WIDTH = 480;
 const LOCAL_DRAWER_WIDTH = 720;
 
 export interface ProviderCardsProps {
+  /** The desktop fits the configured services and trial on one surface.
+   * The phone keeps its cards with a full summary of each service. */
+  layout?: "grid" | "rows";
+  footer?: ReactNode;
   kind: ServiceKind;
   providers: readonly ProviderStatus[];
   /** The grid's name: the section's title. */
@@ -138,6 +142,8 @@ export interface ProviderCardsProps {
  *  shell's `localBody`, every other one is the form for its key, endpoint and model, one field per
  *  row, with 测试连接. The desktop's two model pages and the phone's webview settings both use it. */
 export function ProviderCards({
+  layout = "grid",
+  footer,
   kind,
   providers,
   label,
@@ -161,6 +167,7 @@ export function ProviderCards({
     }
   }
   const open = providers.find((p) => p.id === openId);
+  const [expanded, setExpanded] = useState(false);
   const more = providers.filter((p) => providerStanding(p, kind, settings) === "untouched");
   const set = providers.filter((p) => !more.includes(p));
   const root = useRef<HTMLDivElement>(null);
@@ -174,32 +181,84 @@ export function ProviderCards({
       ?.querySelector<HTMLElement>(`[data-testid="provider-${kind}-${closed}"] button`)
       ?.focus();
   }, [closed, closedIn, kind]);
-  const grid = (list: readonly ProviderStatus[], name: string) => (
-    <CardGrid min={280} role="list" aria-label={name} className="gap-4">
-      {list.map((p) => (
-        <div role="listitem" key={p.id} className="flex min-w-0">
-          <ProviderTile
-            provider={p}
-            kind={kind}
-            previews={previews}
-            open={p.id === openId}
-            onOpen={(fill) => {
-              setFilling(fill);
-              setClosed(undefined);
-              setOpenId(p.id);
-            }}
-          />
-        </div>
-      ))}
-    </CardGrid>
-  );
+  const rows = layout === "rows";
+  const hasMore = more.length > 0 && set.length > 0;
+  const fold = rows && more.length > 6;
+  // Even in the short catalogue, a user-supplied endpoint stays reachable.
+  const custom = more.find((p) => p.id === "custom");
+  const preview = custom
+    ? [...more.filter((p) => p !== custom).slice(0, 5), custom]
+    : more.slice(0, 6);
+  // A deep link into a folded part of the catalogue needs a mounted focus
+  // target when the drawer closes.
+  const needsFullList = (key: ProviderId | undefined) =>
+    key !== undefined && more.some((p) => p.id === key) && !preview.some((p) => p.id === key);
+  const showAll = expanded || !fold || needsFullList(openId);
+  const grid = (list: readonly ProviderStatus[], name: string, extra = false) => {
+    const items = list.map((p) => (
+      <div role="listitem" key={p.id} className="flex min-w-0">
+        <ProviderTile
+          provider={p}
+          kind={kind}
+          layout={rows ? (extra ? "catalogue" : "row") : "grid"}
+          previews={previews}
+          open={p.id === openId}
+          onOpen={(fill) => {
+            setFilling(fill);
+            setClosed(undefined);
+            setOpenId(p.id);
+          }}
+        />
+      </div>
+    ));
+    return rows ? (
+      <div
+        role="list"
+        aria-label={name}
+        className={extra ? "provider-catalogue desktop-card" : "provider-rows"}
+        data-expanded={extra ? showAll : undefined}>
+        {items}
+      </div>
+    ) : (
+      <CardGrid min={280} role="list" aria-label={name} className="gap-4">
+        {items}
+      </CardGrid>
+    );
+  };
+  const primary = grid(hasMore ? set : providers, label);
   return (
     <div ref={root} className="contents">
-      {grid(more.length === providers.length ? providers : set, label)}
-      {more.length > 0 && more.length < providers.length && (
+      {rows ? (
+        <div className="provider-stack desktop-card">
+          {primary}
+          {footer}
+        </div>
+      ) : (
         <>
-          <h4 className="mt-3 text-body font-semibold text-fg">{t("engines.moreProviders")}</h4>
-          {grid(more, t("engines.moreProviders"))}
+          {primary}
+          {footer}
+        </>
+      )}
+      {hasMore && (
+        <>
+          {rows ? (
+            <div className="desktop-section-heading">
+              <h3>{t("engines.moreProviders")}</h3>
+              {fold && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-expanded={expanded}
+                  onClick={() => setExpanded((value) => !value)}>
+                  {expanded ? t("common.collapse") : t("engines.showAllProviders")}
+                  <Icon name="chevronDown" className={expanded ? "rotate-180" : ""} size={15} />
+                </Button>
+              )}
+            </div>
+          ) : (
+            <h4 className="mt-3 text-body font-semibold text-fg">{t("engines.moreProviders")}</h4>
+          )}
+          {grid(showAll ? more : preview, t("engines.moreProviders"), true)}
         </>
       )}
       {open !== undefined && (
@@ -212,6 +271,7 @@ export function ProviderCards({
           focus={filling ? missingField(open[kind]) : undefined}
           onClose={() => {
             setOpenId(undefined);
+            if (rows && needsFullList(open.id)) setExpanded(true);
             setClosed(open.id);
             onClosed?.();
           }}
@@ -319,12 +379,14 @@ function failureTone(result: SaveResult): ["danger"] | [] {
 /** One card: the whole card opens the drawer (its name is the button, stretched over the card), and
  *  its action sits above that: 设为当前, or what to fill in before it can be. */
 function ProviderTile({
+  layout,
   provider,
   kind,
   previews,
   open,
   onOpen,
 }: {
+  layout: "grid" | "catalogue" | "row";
   provider: ProviderStatus;
   kind: ServiceKind;
   previews: boolean;
@@ -352,6 +414,7 @@ function ProviderTile({
   return (
     <article
       aria-label={name}
+      title={providerTagline(provider, kind, t)}
       data-testid={`provider-${kind}-${provider.id}`}
       data-selected={service.active || undefined}
       data-open={open || undefined}
@@ -362,9 +425,9 @@ function ProviderTile({
           : "border-line bg-inner hover:border-fg-subtle",
         open && "inset-ring-2 inset-ring-accent",
       )}>
-      <div className="flex items-start gap-3">
+      <div className="provider-heading flex items-start gap-3">
         <ProviderIcon id={provider.id} active={service.active} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="provider-name flex min-w-0 flex-1 flex-col gap-0.5">
           <button
             type="button"
             aria-haspopup="dialog"
@@ -375,11 +438,13 @@ function ProviderTile({
             className="line-clamp-2 text-left text-body leading-normal font-semibold text-fg outline-none after:absolute after:inset-0 after:rounded-inner focus-visible:after:inset-ring-2 focus-visible:after:inset-ring-accent">
             {name}
           </button>
-          <span className="line-clamp-2 wrap-anywhere text-aux leading-normal text-fg-muted">
+          <span className="provider-tagline line-clamp-2 wrap-anywhere text-aux leading-normal text-fg-muted">
             {providerTagline(provider, kind, t)}
           </span>
           {abilities.length > 0 && (
-            <span className="mt-1 flex flex-wrap gap-1" data-testid="provider-abilities">
+            <span
+              className="provider-abilities mt-1 flex flex-wrap gap-1"
+              data-testid="provider-abilities">
               {abilities.map((a) => (
                 <Badge key={a} tone="neutral">
                   {a}
@@ -388,15 +453,15 @@ function ProviderTile({
             </span>
           )}
         </div>
-        <span className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+        <span className="provider-badges flex shrink-0 flex-wrap items-center justify-end gap-1">
           <StateBadges provider={provider} kind={kind} />
         </span>
       </div>
-      <div className="mt-auto flex flex-wrap items-end gap-x-3 gap-y-2 border-t border-border pt-3">
+      <div className="provider-actions mt-auto flex flex-wrap items-end gap-x-3 gap-y-2 border-t border-border pt-3">
         {/* The day's use on a line of its own: beside the model it left the model's name three
             letters. */}
         {provider.id === "builtin" && state.usage.builtin && <TileUsage kind={kind} />}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="provider-title flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-caption leading-normal text-fg-subtle">
             {t("engines.field.model")}
           </span>
@@ -405,10 +470,18 @@ function ProviderTile({
               "mono truncate text-aux leading-normal",
               model.length > 0 ? "text-fg" : "text-fg-subtle",
             )}
-            data-testid="provider-model">
+            data-testid="provider-model"
+            title={model}>
             {model.length > 0 ? model : "—"}
           </span>
         </div>
+        {layout === "row" &&
+          !open &&
+          !service.active &&
+          missing === undefined &&
+          service.issue === undefined &&
+          provider.id !== "local" &&
+          provider.id !== "builtin" && <SavedProbe provider={provider} kind={kind} />}
         {missing !== undefined ? (
           <Button
             size="sm"
@@ -440,7 +513,37 @@ function ProviderTile({
           )
         )}
       </div>
+      {layout !== "grid" && (
+        <Icon
+          name={provider.id === "custom" && layout === "catalogue" ? "plus" : "chevronRight"}
+          size={15}
+          className="provider-tail"
+        />
+      )}
     </article>
+  );
+}
+
+/** Test only the values the user already saved. The drawer owns edited values. */
+function SavedProbe({ provider, kind }: { provider: ProviderStatus; kind: ServiceKind }) {
+  const { t } = useI18n();
+  const probe = useProviderProbe(provider.id, kind);
+  const answer = probe.report
+    ? probeText(probe.report, t, provider.lists_models === false)
+    : undefined;
+  return (
+    <div className="provider-test">
+      <Button size="sm" variant="text" loading={probe.pending} onClick={() => probe.run({})}>
+        {probe.pending ? t("engines.probing") : t("engines.probe")}
+      </Button>
+      {answer && !probe.pending && (
+        <span role="status">
+          <LampText tone={answer.ok ? "ok" : "danger"} size="sm">
+            {answer.text}
+          </LampText>
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -452,7 +555,7 @@ function TileUsage({ kind }: { kind: ServiceKind }) {
     <UsageInline
       usage={usage}
       barWidth={56}
-      className="w-full justify-between"
+      className="provider-quota w-full justify-between"
       data-testid={`provider-${kind}-usage`}
     />
   );

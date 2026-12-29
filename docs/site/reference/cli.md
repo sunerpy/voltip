@@ -18,7 +18,7 @@ These options are passed to the Voltip that is already running. Without a runnin
 | `--ask-toggle` | Starts the [assistant](/dictation/voice-edit) to ask a question or change the selected text, or ends the recording |
 | `--edit-toggle` | Starts or finishes a [voice edit](/dictation/voice-edit#a-separate-voice-edit-shortcut), which only changes the selected text |
 | `--cancel` | Cancels the current recording or result |
-| `--start-hidden` | Starts without showing the main window, with the tray and the shortcut only |
+| `--start-hidden` | Hides the main window for this launch. Open Voltip again to restore it. For sign-in, see [Startup and closing](/guide/updates#startup-and-closing) |
 | `--quit` | Quits the running Voltip, as **Quit Voltip** in the tray menu does |
 | `--copy-last` | Puts the latest result on the clipboard, as **Copy Last Result** in the tray menu does |
 | `--learn-selection` | [Learns from the text selected](/recognition/dictionary#learn-from-selection) in the app in front |

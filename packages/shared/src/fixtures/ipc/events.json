@@ -8842,7 +8842,25 @@
         "created_at_ms": 1758700600000,
         "updated_at_ms": 1758700600000
       }
-    ]
+    ],
+    "profiles": {
+      "target": {
+        "id": "3b241101-e2bb-4255-8caf-4136c566a962",
+        "revision": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+      },
+      "profiles": [
+        {
+          "id": "00000000-0000-0000-0000-000000000000",
+          "name": null,
+          "count": 0
+        },
+        {
+          "id": "3b241101-e2bb-4255-8caf-4136c566a962",
+          "name": "Studio",
+          "count": 3
+        }
+      ]
+    }
   },
   {
     "type": "dictionary",

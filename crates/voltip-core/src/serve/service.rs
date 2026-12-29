@@ -269,17 +269,18 @@ fn stamp(path: &Path) -> Stamp {
     std::fs::metadata(path).ok().map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()))
 }
 
-const FILES: [&str; 6] = [
+const FILES: [&str; 7] = [
     crate::settings::SETTINGS_FILE_NAME,
     crate::presets::PRESETS_FILE_NAME,
     crate::scenes::SCENES_FILE_NAME,
     crate::vocabulary::DICTIONARY_FILE_NAME,
     crate::vocabulary::RULES_FILE_NAME,
     CLOSED_FILE_NAME,
+    crate::vocabulary::PROFILES_FILE_NAME,
 ];
 
 struct Loaded {
-    stamps: [Stamp; 6],
+    stamps: [Stamp; FILES.len()],
     /// The built-in services the state was built with.
     built_in: BuiltIn,
     settings: Settings,
@@ -384,7 +385,7 @@ impl FileSource {
                 Err(_) => keep("scenes.json", None),
             }
         }
-        if changed(3) {
+        if changed(3) || changed(6) {
             match DictionaryStore::read(dir) {
                 Ok(dictionary) => loaded.dictionary = dictionary,
                 Err(_) => keep("dictionary.json", None),

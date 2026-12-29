@@ -311,7 +311,7 @@ export function ModeCards({
     };
   };
   return (
-    <div className="grid grid-cols-1 gap-3 @min-[42rem]:grid-cols-3 @min-[42rem]:gap-y-1">
+    <div className="home-modes grid grid-cols-1 gap-3 @min-[42rem]:grid-cols-3 @min-[42rem]:gap-y-1">
       {TAKE_MODES.map((mode) => {
         const name = t(`home.modes.${mode}.name`);
         const { label, control } = more(mode);
@@ -333,7 +333,7 @@ export function ModeCards({
             )}>
             <FunctionIcon
               kind={mode}
-              size={compact ? 32 : 40}
+              size={compact ? 32 : 34}
               className="tile-tinted! row-span-3 self-center shadow-row"
             />
             <div className={ROW}>

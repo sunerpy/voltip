@@ -25,7 +25,7 @@ type RowState = { kind: "busy" } | { kind: "failed"; message: string };
 export function IgnoredList() {
   const { t, locale } = useI18n();
   const { backend } = useBackend();
-  const { vocabulary_ignored: ignored } = useUiState();
+  const { vocabulary_ignored: ignored, dictionary_profiles: catalog } = useUiState();
   const now = useNow();
   const [all, setAll] = useState(false);
   const [states, setStates] = useState<ReadonlyMap<string, RowState>>(new Map());
@@ -49,7 +49,11 @@ export function IgnoredList() {
     const key = suggestionKey(pair);
     set(key, { kind: "busy" });
     backend
-      .invoke("vocabulary_suggestion_unignore", { heard: pair.heard, polished: pair.polished })
+      .invoke("vocabulary_suggestion_unignore", {
+        heard: pair.heard,
+        polished: pair.polished,
+        ...(catalog ? { target: catalog.target } : {}),
+      })
       .then(
         () => {
           set(key, undefined);

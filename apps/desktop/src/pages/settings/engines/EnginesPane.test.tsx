@@ -229,6 +229,11 @@ describe("Settings · 语音模型 / 润色与问答模型（服务商卡片）"
     const names = (cards: HTMLElement[]) => cards.map((c) => c.getAttribute("aria-label"));
     expect(names(within(list).getAllByRole("article"))).toEqual(["内置服务", "本机"]);
     expect(screen.getByRole("heading", { name: "更多服务商" })).toBeInTheDocument();
+    // The desktop starts with six choices. Check the entire ordered catalogue after expanding it.
+    const showAll = screen.getByRole("button", { name: "查看全部" });
+    expect(showAll).toHaveAttribute("aria-expanded", "false");
+    await user.click(showAll);
+    expect(showAll).toHaveAttribute("aria-expanded", "true");
     expect(
       names(within(screen.getByRole("list", { name: "更多服务商" })).getAllByRole("article")),
     ).toEqual([
@@ -694,6 +699,11 @@ describe("Settings · 语音模型 / 润色与问答模型（服务商卡片）"
     const { backend } = renderApp({ path: "/speech" });
     await openTab(user, "润色与问答模型");
     await screen.findByRole("list", { name: "AI 润色服务商" });
+    // The desktop starts with six choices. Check the entire ordered catalogue after expanding it.
+    const showAll = screen.getByRole("button", { name: "查看全部" });
+    expect(showAll).toHaveAttribute("aria-expanded", "false");
+    await user.click(showAll);
+    expect(showAll).toHaveAttribute("aria-expanded", "true");
     expect(screen.getAllByRole("article").map((c) => c.getAttribute("aria-label"))).toEqual([
       "内置服务",
       "OpenAI",

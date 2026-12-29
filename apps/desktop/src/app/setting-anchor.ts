@@ -43,9 +43,16 @@ export function showSetting(row: HTMLElement): void {
   const panel = row.closest('[role="tabpanel"]');
   const tall = panel !== null && row.offsetHeight > panel.clientHeight;
   row.scrollIntoView?.({ block: tall ? "start" : "center" });
-  const control = row.matches(FOCUSABLE) ? row : row.querySelector<HTMLElement>(FOCUSABLE);
+  // The model sections put navigation and add shortcuts in their headers.
+  // A search hit should open the first provider or toggle the fallback chain.
+  const primary = row.querySelector<HTMLElement>(
+    ':scope[data-setting="providers"] article button[aria-haspopup="dialog"]:not(:disabled), ' +
+      ':scope[data-setting="fallback"] button[role="switch"]:not(:disabled)',
+  );
+  const control =
+    primary ?? (row.matches(FOCUSABLE) ? row : row.querySelector<HTMLElement>(FOCUSABLE));
   if (control === null) row.tabIndex = -1;
-  else if (tall) control.scrollIntoView?.({ block: "nearest" });
+  else if (tall || primary) control.scrollIntoView?.({ block: "nearest" });
   (control ?? row).focus({ preventScroll: true });
   row.dataset.settingShown = "";
   // Not tied to the effect that called: the route drops the anchor at once, the tint stays.

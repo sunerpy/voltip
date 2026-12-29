@@ -1,24 +1,11 @@
-/** The pills of the title bar (the quick switches, AI 润色): `regular` beside a page's title,
- *  `compact` on the strip of the home page. */
-export type ChipSize = "regular" | "compact";
-
+/** Both title bar controls keep the same dimensions as the page changes. */
 export const CHIP =
-  "inline-flex items-center gap-1 rounded-pill border border-field-edge bg-field shadow-field";
+  "desktop-switches inline-flex h-12 items-center gap-1 rounded-pill border border-field-edge bg-field px-3 shadow-field";
 
 export const CHIP_SIZE = {
-  regular: {
-    chip: "h-12 px-3",
-    button: "h-9",
-    icon: 18,
-    text: "text-body",
-  },
-  // Its margins make home's strip as high as it takes with a little air (`TitleBar slim`).
-  compact: {
-    chip: "my-2 h-[calc(34px*var(--type-scale))] px-1.5",
-    button: "h-[calc(28px*var(--type-scale))]",
-    icon: 16,
-    text: "text-control",
-  },
+  button: "h-9",
+  icon: 18,
+  text: "text-body",
 } as const;
 
 /** Between the parts of a pill. */

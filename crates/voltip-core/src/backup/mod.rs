@@ -135,8 +135,13 @@ pub struct Backup {
     pub manifest: BackupManifest,
     /// The history entries, newest first.
     pub history: Vec<HistoryEntry>,
+    /// Local, explicitly saved revisions. Working drafts do not leave the originating device.
+    pub history_edits: std::collections::BTreeMap<uuid::Uuid, crate::history::EditedText>,
     /// The dictionary, in its order.
     pub dictionary: Vec<DictionaryEntry>,
+    /// All books, when the user has created profiles. The ordinary list above is the active
+    /// book for compatibility with older backup readers.
+    pub dictionary_profiles: Option<crate::vocabulary::DictionaryLibrary>,
     /// The rules, in execution order.
     pub rules: Vec<ReplacementRule>,
     /// The scenes, in matching order.

@@ -277,86 +277,152 @@ export interface UsageWeekChartProps {
   kind: ServiceKind;
   /** The day's limit in the chart's unit; no dashed line without one. */
   limit?: number;
+  /** A shared calendar key keeps both service charts on the same day. */
+  selection?: {
+    day: string | undefined;
+    preview: string | undefined;
+    inspect: (day: string | undefined) => void;
+    select: (day: string | undefined) => void;
+  };
   height?: number;
   className?: string;
 }
 
 /** The last seven days of one service (board 14): bars against a dashed line at the day's limit,
  *  amber from 80 %, a soft red with a full edge at the limit, today in the accent. */
-export function UsageWeekChart({ kind, limit, height = 112, className }: UsageWeekChartProps) {
+export function UsageWeekChart({
+  kind,
+  limit,
+  height = 112,
+  className,
+  selection,
+}: UsageWeekChartProps) {
   const { t, locale } = useI18n();
   const { usage } = useUiState();
   const now = useUsageNow();
   const days = usageWeek(usage, kind, now);
-  // Some room over the tallest bar or the limit, for the limit's label.
-  const top = Math.max(limit ?? 0, ...days.map((d) => d.value), 1) * 1.18;
+  const ceiling = Math.ceil(Math.max(limit ?? 0, ...days.map((d) => d.value), 1));
+  const pinned = days.find((d) => d.day === selection?.day) ?? days.at(-1);
+  const highlighted = days.find((d) => d.day === selection?.preview) ?? pinned;
+  const describe = (d: (typeof days)[number]) =>
+    `${usageDayLabel(d.day, d.today, locale)} · ${usageAmount(kind, Math.round(d.value), locale)}`;
   const label = days
     .map(
       (d) =>
         `${usageDayLabel(d.day, d.today, locale)} ${usageAmount(kind, Math.round(d.value), locale)}`,
     )
     .join("，");
+  const steps = ceiling >= 4 && ceiling % 4 === 0 && ceiling % 3 !== 0 ? 4 : ceiling >= 3 ? 3 : 1;
+  const ticks = Array.from({ length: steps + 1 }, (_, index) =>
+    Math.round((ceiling * index) / steps),
+  );
   return (
     <figure
-      className={cx("flex flex-col gap-1.5", className)}
+      className={cx("usage-week", className)}
       aria-label={`${t("usage.view.week")}：${label}`}
-      data-testid={`usage-week-${kind}`}>
-      <div className="relative" style={{ height }}>
-        {limit !== undefined && limit > 0 && (
-          <>
-            <span
-              aria-hidden
-              className="absolute inset-x-0 border-t border-dashed border-fg-subtle/50"
-              style={{ bottom: `${(limit / top) * 100}%` }}
-            />
-            <span
-              aria-hidden
-              className="tabular-nums absolute right-0 text-caption text-fg-subtle"
-              style={{ bottom: `calc(${(limit / top) * 100}% + 2px)` }}>
-              {limit}
+      data-testid={`usage-week-${kind}`}
+      data-service={kind}>
+      {selection && (
+        <figcaption className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-aux text-fg-muted">
+          <span>
+            {t("usage.view.week")}
+            {highlighted && <strong className="ml-3 font-semibold">{describe(highlighted)}</strong>}
+          </span>
+          <span className="text-caption">
+            {limit === undefined
+              ? t(`usage.view.weekUnitNoLimit.${kind}`)
+              : t(`usage.view.weekUnit.${kind}`)}
+          </span>
+        </figcaption>
+      )}
+      <div className="usage-plot relative mt-6 mb-7 ml-8 text-caption" style={{ height }}>
+        {ticks.map((tick) => (
+          <span
+            aria-hidden
+            key={tick}
+            className="usage-tick absolute inset-x-0 border-t border-border"
+            style={{ bottom: `${(100 * tick) / ceiling}%` }}>
+            <span className="absolute -top-[0.8em] right-[calc(100%+6px)] text-fg-muted">
+              {tick}
             </span>
-          </>
+          </span>
+        ))}
+        {limit !== undefined && limit > 0 && (
+          <span
+            aria-hidden
+            className="absolute inset-x-0 border-t border-dashed border-fg-subtle"
+            style={{ bottom: `${(100 * limit) / ceiling}%` }}
+          />
         )}
-        <div
-          aria-hidden
-          className="absolute inset-0 flex items-end justify-around border-b border-border">
+        <div className="absolute inset-0 flex">
           {days.map((d) => {
-            const share = d.value / top;
             const full = limit !== undefined && limit > 0 && d.value >= limit;
             const near = limit !== undefined && limit > 0 && d.value >= limit * 0.8;
+            const active = d === highlighted;
+            const bar = (
+              <>
+                <span
+                  data-day={d.day}
+                  data-testid="usage-week-bar"
+                  className={cx(
+                    "usage-bar relative w-[min(26px,56%)] rounded-t-[4px]",
+                    full
+                      ? "border-t-2 border-danger bg-danger/40"
+                      : near
+                        ? "bg-warning-fill"
+                        : active
+                          ? "bg-accent"
+                          : "bg-bar-rest",
+                  )}
+                  style={{ height: `${(100 * d.value) / ceiling}%` }}>
+                  <span className="usage-amount absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2">
+                    {Math.round(d.value)}
+                  </span>
+                </span>
+                <span className="usage-day absolute top-[calc(100%+8px)] left-1/2 -translate-x-1/2 whitespace-nowrap">
+                  {usageDayLabel(d.day, d.today, locale)}
+                </span>
+              </>
+            );
+            if (!selection)
+              return (
+                <span
+                  key={d.day}
+                  className="usage-column relative flex min-w-0 flex-1 items-end justify-center text-fg-muted"
+                  aria-hidden
+                  title={describe(d)}>
+                  {bar}
+                </span>
+              );
             return (
-              <span
+              <button
                 key={d.day}
-                data-day={d.day}
-                data-testid="usage-week-bar"
-                title={`${usageDayLabel(d.day, d.today, locale)} · ${usageAmount(kind, Math.round(d.value), locale)}`}
-                className={cx(
-                  "w-[min(28px,46%)] max-w-7 rounded-t-[5px]",
-                  full
-                    ? "border-t-2 border-danger bg-danger/40"
-                    : near
-                      ? "bg-warning-fill"
-                      : d.today
-                        ? "bg-accent"
-                        : "bg-bar-rest",
-                )}
-                style={{ height: `${Math.max(d.value > 0 ? 3 : 2, share * 100)}%` }}
-              />
+                type="button"
+                className="usage-column relative flex min-w-0 flex-1 items-end justify-center text-fg-muted"
+                title={describe(d)}
+                aria-label={describe(d)}
+                data-highlight={active}
+                aria-pressed={d === pinned}
+                onPointerEnter={() => selection.inspect(d.day)}
+                onPointerLeave={() => selection.inspect(undefined)}
+                onFocus={() => selection.inspect(d.day)}
+                onBlur={() => selection.inspect(undefined)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.stopPropagation();
+                    selection.inspect(undefined);
+                    selection.select(undefined);
+                  }
+                }}
+                onClick={() => {
+                  selection.inspect(undefined);
+                  selection.select(d === pinned || d.today ? undefined : d.day);
+                }}>
+                {bar}
+              </button>
             );
           })}
         </div>
-      </div>
-      <div aria-hidden className="flex justify-around">
-        {days.map((d) => (
-          <span
-            key={d.day}
-            className={cx(
-              "w-10 text-center text-caption",
-              d.today ? "font-medium text-fg" : "text-fg-subtle",
-            )}>
-            {usageDayLabel(d.day, d.today, locale)}
-          </span>
-        ))}
       </div>
     </figure>
   );
@@ -383,7 +449,23 @@ export function UsageShares({
   return (
     <ul className={cx("flex flex-col gap-3.5", className)}>
       {rows.map((row) => (
-        <li key={row.key} className="flex flex-col gap-1.5" data-testid="usage-share">
+        <li key={row.key} className="usage-share flex flex-col gap-1.5" data-testid="usage-share">
+          <span className="usage-share-mark hidden" aria-hidden>
+            <Icon
+              size={16}
+              name={
+                row.key.startsWith("phone:")
+                  ? "phone"
+                  : row.key === "refine"
+                    ? "wand"
+                    : row.key === "edit"
+                      ? "edit"
+                      : row.key === "ask"
+                        ? "ask"
+                        : "monitor"
+              }
+            />
+          </span>
           <div className="flex min-w-0 items-baseline gap-2">
             <span
               className="shrink-0 text-body font-medium text-fg"

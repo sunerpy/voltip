@@ -35,13 +35,13 @@ Open **Settings → Speaking** and choose **Jump to section → Translate** to s
 
 Choose **Change** beside the action to set its **Second key** or **Record** a separate shortcut. Recording the dictation key with an available second key, such as Right Alt + <kbd>.</kbd>, sets the second key. Both ways can stay active. **Clear** removes only the separate shortcut. To remove the second key, choose **Off** in its list.
 
-- **Translate** writes in the language chosen on the **Translate** card on the home page; during the recording, you can also click the language in the overlay. **Manage languages…** opens the list, which holds up to eight. If no translation comes back, nothing is inserted: what was recognised stays on a [result card](/dictation/output#result-cards) and in the history.
+- **Translate** uses the language you choose under **Translate** on the home page. During recording, you can also click the language in the overlay. **Manage languages…** opens the list, which holds up to eight. If the translation fails, Voltip leaves the input field untouched. You can still read the recognised text on a [result card](/dictation/output#result-cards) and in the history.
 - **The assistant** has two uses. Ask a question, on its own or about text you selected first ("What does this error mean?"): the answer stays in the overlay with **Paste** and **Copy** until you close it. Voice edit: select text, then say how to change it ("Make this shorter"), and the new text replaces the selection. See [Assistant](/dictation/voice-edit).
 - **Translate and the assistant both need an AI service**, even with **AI polish** off. The built-in one works [until January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027); you can set up your own at any time, see [Services](/recognition/polish#services). Without one, the microphone stays closed, and the overlay offers **Set up**.
 
-A soft glow around the microphone button on the home page means it is idle. The microphone stays off. During recording, the button fills with colour and two fine rings follow the audio level.
+A soft glow around the microphone button on the home page means it is idle. The microphone stays off. Click the button to record and click it again to finish. During recording, the button fills with colour and two fine rings follow the audio level. The recording time and source appear beside it, along with the words as they are recognised when live preview is on. Select **Finish** to end the recording or **Cancel** to discard it.
 
-Clicking the keys on a home card also opens their settings. **Talk** shows the dictation shortcut, **Translate** shows the target language and both ways to translate, and **Assistant** lists **Ask** and **Voice edit**. For [a separate voice edit shortcut](/dictation/voice-edit#a-separate-voice-edit-shortcut), expand **Voice edit** under **Settings → Speaking → Assistant**. **Use the recommended keys** sets the keys and recording mode of a new installation.
+On the home page, **Talk**, **Translate** and **Assistant** show their current keys below the microphone. Click a shortcut to open its settings. Under **Translate**, you can change the target language and see the separate keys for **By voice** and **Selected text**. **Assistant** lists **Ask** and **Voice edit**. For [a separate voice edit shortcut](/dictation/voice-edit#a-separate-voice-edit-shortcut), expand **Voice edit** under **Settings → Speaking → Assistant**. **Use the recommended keys** sets the keys and recording mode of a new installation.
 
 ## Translate selected text
 
@@ -53,7 +53,7 @@ Select some text and press a shortcut to see it translated, without speaking:
 
 If the dictation key is Right Ctrl, the second key is <kbd>Left Shift</kbd> by default; if it is Right Shift, <kbd>Right Ctrl</kbd>. On Linux (X11) the shortcut is <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>U</kbd>. You can change all of these keys.
 
-- **The language** is the one chosen on the **Translate** card on the home page, as for what you say. Text that is in that language already is translated into the next language of your list. With the default settings Chinese becomes English, and English becomes Chinese. Choose **Manage languages** beside **Target language** in **Settings → Speaking** to add, reorder or remove languages.
+- **The language** is the one chosen under **Translate** on the home page, as for what you say. Text that is in that language already is translated into the next language of your list. With the default settings Chinese becomes English, and English becomes Chinese. Choose **Manage languages** beside **Target language** in **Settings → Speaking** to add, reorder or remove languages.
 - In the default recording mode, hold Right Alt or Right Option for as long as you need before pressing the period key. The microphone stays off. With other dictation keys or recording modes, press the second key within 1.5 seconds of the start of recording. After that, dictation continues.
 - **It needs an AI service**, like a spoken translation. The built-in service translates up to 2,000 characters at a time; a service of your own has no such limit, only that of its model. A translation that is too long to be shown in full cannot replace the text.
 - **If you switch windows** while it works, the translation is only copied to the clipboard and never written into another window.
@@ -82,6 +82,7 @@ When you hold to talk and the release never reaches Voltip (for example because 
 **Single-key trigger** lets a single key start dictation on its own, in addition to the shortcut: Right Ctrl, Right Alt, Right Shift, the right Windows, Command or Super key, the Fn key on a Mac, or the middle, back or forward mouse button. It follows the same recording mode as the shortcut.
 
 - Pressing another key or clicking while you hold it ends the wait or silently discards the recording that the press started, so shortcuts such as Right Ctrl + C keep working. If you have been speaking for a while, the overlay says that the recording was cancelled. The second keys for Translate, **Translate selection** and the assistant are the exception.
+- On Windows, pressing <kbd>Right Alt</kbd> alone to dictate while Voltip is in front leaves the system menu closed and other Alt shortcuts unchanged. With [live preview](#live-text-while-you-speak) on and the overlay set to show text, you see the same live text on the home page and in the overlay as when you click the microphone.
 - The single key also works when you control a Windows computer through remote desktop software.
 - On many European keyboard layouts Right Alt is AltGr, and Right Shift is used for capital letters; the setting warns when you choose one of these.
 - On a Mac, set **When pressing the 🌐 key** to **Do Nothing** under System Settings → Keyboard before using Fn.
@@ -150,6 +151,8 @@ On a pure Wayland session, bind a system shortcut to `voltip-desktop --cancel` i
 
 ## Copy the last result
 
+To check the text first, press <kbd>Tab</kbd> on the home page until the text of the entry under **Recent** has focus. Press <kbd>Enter</kbd> or <kbd>Space</kbd> to expand or collapse it in place. Choose **Copy this result** at the bottom of the expanded entry.
+
 Under **Settings → Speaking → Keys → More shortcuts and timing**, **Copy last result** takes a shortcut of its own, none by default. Pressing it puts the latest result on the clipboard without opening Voltip, and the overlay says **Copied the last result**. It must differ from every other shortcut in Voltip. The tray menu on Windows and macOS has the same command, see [Copy or paste a result again](/dictation/output#copy-or-paste-a-result-again).
 
 ## Learn from selection
@@ -174,7 +177,9 @@ Recording system audio needs macOS 14.6 or later on a Mac, and a PulseAudio or P
 
 ### Switch the recording source on the home page
 
-The **Source** switch in the guide card at the top of the home page has the same three options. Your choice is saved at once and applies from the next dictation; the switch, like the recording source menu of the title bar, is disabled while Voltip records or processes a dictation.
+Below the dictation key on the home page, open the menu beside **Source** and choose **Mic**, **System audio** or **Mic + system audio**. Voltip saves the choice immediately and uses it for the next dictation. This menu is available even when **Quick switches in the title bar** is off.
+
+While recording, the home page shows the source in use. You can change the source on the home page or in the title bar once Voltip finishes recording and processing the dictation.
 
 Recording only system audio needs no microphone and no microphone permission. To check the microphone, open the **Mic** row in the **In use** card, click **Test microphone** and say a few words; the strength bar should follow your voice. The test stops by itself after 15 seconds.
 

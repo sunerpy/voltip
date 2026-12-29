@@ -5953,6 +5953,18 @@ describe("MockBackend history queries (docs/dictation.md section 4.4)", () => {
     phone.destroy();
   });
 
+  // The browser preview has no preloaded WebView, even when testing the ordinary window.
+  it("regression: a preloaded settings ticket needs a real pending request", async () => {
+    const desktop = new MockBackend({ history: [], settingsWindow: true });
+    try {
+      await expect(desktop.settingsWindowStart(17)).rejects.toThrow(/settings_window_start/);
+      expect(desktop.settingsWindowOpens).toEqual([]);
+      expect(desktop.settingsWindowReadies).toBe(0);
+    } finally {
+      desktop.destroy();
+    }
+  });
+
   it("the phone copies instead of pasting and shares through its own sheet (§20.7)", async () => {
     const phone = new MockBackend({ role: "phone" });
     expect(await phone.pasteText("今天下午三点开会。")).toEqual({
@@ -7062,4 +7074,91 @@ describe("MockBackend file import (docs/dictation.md §31)", () => {
     expect(jobs(backend)).toEqual([]);
     backend.destroy();
   });
+});
+
+describe("local edits on the phone", () => {
+  it("keeps pending changes private and out of search, then indexes only a committed version", async () => {
+    const entry = sampleHistory(1_795_000_000_000)[0];
+    if (!entry) throw new Error("no fixture");
+    const id = entry.id;
+    const backend = new MockBackend({ role: "phone", history: [entry] });
+    const query = { query: "B801", limit: 20 };
+    const change = { kind: "save", text: "B801\n北区", source: "result" } as const;
+    expect(await backend.historyEdits([id])).toEqual({});
+    await expect(
+      backend.historyEdit({ id, expected: null, change: { ...change, text: " " } }),
+    ).rejects.toThrow("history_edit_invalid");
+    await expect(
+      backend.historyEdit({ id, expected: null, change: { ...change, text: "a\0b" } }),
+    ).rejects.toThrow("history_edit_invalid");
+    const draft = await backend.historyEdit({
+      id,
+      expected: null,
+      change: { ...change, kind: "draft" },
+    });
+    expect((await backend.historyQuery(query)).matching).toBe(0);
+    await expect(backend.historyEdit({ id, expected: null, change })).rejects.toThrow(
+      "history_edit_conflict",
+    );
+    const dropped = await backend.historyEdit({
+      id,
+      expected: draft.revision,
+      change: { kind: "discard" },
+    });
+    expect(dropped.draft).toBeNull();
+    const saved = await backend.historyEdit({ id, expected: dropped.revision, change });
+    expect((await backend.historyQuery(query)).matching).toBe(1);
+    expect((await backend.historyEdits([id]))[id]).toEqual(saved);
+    expect(await backend.historyEntry(id)).toEqual(entry);
+    const removed = await backend.historyEdit({
+      id,
+      expected: saved.revision,
+      change: { kind: "remove" },
+    });
+    expect((await backend.historyQuery(query)).matching).toBe(0);
+    await backend.invoke("settings_set_history", { enabled: false, keep: 500 });
+    await expect(backend.historyEdit({ id, expected: removed.revision, change })).rejects.toThrow(
+      "history_edit_disabled",
+    );
+    await backend.invoke("history_delete", { id });
+    expect(await backend.historyEdits([id])).toEqual({});
+    await expect(backend.historyEdit({ id, expected: null, change })).rejects.toThrow(
+      "history_edit_gone",
+    );
+  });
+});
+
+it("keeps login registration and closing preferences independent and confirms launcher-only recovery", async () => {
+  const launcher = new MockBackend({
+    startup: { background: false, recovery: "launcher", launcher_confirmed: false, login: "off" },
+  });
+  const close = { kind: "close", background: true, confirm: false } as const;
+  const login = { kind: "login", enabled: true, hidden: true, confirm: false } as const;
+  await expect(launcher.desktopStartup(close)).rejects.toThrow("startup_confirm");
+  await expect(launcher.desktopStartup(login)).rejects.toThrow("startup_confirm");
+  expect(await launcher.desktopStartup({ ...close, confirm: true })).toMatchObject({
+    launcher_confirmed: true,
+    background: true,
+    login: "off",
+  });
+  expect(await launcher.desktopStartup(login)).toMatchObject({ login: "hidden" });
+  expect(await launcher.desktopStartup({ ...close, background: false })).toMatchObject({
+    login: "hidden",
+    background: false,
+  });
+  expect(await launcher.desktopStartup({ ...login, hidden: false })).toMatchObject({
+    login: "visible",
+  });
+  expect(await launcher.desktopStartup({ ...login, enabled: false })).toMatchObject({
+    login: "off",
+  });
+  expect(await launcher.desktopStartup({ kind: "quit" })).toBeNull();
+  expect(await new MockBackend({ role: "phone" }).desktopStartup()).toBeNull();
+  for (const state of ["conflict", "unavailable", "off"] as const) {
+    const backend = new MockBackend({
+      startup: { background: false, recovery: "none", launcher_confirmed: false, login: state },
+    });
+    await expect(backend.desktopStartup(login)).rejects.toThrow("startup_registration");
+    expect((await backend.desktopStartup())?.login).toBe(state);
+  }
 });

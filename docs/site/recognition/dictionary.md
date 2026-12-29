@@ -29,7 +29,7 @@ Right after recognition, every heard-as spelling in the text is replaced with th
 | iFlytek Dictation, iFlytek Realtime Transcription, Baidu AI Cloud Speech, Xiaomi MiMo's mimo-v2.5-asr | Not sent; iFlytek's hot words can be uploaded for the app in the iFlytek console |
 | Local models | Not sent |
 
-With a recognition service that takes no glossary, the dictionary works through the corrections alone. An enabled built-in scene also adds its terms to the glossary in its apps, so a dictation there can send a glossary even when no dictionary entry is enabled. While a fallback model recognises in place of the selected one (its quota ran out, or it failed with **Also switch when a service fails** on), what happens to the glossary depends on the fallback model. The top of the Dictionary page, and the Speech models page under the recognition services, say whether the service in use receives the glossary; in the history, an entry's **Glossary** line says whether it went to recognition that time.
+With a recognition service that takes no glossary, the dictionary works through the corrections alone. An enabled built-in scene also adds its terms to the glossary in its apps, so a dictation there can send a glossary even when no dictionary entry is enabled. While a fallback model recognises in place of the selected one (its quota ran out, or it failed with **Also switch when a service fails** on), what happens to the glossary depends on the fallback model. Clear the search and filters on the **Dictionary** page to see whether your recognition service receives the glossary. The note appears below the entries and also under the recognition services on the **Speech models** page. To check a particular dictation, see **Glossary** in its **History** details.
 
 Matching works like this:
 
@@ -38,13 +38,27 @@ Matching works like this:
 - Chinese, Japanese and Korean text is matched anywhere in the text.
 - The longest match wins, and a replaced word is not matched again.
 
-**Test run** on the page shows what the dictionary changes in a sample text; **Use the last dictation** fills it with your latest recording. You can also correct a misheard word right in the history, see [Correct from the history](#correct-from-the-history).
+Select **Add an entry** or press Ctrl N. Enter the right spelling and any spellings it may be heard as, separated by commas or `·`. Press Enter to save. Press Ctrl F to search for either spelling. The switch on the right lets you turn an entry off and keep it for later.
+
+Type a sentence in **Test run** below the table, or select **Use the last dictation** to fill in the recognised text. The corrected text and number of corrections appear on the right as you type. If a rule changes the text again, its result appears underneath. You can also [correct a misheard word from the history](#correct-from-the-history).
 
 <ScreenFigure src="/screens/dictionary-en-light.webp" width="1440" height="900"
-  alt="The Dictionary page with seven entries, and Test run with a sample sentence, the three entries it hits and the corrected text."
-  caption="The entries, and their corrections in the test run." />
+  alt="The Dictionary table lists right spellings, heard-as forms, sources, hits and switches. The test run below shows the input and corrected text side by side."
+  caption="Type a sentence below the entries to see which words the dictionary corrects." />
 
-The dictionary holds up to 500 entries. Their order is their priority when the glossary has to be shortened.
+Each dictionary holds up to 500 entries. Their order is their priority when the glossary has to be shortened. Clear the search and select **All** to use the arrows on the left to change the order.
+
+## Dictionary profiles <StatusTag status="building" />
+
+Suppose one client spells her name “Clare” and another “Klair”. Put each name in a separate dictionary and add “Claire” as a mishearing in both. Leave the same sentence in **Test run** and switch dictionaries to see each spelling.
+
+1. Open **Dictionary**. Your existing words are in **Personal dictionary**. Choose **New dictionary**, enter a name and select **Create and use**. To start with similar words, choose **Manage active dictionary** › **Duplicate dictionary**. The copy keeps the order and enabled entries. You can edit the two lists independently.
+2. Choose a name at the top to switch. For longer names or a longer list, open **Switch dictionary** and search by name. On the computer, you can also switch on **Home** or next to **After the dictionary** on the **Rules** page. Each device can hold up to 32 dictionaries.
+3. Use **Manage active dictionary** to rename or delete a dictionary. Choose its replacement before deleting it. You always keep at least one.
+
+One dictionary is active at a time. Switch during a recording and the new dictionary takes effect on the next dictation. Only the dictionary chosen for that recording supplies words for corrections and the glossary. Scene terms and replacement rules still follow their own settings. Each dictionary has its own suggestions. Switching leaves past results intact.
+
+When the phone recognises speech on its own, it uses its own dictionary. The computer's dictionary on the phone is read-only. [Backups](/dictation/history#backing-up-dictionaries-and-edits) can carry all your dictionaries.
 
 ## Replacement rules
 
@@ -57,7 +71,9 @@ The **Rules** page rewrites the final text, after AI polish, in the order of the
 
 Regular expressions use Rust syntax: groups can be referred to as `$1`, but look-around and back-references are not available. A rule that fails to compile is rejected when you save it.
 
-**Import rules** and **Export rules** use a TOML file, for example:
+Select **New rule** or press Ctrl N. Enter a name, the text to match and its replacement. Press Ctrl S to save or Esc to cancel. Ctrl F searches the names, patterns and replacements. Clear the search and select **All** to change the order with the arrows on the left.
+
+Open **More rule actions** at the top right of the table to import or export rules. The files use TOML. The first rule below matches plain text and the second captures a number.
 
 ```toml
 version = 1
@@ -76,7 +92,9 @@ replacement = "PR #$1"
 case_sensitive = false
 ```
 
-Importing either replaces the list or merges into it, matching rules by name. The rules list holds up to 200 rules. **Test run** passes a sample text through the dictionary and every enabled rule, without inserting anything.
+Importing either replaces the list or merges into it, matching rules by name. The rules list holds up to 200 rules.
+
+Enter the recognised text in **Test run** below the table and select **Run** or press Ctrl Enter. Compare **After the dictionary** in the middle with **After the rules** on the right. To see what an unsaved change does, switch **Include the rule being edited** off and run the same text again. Run again whenever you change the text, dictionary or rules. The microphone stays off and nothing is inserted into another window.
 
 The rules list points out three problems under the rule concerned: another rule finds the same text, so only the one higher in the list gets hits; two rules make opposite replacements, so text can be changed back; a rule turns the right spelling of a dictionary entry back into one of its heard-as forms, undoing the correction.
 
@@ -118,8 +136,10 @@ To let AI tools such as Claude Code or Codex analyse the history with your proje
 Spellings the dictionary already corrects and pairs you ignored are left out. Voltip compares the recognised text, the polished text and your corrected text character by character; no AI is used and nothing is sent anywhere.
 
 <ScreenFigure src="/screens/dictionary-suggestions-en-light.webp" width="1440" height="900"
-  alt="Suggestions on the Dictionary page, showing the six Suggested pairs, each marked with its source, Polish, Your correction or Tracked: 维他命 → Voltip has both of the first two, Quinn for → Qwen 4 was seen once, from your correction, and 千问四 → Qwen 4 once, tracked. The first two were added to the dictionary together: the line above the list says “Added 2 pairs to the dictionary.” and has Undo. The pairs for 瑞迪斯 and 泰普斯克瑞普特 are checked, and the bar above the list adds or ignores them at once. Under the explanation, a line says to leave the cursor in the change or select the corrected text and press the Learn from selection shortcut, and offers to set it. The line under the list says 3 entries have your corrections, 6 pairs are shown and 4 pairs seen once are hidden."
-  caption="Each pair names its source; check several rows to add them to the dictionary or ignore them at once, and Undo takes back the whole batch." />
+  alt="Each suggestion shows the recognised and corrected spellings, their source, count and last occurrence. The search field and the Suggested and All filters are above the table."
+  caption="Select several pairs to add or ignore them together. Undo reverses the whole batch." />
+
+Use **Search suggestions** to find a recognised or corrected spelling within the current filter. Changing the search or filter clears the selection for rows that disappear. **Select all** and **Ignore all** apply only to pairs still awaiting a decision in the current list.
 
 - By default the list shows the **Suggested** pairs: those seen twice or more, and those you corrected (from **Your correction** or **Tracked**, even once). Choose **All** above the list to include the other pairs seen once. The number after **Suggestions** counts the pairs left to decide in the current view, and the line under the list says how many pairs are shown, how many entries carry your corrections, and how many pairs seen once are hidden.
 - **Add to dictionary** adds the recognised spelling as a heard-as form: to the entry that already has the right spelling, or to a new entry. When a replacement rule would change the right spelling, or the spelling belongs to another entry, Voltip says why and saves nothing.
