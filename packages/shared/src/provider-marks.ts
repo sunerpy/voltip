@@ -8,7 +8,8 @@
 // hunyuan-color's background circle written as a path, stepfun-color's gradient as the colour
 // halfway along it and mistral-color's `gold` as #FFD700; a path without `fill` takes the colour
 // of the text around it, so the monochrome marks follow the theme (Kimi's own colours draw a white
-// letter, which would vanish on a light background). Bundled, not fetched: the pages show them
+// letter, which would vanish on a light background). TrustedRouter is not in the set: its mark is the
+// one on its own site, the strokes written as outlines. Bundled, not fetched: the pages show them
 // offline and ask no third party for anything. The built-in, on-device and custom providers keep
 // the app's own icons.
 import type { ProviderId } from "./schema";
@@ -299,6 +300,16 @@ export const PROVIDER_MARKS: Readonly<Partial<Record<ProviderId, ProviderMark>>>
         d: "M18.654 3.87a5.087 5.087 0 110 10.174L23.7 19.09c.64.641.187 1.737-.72 1.737H8.48a8.479 8.479 0 010-16.958h10.175zM8.479 7.26a5.087 5.087 0 100 10.176 5.087 5.087 0 000-10.175z",
         evenOdd: true,
       },
+    ],
+  },
+  trustedrouter: {
+    title: "TrustedRouter",
+    paths: [
+      {
+        d: "M1.4 8.5A1 1 0 0 1 1.4 6.5L6.5 6.5A1 1 0 0 1 6.5 8.5ZM5.79 8.21A1 1 0 0 1 7.21 6.79L11.71 11.29A1 1 0 0 1 10.29 12.71ZM1.4 17.5A1 1 0 0 1 1.4 15.5L4 15.5A1 1 0 0 1 4 17.5ZM4.71 17.21A1 1 0 0 1 3.29 15.79L7.79 11.29A1 1 0 0 1 9.21 12.71ZM1.4 13A1 1 0 0 1 1.4 11L15.5 11A1 1 0 0 1 15.5 13Z",
+      },
+      { d: "M13.6 12a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z" },
+      { d: "M17.4 13A1 1 0 0 1 17.4 11L22.6 11A1 1 0 0 1 22.6 13Z" },
     ],
   },
   ollama: {

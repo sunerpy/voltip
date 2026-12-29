@@ -61,7 +61,7 @@ pub struct Cli {
     #[arg(long, value_name = "PROVIDER", value_parser = parse_provider)]
     pub asr: Option<ProviderId>,
     /// The AI polish provider (builtin, openai, groq, google, xai, mistral, siliconflow, aliyun,
-    /// deepseek, kimi, glm, volcengine, hunyuan, mimo, openrouter, ollama, custom).
+    /// deepseek, kimi, glm, volcengine, hunyuan, mimo, openrouter, trustedrouter, ollama, custom).
     #[arg(long, value_name = "PROVIDER", value_parser = parse_provider)]
     pub llm: Option<ProviderId>,
     /// Recognise with this local model (see --list-models); implies --asr local.

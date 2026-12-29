@@ -264,6 +264,17 @@ AI 润色的模型列表里推荐的第一个是 `mistral-small-latest`（Mistra
 - 推荐响应快、价格低的模型，例如 `google/gemini-3.5-flash-lite`。
 - 官方文档：[快速入门](https://openrouter.ai/docs/quickstart)、[常见问题](https://openrouter.ai/docs/faq)。
 
+## TrustedRouter {#trustedrouter}
+
+只用于 AI 润色，用一把密钥使用多家厂商的模型。
+
+1. 注册 [TrustedRouter](https://trustedrouter.com/?utm_source=voltip) 账号，在 [Credits](https://trustedrouter.com/console/credits?utm_source=voltip) 页面充值。
+2. 在 [API keys](https://trustedrouter.com/console/api-keys?utm_source=voltip) 页面创建密钥。
+3. 在「润色与问答模型」页 TrustedRouter 的设置中填写。
+
+- 推荐响应快、价格低的模型，例如 `google/gemini-3.5-flash-lite`。
+- 官方文档：[TrustedRouter 文档](https://trustedrouter.com/docs?utm_source=voltip)。
+
 ## Ollama {#ollama}
 
 在这台电脑上运行的 AI 润色，不需要密钥，文字不离开这台电脑。

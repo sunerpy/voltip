@@ -322,6 +322,20 @@ const SPECS: Readonly<Record<ProviderId, Omit<ProviderSpec, "id">>> = {
     console: true,
     setup: true,
   },
+  trustedrouter: {
+    llm: {
+      baseUrl: "https://api.trustedrouter.com/v1",
+      models: [
+        "google/gemini-3.5-flash-lite",
+        "deepseek/deepseek-v4.1-flash",
+        "z-ai/glm-5.3-flash",
+      ],
+    },
+    key: "required",
+    onDevice: false,
+    console: true,
+    setup: true,
+  },
   ollama: {
     llm: { baseUrl: "http://127.0.0.1:11434/v1", models: [] },
     key: "none",

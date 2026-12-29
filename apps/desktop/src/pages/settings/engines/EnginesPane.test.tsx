@@ -720,6 +720,7 @@ describe("Settings · 语音模型 / 润色与问答模型（服务商卡片）"
       "腾讯混元",
       "小米 MiMo",
       "OpenRouter",
+      "TrustedRouter",
       "Ollama",
       "自定义接口",
     ]);

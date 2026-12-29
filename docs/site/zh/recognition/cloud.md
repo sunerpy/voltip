@@ -82,6 +82,7 @@ description: 内置服务、它的用量和内置 AI 润色在 2027 年 1 月 15
 | [腾讯混元](/zh/recognition/providers#hunyuan) | — | 支持，通过腾讯云 TokenHub | 必填 |
 | [小米 MiMo](/zh/recognition/providers#mimo) | 支持，`mimo-v2.5-asr` | 支持 | 必填 |
 | [OpenRouter](/zh/recognition/providers#openrouter) | — | 支持，多家厂商的模型 | 必填 |
+| [TrustedRouter](/zh/recognition/providers#trustedrouter) | — | 支持，多家厂商的模型 | 必填 |
 | [Ollama](/zh/recognition/providers#ollama)（本机运行） | — | 支持 | 不需要 |
 | [自定义](/zh/recognition/providers#custom)，任意 OpenAI 兼容接口 | 支持 | 支持 | 可选；接口地址必填 |
 

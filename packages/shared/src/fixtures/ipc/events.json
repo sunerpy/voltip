@@ -2706,6 +2706,29 @@
         }
       },
       {
+        "id": "trustedrouter",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "google/gemini-3.5-flash-lite",
+          "presets": [
+            "google/gemini-3.5-flash-lite",
+            "deepseek/deepseek-v4.1-flash",
+            "z-ai/glm-5.3-flash"
+          ],
+          "base_url": "https://api.trustedrouter.com/v1",
+          "default_base_url": "https://api.trustedrouter.com/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "ollama",
         "key": "none",
         "on_device": true,
@@ -3475,6 +3498,29 @@
           ],
           "base_url": "https://openrouter.ai/api/v1",
           "default_base_url": "https://openrouter.ai/api/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "trustedrouter",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "google/gemini-3.5-flash-lite",
+          "presets": [
+            "google/gemini-3.5-flash-lite",
+            "deepseek/deepseek-v4.1-flash",
+            "z-ai/glm-5.3-flash"
+          ],
+          "base_url": "https://api.trustedrouter.com/v1",
+          "default_base_url": "https://api.trustedrouter.com/v1",
           "key": {
             "set": false,
             "source": "none"
@@ -4260,6 +4306,29 @@
         }
       },
       {
+        "id": "trustedrouter",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "google/gemini-3.5-flash-lite",
+          "presets": [
+            "google/gemini-3.5-flash-lite",
+            "deepseek/deepseek-v4.1-flash",
+            "z-ai/glm-5.3-flash"
+          ],
+          "base_url": "https://api.trustedrouter.com/v1",
+          "default_base_url": "https://api.trustedrouter.com/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "ollama",
         "key": "none",
         "on_device": true,
@@ -5028,6 +5097,29 @@
           ],
           "base_url": "https://openrouter.ai/api/v1",
           "default_base_url": "https://openrouter.ai/api/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "trustedrouter",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "google/gemini-3.5-flash-lite",
+          "presets": [
+            "google/gemini-3.5-flash-lite",
+            "deepseek/deepseek-v4.1-flash",
+            "z-ai/glm-5.3-flash"
+          ],
+          "base_url": "https://api.trustedrouter.com/v1",
+          "default_base_url": "https://api.trustedrouter.com/v1",
           "key": {
             "set": false,
             "source": "none"
@@ -5828,6 +5920,29 @@
         }
       },
       {
+        "id": "trustedrouter",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "google/gemini-3.5-flash-lite",
+          "presets": [
+            "google/gemini-3.5-flash-lite",
+            "deepseek/deepseek-v4.1-flash",
+            "z-ai/glm-5.3-flash"
+          ],
+          "base_url": "https://api.trustedrouter.com/v1",
+          "default_base_url": "https://api.trustedrouter.com/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "ollama",
         "key": "none",
         "on_device": true,
@@ -6608,6 +6723,29 @@
         }
       },
       {
+        "id": "trustedrouter",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "google/gemini-3.5-flash-lite",
+          "presets": [
+            "google/gemini-3.5-flash-lite",
+            "deepseek/deepseek-v4.1-flash",
+            "z-ai/glm-5.3-flash"
+          ],
+          "base_url": "https://api.trustedrouter.com/v1",
+          "default_base_url": "https://api.trustedrouter.com/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
         "id": "ollama",
         "key": "none",
         "on_device": true,
@@ -7376,6 +7514,29 @@
           ],
           "base_url": "https://openrouter.ai/api/v1",
           "default_base_url": "https://openrouter.ai/api/v1",
+          "key": {
+            "set": false,
+            "source": "none"
+          },
+          "issue": "key_missing",
+          "active": false
+        }
+      },
+      {
+        "id": "trustedrouter",
+        "key": "required",
+        "on_device": false,
+        "console": true,
+        "setup": true,
+        "llm": {
+          "model": "google/gemini-3.5-flash-lite",
+          "presets": [
+            "google/gemini-3.5-flash-lite",
+            "deepseek/deepseek-v4.1-flash",
+            "z-ai/glm-5.3-flash"
+          ],
+          "base_url": "https://api.trustedrouter.com/v1",
+          "default_base_url": "https://api.trustedrouter.com/v1",
           "key": {
             "set": false,
             "source": "none"

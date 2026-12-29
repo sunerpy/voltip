@@ -82,6 +82,7 @@ Other providers and local models are not limited by it. Each device has a device
 | [Tencent Hunyuan](/recognition/providers#hunyuan) | — | Yes, through Tencent Cloud TokenHub | Required |
 | [Xiaomi MiMo](/recognition/providers#mimo) | Yes, `mimo-v2.5-asr` | Yes | Required |
 | [OpenRouter](/recognition/providers#openrouter) | — | Yes, many vendors' models | Required |
+| [TrustedRouter](/recognition/providers#trustedrouter) | — | Yes, many vendors' models | Required |
 | [Ollama](/recognition/providers#ollama), on this computer | — | Yes | Not needed |
 | [Custom](/recognition/providers#custom), any OpenAI-compatible endpoint | Yes | Yes | Optional; the endpoint address is required |
 

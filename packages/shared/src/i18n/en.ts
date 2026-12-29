@@ -201,6 +201,7 @@ export const en: Messages = {
         hunyuan: "Hunyuan",
         mimo: "MiMo",
         openrouter: "OpenRouter",
+        trustedrouter: "TrustedRouter",
         ollama: "Ollama",
         custom: "Custom endpoint",
       },
@@ -2201,6 +2202,7 @@ export const en: Messages = {
       hunyuan: "Tencent Hunyuan",
       mimo: "Xiaomi MiMo",
       openrouter: "OpenRouter",
+      trustedrouter: "TrustedRouter",
       ollama: "Ollama",
       custom: "Custom endpoint",
     },
@@ -2237,6 +2239,7 @@ export const en: Messages = {
         "Hunyuan and other models on Tencent Cloud TokenHub, for polish only; enable a model in the TokenHub console first.",
       mimo: "Xiaomi's MiMo models and its speech recognition model.",
       openrouter: "Many vendors' models with one key, for polish only.",
+      trustedrouter: "Many vendors' models with one key, for polish only.",
       ollama: "Models in Ollama on this computer; text never leaves it.",
       custom: "Any OpenAI-compatible endpoint: vLLM, LocalAI or your own gateway.",
     },
@@ -2381,6 +2384,7 @@ export const en: Messages = {
         hunyuan: "Enable models",
         mimo: "Top up",
         openrouter: "Buy credits",
+        trustedrouter: "Add credit",
         ollama: "Download Ollama",
       },
       steps: {
@@ -2472,6 +2476,10 @@ export const en: Messages = {
         openrouter: {
           s1: "Create an OpenRouter account and buy credits on the Credits page; free models take 50 requests a day.",
           s2: "Create a key on the Keys page, with a credit limit if you like, and enter it under API key.",
+        },
+        trustedrouter: {
+          s1: "Create a TrustedRouter account and add credit on the Credits page.",
+          s2: "Create a key on the API keys page and enter it under API key.",
         },
         ollama: {
           s1: "Download and install Ollama, and keep it running on this computer.",

@@ -33,6 +33,7 @@ pub(crate) enum Route {
     Native,
     DeepSeek,
     OpenRouter,
+    TrustedRouter,
     DashScope,
 }
 
@@ -45,6 +46,11 @@ pub(crate) struct ChatPolicy {
 /// The automatic answer ceiling follows both endpoint and model. A gateway may
 /// serve the same model with a smaller limit than the original provider.
 const LARGE_OUTPUT_CAP: u32 = 16_384;
+
+/// Whether `base_url` is TrustedRouter's.
+pub(crate) fn is_trustedrouter(base_url: &str) -> bool {
+    url::Url::parse(base_url.trim()).is_ok_and(|url| url.host_str() == Some("api.trustedrouter.com"))
+}
 
 /// Manual choices are narrower than automatic family matching. A vendor's next model
 /// may drop its predecessor's switch or accept different effort levels.
@@ -94,6 +100,20 @@ pub(crate) fn policy(base_url: &str, model: &str, dashscope: bool) -> ChatPolicy
         };
         let output_cap = if choices == DEFAULT { USER_OUTPUT_CAP } else { LARGE_OUTPUT_CAP };
         return ChatPolicy { route: Route::OpenRouter, choices, output_cap };
+    }
+    if is_trustedrouter(base_url) {
+        // api.trustedrouter.com/v1/models, reasoning.supported_efforts and top_provider.max_completion_tokens, 2026-12-27.
+        let choices: &[ChatThinking] = match model {
+            "openai/gpt-oss-20b" | "openai/gpt-oss-120b" | "google/gemini-3.5-flash-lite" | "google/gemini-3.8-flash" | "x-ai/grok-4.7" => EFFORT,
+            "moonshotai/kimi-k3.1-pro" | "deepseek/deepseek-v4.1-flash" => SWITCHABLE,
+            "deepseek/deepseek-v4-flash" | "deepseek/deepseek-v4-pro" => &[ProviderDefault, Off, High],
+            "openai/gpt-6-luna" => &[ProviderDefault, Off, Low, Medium, High, Max],
+            "x-ai/grok-4.3" => &[ProviderDefault, Off, Low, Medium, High],
+            "moonshotai/kimi-k3" | "z-ai/glm-5.3" | "z-ai/glm-5.3-flash" | "z-ai/glm-5.4" => MAX_EFFORT,
+            _ => DEFAULT,
+        };
+        let output_cap = if choices == DEFAULT { USER_OUTPUT_CAP } else { LARGE_OUTPUT_CAP };
+        return ChatPolicy { route: Route::TrustedRouter, choices, output_cap };
     }
     // Personal services with verified output limits of at least 16K (2026-12-21):
     // Groq's model table, Google AI Studio's Flash model pages, Kimi K3's max_tokens,
