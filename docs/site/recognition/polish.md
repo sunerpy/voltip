@@ -36,6 +36,8 @@ For texts or selections over 2,000 characters, Voltip allows more time based on 
 
 A preset tells AI polish what to do with the recognised text. Choose the one in use under **AI polish** in the **In use** card on the home page, from the menu next to the **AI Polish** switch, from **AI Polish** in the tray menu, or in **Settings → AI and models**. Click **Change** beside **Polish presets** to see all the choices. While AI polish runs, the overlay shows the name of the preset, and each history entry records it.
 
+After restarting Voltip, open **AI Polish** in the Windows system tray or the macOS menu bar to check whether polish is on and which preset you last selected.
+
 | Preset | What it does |
 | --- | --- |
 | **Proofread** (default) | Fixes typos, homophones and punctuation, splits paragraphs, removes filler words and stutters. When you correct yourself ("no, I mean…"), only the corrected wording is kept. Symbols you say in file names, paths and commands are written as symbols, for example "dash dash" as "--" |

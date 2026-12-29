@@ -264,25 +264,35 @@ pub fn on_wake(wake: impl Fn() + Send + Sync + 'static) {
     let _ = wake;
 }
 
+/// Build the native menu from the bridge's snapshot and hand its event stream to the tray.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn install_tray_menu(
+    bridge: &Bridge,
+    install: impl FnOnce(TrayLocale, TrayPolish) -> tauri::Result<()>,
+) -> tauri::Result<tokio::sync::broadcast::Receiver<voltip_core::ui::UiEvent>> {
+    // The bridge broadcasts the saved settings and presets once. Subscribe before reading
+    // the snapshot so an update during native menu creation stays in the queue.
+    let events = bridge.events();
+    let state = bridge.state();
+    let locale = tray_locale(state.settings.locale);
+    install(locale, tray_polish(&state, locale))?;
+    Ok(events)
+}
+
 /// The tray where this build has one (macOS / Windows, docs/dictation.md §15.4). A failed install
 /// with `--start-hidden` would leave the user without any way back to the window (on macOS the
 /// Dock icon is gone too under the `Accessory` policy, applied before the event loop started), so
 /// that case restores the `Regular` policy and shows the window instead.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn install_tray<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, start_hidden: bool, updater: bool) {
-    let state = bridge.state();
-    let locale = tray_locale(state.settings.locale);
-    match tray::install(app, locale, updater, tray_polish(&state, locale)) {
-        Ok(()) => tray::follow_dictation(app.clone(), bridge.clone()),
-        Err(e) => {
-            tracing::warn!(error = %e, "tray icon not installed");
-            if start_hidden {
-                #[cfg(target_os = "macos")]
-                if let Err(e) = app.set_activation_policy(tauri::ActivationPolicy::Regular) {
-                    tracing::warn!(error = %e, "activation policy fallback failed");
-                }
-                crate::show_main_window(app);
+    if let Err(e) = tray::install(app, bridge, updater) {
+        tracing::warn!(error = %e, "tray icon not installed");
+        if start_hidden {
+            #[cfg(target_os = "macos")]
+            if let Err(e) = app.set_activation_policy(tauri::ActivationPolicy::Regular) {
+                tracing::warn!(error = %e, "activation policy fallback failed");
             }
+            crate::show_main_window(app);
         }
     }
 }
@@ -396,6 +406,39 @@ mod tests {
             assert_eq!(glyph_for(&phase(json.clone())), glyph, "{json}");
         }
         assert_eq!(TRAY_AVAILABLE, cfg!(any(target_os = "macos", target_os = "windows")));
+    }
+
+    /// Intel Mac tray smoke, 2026-12-29: settings in force logged polish=false but the menu
+    /// still checked Enable AI Polish. Run the core only while the native menu is being built.
+    #[test]
+    fn regression_tray_keeps_settings_that_arrive_during_install() {
+        use voltip_core::ui::UiEvent;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = voltip_core::Settings { relay_enabled: false, ..Default::default() };
+        settings.engines.refine_enabled = false;
+        voltip_core::SettingsStore::new(dir.path()).save(&settings).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let (bridge, mut first) = {
+            let _guard = runtime.enter();
+            let config = voltip_core::CoreConfig::new(dir.path().to_path_buf());
+            Bridge::start_subscribed(config, std::sync::Arc::new(voltip_identity::MemorySecretStore::new()), voltip_core::dictation::fakes::ports()).unwrap()
+        };
+        let mut events = install_tray_menu(&bridge, |_, initial| {
+            assert!(initial.enabled, "the menu starts with the default");
+            runtime.block_on(async {
+                tokio::time::timeout(std::time::Duration::from_secs(10), async { while !matches!(first.recv().await.unwrap(), UiEvent::Presets { .. }) {} })
+                    .await
+                    .unwrap();
+            });
+            assert!(!bridge.state().settings.engines.refine_enabled);
+            Ok(())
+        })
+        .unwrap();
+        bridge.shutdown();
+        let mut queued = std::iter::from_fn(|| events.try_recv().ok());
+        assert!(queued.any(|event| matches!(event, UiEvent::State(state) if !state.settings.engines.refine_enabled)), "the tray missed the saved setting");
+        assert!(queued.any(|event| matches!(event, UiEvent::Presets { .. })));
     }
 
     /// docs/dictation.md §21: the tray's AI 润色 submenu lists every preset with the one in use

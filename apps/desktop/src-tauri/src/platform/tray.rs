@@ -108,9 +108,16 @@ fn image(glyph: TrayGlyph) -> Image<'static> {
     Image::new_owned(render_tray_icon(glyph, size, TrayStyle::for_host(os)), size, size)
 }
 
+/// Install the tray at launch or on reopen and keep it in step with the core.
+pub(super) fn install<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, updater: bool) -> tauri::Result<()> {
+    let events = super::install_tray_menu(bridge, |locale, polish| create(app, locale, updater, polish))?;
+    follow_dictation(app.clone(), bridge.clone(), events);
+    Ok(())
+}
+
 /// Create the tray icon and its menu in `locale` with the AI 润色 submenu `polish`; `updater`
 /// adds 检查更新….
-pub fn install<R: Runtime>(app: &AppHandle<R>, locale: TrayLocale, updater: bool, polish: TrayPolish) -> tauri::Result<()> {
+fn create<R: Runtime>(app: &AppHandle<R>, locale: TrayLocale, updater: bool, polish: TrayPolish) -> tauri::Result<()> {
     let model = MenuModel { locale, updater, polish, has_last: false };
     let menu = build_menu(app, &model)?;
     let macos = cfg!(target_os = "macos");
@@ -400,13 +407,9 @@ pub fn ensure_installed<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     let Some(bridge) = app.try_state::<Bridge>() else { return };
-    let bridge = bridge.inner().clone();
     let updater = app.try_state::<std::sync::Arc<crate::update::UpdateSlot>>().is_some_and(|slot| slot.enabled());
-    let state = bridge.state();
-    let locale = super::tray_locale(state.settings.locale);
-    match install(app, locale, updater, super::tray_polish(&state, locale)) {
-        Ok(()) => follow_dictation(app.clone(), bridge),
-        Err(e) => tracing::warn!(error = %e, "tray icon reinstall failed"),
+    if let Err(e) = install(app, bridge.inner(), updater) {
+        tracing::warn!(error = %e, "tray icon reinstall failed");
     }
 }
 
@@ -468,8 +471,7 @@ fn sync<R: Runtime>(app: &AppHandle<R>, bridge: &Bridge, force: bool) {
 /// Keep the badge in step with `UiEvent::Dictation` for as long as the bridge lives (the same
 /// subscription shape as `overlay::follow_dictation`), and the menu with the language, the engine
 /// settings and the custom presets.
-pub fn follow_dictation<R: Runtime>(app: AppHandle<R>, bridge: Bridge) {
-    let mut events = bridge.events();
+fn follow_dictation<R: Runtime>(app: AppHandle<R>, bridge: Bridge, mut events: tokio::sync::broadcast::Receiver<UiEvent>) {
     tauri::async_runtime::spawn(async move {
         loop {
             match events.recv().await {
