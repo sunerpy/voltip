@@ -114,7 +114,7 @@ Once a provider is set up, you can check it on a real recording: **Test with the
 - A test sends the same requests to the recognition service (and to AI polish, when it is on) as a dictation. With **Type as you speak** a dictation is not polished, and neither is a test: the result says **No polish while typing as you speak**. With the built-in service it counts towards the daily usage, as **Recognized again**.
 - One test runs at a time.
 
-### Dictionaries in a recognition test <StatusTag status="building" />
+### Dictionaries in a recognition test
 
 The test uses the same dictionaries as [Recognise again](/dictation/history#dictionaries-for-saved-recordings). To compare scenes locally before sending a recording, type a sentence into **Test run** on the [Dictionary](/recognition/dictionary#dictionary-profiles) page.
 

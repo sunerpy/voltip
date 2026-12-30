@@ -48,7 +48,7 @@ An entry recorded for longer than 2 minutes or with more than 2,000 characters, 
 - **Process with a polish preset**: choose a preset and select **Process**. The text is processed in parts of up to 1,500 characters, cut at sentence ends; the progress is shown and you can cancel. The result is saved as a processed text beside the original, which stays as it is, and appears under **Processed**. With **Key points**, the points of all parts are summarised once more when they fit one request. It uses your AI service, one request per part, so a long text takes a while and uses several requests of the service's quota.
 - **Export subtitles (SRT)** and **Export text (TXT)**: choose where to save the file. Subtitles follow the segments of the recording, with at most 20 Chinese or 42 Latin characters per line. The text export uses the processed text when there is one.
 
-## Editing on a phone <StatusTag status="building" />
+## Editing on a phone
 
 After you [edit a transcript](/phone/#edit-a-transcript) on Android, you can search your saved edits in history. Drafts stay out of search results. Copy and share use the version on screen. For a long recording with a saved edit, text export also uses the selected version. Subtitle export keeps the original segments and timing. Deleting the entry also deletes its edit and any unfinished draft.
 
@@ -84,7 +84,7 @@ When recognition or AI polish fails, there is no need to record again. By defaul
 
 The overlay says so as well: when no text was recognised and the recording was kept, it shows **Recording kept to try again**; when the recording is kept after you cancel, it shows **Cancelled · recording kept**.
 
-### Dictionaries for saved recordings <StatusTag status="building" />
+### Dictionaries for saved recordings
 
 If the [scene](/recognition/scenes#choose-dictionaries-for-an-app) specified dictionaries when you recorded, **Recognise again** and [Test with the newest recording](/recognition/cloud#test-recognition) use their latest entries in the original order. Voltip skips any dictionaries you have deleted or unlinked. Dictionaries added to the scene later stay out of that recording.
 
@@ -159,7 +159,7 @@ Between operating systems the same app has a different identifier, so choose the
 
 When the chosen file is not a Voltip backup, is damaged, was made by a newer version of Voltip or is larger than 512 MB, Voltip says why and imports nothing.
 
-### Backing up dictionaries and edits <StatusTag status="building" />
+### Backing up dictionaries and edits
 
 Backups include all [dictionary profiles](/recognition/dictionary#dictionary-profiles) and the order of enabled dictionaries. Merging keeps this device's selection and order and skips duplicate entries within the same dictionary. If two distinct dictionaries have the same name, the imported name gets a number. Replacing restores the dictionaries and selection from the backup. An older single-dictionary backup updates only the primary dictionary.
 

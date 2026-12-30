@@ -48,7 +48,7 @@ Type a sentence in **Test run** below the table, or select **Use the last dictat
 
 Each dictionary holds up to 500 entries. Their order is their priority when the glossary has to be shortened. Clear the search and select **All** to change the order.
 
-## Dictionary profiles <StatusTag status="building" />
+## Dictionary profiles
 
 Suppose one client spells her name “Clare” and another “Klair”. Save each name in a separate dictionary with “Claire” as a mishearing. You can then choose which spelling takes priority for each project.
 
@@ -63,7 +63,7 @@ Changes during a recording take effect on the next dictation. For automatic swit
 
 The **Test scene** menu appears next to **Test run** once you enable a scene with its own dictionaries. It starts on **Default dictionaries**. Keep the same sentence and choose a scene to see how its dictionaries correct the text in their saved order. The test runs on your computer without using AI or changing your dictation settings.
 
-### Edit and test entries <StatusTag status="building" />
+### Edit and test entries
 
 When editing an entry on the computer, press Enter to confirm each heard-as form. Click a form to edit it, or the cross beside it to remove it. When adding an entry, **Save to** lets you choose another dictionary.
 
@@ -163,7 +163,7 @@ Use **Search suggestions** to find a recognised or corrected spelling within the
 
 Suggestions come from the history: while history is off, the view only says that history needs to be on; imported audio or video files are not compared, and a dictation with neither AI polish nor a correction of yours has nothing to compare. Chinese is compared character by character; when only one character changed, the pair listed takes the character next to it as well: when 非书 was corrected to 飞书, the pair listed is 非书 → 飞书. Suggestions are available on the computer only.
 
-### Choose where to save suggestions <StatusTag status="building" />
+### Choose where to save suggestions
 
 **Suggestions** groups dictations by the primary dictionary in use when recording started. Select a suggestion or check several, then choose one dictionary under **Add to**. You can also select **New destination dictionary**. This only changes where you save these spellings. Your dictation settings and past entries stay the same.
 
@@ -189,7 +189,7 @@ After you correct a dictation in another app, you can give Voltip the corrected 
 - In a pure Wayland session, bind a shortcut to the command `voltip-desktop --learn-selection` in the system settings.
 - Learn from selection is available on the computer only.
 
-### Learn in the current app <StatusTag status="building" />
+### Learn in the current app
 
 Press the shortcut in the window where you corrected the text. Voltip matches the app and window title to a [scene](/recognition/scenes#choose-dictionaries-for-an-app) as it does for dictation. If that scene specifies several dictionaries, Voltip uses the first one still available. If the scene has no dictionary selection or no scene matches, Voltip uses the default primary dictionary.
 

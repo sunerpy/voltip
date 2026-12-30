@@ -25,7 +25,7 @@ On a Mac, updating from 0.0.6 or earlier asks for the permissions once more; see
 
 Copying a new app over the old one can trigger keychain prompts even when both have the same signing certificate. During an in-app update, Voltip hands the device identity and service keys to the verified new build. It waits for the new build to write and read back its own items before installing. If the handover fails, the old app keeps running.
 
-### Updating from a local file <StatusTag status="building" />
+### Updating from a local file
 
 The [Mac update commands](/reference/cli#installing-a-signed-update-on-a-mac) perform the same handover. Automatic updates still require a newer version.
 
@@ -52,7 +52,7 @@ Voltip looks for updates on this site first and downloads them from here; this s
 
 Voltip 0.0.52 and earlier ask GitHub only.
 
-## Startup and closing <StatusTag status="building" />
+## Startup and closing
 
 On Windows or Linux, open **Settings** › **General and appearance** › **Startup and closing**. You can choose what happens at sign-in and what happens when you close the main window independently.
 

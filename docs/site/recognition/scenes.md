@@ -22,7 +22,7 @@ Scenes are matched in the order of the list; move a more specific scene above a 
 
 The overlay shows the name of the scene that applies, and each history entry records the app and the scene.
 
-## Choose dictionaries for an app <StatusTag status="building" />
+## Choose dictionaries for an app
 
 For example, use “Developer terms” and “Team names” together in your code editor, and only your personal dictionary in chat.
 
