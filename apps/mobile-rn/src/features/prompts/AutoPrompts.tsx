@@ -85,14 +85,44 @@ function takeRuns({ dictation, phone_take: sent }: UiState): boolean {
   );
 }
 
-/** Nothing was recognised here and no computer is paired: the first-run page, to someone new. */
-function untouched({ engines, devices, history_total, usage }: UiState): boolean {
+/** No computer is paired and nothing was recognised here: the history and the built-in services'
+ *  meter are empty. */
+function unused({ devices, history_total, usage }: UiState): boolean {
   return (
-    enginesReported(engines) &&
     devices.length === 0 &&
     history_total === 0 &&
     usage.days.every((day) => day.asr_seconds === 0 && day.refine === 0)
   );
+}
+
+/** The first-run page, to someone new: what the closing of the built-in polish goes by. */
+function untouched(state: UiState): boolean {
+  return enginesReported(state.engines) && unused(state);
+}
+
+/** Someone new, for what's new, the Star and the account: no successful take counted either
+ *  (`UiState.prompts`). The count is what tells a phone with its own recognition service and the
+ *  history off, which has nothing in either; the history and the meter tell an update from a version
+ *  without the count. */
+function newcomer(state: UiState): boolean {
+  return state.prompts !== undefined && state.prompts.stats.takes === 0 && unused(state);
+}
+
+/** `onReturn` each time the app comes to the front again after it was in the background. */
+function useReturns(onReturn: () => void) {
+  useEffect(() => {
+    let away = AppState.currentState === "background";
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") away = true;
+      else if (state === "active" && away) {
+        away = false;
+        onReturn();
+      }
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [onReturn]);
 }
 
 /**
@@ -105,7 +135,9 @@ function untouched({ engines, devices, history_total, usage }: UiState): boolean
  * - nothing is open over the page (a sheet, a full-screen editor, a confirmation, a finger on the
  *   talk button: `useOccupied`);
  * - no take records or is worked on, here, in the floating bubble or on a computer;
- * - this is not somebody's first visit, however far that has come.
+ * - this is not somebody's first visit. For the polish's closing that visit lasts as long as 说话
+ *   stays open, however far it has come; for the others it ends when the app comes back from the
+ *   background, and someone new is whoever the phone has no sign of use from (`newcomer`).
  *
  * It comes `AFTER_PAGE_MS` after the page appeared, `AFTER_TAKE_MS` after a take. The account's
  * sheet comes in a Chinese interface only. Once a prompt is there a take that starts leaves it, and
@@ -133,6 +165,15 @@ export function AutoPrompts() {
   const [firstVisit, setFirstVisit] = useState(false);
   const fresh = untouched(state);
   if (fresh && !firstVisit && (running || !focused)) setFirstVisit(true);
+  // The other prompts' first visit, which leaving the app ends.
+  const [firstSession, setFirstSession] = useState(false);
+  const isNew = newcomer(state);
+  if (isNew && !firstSession && (running || !focused)) setFirstSession(true);
+  useReturns(
+    useCallback(() => {
+      setFirstSession(false);
+    }, []),
+  );
   const [answered, setAnswered] = useState(false);
   const [current, setCurrent] = useState<Prompt | undefined>(undefined);
   const [visible, setVisible] = useState(false);
@@ -159,9 +200,12 @@ export function AutoPrompts() {
     backend.invoke("prompt_shown", { kind: "whats_new", silent: true }).catch(() => undefined);
   }, [silent, backend]);
 
+  // Each kind waits for its own first visit to end; the polish's closing comes first once it may.
+  const polishWaits = fresh || firstVisit;
+  const othersWait = isNew || firstSession;
   let due: Prompt | undefined;
-  if (polishDue) due = { kind: "polish" };
-  else if (prompts !== undefined && dayTaken !== localDay(now * 1000)) {
+  if (polishDue && !polishWaits) due = { kind: "polish" };
+  else if (prompts !== undefined && !othersWait && dayTaken !== localDay(now * 1000)) {
     if (whatsNew !== undefined && shown !== undefined && shown.blocks.length > 0)
       due = { kind: "whats_new", due: whatsNew, ...shown };
     else if (prompts.star !== undefined && !prompts.star_opened)
@@ -178,15 +222,9 @@ export function AutoPrompts() {
   }
   // Another page over 说话 takes the prompt's place until the user is back.
   if (visible && !focused) setVisible(false);
+  const waits = next?.kind === "polish" ? polishWaits : othersWait;
   const clear =
-    next !== undefined &&
-    !visible &&
-    focused &&
-    front &&
-    !occupied &&
-    !running &&
-    !fresh &&
-    !firstVisit
+    next !== undefined && !visible && focused && front && !occupied && !running && !waits
       ? keyOf(next)
       : undefined;
   const pinned = current !== undefined;

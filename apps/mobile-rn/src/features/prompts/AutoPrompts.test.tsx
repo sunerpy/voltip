@@ -3,9 +3,9 @@
 // suits one. The closing of the built-in AI polish comes before them (its own tests:
 // PolishClosing.test.tsx).
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
-import type { PromptsView, WhatsNewBlock } from "@voltip/shared";
+import { type PromptsView, type WhatsNewBlock, defaultEngineSettings } from "@voltip/shared";
 import { MOCK_PROMPT_STATS, MockBackend, type MockBackendOptions } from "@voltip/shared/mock";
-import { DeviceEventEmitter, Dimensions } from "react-native";
+import { AppState, DeviceEventEmitter, Dimensions } from "react-native";
 
 import type { SaveQrCode } from "../../backend/qr-code";
 import { openTab, renderApp } from "../../test/render";
@@ -39,6 +39,36 @@ const back = () =>
     DeviceEventEmitter.emit("hardwareBackPress");
     await Promise.resolve();
   });
+
+/** The app's state as Android reports it, moved by the test (`move`) until `restore`. */
+function fakeAppState() {
+  let now = "active";
+  const listeners = new Set<(state: string) => void>();
+  const real = {
+    currentState: Object.getOwnPropertyDescriptor(AppState, "currentState"),
+    addEventListener: Object.getOwnPropertyDescriptor(AppState, "addEventListener"),
+  };
+  Object.defineProperty(AppState, "currentState", { configurable: true, get: () => now });
+  Object.defineProperty(AppState, "addEventListener", {
+    configurable: true,
+    value: (_type: string, listener: (state: string) => void) => {
+      listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    },
+  });
+  return {
+    move: (state: string) =>
+      act(async () => {
+        now = state;
+        for (const listener of listeners) listener(state);
+        await Promise.resolve();
+      }),
+    restore: () => {
+      for (const [name, was] of Object.entries(real))
+        if (was !== undefined) Object.defineProperty(AppState, name, was);
+    },
+  };
+}
 
 /** What `prompt_shown` was told so far. */
 function shownCalls(spy: jest.SpyInstance): unknown[] {
@@ -336,10 +366,80 @@ describe("one prompt at a time, one a day", () => {
   });
 
   it("does not come over the first-run page of someone new", async () => {
-    await render({ prompts: { ...star("first_success") } });
+    // Nothing counted, nothing in the history, no computer: an update from a version without the
+    // record that was never used.
+    await render({ prompts: WHATS_NEW });
     expect(await screen.findByTestId("phone-welcome")).toBeOnTheScreen();
     await pass();
-    expect(screen.queryByTestId("star-card")).toBeNull();
+    expect(screen.queryByTestId("whats-new")).toBeNull();
+  });
+
+  it("regression: comes after someone's first visit once the app is back from the background", async () => {
+    // The first take made the visit a first one for as long as 说话 stayed open: in a phone app
+    // that is days, and the first success was gone before it could come.
+    const app = fakeAppState();
+    try {
+      const { backend } = await render({});
+      expect(await screen.findByTestId("phone-welcome")).toBeOnTheScreen();
+      await act(async () => {
+        await backend.invoke("dictation_start");
+      });
+      await pass(1000);
+      await act(async () => {
+        await backend.invoke("dictation_stop");
+      });
+      await waitFor(() => {
+        expect(backend.peek().dictation.phase.phase).toBe("done");
+      });
+      // The core counted three takes.
+      await act(async () => {
+        backend.setPrompts(star("first_success"));
+        await Promise.resolve();
+      });
+      await pass();
+      expect(screen.queryByTestId("star-card")).toBeNull();
+      await app.move("background");
+      await pass();
+      expect(screen.queryByTestId("star-card")).toBeNull();
+      await app.move("active");
+      expect(
+        await screen.findByTestId("star-card", undefined, { timeout: 10_000 }),
+      ).toBeOnTheScreen();
+    } finally {
+      app.restore();
+    }
+  });
+
+  /** A phone with its own recognition service and the history off: nothing in the history and
+   *  nothing on the built-in services' meter, however much it was used. */
+  const own: MockBackendOptions = {
+    settings: {
+      history: { enabled: false, keep: 20_000 },
+      engines: { ...defaultEngineSettings(), asr_provider: "groq" },
+    },
+  };
+
+  it("regression: comes to someone with their own recognition service and the history off", async () => {
+    // 86 successful takes on 12 days made a first visit, and no prompt ever came.
+    await render({ ...own, prompts: { ...WHATS_NEW, ...star("long_use") } });
+    expect(
+      await screen.findByTestId("whats-new", undefined, { timeout: 10_000 }),
+    ).toBeOnTheScreen();
+  });
+
+  it("regression: the Star dialog comes to such a phone too", async () => {
+    await render({ ...own, prompts: star("long_use") });
+    expect(
+      await screen.findByTestId("star-dialog", undefined, { timeout: 10_000 }),
+    ).toBeOnTheScreen();
+  });
+
+  it("the polish's closing waits for the first-run page such a phone keeps, and what comes after it does not", async () => {
+    await render({ ...own, prompts: star("long_use"), refineClosing: "announced" });
+    expect(
+      await screen.findByTestId("star-dialog", undefined, { timeout: 10_000 }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByTestId("polish-closing-sheet")).toBeNull();
   });
 
   it("waits while a take runs, and leaves its result to be read first", async () => {
