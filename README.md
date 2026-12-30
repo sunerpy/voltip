@@ -277,13 +277,13 @@ The design documents are in Chinese:
 ## Community
 
 - Telegram: [the Voltip group](https://t.me/+gUetkPz35KgwNDg1)
-- WeChat: the Voltip group and the Official Account 六月水蓝. The group's code is valid for seven
+- WeChat: the Voltip group and the Official Account FirLab. The group's code is valid for seven
   days and is replaced every week; if WeChat reports that it has expired, follow the Official
   Account or join the Telegram group.
 
-| Telegram group | WeChat group | Official Account 六月水蓝 |
+| Telegram group | WeChat group | Official Account FirLab |
 | :---: | :---: | :---: |
-| <img src="./docs/site/public/community/telegram-group.png" width="180" alt="QR code of the Voltip Telegram group" /> | <img src="./docs/site/public/community/wechat-group.png" width="180" alt="QR code of the Voltip WeChat group" /> | <img src="./docs/site/public/community/wechat-official-account.jpg" width="180" alt="QR code of the WeChat Official Account 六月水蓝" /> |
+| <img src="./docs/site/public/community/telegram-group.png" width="180" alt="QR code of the Voltip Telegram group" /> | <img src="./docs/site/public/community/wechat-group.png" width="180" alt="QR code of the Voltip WeChat group" /> | <img src="./docs/site/public/community/wechat-official-account.jpg" width="180" alt="QR code of the WeChat Official Account FirLab" /> |
 
 Report a problem or suggest a feature in [GitHub issues](https://github.com/sunerpy/voltip/issues),
 or with Feedback at the bottom of the app's sidebar.

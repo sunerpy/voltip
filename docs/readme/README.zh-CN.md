@@ -167,11 +167,11 @@ VOLTIP_ALLOW_NO_BUILTIN_ENGINES=1 make windows-x64   # 在 Linux 上交叉构建
 ## 交流与反馈
 
 - Telegram：[Voltip 交流群](https://t.me/+gUetkPz35KgwNDg1)
-- 微信：Voltip 交流群和公众号「六月水蓝」。交流群的二维码有效期为 7 天，每周更换一次；如果微信提示二维码已过期，请关注公众号或加入 Telegram 群。
+- 微信：Voltip 交流群和公众号「FirLab」。交流群的二维码有效期为 7 天，每周更换一次；如果微信提示二维码已过期，请关注公众号或加入 Telegram 群。
 
-| Telegram 交流群 | 微信交流群 | 公众号「六月水蓝」 |
+| Telegram 交流群 | 微信交流群 | 公众号「FirLab」 |
 | :---: | :---: | :---: |
-| <img src="../site/public/community/telegram-group.png" width="180" alt="Voltip Telegram 交流群的二维码" /> | <img src="../site/public/community/wechat-group.png" width="180" alt="Voltip 微信交流群的二维码" /> | <img src="../site/public/community/wechat-official-account.jpg" width="180" alt="微信公众号「六月水蓝」的二维码" /> |
+| <img src="../site/public/community/telegram-group.png" width="180" alt="Voltip Telegram 交流群的二维码" /> | <img src="../site/public/community/wechat-group.png" width="180" alt="Voltip 微信交流群的二维码" /> | <img src="../site/public/community/wechat-official-account.jpg" width="180" alt="微信公众号「FirLab」的二维码" /> |
 
 报告问题或提出功能建议，请在 [GitHub Issues](https://github.com/sunerpy/voltip/issues) 中提交，或使用应用侧栏底部的「反馈」。
 

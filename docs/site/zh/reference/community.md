@@ -14,9 +14,9 @@ description: 在哪里提问、了解 Voltip 的新版本，以及报告问题�
 
 ## 微信
 
-使用微信扫码，加入 Voltip 交流群或关注公众号「六月水蓝」。
+使用微信扫码，加入 Voltip 交流群或关注公众号「FirLab」。
 
-<QrCode src="/community/wechat-group.png" alt="Voltip 微信交流群的二维码" caption="Voltip 交流群" /> <QrCode src="/community/wechat-official-account.jpg" alt="微信公众号「六月水蓝」的二维码" caption="公众号「六月水蓝」" />
+<QrCode src="/community/wechat-group.png" alt="Voltip 微信交流群的二维码" caption="Voltip 交流群" /> <QrCode src="/community/wechat-official-account.jpg" alt="微信公众号「FirLab」的二维码" caption="公众号「FirLab」" />
 
 交流群的二维码有效期为 7 天，每周更换一次。如果微信提示二维码已过期，请关注公众号或加入 Telegram 群。
 
