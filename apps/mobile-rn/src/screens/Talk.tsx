@@ -2,7 +2,7 @@
 // its title over the pairing and relay state, the way to this phone's own page, the talk card and
 // the recent results. Until a computer is paired, what pairing adds; after, the paired computers
 // too, the keyboard and the connection check. A first Android back here says a second one within
-// two seconds leaves.
+// two seconds leaves. What the page shows by itself now and then is `AutoPrompts`'.
 import { useFocusEffect } from "@react-navigation/native";
 import { relayLabel } from "@voltip/shared";
 import { useCallback, useRef } from "react";
@@ -13,8 +13,8 @@ import { useUiState } from "../backend/BackendProvider";
 import { useI18n, useT } from "../backend/i18n";
 import { ConnectivityCheck, DeviceCard, RefineNotice } from "../features/Devices";
 import { PhoneMic } from "../features/PhoneMic";
-import { PolishClosing } from "../features/PolishClosing";
 import { BuiltinPolishCard } from "../features/PolishSetup";
+import { AutoPrompts } from "../features/prompts/AutoPrompts";
 import { RecentResults } from "../features/RecentResults";
 import { SendText } from "../features/SendText";
 import { useRootNavigation } from "../routes";
@@ -199,7 +199,7 @@ export function Talk() {
   return (
     <>
       {devices.length > 0 ? <Paired /> : <Welcome />}
-      <PolishClosing />
+      <AutoPrompts />
     </>
   );
 }

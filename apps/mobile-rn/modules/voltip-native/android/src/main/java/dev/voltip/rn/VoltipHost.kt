@@ -9,10 +9,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import androidx.core.content.FileProvider
 import dev.voltip.rn.uniffi.HostException
 import dev.voltip.rn.uniffi.PlatformHost
-import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -67,22 +65,10 @@ class VoltipHost(
 
     /**
      * A history export (subtitles or text) as a file: written into the cache, read by the share
-     * target through the module's FileProvider (`res/xml/voltip_file_paths.xml`).
+     * target through the module's FileProvider ([VoltipShare.chooser]).
      */
     override fun shareFile(name: String, text: String, mime: String) = platform {
-        // One export at a time: the previous one's target has read it by now.
-        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, File(name).name)
-        file.writeText(text, Charsets.UTF_8)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.voltip.fileprovider", file)
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = mime
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, file.name)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        start(Intent.createChooser(send, null))
+        start(VoltipShare.chooser(context, name, text.toByteArray(Charsets.UTF_8), mime))
     }
 
     /** A page the shell built (a key page, the repository, the guide) in the browser. */

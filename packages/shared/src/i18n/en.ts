@@ -5510,6 +5510,18 @@ export const en: Messages = {
         "Recordings sent to a computer use the AI settings on that computer; this choice does not affect them.",
       turnedOff: "AI polish is off; the recognised text is copied as it is",
     },
+    prompts: {
+      wechat: {
+        search: "Copy the name, then search for “FirLab” in WeChat.",
+        saveHint: "You can also save the QR code and scan it with WeChat's Scan.",
+        copy: "Copy “FirLab”",
+        copyName: "Copy name",
+        copied: "Copied “FirLab”. Search for it in WeChat",
+        save: "Save QR code",
+        saved: "QR code saved to the gallery",
+        saveFailed: "Could not save the QR code",
+      },
+    },
     connecting: "Starting…",
     connectFailed: "Could not start: {error}",
     back: "Back",

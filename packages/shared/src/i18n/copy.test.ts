@@ -329,7 +329,10 @@ describe("interface copy", () => {
     for (const locale of LOCALES) {
       const tree: MessageTree = MESSAGES[locale];
       const paths = leafPaths(tree).filter(
-        (path) => path.startsWith("prompts.wechat.") || path.startsWith("prompts.about.wechat"),
+        (path) =>
+          path.startsWith("prompts.wechat.") ||
+          path.startsWith("prompts.about.wechat") ||
+          path.startsWith("mobile.prompts.wechat."),
       );
       expect(paths.length).toBeGreaterThan(5);
       const offenders = paths.filter((path) =>

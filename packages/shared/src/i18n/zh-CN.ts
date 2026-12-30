@@ -5498,6 +5498,21 @@ export const zhCN = {
       computers: "发送到电脑的录音使用电脑上的 AI 配置，不受这里的选择影响。",
       turnedOff: "已关闭 AI 润色，之后直接复制识别结果",
     },
+    /** docs/dictation.md §40 on the phone: the official account's sheet and its row under 关于与更新.
+     *  A phone cannot scan its own screen, so the name to search for comes first, and the code can
+     *  be saved (to the gallery, or through the share sheet before Android 10). */
+    prompts: {
+      wechat: {
+        search: "复制名称后，在微信中搜索「FirLab」即可找到。",
+        saveHint: "也可以保存二维码，再用微信「扫一扫」识别。",
+        copy: "复制“FirLab”",
+        copyName: "复制名称",
+        copied: "已复制“FirLab”，请在微信中搜索",
+        save: "保存二维码",
+        saved: "二维码已保存到相册",
+        saveFailed: "无法保存二维码",
+      },
+    },
     connecting: "正在启动…",
     connectFailed: "启动失败：{error}",
     back: "返回",

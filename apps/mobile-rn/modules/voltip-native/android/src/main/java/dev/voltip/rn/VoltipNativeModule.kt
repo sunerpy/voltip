@@ -31,7 +31,8 @@ import java.util.WeakHashMap
  * gives the navigation bar's buttons the theme's contrast, in the activity's window and in every
  * window React Native opens over it (a `Modal`'s dialog); the window itself runs edge to edge, as
  * React Native set it up, and no bar colour is set (Android 15 deprecates them). `bubble…` are the
- * floating bubble's state and options ([BubbleService], docs/dictation.md §20.12).
+ * floating bubble's state and options ([BubbleService], docs/dictation.md §20.12). `saveWechatQr`
+ * saves the official account's QR code ([VoltipShare]).
  *
  * When the app comes to the front the shell checks its relay socket at once
  * ([dev.voltip.rn.uniffi.VoltipShell.reconnectRelay]) instead of waiting for the heartbeat
@@ -199,6 +200,29 @@ class VoltipNativeModule : Module() {
             if (front != null) front.startActivity(intent) else context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
+        /**
+         * The official account's QR code (docs/dictation.md §40), the module's own copy
+         * (`res/raw/voltip_wechat_qr.png`, the app's picture): into the gallery on Android 10+,
+         * where MediaStore takes it without a storage permission (`saved`); before that through the
+         * share sheet, where the user picks where it goes (`shared`).
+         */
+        AsyncFunction("saveWechatQr") {
+            val context = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
+            val bytes = context.resources.openRawResource(R.raw.voltip_wechat_qr).use { it.readBytes() }
+            when (VoltipShare.imageWay(Build.VERSION.SDK_INT)) {
+                VoltipShare.ImageWay.GALLERY -> {
+                    VoltipShare.toGallery(context, WECHAT_QR_NAME, bytes, PNG)
+                    "saved"
+                }
+                VoltipShare.ImageWay.SHARE -> {
+                    val intent = VoltipShare.chooser(context, WECHAT_QR_NAME, bytes, PNG)
+                    val front = appContext.currentActivity
+                    if (front != null) front.startActivity(intent) else context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "shared"
+                }
+            }
+        }
+
         /** The system's notification settings for this app (a permission refused for good). */
         AsyncFunction("bubbleOpenNotificationSettings") {
             val context = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
@@ -210,6 +234,10 @@ class VoltipNativeModule : Module() {
 
     private companion object {
         const val ERROR_CODE = "ERR_VOLTIP"
+
+        /** The saved QR code's file name. */
+        const val WECHAT_QR_NAME = "FirLab.png"
+        const val PNG = "image/png"
 
         /**
          * The navigation bar's buttons for a `light` (or dark) theme. From Android 10 the system keeps

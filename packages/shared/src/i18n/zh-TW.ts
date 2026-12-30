@@ -5415,6 +5415,18 @@ export const zhTW: Messages = {
       computers: "傳送到電腦的錄音使用電腦上的 AI 設定，不受這裡的選擇影響。",
       turnedOff: "已關閉 AI 潤飾，之後直接複製辨識結果",
     },
+    prompts: {
+      wechat: {
+        search: "複製名稱後，在微信中搜尋「FirLab」即可找到。",
+        saveHint: "也可以儲存 QR 碼，再用微信「掃一掃」辨識。",
+        copy: "複製「FirLab」",
+        copyName: "複製名稱",
+        copied: "已複製「FirLab」，請在微信中搜尋",
+        save: "儲存 QR 碼",
+        saved: "QR 碼已儲存到相簿",
+        saveFailed: "無法儲存 QR 碼",
+      },
+    },
     connecting: "正在啟動…",
     connectFailed: "啟動失敗：{error}",
     back: "返回",

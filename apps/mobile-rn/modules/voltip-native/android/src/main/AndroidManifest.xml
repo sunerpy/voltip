@@ -32,7 +32,8 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/voltip_bubble_accessibility" />
         </service>
-        <!-- History exports go to the share sheet as files (VoltipHost.shareFile). -->
+        <!-- History exports, and the QR code before Android 10, go to the share sheet as files
+             (VoltipShare.chooser). -->
         <provider
             android:name="dev.voltip.rn.VoltipFileProvider"
             android:authorities="${applicationId}.voltip.fileprovider"

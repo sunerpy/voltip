@@ -3,9 +3,11 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { SettingsGroupId } from "@voltip/shared";
 import { MockBackend, type MockBackendOptions } from "@voltip/shared/mock";
+import type { ComponentType, ReactNode } from "react";
 
 import { App } from "../App";
 import type { BubbleControl } from "../backend/bubble";
+import type { SaveQrCode } from "../backend/qr-code";
 
 export const METRICS = {
   frame: { x: 0, y: 0, width: 412, height: 915 },
@@ -26,7 +28,9 @@ export async function renderApp({
   accent = null,
   bubble,
   navigationBar,
+  saveQrCode,
   metrics = METRICS,
+  wrapper,
 }: {
   backend?: MockBackend;
   mock?: MockBackendOptions;
@@ -37,8 +41,12 @@ export async function renderApp({
   bubble?: BubbleControl;
   /** What the native module's navigation bar call would be handed. */
   navigationBar?: (lightButtons: boolean) => void;
+  /** What saving the official account's QR code answers; none by default, as without the module. */
+  saveQrCode?: SaveQrCode;
   /** The window and its insets: a portrait phone unless a test turns it on its side. */
   metrics?: typeof METRICS;
+  /** Around the app: a provider that stands in for bundled content (the new features' lists). */
+  wrapper?: ComponentType<{ children: ReactNode }>;
 } = {}) {
   const core = backend ?? new MockBackend({ role: "phone", ...mock });
   backends.add(core);
@@ -50,7 +58,9 @@ export async function renderApp({
       accent={accent}
       bubble={bubble}
       navigationBar={navigationBar}
+      saveQrCode={saveQrCode}
     />,
+    wrapper === undefined ? undefined : { wrapper },
   );
   return { ...view, backend: core };
 }

@@ -1,6 +1,7 @@
 // The Kotlin module `VoltipNative` (android/src/main/java/dev/voltip/rn/VoltipNativeModule.kt):
 // the Rust shell's two calls and its two event streams, the system's accent colour, the navigation
-// bar's button contrast, and the floating bubble's state and options.
+// bar's button contrast, the floating bubble's state and options, and saving the official account's
+// QR code.
 import { requireNativeModule } from "expo";
 
 export type VoltipNativeEvents = {
@@ -36,6 +37,9 @@ export interface VoltipNativeModule {
   /** Open the system's notification settings for the app (a permission refused for good, or
    *  notifications switched off before Android 13). */
   bubbleOpenNotificationSettings(): Promise<void>;
+  /** Save the official account's QR code (the module's own copy): into the gallery on Android 10+
+   *  (`"saved"`), through the share sheet before it (`"shared"`). */
+  saveWechatQr(): Promise<string>;
   addListener<E extends keyof VoltipNativeEvents>(
     event: E,
     listener: VoltipNativeEvents[E],

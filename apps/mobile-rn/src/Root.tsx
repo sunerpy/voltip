@@ -17,6 +17,7 @@ import { App } from "./App";
 import { FatalErrors } from "./backend/FatalErrors";
 import { type BubbleControl, parseBubbleStatus, queuePasteRecording } from "./backend/bubble";
 import { installErrorReports } from "./backend/error-reports";
+import { type SaveQrCode, nativeQrSaver } from "./backend/qr-code";
 import { createTransport } from "./backend/transport";
 
 /** Ask Android for the microphone (the system dialog) unless it is granted already. */
@@ -73,6 +74,7 @@ type Boot =
       backend: TauriBackend;
       bubble: BubbleControl;
       navigationBar: (lightButtons: boolean) => void;
+      saveQrCode: SaveQrCode;
     }
   | { phase: "failed"; reason: string };
 
@@ -117,6 +119,7 @@ export function Root() {
           navigationBar: (light) => {
             native.setNavigationBarButtons(light).catch(() => undefined);
           },
+          saveQrCode: nativeQrSaver(native),
         });
       })
       .catch((e: unknown) => {
@@ -139,6 +142,7 @@ export function Root() {
           accent={accent}
           bubble={boot.bubble}
           navigationBar={boot.navigationBar}
+          saveQrCode={boot.saveQrCode}
         />
       </FatalErrors>
     );
