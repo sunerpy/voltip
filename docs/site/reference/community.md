@@ -14,9 +14,9 @@ Ask questions, follow new releases and talk to other Voltip users in the groups 
 
 ## WeChat
 
-Scan a code with WeChat to join the Voltip group or to follow the Official Account 六月水蓝.
+Scan a code with WeChat to join the Voltip group or to follow the Official Account FirLab.
 
-<QrCode src="/community/wechat-group.png" alt="QR code of the Voltip WeChat group" caption="Voltip group" /> <QrCode src="/community/wechat-official-account.jpg" alt="QR code of the WeChat Official Account 六月水蓝" caption="Official Account 六月水蓝" />
+<QrCode src="/community/wechat-group.png" alt="QR code of the Voltip WeChat group" caption="Voltip group" /> <QrCode src="/community/wechat-official-account.jpg" alt="QR code of the WeChat Official Account FirLab" caption="Official Account FirLab" />
 
 The group's code is valid for seven days and is replaced every week. If WeChat reports that it has expired, follow the Official Account or join the Telegram group.
 
