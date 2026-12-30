@@ -244,6 +244,28 @@ async fn only_successful_takes_count_and_neither_the_history_nor_a_second_recogn
 }
 
 #[tokio::test]
+async fn regression_the_first_success_outlasts_the_day_the_setup_guide_took() {
+    // The guide takes a new install's first day, and its three takes that day make the first
+    // success due. Gone after 24 h, it was gone by the time the next free day came round.
+    let dir = tempfile::tempdir().unwrap();
+    let time = clock(MONDAY);
+    let mut guided = config(dir.path(), "0.4.1", &time);
+    guided.opens_setup_guide = true;
+    let mut node = Node::start(guided, Arc::new(FakeTranscriber::ok("你好"))).await;
+    node.run(CoreCommand::SetupGuideClose).await;
+    for _ in 0..3 {
+        node.counted_take().await;
+    }
+    assert_eq!(node.prompts.clone().unwrap().star, None, "the guide had the day");
+    // Two days later: the core's own tick tells it. Its other events go on meanwhile, so the wait
+    // has a bound of its own.
+    time.store(MONDAY + 2 * DAY, Ordering::SeqCst);
+    let later = tokio::time::timeout(STEP, node.prompts_until(|v| v.star.is_some())).await.expect("the first success two days later");
+    assert_eq!(later.star, Some(StarMoment::FirstSuccess));
+    node.stop().await;
+}
+
+#[tokio::test]
 async fn the_setup_guide_and_the_closing_dialog_take_the_day_and_the_next_day_is_free() {
     // A new install's guide.
     let dir = tempfile::tempdir().unwrap();

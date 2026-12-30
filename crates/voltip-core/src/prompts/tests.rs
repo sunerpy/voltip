@@ -242,13 +242,28 @@ fn a_record_that_cannot_be_read_is_left_alone_and_this_run_keeps_its_own_in_memo
     // A directory where the file should be: reading it fails, and not as "not found".
     std::fs::create_dir(dir.path().join(PROMPTS_FILE_NAME)).unwrap();
     let mut store = PromptStore::open(dir.path(), true, "0.4.1");
-    assert_eq!(*store.record(), PromptRecord::default());
+    assert_eq!(*store.record(), PromptRecord { last_seen_version: Some("0.4.1".into()), ..PromptRecord::default() });
     let (now, today) = (monday(), day_at(monday()));
     store.count_take(1_000, now, &today);
     store.star_opened();
     assert_eq!((store.record().takes, store.record().star.opened), (1, true));
     assert!(dir.path().join(PROMPTS_FILE_NAME).is_dir(), "nothing was written over it");
     assert!(!dir.path().join("prompts.json.tmp").exists());
+}
+
+#[test]
+fn regression_a_record_that_cannot_be_read_introduces_nothing_at_each_start() {
+    // An upgraded install whose prompts.json is there but cannot be read: begun from the baseline,
+    // every start of the same version introduced every version after 0.4.0 again.
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(PROMPTS_FILE_NAME)).unwrap();
+    for start in 0..2 {
+        let store = PromptStore::open(dir.path(), false, "0.4.2");
+        assert_eq!(whats_new_due(store.record(), "0.4.2"), None, "start {start}");
+        assert_eq!(view(store.record(), monday(), &day_at(monday()), "0.4.2").whats_new, None, "start {start}");
+        assert_eq!(store.record().last_seen_version.as_deref(), Some("0.4.2"));
+    }
+    assert!(dir.path().join(PROMPTS_FILE_NAME).is_dir(), "nothing was written over it");
 }
 
 #[test]
@@ -362,16 +377,16 @@ fn new_install(takes: u64, now: u64) -> (tempfile::TempDir, PromptStore) {
 }
 
 #[test]
-fn the_third_take_of_a_new_install_makes_the_first_success_due_for_a_day() {
+fn the_third_take_of_a_new_install_makes_the_first_success_due_for_three_days() {
     let now = monday();
     let (_two, two) = new_install(2, now);
     assert_eq!(star_check(two.record(), StarMoment::FirstSuccess, now, "0.4.1"), Err(StarBlock::NotYet));
     let (_three, three) = new_install(3, now);
     assert_eq!(three.record().star.first_success_due_at, Some(now));
     assert_eq!(view(three.record(), now, &day_at(now), "0.4.1").star, Some(StarMoment::FirstSuccess));
-    assert_eq!(star_check(three.record(), StarMoment::FirstSuccess, now + DAY - 1, "0.4.1"), Ok(()));
-    assert_eq!(star_check(three.record(), StarMoment::FirstSuccess, now + DAY, "0.4.1"), Err(StarBlock::Expired), "left to 用了一段时间");
-    assert_eq!(view(three.record(), now + DAY, &day_at(now + DAY), "0.4.1").star, None);
+    assert_eq!(star_check(three.record(), StarMoment::FirstSuccess, now + 3 * DAY - 1, "0.4.1"), Ok(()));
+    assert_eq!(star_check(three.record(), StarMoment::FirstSuccess, now + 3 * DAY, "0.4.1"), Err(StarBlock::Expired), "left to 用了一段时间");
+    assert_eq!(view(three.record(), now + 3 * DAY, &day_at(now + 3 * DAY), "0.4.1").star, None);
     // The fourth take does not make it due again.
     let (_four, mut four) = new_install(3, now);
     four.count_take(1_000, now + 2 * DAY, &day_at(now + 2 * DAY));
@@ -383,6 +398,23 @@ fn the_third_take_of_a_new_install_makes_the_first_success_due_for_a_day() {
     }
     assert_eq!(upgrade.record().star.first_success_due_at, None);
     assert_eq!(star_check(upgrade.record(), StarMoment::FirstSuccess, now, "0.4.1"), Err(StarBlock::NotYet));
+}
+
+#[test]
+fn regression_the_first_success_outlasts_the_day_the_setup_guide_took() {
+    // A new install's first day goes to the setup guide, and its third take that evening makes the
+    // first success due; the main window is in front again two days later. Gone after 24 h, the
+    // first success then never came.
+    let evening = utc(2027, 1, 4, 13, 0);
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = PromptStore::open(dir.path(), true, "0.4.1");
+    store.take_day(&day_at(evening));
+    for _ in 0..FIRST_SUCCESS_TAKES {
+        store.count_take(1_000, evening, &day_at(evening));
+    }
+    assert_eq!(view(store.record(), evening, &day_at(evening), "0.4.1").star, None, "the guide had the day");
+    let later = evening + 2 * DAY;
+    assert_eq!(view(store.record(), later, &day_at(later), "0.4.1").star, Some(StarMoment::FirstSuccess));
 }
 
 #[test]

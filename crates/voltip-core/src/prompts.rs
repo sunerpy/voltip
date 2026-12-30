@@ -38,8 +38,10 @@ pub const WECHAT_GAP_MS: u64 = 14 * DAY_MS;
 pub const ASK_GAP_MS: u64 = 3 * DAY_MS;
 /// 首次成功: the successful take of a new install that makes it due.
 pub const FIRST_SUCCESS_TAKES: u64 = 3;
-/// How long 首次成功 stays due: one that did not show by then is gone, for good.
-pub const FIRST_SUCCESS_FOR_MS: u64 = DAY_MS;
+/// How long 首次成功 stays due: one that did not show by then is gone, for good. Three days: a new
+/// install's first day usually goes to the setup guide, and the main window may stay in the tray
+/// for a day or two after it.
+pub const FIRST_SUCCESS_FOR_MS: u64 = 3 * DAY_MS;
 /// 用了一段时间: days with a successful take, and successful takes.
 pub const LONG_USE_DAYS: u32 = 7;
 /// See [`LONG_USE_DAYS`].
@@ -460,7 +462,8 @@ impl PromptStore {
     /// `running` version seen: a new install is introduced to nothing) and as an upgrade's
     /// otherwise, and is written at once. A file that does not parse is set aside as
     /// `prompts.json.invalid` and the record begins as an upgrade's. One that cannot be read is
-    /// left alone, and this run's record stays in memory.
+    /// left alone, and this run's record stays in memory, with the `running` version seen: what
+    /// the file says is not known, and every start would otherwise introduce the same versions.
     pub fn open(dir: &Path, fresh: bool, running: &str) -> Self {
         let path = dir.join(PROMPTS_FILE_NAME);
         match std::fs::read(&path) {
@@ -485,7 +488,7 @@ impl PromptStore {
             }
             Err(e) => {
                 tracing::warn!(error = %e, "the prompts record could not be read; this run keeps it in memory");
-                Self { path: None, record: PromptRecord::default() }
+                Self { path: None, record: PromptRecord { last_seen_version: Some(running.to_owned()), ..PromptRecord::default() } }
             }
         }
     }
