@@ -6,7 +6,13 @@ import { renderApp } from "../../test/render";
 
 async function openDevices(backend = new MockBackend({ devices: sampleDevices(1_758_700_000) })) {
   renderApp({ path: "/settings/devices", backend });
-  return { backend, pane: await screen.findByTestId("part-phones") };
+  const pane = await screen.findByTestId("part-phones");
+  // The link shows the part and gives it the focus once the core's state is there
+  // (setting-anchor.ts); what a test focuses comes after that.
+  await waitFor(() => {
+    expect(pane).toHaveFocus();
+  });
+  return { backend, pane };
 }
 
 describe("Settings · 手机", () => {

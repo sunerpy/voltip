@@ -367,6 +367,13 @@ describe("Settings · 悬浮窗", () => {
   it("the arrow keys choose among the colours", async () => {
     const user = userEvent.setup();
     const { backend } = open({ color: "purple" });
+    // The link focuses the theme's row once the core's state is there (setting-anchor.ts); the
+    // keys go to the colour focused after that.
+    await waitFor(() => {
+      expect(document.querySelector('[data-setting="theme"]')).toContainElement(
+        document.activeElement as HTMLElement | null,
+      );
+    });
     (await radio("颜色", "紫色")).focus();
     await user.keyboard("{ArrowRight}");
     await waitFor(() => {
