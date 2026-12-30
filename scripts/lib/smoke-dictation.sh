@@ -88,6 +88,22 @@ voltip_smoke_settings() {
 JSON
 }
 
+# The record of the automatic prompts (docs/dictation.md §40) for an install that has seen this
+# build's new features: voltip_smoke_prompts <data dir> [version]. A settings.json written before
+# the first start makes it an upgrade's, and an upgrade's first start opens 新功能介绍 over the
+# window the smoke clicks in. As an upgrade's record, it also has no 首次成功 invitation coming
+# after the smoke's takes. The version defaults to the tree's (package.json), which the build
+# carries.
+voltip_smoke_prompts() {
+  local version=${2:-}
+  if [ -z "$version" ]; then
+    version=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' \
+      "$(dirname "${BASH_SOURCE[0]}")/../../package.json") || return 1
+  fi
+  mkdir -p "$1"
+  printf '{\n  "install": "upgrade",\n  "last_seen_version": "%s"\n}\n' "$version" >"$1/prompts.json"
+}
+
 # A private PulseAudio server (no hardware, no default.pa) with one null sink whose monitor is the
 # default source: voltip_smoke_pulse_mic_start <dir> <sink-name>. Exports PULSE_RUNTIME_PATH and
 # PULSE_SERVER, so

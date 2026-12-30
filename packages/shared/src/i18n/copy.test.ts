@@ -332,7 +332,9 @@ describe("interface copy", () => {
         (path) =>
           path.startsWith("prompts.wechat.") ||
           path.startsWith("prompts.about.wechat") ||
-          path.startsWith("mobile.prompts.wechat."),
+          path.startsWith("mobile.prompts.wechat.") ||
+          // A new feature that introduces the account is held to the same words.
+          /^whatsNew\.entries\.\w*[Ww]echat/.test(path),
       );
       expect(paths.length).toBeGreaterThan(5);
       const offenders = paths.filter((path) =>

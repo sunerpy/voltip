@@ -48,6 +48,12 @@ If AI polish times out on the phone and the dictionary or a replacement rule cha
 
 **Settings** › **About and updates** shows the version and the license, checks for updates, and opens the source code, the releases and the [privacy policy](/privacy) in the browser.
 
+From the next version <StatusTag status="building" />, **Settings** › **About and updates** also has:
+
+- **What's new**: the phone's new features and fixes of the last few versions. They appear by themselves once, the first time you open **Talk** after an update; see [What's new](/guide/updates#what-s-new).
+- **Support Voltip**: opens Voltip's page on GitHub in the browser, where you can give it a star.
+- **Official Account FirLab**: WeChat cannot scan a code on the phone's own screen, so **Copy name** lets you search for the account in WeChat, and **Save QR code** keeps the code for WeChat's **Scan** to read. Android 10 and later save it to the gallery without asking for storage access; Android 8 and 9 send the picture through the share sheet. Following or not changes nothing in Voltip.
+
 When a paired computer is online, **Where to transcribe** at the top of **Talk** is set to **Send to** and the computer's name, and the recording goes to the computer as described below; choose **Transcribe on the phone** to have the phone transcribe it instead. A recording keeps its route until it ends, even if a computer comes online or goes offline in the meantime.
 
 ### Edit a transcript

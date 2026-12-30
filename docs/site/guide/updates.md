@@ -21,6 +21,21 @@ Before an update installs, Voltip makes an automatic backup of the history, the 
 
 On a Mac, updating from 0.0.6 or earlier asks for the permissions once more; see [Install](/guide/install#macos). From version 0.0.7 every release is signed with the same certificate so that later updates keep the microphone and Accessibility permissions. The first such update, from 0.0.7 to 0.0.8, has not been checked on a real Mac yet.
 
+### What's new <StatusTag status="building" />
+
+This feature comes with the next version of Voltip.
+
+The first time you open the main window after an update, Voltip goes through what the new version adds: the new features are listed by version on the left, and the right shows a screenshot and a sentence on each, with **Open** to go to its page or setting; the last page lists the fixes. Use **Previous** and **Next**, or the ← and → keys, to turn the pages. If you skipped several versions, the dialog covers the latest 3; **Full release notes** in its footer opens the version's release page on GitHub, which lists every change.
+
+<ScreenFigure src="/screens/whats-new-en-light.webp" width="1440" height="900"
+  alt="The What's new in Voltip 0.4.1 dialog after an update: What's new, Official Account FirLab and Support Voltip on the left, the first item's screenshot and sentence on the right."
+  caption="The new features by version on the left; a screenshot, a sentence and Open on the right." />
+
+- It appears only while you use the main window: while the window is hidden or minimised, a dictation is running or another dialog is open, it waits for later.
+- Voltip shows at most one such prompt by itself each day. If the setup guide or another prompt has already appeared that day, What's new appears on a later day.
+- Once closed it does not come back by itself; **Settings → About and updates → What's new** shows the latest 5 versions again. A new installation, a downgrade and a version with nothing new for your system show no introduction.
+- The content comes with the app and needs no network; only **Full release notes** opens the browser.
+
 ### Keychain access on a Mac
 
 Copying a new app over the old one can trigger keychain prompts even when both have the same signing certificate. During an in-app update, Voltip hands the device identity and service keys to the verified new build. It waits for the new build to write and read back its own items before installing. If the handover fails, the old app keeps running.
@@ -35,6 +50,8 @@ On the phone, updates are under **Settings → About and updates**, and how they
 
 - Installed from Google Play, it is updated by Google Play. **Open in Google Play**, under **Updated by Google Play**, opens its page there.
 - Installed from a GitHub release, **Check for updates**, under **Updates**, looks for the latest release on this site and then on GitHub. When there is a newer one, **Download the new version** downloads its installer in the browser; open it when it is done to update. Your pairing, settings and history are kept. **Check automatically**, off by default, checks each time Voltip starts.
+
+The first time you open the **Talk** page after an update, the phone also goes through the new version's features for the phone; swipe to turn the pages, see [What's new](#what-s-new).
 
 Android only installs an update signed like the version you have. When this site cannot be reached, Voltip asks GitHub, which answers a limited number of queries per hour from each network address; when the message says so, try again later.
 

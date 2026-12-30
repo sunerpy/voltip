@@ -279,10 +279,10 @@ function Feature({
   version: string;
   onGoTo: (target: WhatsNewTarget) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const content = useWhatsNewContent();
   const { title, body } = content.text(entry.id, t);
-  const image = entry.image === undefined ? undefined : content.image(entry.image);
+  const image = entry.image === undefined ? undefined : content.image(entry.image, locale);
   const { goTo } = entry;
   return (
     <article className="flex flex-col gap-3" data-testid="whats-new-item" data-item={entry.id}>

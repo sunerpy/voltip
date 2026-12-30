@@ -3,10 +3,13 @@
 // marker on the version being prepared, the baseline the core uses).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { MESSAGES } from "../i18n";
+import { LOCALES, MESSAGES } from "../i18n";
+import { SETTINGS_CATALOG } from "../settings-catalog";
 import {
   WHATS_NEW_BASELINE,
   WHATS_NEW_MANIFESTS,
+  WHATS_NEW_MAX_FEATURES,
+  WHATS_NEW_MAX_FIXES,
   WHATS_NEW_MAX_VERSIONS,
   WHATS_NEW_PLATFORMS,
   WHATS_NEW_RECENT_VERSIONS,
@@ -181,6 +184,61 @@ describe("the bundled lists", () => {
       const entries: Record<string, unknown> = messages.whatsNew.entries;
       expect(seen.filter((id) => entries[id] === undefined)).toEqual([]);
     }
+  });
+
+  it("give every item a title and a sentence in every language", () => {
+    const listed = WHATS_NEW_MANIFESTS.flatMap((b) => b.entries.map((e) => e.id));
+    for (const locale of LOCALES) {
+      const entries: Record<string, { title: string; body: string } | undefined> =
+        MESSAGES[locale].whatsNew.entries;
+      const blank = listed.filter((id) => !entries[id]?.title.trim() || !entries[id]?.body.trim());
+      expect(blank.map((id) => `${locale} ${id}`)).toEqual([]);
+    }
+  });
+
+  it("keep no words for an item that is gone", () => {
+    // A version dropped from the bundle takes its dictionary keys with it.
+    const listed = new Set<string>(WHATS_NEW_MANIFESTS.flatMap((b) => b.entries.map((e) => e.id)));
+    for (const locale of LOCALES)
+      expect(
+        Object.keys(MESSAGES[locale].whatsNew.entries).filter((id) => !listed.has(id)),
+      ).toEqual([]);
+  });
+
+  it("show each system six new features and eight fixes a version at most", () => {
+    const over = WHATS_NEW_MANIFESTS.flatMap((list) =>
+      WHATS_NEW_PLATFORMS.flatMap((platform) => {
+        const shown = forPlatform(list, platform);
+        if (shown === undefined) return [];
+        const features = featuresOf(shown).length;
+        const fixes = fixesOf(shown).length;
+        return features > WHATS_NEW_MAX_FEATURES || fixes > WHATS_NEW_MAX_FIXES
+          ? [`${list.version} on ${platform}: ${features} new, ${fixes} fixed`]
+          : [];
+      }),
+    );
+    expect(over).toEqual([]);
+  });
+
+  it("lead to settings the catalogue has on each system they are for", () => {
+    const catalogue = new Map(SETTINGS_CATALOG.map((e) => [e.id, e.platforms]));
+    const astray = WHATS_NEW_MANIFESTS.flatMap((b) => b.entries).flatMap((e) => {
+      if (e.goTo === undefined || !("setting" in e.goTo)) return [];
+      const where = catalogue.get(e.goTo.setting) ?? [];
+      const needs = e.platforms
+        .flatMap((p) => platformsOf(p))
+        .map((p) => (p === "android" ? "phone" : "desktop"));
+      return needs.every((n) => where.includes(n)) ? [] : [e.id];
+    });
+    expect(astray).toEqual([]);
+  });
+
+  it("name a system for every item, and no screenshot twice", () => {
+    const items = WHATS_NEW_MANIFESTS.flatMap((b) => b.entries);
+    expect(items.filter((e) => e.platforms.length === 0).map((e) => e.id)).toEqual([]);
+    const images = items.flatMap((e) => (e.image === undefined ? [] : [e.image]));
+    expect(new Set(images).size).toBe(images.length);
+    expect(images.filter((id) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))).toEqual([]);
   });
 
   it("mark the version being prepared for release-please, and nothing else", () => {

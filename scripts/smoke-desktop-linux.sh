@@ -67,6 +67,7 @@ voltip_smoke_mock_asr_start "$data" "$spoken"
 voltip_smoke_pulse_mic_start "$data" "voltip_smoke_$$"
 learn_hotkey="Ctrl+Alt+L"
 voltip_smoke_settings "$data/data/voltip/settings.json" "$VOLTIP_SMOKE_ASR_URL" paste true "$learn_hotkey"
+voltip_smoke_prompts "$data/data/voltip"
 
 # VOLTIP_DEV_OPAQUE_OVERLAY: Xvfb has no compositor, so an RGBA (transparent) window renders as a
 # black rectangle; the debug-only knob draws the pill window opaque so the capture shows the pill.

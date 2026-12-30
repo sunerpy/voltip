@@ -332,6 +332,16 @@ Android 的 Hermes 缺少 `Intl.PluralRules`。生成器根据每份词典的 `l
 - **更新对话框**（`apps/desktop/src/features/update/UpdateDialog.tsx`，参考 clash-verge 的做法）：有新版本、下载中或待重启时，侧栏今日用量上方出现一行入口（`UpdateEntry`：`更新到 {version}` / `正在下载 {percent}` / `重启以更新`；图标栏里只有图标和圆点，侧栏隐藏时在页头右侧），点它或设置里的「查看新版本」打开；待重启时（自动更新在后台下载好之后）点「重启以更新」同时开始安装（`update_install`），对话框直接显示「正在安装」，不再问一次，悬停提示为「重启 Voltip，完成更新到 {version}」（dictation.md §9「运行期间再检查」）。对话框写明当前版本与发布日期，提供「查看发布页」（`project_link_open { link: "releases" }`，由壳层拼地址），更新内容取自更新器清单 `latest.json` 的 `notes`（release-please 写的 markdown，按标题、列表、段落渲染成文本：不解释 HTML，链接只留文字，开头重复版本号的标题去掉；同时有「中文」和「English」两段时只显示界面语言的一段，`parseNotes`）。「立即更新」之后同一个对话框显示下载进度、速度（最近 3 s 的读数）与剩余时间；「后台下载」只关对话框，不取消下载；下载校验完是「重启并更新」，失败时写原因并可「重试」。
 - **MockBackend**：`update_check` → `checking` → 300 ms 后 `available`（固定 `0.0.2`，当前 `0.0.1`，`notes` 为 release-please 格式的 `MOCK_UPDATE_NOTES`）；`update_install` → 三次 200 ms `downloading` tick（`received` 16 / 32 / 48 MB，`total` 48 MB）→ `ready` → 200 ms → `installing`；`simulateUpdate(status)` 供测试到达 `failed` / `disabled` / `up_to_date`；构造参数 `update` 设初始状态。`settings_set_locale` / `settings_set_auto_update` 只回发 `settings`。
 
+### 7.3 新功能介绍与自动提示
+
+规则在核心（`docs/dictation.md` §40），界面只读 `UiState.prompts`，判断此刻适不适合弹出，显示后发 `prompt_shown`。
+
+- **调度**：电脑端 `apps/desktop/src/shell/AutoPrompts.tsx`，手机端 `apps/mobile-rn/src/features/prompts/AutoPrompts.tsx`（「说话」页）。两端都接管了内置润色关闭提醒（`PolishClosing` 只负责显示）的排队，优先级是设置向导 > 关闭提醒 > 新功能介绍 > Star > 公众号，同一时间只显示一个。电脑端要求主窗口可见、未最小化且有焦点（`app/window-seen.ts`），当前页不是设置、反馈、设置向导或悬浮窗，没有其他对话框、菜单、命令面板或消息，也没有进行中的听写；Star 对话框和公众号卡片还要页面运行满 60 秒、连续 8 秒没有操作。手机端要求「说话」页在前、应用在前台、页面没有被占用、没有录音，也不在第一次使用期间。
+- **新功能介绍**：清单在 `packages/shared/src/whats-new/manifests.ts`，文字在词典的 `whatsNew.entries.<id>`，选取用 `dueBlocks` / `recentBlocks`。电脑端 `features/whats-new/WhatsNewDialog.tsx`（820 px，左侧按版本列出，右侧截图、说明和「前往查看」，最后一页是修复，只有修复时是 480 px 的一页），截图按界面语言取 `features/whats-new/images/<id>-<zh|en>.webp`；手机端是全屏对话框，左右滑动翻页，截图在 `images.ts` 登记。设置 › 关于与更新 › 新功能介绍（`whats_new`）打开最近 5 个版本，不写记录；电脑端的设置窗口把它交给主窗口的 `/whats-new`。
+- **Star 与公众号**：`features/prompts/`（电脑端的提示条、对话框和公众号卡片，手机端的底部卡片、对话框和公众号面板）。公众号只在中文界面自动出现；关于页的「支持 Voltip」（`support_star`）和「公众号 FirLab」（`wechat_account`）随时可用，不计入提示次数。
+- **dev mock**：`?prompt=whats_new,star,wechat&moment=first_success|long_use|saved_hour&since=0.4.0&answered=star,wechat`（`packages/shared/src/mock-backend.ts`），新功能介绍用打包的清单，`MOCK_WHATS_NEW_RUNNING` 是最新清单的版本。
+- **截图**：1104×622 的 WebP，单张不超过 60 KB，每个版本每种语言合计不超过 300 KB（`content.test.ts` 核对）。在 dev mock 里以 960×640、设备像素比 2 打开对应的页面，截取一块 16:9 的区域再缩到 1104×622，例如 `/settings/about?focus=whats_new`；中文和英文各一张，切换语言要在应用内导航，整页重新加载会重置 mock。
+
 ## 8. 界面文案
 
 界面上的每句话都说明用户能做什么、看到什么、得到什么，不讲实现细节：不出现进程、后端、状态机、文件名和协议名。

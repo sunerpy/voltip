@@ -20,6 +20,9 @@ export const WHATS_NEW_BASELINE = "0.4.0";
 export const WHATS_NEW_MAX_VERSIONS = 3;
 /** Versions 设置 › 关于与更新 › 新功能介绍 lists. */
 export const WHATS_NEW_RECENT_VERSIONS = 5;
+/** New features and fixes one version lists for one system at most: the dialog stays short. */
+export const WHATS_NEW_MAX_FEATURES = 6;
+export const WHATS_NEW_MAX_FIXES = 8;
 
 type Version = readonly [number, number, number];
 

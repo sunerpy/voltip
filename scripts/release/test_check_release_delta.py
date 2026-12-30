@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -18,7 +19,21 @@ SCRIPT = ROOT / ".github/scripts/check-release-delta.py"
 # The files release-please rewrites on a Voltip release PR (release-please-config.json), exactly as
 # release-candidate.yml passes them.
 ALLOW_GLOBS = "CHANGELOG.md .release-please-manifest.json"
-VERSION_ONLY_GLOBS = "package.json apps/desktop/package.json apps/mobile/package.json"
+VERSION_ONLY_GLOBS = (
+    "package.json apps/desktop/package.json apps/mobile/package.json"
+    " packages/shared/src/whats-new/manifests.ts"
+)
+WHATS_NEW = "packages/shared/src/whats-new/manifests.ts"
+
+
+def whats_new(version: str, extra: str = "") -> str:
+    """The bundled lists of new features, the list being prepared marked for release-please."""
+    return (
+        "export const WHATS_NEW_MANIFESTS = [\n"
+        f'  {{\n    version: "{version}", // x-release-please-version\n    entries: [{extra}],\n  }},\n'
+        '  { version: "0.0.2", entries: [] },\n'
+        "];\n"
+    )
 
 
 def package_json(name: str, version: str, extra: str = "") -> str:
@@ -61,6 +76,7 @@ class ReleaseDelta(unittest.TestCase):
         self.write("apps/mobile/package.json", package_json("@voltip/mobile", version))
         self.write(".release-please-manifest.json", f'{{\n  ".": "{version}"\n}}\n')
         self.write("CHANGELOG.md", changelog)
+        self.write(WHATS_NEW, whats_new(version))
 
     def commit(self, message: str) -> str:
         self.git("add", "-A")
@@ -114,9 +130,27 @@ class ReleaseDelta(unittest.TestCase):
                     "apps/desktop/package.json",
                     "apps/mobile/package.json",
                     "package.json",
+                    WHATS_NEW,
                 ]
             ),
         )
+
+    def test_a_new_item_in_the_release_pr_s_lists_is_refused(self) -> None:
+        self.write_release_files("0.0.4", changelog="# Changelog\n\n## [0.0.4]\n")
+        self.write(WHATS_NEW, whats_new("0.0.4", '{ id: "late", kind: "feature", platforms: ["all"] }'))
+        head = self.commit("chore: release 0.0.4")
+        code, result = self.prove(head, self.base)
+        self.assertEqual(code, 1, result)
+        self.assertTrue(any(v.startswith(f"{WHATS_NEW}:") for v in result["violations"]), result)
+
+    def test_the_lists_match_the_workflow_and_release_please_s_files(self) -> None:
+        workflow = (ROOT / ".github/workflows/release-candidate.yml").read_text(encoding="utf-8")
+        env = dict(re.findall(r'^  (RELEASE_DELTA_\w+): "([^"]*)"$', workflow, re.M))
+        self.assertEqual(env["RELEASE_DELTA_GLOBS"], ALLOW_GLOBS)
+        self.assertEqual(env["RELEASE_DELTA_VERSION_ONLY_GLOBS"], VERSION_ONLY_GLOBS)
+        config = json.loads((ROOT / "release-please-config.json").read_text(encoding="utf-8"))
+        extra = [f["path"] for f in config["packages"]["."]["extra-files"]]
+        self.assertEqual(sorted(extra), sorted(VERSION_ONLY_GLOBS.split()[1:]))
 
     def test_an_update_branch_merge_of_the_moved_base_is_proven(self) -> None:
         old_head = self.release_commit()

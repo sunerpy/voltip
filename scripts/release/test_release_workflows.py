@@ -126,6 +126,21 @@ class CandidateBuild(unittest.TestCase):
         self.assertNotRegex(self.text, r"allow[_-]unproven")
         self.assertIn("check-release-delta.py", self.jobs["prepare"])
 
+    def test_the_candidate_checks_the_what_s_new_lists_against_the_version_it_builds(self) -> None:
+        # Every list after the last release carries the version being built (docs/dictation.md §40),
+        # with the tooling of the workflow commit; a backfilled tag reads main before it.
+        steps = re.split(r"\n      - name: ", "\n".join(code_lines(self.jobs["prepare"])))
+        names = [step.splitlines()[0] for step in steps]
+        check = steps[names.index("Check the what's-new lists against the version being built")]
+        self.assertIn(
+            'node .release-tooling/.github/scripts/check-whats-new.mjs --repo source --base "$base" --version "$VERSION"',
+            check,
+        )
+        self.assertIn("VERSION: ${{ steps.identity.outputs.version }}", check)
+        self.assertIn('base=${EXPECTED_BASE_SHA:-$(git -C source rev-parse "${EXPECTED_HEAD_SHA}^")}', check)
+        self.assertLess(names.index("Node.js (the what's-new check)"), names.index("Check the what's-new lists against the version being built"))
+        self.assertLess(names.index("Validate workflow, pull request, release delta, tree and version"), names.index("Node.js (the what's-new check)"))
+
     def test_only_the_aggregate_job_can_mint_attestations(self) -> None:
         holders = sorted(
             name for name, body in self.jobs.items() if "id-token: write" in "\n".join(code_lines(body))
@@ -674,6 +689,18 @@ class ContinuousIntegration(unittest.TestCase):
         self.assertIn(".bundle.macOS.minimumSystemVersion", export)
         first_build = next(i for i, s in enumerate(steps) if re.search(r"\bcargo (test|build|tauri build)\b", "\n".join(code_lines(s))))
         self.assertLess(steps.index(export), first_build)
+
+    def test_pull_requests_check_the_what_s_new_lists_against_their_base(self) -> None:
+        # A shipped list stays as it is and release-please's pull request carries its version in the
+        # list being prepared (docs/dictation.md §40): verify-web runs on every pull request, the
+        # release PR's included.
+        steps = re.split(r"\n      - name: ", "\n".join(code_lines(self.jobs["verify-web"])))
+        names = [step.splitlines()[0] for step in steps]
+        check = steps[names.index("What's new against the base")]
+        self.assertIn("if: github.event_name == 'pull_request'", check)
+        self.assertIn("BASE_SHA: ${{ github.event.pull_request.base.sha }}", check)
+        self.assertIn('git fetch --no-tags --depth=1 origin "$BASE_SHA"', check)
+        self.assertIn('node .github/scripts/check-whats-new.mjs --base "$BASE_SHA"', check)
 
     def test_the_web_gates_run_the_appimage_check_tests_with_squashfs_tools(self) -> None:
         # scripts/release/test_appimage.py builds squashfs images: on CI it runs instead of skipping.

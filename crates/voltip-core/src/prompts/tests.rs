@@ -305,6 +305,23 @@ fn the_file_keeps_its_field_names_and_reads_fields_it_does_not_know() {
     }
 }
 
+#[test]
+fn the_record_the_smokes_write_has_nothing_due_for_the_build() {
+    // scripts/lib/smoke-dictation.sh `voltip_smoke_prompts`, and the record the other smokes write
+    // beside the settings they write before the first start: no introduction covers their clicks,
+    // and the takes they make bring no 首次成功.
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(PROMPTS_FILE_NAME), "{\n  \"install\": \"upgrade\",\n  \"last_seen_version\": \"0.4.1\"\n}\n").unwrap();
+    let mut store = PromptStore::open(dir.path(), false, "0.4.1");
+    assert_eq!((store.record().install, store.record().last_seen_version.as_deref()), (Install::Upgrade, Some("0.4.1")));
+    let (now, today) = (monday(), day_at(monday()));
+    for _ in 0..FIRST_SUCCESS_TAKES {
+        store.count_take(2_000, now, &today);
+    }
+    let shown = view(store.record(), now, &today, "0.4.1");
+    assert_eq!((shown.whats_new, shown.star, shown.wechat), (None, None, false));
+}
+
 // ---- takes and days ----
 
 #[test]

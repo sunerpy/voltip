@@ -68,6 +68,7 @@ apps/server              无头服务端 voltip-server（Linux x64 tar.gz）：�
 | 个人词典 | 初始沿用 `dictionary.json`，启用方案后由 `dictionary-profiles.json` 保存所有词典及选择。手机镜像只收到当前词条 |
 | 录音稿编辑 | `history.sqlite3` 中独立的 `history_edits` 表。与原记录一起删除，编辑稿随备份导出，草稿只留本机 |
 | 主窗口的大小 | `app_data_dir/window.json`（逻辑像素，用户调整过才有；不进备份和手机同步，`docs/frontend.md` §4） |
+| 自动提示的记录（新功能介绍、GitHub Star 邀请、公众号卡片） | `app_data_dir/prompts.json`（`voltip_core::prompts::PromptRecord`：已看过的版本、成功听写的次数、天数和录音时长、每天的名额、两种提示显示过的时间和回答；原子写入，解析不了时改名为 `prompts.json.invalid`。电脑和手机各有一份，不进备份和手机同步，不联网，`docs/dictation.md` §40） |
 | 设置窗口的大小和位置（Windows、Linux） | `app_data_dir/settings-window.json`（用户移动或调整过才有；不进备份和手机同步，`docs/frontend.md` §4） |
 | 手动代理的密码 | 平台安全存储的 `network-proxy-password` 条目，与服务商密钥相同；`settings.json` 只有方式、地址、用户名和不使用代理的地址（`docs/dictation.md` §24.3） |
 | Home Assistant 的长期访问令牌 | 平台安全存储的 `home-assistant-token` 条目（`HOME_TOKEN_ENTRY`），启动时读一次；不进 `settings.json`、`UserSecrets`、日志、备份和手机同步（`docs/dictation.md` §36.4） |

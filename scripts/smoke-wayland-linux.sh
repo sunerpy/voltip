@@ -126,6 +126,7 @@ start_app() { # <phase> [extra env…]
   local dir=$work/$phase
   mkdir -p "$dir"
   voltip_smoke_settings "$dir/data/voltip/settings.json" "$VOLTIP_SMOKE_ASR_URL" paste
+  voltip_smoke_prompts "$dir/data/voltip"
   env -u DISPLAY "$@" "${gpu_env[@]}" PATH="$shim:$PATH" XDG_SESSION_TYPE=wayland GDK_BACKEND=wayland VOLTIP_DEV_SECRET_STORE=memory \
     XDG_DATA_HOME="$dir/data" XDG_CONFIG_HOME="$dir/config" RUST_LOG=voltip=info,voltip_inject=debug \
     "$bin" >"$dir/app.log" 2>&1 &

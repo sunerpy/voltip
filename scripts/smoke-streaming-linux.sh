@@ -109,6 +109,10 @@ cat >"$app_data/settings.json" <<'EOF'
   "extra_recording_ms": 0
 }
 EOF
+# Settings written before the first start make it an upgrade's, which opens 新功能介绍 over the
+# window (docs/dictation.md §40): the record says this build's new features were seen.
+printf '{\n  "install": "upgrade",\n  "last_seen_version": "%s"\n}\n' \
+  "$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')" >"$app_data/prompts.json"
 
 # Microphone: a null sink whose monitor becomes the default source.
 previous_source=$(pactl get-default-source 2>/dev/null || true)

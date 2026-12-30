@@ -68,6 +68,12 @@ make help                        # everything else
 - A change a user can see updates the matching `docs/site` pages, in both languages, in the same
   pull request; a change to the interface's text or layout retakes the screenshots that show it
   (`docs/site/README.md`).
+- A change a user can see in the interface also adds its item to the pending list of what's new
+  (the first of `packages/shared/src/whats-new/manifests.ts`, the one marked
+  `// x-release-please-version`) in the same pull request, with its title and sentence in every
+  dictionary and, for a computer, its screenshots (`docs/dictation.md` §40). After a release, the
+  next such change opens a new list above the released one and moves the marker to it
+  (`docs/runbook.md` 发布); CI's `What's new against the base` fails a change to a released list.
 - The mock backend (`@voltip/shared/mock`) and the dev-only pages load under `import.meta.env.DEV`
   only; `scripts/check-web-bundle.sh` fails a release bundle that contains them.
 - Vendor and brand icons follow LobeHub Icons and its designs (user decision 2026-10-25): copy the

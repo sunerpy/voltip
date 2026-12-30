@@ -9,7 +9,7 @@ import type { SettingsWindowHost } from "../../app/settings-window";
 import { PROJECT_REPOSITORY } from "../../app/project-links";
 import { MockBackend } from "../../test/mock";
 import { renderApp } from "../../test/render";
-import { withWhatsNew } from "../../test/whats-new";
+import { sampleContent, withWhatsNew } from "../../test/whats-new";
 
 const t = zhT.t;
 
@@ -53,8 +53,21 @@ describe("设置 › 关于与更新 and the prompts", () => {
   });
 
   it("with nothing bundled, says there is nothing to show", async () => {
-    renderApp({ path: "/whats-new" });
+    // Lists of their own: the bundle has items to introduce.
+    renderApp({ path: "/whats-new", wrapper: withWhatsNew(sampleContent([])) });
     expect(await screen.findByTestId("whats-new-empty")).toHaveTextContent(t("whatsNew.empty"));
+  });
+
+  it("shows this computer's items of the bundled lists, with their screenshots", async () => {
+    renderApp({ path: "/whats-new" });
+    const item = await screen.findByTestId("whats-new-item");
+    expect(item).toHaveAttribute("data-item", "whatsNew");
+    expect(
+      within(item).getByRole("heading", { name: t("whatsNew.entries.whatsNew.title") }),
+    ).toBeInTheDocument();
+    expect(item.querySelector("img")?.getAttribute("src")).toMatch(/whats-new-zh\.webp$/);
+    const rail = screen.getByTestId("whats-new-rail");
+    expect(within(rail).queryByText(t("whatsNew.entries.phoneWhatsNew.title"))).not.toBeNull();
   });
 
   it("from 设置's own window, hands 新功能介绍 over to the main window and closes", async () => {

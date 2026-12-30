@@ -10,7 +10,7 @@ import {
 
 import type { SaveQrCode } from "../backend/qr-code";
 import { openTab, renderApp } from "../test/render";
-import { withWhatsNew } from "../test/whats-new";
+import { sampleContent, withWhatsNew } from "../test/whats-new";
 import { appTheme } from "../theme/themes";
 import { toneColor } from "../ui/kit";
 
@@ -173,8 +173,20 @@ describe("关于 · 新功能介绍, 支持 Voltip, 公众号 FirLab", () => {
     expect(invoke.mock.calls.filter(([name]) => name === "prompt_shown")).toEqual([]);
   });
 
+  it("新功能介绍 shows the phone's items of the bundled lists", async () => {
+    await renderApp();
+    await about();
+    await fireEvent.press(screen.getByTestId("about-whats-new"));
+    const dialog = within(await screen.findByTestId("whats-new"));
+    expect(dialog.getByTestId("whats-new-page")).toHaveTextContent("1 / 3");
+    expect(dialog.getByTestId("whats-new-item-phoneWhatsNew")).toBeOnTheScreen();
+    expect(dialog.getByText(/左右滑动即可翻页/)).toBeOnTheScreen();
+    expect(dialog.queryByTestId("whats-new-item-whatsNew")).toBeNull();
+  });
+
   it("新功能介绍 says when the last versions have nothing to introduce, and opens the notes of a page", async () => {
-    const { backend } = await renderApp();
+    // Lists of their own: the bundle has items to introduce.
+    const { backend } = await renderApp({ wrapper: withWhatsNew(sampleContent([])) });
     await about();
     await fireEvent.press(screen.getByTestId("about-whats-new"));
     const sheet = within(await screen.findByTestId("whats-new-compact-sheet"));

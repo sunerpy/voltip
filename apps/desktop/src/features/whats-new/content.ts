@@ -2,27 +2,30 @@
 // `@voltip/shared`, their words from the dictionaries, and their screenshots, which this app maps
 // from the lists' image ids to its own files. Tests hand in lists of their own.
 import {
+  type Locale,
   type Platform,
   type TFunction,
   WHATS_NEW_MANIFESTS,
   type WhatsNewBlock,
   type WhatsNewEntryId,
   type WhatsNewPlatform,
+  localeFormat,
 } from "@voltip/shared";
 import { createContext, useContext } from "react";
 import { resolvePlatform } from "../../app/platform";
 
-/** The screenshots, by file: `images/<id>.webp`, bundled with the app (its CSP loads no image from
- *  elsewhere). */
+/** The screenshots, by file: `images/<id>-<zh|en>.webp`, the interface in Chinese or in English,
+ *  bundled with the app (its CSP loads no image from elsewhere). */
 const IMAGES = import.meta.glob<string>("./images/*.webp", {
   eager: true,
   query: "?url",
   import: "default",
 });
 
-/** The bundled screenshot of an image id, or `undefined` when there is none. */
-export function bundledImage(id: string): string | undefined {
-  return IMAGES[`./images/${id}.webp`];
+/** The bundled screenshot of an image id in the interface's language (Chinese for both Chinese
+ *  interfaces, as the website has it), or `undefined` when there is none. */
+export function bundledImage(id: string, locale: Locale): string | undefined {
+  return IMAGES[`./images/${id}-${localeFormat(locale).guide}.webp`];
 }
 
 export interface WhatsNewContent<Id extends string = string> {
@@ -30,8 +33,9 @@ export interface WhatsNewContent<Id extends string = string> {
   manifests: readonly WhatsNewBlock<Id>[];
   /** An item's title and its one sentence. */
   text(id: Id, t: TFunction): { title: string; body: string };
-  /** The address of a screenshot, by its id; `undefined` when there is none. */
-  image(id: string): string | undefined;
+  /** The address of a screenshot, by its id, in the interface's language; `undefined` when there
+   *  is none. */
+  image(id: string, locale: Locale): string | undefined;
 }
 
 /** What the app carries. */
