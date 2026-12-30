@@ -12,13 +12,17 @@
 // 2. New items go into a list newer than the last release. An item of a shipped list never moves to
 //    another version: that is release-please rewriting the marked version of a shipped list, after
 //    a release no change has opened a new list for.
-// 3. A release (--version, or a working tree whose .release-please-manifest.json is past the
+// 3. At most one list is newer than the last release: the list being prepared, which is the first
+//    and the only one whose version line is marked. No two lists carry the same version.
+// 4. A release (--version, or a working tree whose .release-please-manifest.json is past the
 //    base's): every list newer than the last release has exactly the version being built.
+//
+// A source without the file (a tag from before the lists) has no lists, and passes.
 //
 // Prints what it found; exit 1 with a line per problem and the way to fix it, 2 on a usage error.
 // Tests: scripts/release/test_check_whats_new.py.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 
@@ -120,8 +124,9 @@ async function main() {
   const released = releaseOf(show(repo, base, RELEASED), `the base ${base}`);
   const baseSource = show(repo, base, MANIFESTS);
   const before = baseSource === undefined ? [] : await lists(baseSource, `the base ${base}`);
-  const source = readFileSync(join(repo, MANIFESTS), "utf8");
-  const after = await lists(source, "the working tree");
+  const path = join(repo, MANIFESTS);
+  const source = existsSync(path) ? readFileSync(path, "utf8") : undefined;
+  const after = source === undefined ? [] : await lists(source, "the working tree");
   const headReleased = releaseOf(readFileSync(join(repo, RELEASED), "utf8"), "the working tree");
   const release = building ?? (compare(headReleased, released) > 0 ? headReleased : undefined);
 
@@ -156,7 +161,42 @@ async function main() {
       );
   }
 
-  const pending = after.filter((b) => parse(b.version) !== undefined && !shipped(b));
+  // One list a version, whatever its suffix: the apps compare the numbers.
+  const versions = after.filter((b) => parse(b.version) !== undefined);
+  const told = new Set();
+  for (const block of versions) {
+    const same = versions.filter((b) => compare(b.version, block.version) === 0);
+    if (same.length < 2 || told.has(same[0])) continue;
+    told.add(same[0]);
+    problems.push(
+      `${block.version}: ${same.length} lists carry this version; keep one list a version and put their items together`,
+    );
+  }
+
+  // The marked lines, by the version they carry: release-please writes the release's on each.
+  const markedLines = (source ?? "").split("\n").filter((line) => line.includes(MARKER));
+  const markedVersions = markedLines.map((line) => /version:\s*["'`]([^"'`]*)["'`]/.exec(line)?.[1]);
+  const pending = versions.filter((b) => !shipped(b));
+  if (pending.length > 1)
+    problems.push(
+      `${pending.map((b) => b.version).join(", ")}: only one list may be newer than the last release ${released}, the first one, its version line marked \`${MARKER}\`; put their items together in it`,
+    );
+  else if (pending.length === 1) {
+    const [prepared] = pending;
+    if (after[0] !== prepared)
+      problems.push(
+        `${prepared.version}: the list being prepared comes first, above the shipped lists (newest first); move it to the top`,
+      );
+    const elsewhere = markedVersions.filter((v) => v !== prepared.version);
+    if (!markedVersions.includes(prepared.version))
+      problems.push(
+        `${prepared.version}: the list being prepared needs \`${MARKER}\` on its version line, for release-please to write the release's version there${elsewhere.length > 0 ? `; \`${MARKER}\` is on the version line of ${elsewhere.map((v) => v ?? "a line without a version").join(", ")}: move it` : ""}`,
+      );
+    else if (elsewhere.length > 0)
+      problems.push(
+        `\`${MARKER}\` is on the version line of ${elsewhere.map((v) => v ?? "a line without a version").join(", ")} too; release-please would write the release's version there as well: keep it on ${prepared.version} only`,
+      );
+  }
   if (release !== undefined) {
     for (const block of pending.filter((b) => compare(b.version, release) !== 0))
       problems.push(
@@ -164,7 +204,7 @@ async function main() {
       );
   }
 
-  const marked = source.split("\n").filter((line) => line.includes(MARKER)).length;
+  const marked = markedLines.length;
   const first = after[0];
   console.log(
     `what's new: last release ${released}; lists ${after.map((b) => b.version).join(", ") || "none"}` +

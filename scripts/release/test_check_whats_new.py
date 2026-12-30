@@ -210,6 +210,66 @@ class WhatsNewCheck(unittest.TestCase):
         code, out = self.check(base, "--version", "0.4.1-rc.1")
         self.assertEqual(code, 0, out)
 
+    def test_regression_two_lists_newer_than_the_last_release_fail(self) -> None:
+        # release-please writes the version on one line: a second list after the last release
+        # would ship under a version that is never built.
+        base = self.base("0.4.1", block("0.4.1", item("a"), marked=True))
+        self.write(
+            MANIFESTS,
+            manifests(block("0.4.3", item("c"), marked=True), block("0.4.2", item("b")), block("0.4.1", item("a"))),
+        )
+        code, out = self.check(base)
+        self.assertEqual(code, 1, out)
+        [error] = self.errors(out)
+        self.assertIn("0.4.3, 0.4.2: only one list may be newer than the last release 0.4.1", error)
+        self.assertIn("put their items together", error)
+
+    def test_regression_the_list_being_prepared_is_the_first_and_marked(self) -> None:
+        base = self.base("0.4.1", block("0.4.1", item("a"), marked=True))
+        # Opened above the shipped list, the marker left behind: the release PR would rewrite 0.4.1.
+        self.write(MANIFESTS, manifests(block("0.4.2", item("b")), block("0.4.1", item("a"), marked=True)))
+        code, out = self.check(base)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"0.4.2: the list being prepared needs `{MARKER}` on its version line", out)
+        self.assertIn(f"`{MARKER}` is on the version line of 0.4.1", out)
+        # Marked, but opened below the shipped list.
+        self.write(MANIFESTS, manifests(block("0.4.1", item("a")), block("0.4.2", item("b"), marked=True)))
+        code, out = self.check(base)
+        self.assertEqual(code, 1, out)
+        [error] = self.errors(out)
+        self.assertIn("0.4.2: the list being prepared comes first", error)
+
+    def test_regression_a_version_twice_fails_in_every_mode(self) -> None:
+        base = self.base("0.4.1", block("0.4.1", item("a"), marked=True))
+        # A shipped list copied whole: the apps would show it twice.
+        self.write(
+            MANIFESTS,
+            manifests(block("0.4.2", item("b"), marked=True), block("0.4.1", item("a")), block("0.4.1", item("a"))),
+        )
+        code, out = self.check(base)
+        self.assertEqual(code, 1, out)
+        [error] = self.errors(out)
+        self.assertIn("0.4.1: 2 lists carry this version", error)
+        # The candidate: two lists that both became the version being built.
+        self.write(
+            MANIFESTS,
+            manifests(block("0.4.2", item("b"), marked=True), block("0.4.2-rc.1", item("c")), block("0.4.1", item("a"))),
+        )
+        code, out = self.check(base, "--version", "0.4.2")
+        self.assertEqual(code, 1, out)
+        self.assertIn("0.4.2: 2 lists carry this version", out)
+
+    def test_regression_a_source_from_before_the_lists_has_none(self) -> None:
+        # A backfilled candidate of a tag older than the lists: neither the tag nor main before it
+        # has the file, and the check failed with ENOENT.
+        base = self.base("0.3.9")
+        self.released("0.4.0")
+        self.commit("release 0.4.0")
+        code, out = self.check(base, "--version", "0.4.0")
+        self.assertEqual(code, 0, out)
+        self.assertIn("what's new: last release 0.3.9; lists none; building 0.4.0", out)
+        self.assertEqual(self.errors(out), [])
+
     def test_a_list_that_does_not_load_fails(self) -> None:
         base = self.base("0.4.0")
         self.write(MANIFESTS, "export const WHATS_NEW_MANIFESTS = [\n")

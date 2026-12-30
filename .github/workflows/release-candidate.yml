@@ -191,7 +191,7 @@ jobs:
       # The lists of new features the packages carry (docs/dictation.md §40): every list after the
       # last release carries the version being built, which release-please writes on the marked
       # line, and no shipped list changed. A backfilled tag is the squash merge: its parent is main
-      # before the release.
+      # before the release. A tag from before the lists has none, and passes.
       - name: Node.js (the what's-new check)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
