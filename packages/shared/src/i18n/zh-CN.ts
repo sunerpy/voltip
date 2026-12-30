@@ -883,6 +883,16 @@ export const zhCN = {
       local: "本机",
       microphone: "麦克风",
     },
+    /** docs/dictation.md §40, the desktop's own words beside the shared `whatsNew` and `prompts`:
+     *  the new-features dialog's list for screen readers, a page the browser did not open and the
+     *  link to copy instead, and the hint of the official account's card in 关于与更新. */
+    prompts: {
+      contents: "更新内容",
+      openFailed: "无法打开浏览器，可以复制链接后在浏览器中打开",
+      copyLink: "复制链接",
+      linkCopied: "已复制链接",
+      escClose: "关闭",
+    },
   },
   page: {
     title: {

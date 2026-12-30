@@ -822,6 +822,13 @@ export const en: Messages = {
       local: "This computer",
       microphone: "Microphone",
     },
+    prompts: {
+      contents: "In this update",
+      openFailed: "The browser could not be opened. Copy the link and open it in your browser.",
+      copyLink: "Copy link",
+      linkCopied: "Link copied",
+      escClose: "Close",
+    },
   },
   page: {
     title: {

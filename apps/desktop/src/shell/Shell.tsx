@@ -19,7 +19,7 @@ import { useSetupGuide } from "../app/setup-guide";
 import { copyWithToast, useShell } from "../app/shell-context";
 import { type TrayRequest, type TrayRequestSource, useTrayRequests } from "../app/tray-requests";
 import { useWindowChrome } from "../app/window";
-import { useWindowSeen } from "../app/window-seen";
+import { type SeenWindow, currentSeenWindow, useWindowSeen } from "../app/window-seen";
 import { microphoneReadoutValue, useMicrophoneReadout } from "../features/audio/mic-store";
 import { useDictation } from "../features/dictation/useDictation";
 import { useMcpWriteToasts } from "../features/mcp/useMcpWriteToasts";
@@ -27,8 +27,8 @@ import { UpdateBadge } from "../features/update/UpdateEntry";
 import { useUpdateAction } from "../features/update/useUpdateAction";
 import { errorText } from "../features/vocabulary/vocabulary";
 import { pageMeta } from "./page-meta";
+import { AutoPrompts } from "./AutoPrompts";
 import { GuideBrand, LanguageMenu } from "./GuideBar";
-import { PolishClosing } from "./PolishClosing";
 import { PolishToggle } from "./PolishToggle";
 import { QuickSwitches } from "./QuickSwitches";
 import { ShellOverlays } from "./ShellOverlays";
@@ -96,10 +96,13 @@ function Starting() {
 export function Shell({
   children,
   traySource,
+  windowSeen = currentSeenWindow,
 }: {
   children: ReactNode;
   /** The tray's requests (tests inject one; the real app listens to the shell's event). */
   traySource?: TrayRequestSource;
+  /** The window as the system sees it (tests inject one; the real app asks Tauri). */
+  windowSeen?: () => SeenWindow | null;
 }) {
   const { route, background, navigate } = useRouter();
   const state = useUiState();
@@ -115,7 +118,7 @@ export function Shell({
   const { glass, dark, motion } = useSurfaceAppearance();
   const microphone = useMicrophoneReadout();
   const chrome = useWindowChrome(state.identity?.platform);
-  useWindowSeen();
+  const front = useWindowSeen(windowSeen);
   const dictation = useDictation();
   const sidebar = useSidebarLayout(useNarrowWindow(narrowWindowWidth(appearance.local.fontSizePx)));
 
@@ -427,7 +430,7 @@ export function Shell({
           } else appearance.preview(undefined);
         }}
       />
-      <PolishClosing />
+      <AutoPrompts front={front} starting={opening} />
       <ShellOverlays />
     </div>
   );

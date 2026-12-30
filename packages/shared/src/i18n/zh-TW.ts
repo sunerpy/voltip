@@ -867,6 +867,13 @@ export const zhTW: Messages = {
       local: "本機",
       microphone: "麥克風",
     },
+    prompts: {
+      contents: "更新內容",
+      openFailed: "無法開啟瀏覽器，可以複製連結後在瀏覽器中開啟",
+      copyLink: "複製連結",
+      linkCopied: "已複製連結",
+      escClose: "關閉",
+    },
   },
   page: {
     title: {

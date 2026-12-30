@@ -79,6 +79,9 @@ export type Route =
    *  (`/ai/provider/<id>`, docs/dictation.md §3.19). */
   | { name: "ai"; anchor?: string; provider?: ProviderId }
   | { name: "feedback" }
+  /** 设置 › 关于与更新 › 新功能介绍 (docs/dictation.md §40): the last versions' new features, a
+   *  dialog of the main window, which 设置's own window hands over to. */
+  | { name: "whats_new" }
   | ({ name: "settings" } & SettingsPlace)
   /** 设置 in a window of its own (docs/frontend.md §4): that window's only route. */
   | ({ name: "settings_window" } & SettingsPlace)
@@ -217,6 +220,8 @@ export function parseRoute(path: string): Route {
       return second === "provider" ? providerRoute("ai", third) : { name: "ai", ...anchor };
     case "feedback":
       return { name: "feedback" };
+    case "whats-new":
+      return { name: "whats_new" };
     case "devices":
       return { name: "devices" };
     case "usage":
@@ -293,6 +298,8 @@ export function routePath(route: Route): string {
     case "usage":
     case "feedback":
       return `/${route.name}`;
+    case "whats_new":
+      return "/whats-new";
   }
 }
 
@@ -300,15 +307,24 @@ export function routePath(route: Route): string {
  *  chrome-less route. */
 export type BackgroundRoute = Exclude<
   Route,
-  { name: "settings" | "settings_window" | "feedback" | "onboarding" | "overlay" | "notfound" }
+  {
+    name:
+      | "settings"
+      | "settings_window"
+      | "feedback"
+      | "whats_new"
+      | "onboarding"
+      | "overlay"
+      | "notfound";
+  }
 >;
 
 /** The routes that are modal dialogs over `background` (user decision 2026-09-28: 设置 and 反馈
- *  stay dialogs; every other sidebar entry is a page). */
-export type DialogRoute = Extract<Route, { name: "settings" | "feedback" }>;
+ *  stay dialogs; every other sidebar entry is a page). 新功能介绍 is one too. */
+export type DialogRoute = Extract<Route, { name: "settings" | "feedback" | "whats_new" }>;
 
 export function isDialogRoute(route: Route): route is DialogRoute {
-  return route.name === "settings" || route.name === "feedback";
+  return route.name === "settings" || route.name === "feedback" || route.name === "whats_new";
 }
 
 export const HOME_ROUTE: BackgroundRoute = { name: "home" };
