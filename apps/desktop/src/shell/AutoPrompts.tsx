@@ -72,12 +72,23 @@ function localDay(ms: number): string {
 const INPUTS = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
 
 /** Whether the app has run `UPTIME_MS` since this window's page started and nobody has used the
- *  window for `IDLE_MS`; asked only while `enabled`. */
-function useIdle(enabled: boolean): boolean {
+ *  window for `IDLE_MS` while it was in front (`front`); asked only while `enabled`. Out of sight
+ *  the window is not left alone, it is not there: the time starts again when it comes to the front. */
+function useIdle(enabled: boolean, front: boolean): boolean {
   const [started] = useState(() => Date.now());
   const last = useRef(started);
   const [idle, setIdle] = useState(false);
   const idleNow = useRef(false);
+  const asked = enabled && front;
+  // Into the tray and back, or away to another window and back: what was waited before is gone.
+  const [wasFront, setWasFront] = useState(front);
+  if (wasFront !== front) {
+    setWasFront(front);
+    setIdle(false);
+  }
+  useEffect(() => {
+    if (front) last.current = Date.now();
+  }, [front]);
   useEffect(() => {
     const used = () => {
       last.current = Date.now();
@@ -92,7 +103,7 @@ function useIdle(enabled: boolean): boolean {
     };
   }, []);
   useEffect(() => {
-    if (!enabled || idle) return undefined;
+    if (!asked || idle) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       const wait = Math.max(started + UPTIME_MS, last.current + IDLE_MS) - Date.now();
@@ -107,8 +118,8 @@ function useIdle(enabled: boolean): boolean {
     return () => {
       clearTimeout(timer);
     };
-  }, [enabled, idle, started]);
-  return enabled && idle;
+  }, [asked, idle, started]);
+  return asked && idle;
 }
 
 const NOT_TEXT = new Set([
@@ -162,8 +173,8 @@ function useTyping(): boolean {
  *
  * What's new comes as soon as that holds. The Star message in the corner also waits for the focus to
  * leave a text field; the Star dialog and the account's card wait until the app has run a minute and
- * the window has been left alone for eight seconds. The account's card comes in a Chinese interface
- * only.
+ * the window has been in front and left alone for eight seconds, counted again each time it comes to
+ * the front. The account's card comes in a Chinese interface only.
  *
  * What the user opens while a dialog of these is there takes its place until it is closed again; a
  * take or a message that comes meanwhile leaves it. A prompt counts as shown when it is closed or has
@@ -246,7 +257,7 @@ export function AutoPrompts({
   if (visible && !page && !toast) setVisible(false);
   // Once it is there the window is its own, and a take or a message no longer matters.
   const quiet = front && !running && !layered && shell.toasts.toasts.length === 0;
-  const idle = useIdle(next !== undefined && !visible && waitsForIdle(next));
+  const idle = useIdle(next !== undefined && !visible && waitsForIdle(next), front);
   const suits = toast ? !typing : waitsForIdle(next) ? idle : true;
   // Which prompt may come now; another one starts the wait over.
   const clear = next !== undefined && !visible && page && quiet && suits ? keyOf(next) : undefined;

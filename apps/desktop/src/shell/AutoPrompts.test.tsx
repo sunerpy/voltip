@@ -227,6 +227,35 @@ describe("the prompts the main window shows by itself", () => {
       expect(await screen.findByRole("dialog", { name: WHATS_NEW })).toBeInTheDocument();
     });
 
+    it("regression: counts the eight seconds left alone from when the window came to the front", async () => {
+      // Started hidden and opened from the tray after the first minute: the Star dialog came up the
+      // moment the window was in front, before the user had done anything in it.
+      const win = fakeWindow({ visible: false, minimized: false, focused: false });
+      // The window answers once the page has rendered what it heard.
+      const focus = async (focused: boolean) => {
+        win.shown.focused = focused;
+        win.changed();
+        await wait(10);
+      };
+      open({ due: ["star"], moment: "long_use", windowSeen: win.factory });
+      await screen.findByTestId("home-polish");
+      await wait(UPTIME_MS + IDLE_MS + 1000);
+      expect(named(LONG_USE)).toBeNull();
+      win.shown.visible = true;
+      await focus(true);
+      await wait(IDLE_MS - 1000);
+      expect(named(LONG_USE)).toBeNull();
+      // Away again before the eight seconds were up, and back: they start over.
+      await focus(false);
+      await wait(IDLE_MS + 1000);
+      expect(named(LONG_USE)).toBeNull();
+      await focus(true);
+      await wait(IDLE_MS - 1000);
+      expect(named(LONG_USE)).toBeNull();
+      await wait(1500);
+      expect(await screen.findByRole("dialog", { name: LONG_USE })).toBeInTheDocument();
+    });
+
     it("waits for a running take", async () => {
       const backend = new MockBackend({ prompts: mockPrompts(["star"], { moment: "saved_hour" }) });
       await backend.invoke("dictation_start");
