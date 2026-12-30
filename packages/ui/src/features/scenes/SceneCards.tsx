@@ -1,4 +1,5 @@
 import {
+  dictionaryNames,
   type BuiltinSceneTerms,
   type Scene,
   errorText,
@@ -52,10 +53,14 @@ function SceneCard({
   onTerms,
 }: SceneCardProps) {
   const { t, locale } = useI18n();
-  const presets = useUiState().presets;
+  const state = useUiState();
+  const presets = state.presets;
   const builtin = scene.builtin;
   const name = sceneLabel(scene, locale);
   const summary = sceneOverrideSummary(scene.overrides, t, locale, presets);
+  const books = scene.overrides.dictionary_ids;
+  if (books?.length)
+    summary.push(t("dictionary.books.scene") + " · " + dictionaryNames(state, books, t));
   const indent = matchApps ? "pl-7" : undefined;
   return (
     <Card
@@ -160,7 +165,10 @@ function SceneCard({
           )}
         </div>
       )}
-      <div className={cx(indent, "text-aux text-fg-muted")} data-testid="scene-summary">
+      <div
+        className={cx(indent, "text-aux text-fg-muted")}
+        data-testid="scene-summary"
+        data-user-text={books?.length ? "" : undefined}>
         {summary.length === 0 ? t("settings.scenes.followsGlobal") : summary.join(" · ")}
       </div>
       {terms !== undefined && terms.length > 0 && (

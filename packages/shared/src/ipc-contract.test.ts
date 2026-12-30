@@ -1896,6 +1896,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
       title_contains: ["Pull request"],
     });
     expect(review?.overrides).toEqual({
+      dictionary_ids: ["00000000-0000-0000-0000-000000000000"],
       refine_enabled: true,
       refine_preset: "formal",
       output_mode: "streaming_final",
@@ -1951,6 +1952,7 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     overrideKeys.sort();
     expect(overrideKeys).toEqual([
       "chinese_script",
+      "dictionary_ids",
       "language",
       "output_language",
       "output_mode",
@@ -2182,6 +2184,7 @@ describe("history queries (docs/dictation.md section 4.4)", () => {
     expect(historyEntrySchema.parse(fixture.profiled).dictionary_id).toBe(catalog.target.id);
     expect(catalog.recording).toEqual({ session: 42, id: catalog.profiles[0]?.id });
     expect(catalog.profiles[1]?.name).toBe("Studio");
+    expect(catalog.additional_ids).toEqual([catalog.profiles[0]?.id]);
     const edits = entryEditsSchema.strict().parse(fixture.edits);
     expect(edits.revision).toBeTruthy();
     expect(edits.saved).toMatchObject({ source: "result", text: "Meeting in A3" });

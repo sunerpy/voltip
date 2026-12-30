@@ -2716,6 +2716,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "history_edits",
             "history_edit",
             "dictionary_manage",
+            "dictionary_entries",
             "history_stats",
             "history_hits",
             "mirror_history_query",
@@ -3200,5 +3201,89 @@ fn regression_desktop_startup_is_local_and_never_hides_a_window_we_cannot_recove
             assert_eq!(changed["recovery"], "none");
         }
         assert_eq!(core_state(webview).settings, initial.settings);
+    });
+}
+
+/// The desktop's explicit destination used to be silently ignored: a suggestion from the
+/// personal dictionary would be added there even when a different target was requested.
+#[test]
+fn regression_learning_writes_only_the_requested_dictionary() {
+    with_running_app(|_, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        invoke(webview, "dictation_start", json!({})).unwrap();
+        wait_state(webview, |s| matches!(s.dictation.phase, DictationPhase::Listening { ready: true, .. }));
+        invoke(webview, "dictation_stop", json!({})).unwrap();
+        let take = wait_state(webview, |s| s.history_recent.len() == 1).history_recent[0].clone();
+        let mut pair = json!({ "heard": "世界", "polished": "World", "historyId": take.id,
+            "destination":{"id":uuid::Uuid::new_v4(),"revision":uuid::Uuid::new_v4()} });
+        let stale = invoke(webview, "vocabulary_suggestion_accept", pair.clone()).unwrap();
+        assert_eq!(stale["kind"], "refused", "never fall back to the active list when an explicit destination disappeared");
+        invoke(webview, "dictionary_manage", json!({"target":null,"action":{"kind":"create_inactive","name":"Work"}})).unwrap();
+        let catalog = wait_state(webview, |s| s.dictionary_profiles.is_some()).dictionary_profiles.unwrap();
+        assert!(catalog.target.id.is_nil());
+        let other = catalog.profiles[1].id;
+        let destination = |revision| json!({"id": other,"revision":revision});
+        pair["destination"] = destination(catalog.target.revision);
+        let accepted = invoke(webview, "vocabulary_suggestion_accept", pair.clone()).unwrap();
+        assert_eq!(accepted["kind"], "accepted");
+        let updated = wait_state(webview, |s| s.dictionary_profiles.as_ref().is_some_and(|c| c.profiles[1].count == 1));
+        assert!(updated.dictionary.is_empty());
+        let revision = updated.dictionary_profiles.unwrap().target.revision;
+        let entries = invoke(webview, "dictionary_entries", json!({"target":destination(revision)})).unwrap();
+        assert_eq!(entries[0]["id"], accepted["undo"]["entry_id"]);
+        let primary = json!({"id": catalog.target.id, "revision": revision});
+        let requested = json!([entries[0]["id"], uuid::Uuid::new_v4(), entries[0]["id"]]);
+        let matches = invoke(webview, "dictionary_entries", json!({"target":primary,"entryIds":requested})).unwrap();
+        assert_eq!(matches, entries, "resolve only historical hits, across dictionaries and once per id");
+        assert_eq!(invoke(webview, "dictionary_entries", json!({"target":primary,"entryIds":[]})).unwrap(), json!([]));
+        assert!(invoke(webview, "dictionary_entries", json!({"target":catalog.target,"entryIds":requested})).is_err());
+
+        assert_eq!(entries[0]["source"]["history_id"], take.id.to_string());
+        assert!(invoke(webview, "dictionary_entries", json!({"target":pair["destination"]})).is_err());
+        assert_eq!(invoke(webview, "vocabulary_suggestion_accept", pair).unwrap()["refusal"]["message"], "profile_stale");
+        let batch = invoke(
+            webview,
+            "vocabulary_suggestions_accept",
+            json!({"pairs":[
+            {"heard":"沃尔德","polished":"World","history_id":take.id},
+            {"heard":"世界","polished":"Earth","history_id":take.id}
+        ],"destination":destination(revision)}),
+        )
+        .unwrap();
+        assert_eq!(batch["items"][0]["created"], false);
+        assert_eq!(batch["items"][1]["refusal"]["clash"], "heard_taken");
+        assert_eq!(invoke(webview, "vocabulary_suggestions_undo", json!({"id":batch["undo"]})).unwrap()["kind"], "undone");
+        assert_eq!(invoke(webview, "vocabulary_suggestion_undo", json!({"id":accepted["undo"]["id"]})).unwrap()["kind"], "undone");
+        let empty = wait_state(webview, |s| s.dictionary_profiles.as_ref().is_some_and(|c| c.profiles[1].count == 0));
+        assert!(empty.dictionary_profiles.unwrap().target.id.is_nil());
+        assert!(empty.dictionary.is_empty());
+    });
+}
+
+/// The preview used the entry table even when multiple books were enabled or a scene named a different one.
+#[test]
+fn regression_vocabulary_preview_respects_the_complete_dictionary_selection() {
+    with_running_app(|_, webview, _| {
+        wait_state(webview, |s| s.identity.is_some());
+        invoke(webview, "dictionary_manage", json!({"target":null,"action":{"kind":"create_inactive","name":"Work"}})).unwrap();
+        let c = wait_state(webview, |s| s.dictionary_profiles.is_some()).dictionary_profiles.unwrap();
+        let work = c.profiles[1].id;
+        invoke(
+            webview,
+            "dictionary_manage",
+            json!({"target":c.target,"action":{"kind":"add_to","id":work,"entry":{"term":"Work","heard_as":["世界"],"enabled":true}}}),
+        )
+        .unwrap();
+        let c = wait_state(webview, |s| s.dictionary_profiles.as_ref().is_some_and(|c| c.profiles[1].count == 1)).dictionary_profiles.unwrap();
+        let preview = |args| invoke(webview, "vocabulary_preview", args).unwrap()["corrected"].clone();
+        assert_eq!(preview(json!({"text":"世界"})), "世界");
+        assert_eq!(preview(json!({"text":"世界","dictionaryIds":[work]})), "Work");
+        let selected = invoke(webview, "vocabulary_preview", json!({"text":"世界", "dictionaryIds":[work]})).unwrap();
+        let hit = selected["corrections"][0]["id"].as_str().unwrap();
+        assert_eq!(selected["correction_terms"], json!({(hit): "Work"}));
+        invoke(webview, "dictionary_manage", json!({"target":c.target,"action":{"kind":"set_enabled","ids":[c.target.id,work]}})).unwrap();
+        assert_eq!(preview(json!({"text":"世界"})), "Work");
+        assert_eq!(invoke(webview, "vocabulary_preview", json!({"text":"世界"})).unwrap()["correction_terms"][hit], "Work");
+        assert_eq!(preview(json!({"text":"世界","dictionaryIds":[uuid::Uuid::new_v4()]})), "世界");
     });
 }

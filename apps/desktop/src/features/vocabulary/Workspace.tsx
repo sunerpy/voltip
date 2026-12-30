@@ -172,11 +172,15 @@ export function Changes({ before, after }: { before: string; after: string }) {
 
 export function Trial({
   rules = false,
+  expanded = true,
+  onExpand,
   tools,
   children,
   note,
 }: {
   rules?: boolean;
+  expanded?: boolean;
+  onExpand?: (next: boolean) => void;
   tools: ReactNode;
   children: ReactNode;
   note?: ReactNode;
@@ -187,13 +191,30 @@ export function Trial({
   return (
     <section aria-labelledby={id} className="vocab-trial">
       <header className="vocab-trial-head">
-        <strong id={id} data-panel-title="">
-          {t(rules ? "rules.dryRun.title" : "dictionary.test.title")}
-        </strong>
+        {onExpand ? (
+          <button
+            type="button"
+            className="dict-trial-toggle"
+            aria-expanded={expanded}
+            onClick={() => onExpand(!expanded)}
+            aria-label={t(expanded ? "dictionary.books.collapse" : "dictionary.books.expand")}>
+            <Icon name="wave" size={18} />
+            <strong id={id} data-panel-title="">
+              {t("dictionary.test.title")}
+            </strong>
+            <Icon name={expanded ? "chevronDown" : "chevronUp"} size={15} />
+          </button>
+        ) : (
+          <strong id={id} data-panel-title="">
+            {t(rules ? "rules.dryRun.title" : "dictionary.test.title")}
+          </strong>
+        )}
         <div className="vocab-trial-tools">{tools}</div>
       </header>
-      <div className="desktop-card vocab-stages">{children}</div>
-      <div className="vocab-note">
+      <div hidden={!expanded} className="desktop-card vocab-stages">
+        {children}
+      </div>
+      <div hidden={!expanded} className="vocab-note">
         <Icon name={rules ? "shield" : "info"} size={15} />
         <span>
           {rules ? (

@@ -1,5 +1,5 @@
-//! Personal dictionaries. Only the selected entries and a small catalogue of names cross
-//! the webview boundary. The catalogue revision guards editors opened before a switch.
+//! Personal dictionaries. Events carry the primary entries and a small catalogue. Reading a
+//! different destination requires an explicit query bound to the same catalogue revision.
 use std::collections::HashSet;
 use std::fmt;
 use std::io::Write as _;
@@ -33,8 +33,11 @@ pub struct DictionaryProfile {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DictionaryLibrary {
     schema: u16,
-    /// The only profile used for new takes.
+    /// The primary profile: first in priority and the one shown in the entry table.
     pub active_id: Uuid,
+    /// Other dictionaries enabled by default, in order, excluding the primary.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_ids: Vec<Uuid>,
     /// Changes on every durable mutation, including editing a term.
     pub revision: Uuid,
     /// Never empty.
@@ -50,7 +53,7 @@ impl fmt::Debug for DictionaryLibrary {
 /// A stable id and the revision that a form, suggestion or switch was based on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DictionaryTarget {
-    /// Active profile id.
+    /// Selected profile for an editor, or the destination for an explicit read or accept.
     pub id: Uuid,
     /// Revision of the whole library.
     pub revision: Uuid,
@@ -72,6 +75,9 @@ pub struct ProfileSummary {
 pub struct DictionaryCatalog {
     /// The write guard for this snapshot.
     pub target: DictionaryTarget,
+    /// Additional enabled profiles, in priority order after `target.id`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_ids: Vec<Uuid>,
     /// All the choices, in creation order.
     pub profiles: Vec<ProfileSummary>,
     /// A currently recording/processing take keeps its own profile, even after a switch.
@@ -80,8 +86,11 @@ pub struct DictionaryCatalog {
 }
 
 /// The retained profile of a running take. The session prevents a stale indicator on later takes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecordingProfile {
+    /// Extra profiles actually captured by the take, even if the defaults subsequently change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_ids: Vec<Uuid>,
     /// Dictation session id.
     pub session: u64,
     /// Original profile id.
@@ -94,6 +103,11 @@ pub struct RecordingProfile {
 pub enum ProfileAction {
     /// Add an empty dictionary and select it.
     Create {
+        /// User-facing title.
+        name: String,
+    },
+    /// Create a destination for a suggestion without changing the enabled dictionaries.
+    CreateInactive {
         /// User-facing title.
         name: String,
     },
@@ -116,6 +130,11 @@ pub enum ProfileAction {
         /// Destination.
         id: Uuid,
     },
+    /// Set all the enabled dictionaries. The first one is primary.
+    SetEnabled {
+        /// Nonempty list of distinct existing profile ids, in priority order.
+        ids: Vec<Uuid>,
+    },
     /// Delete a dictionary, choosing a successor first if needed.
     Delete {
         /// Book to remove.
@@ -131,6 +150,13 @@ pub enum ProfileAction {
         #[serde(default, rename = "historyId")]
         history_id: Option<Uuid>,
     },
+    /// Add a manual entry to a specific dictionary without selecting it.
+    AddTo {
+        /// Destination dictionary.
+        id: Uuid,
+        /// New spelling and variants.
+        entry: DictionaryDraft,
+    },
     /// Edit an entry in the selected profile.
     Update {
         /// Term id.
@@ -141,6 +167,11 @@ pub enum ProfileAction {
     /// Delete a term in the selected profile.
     Remove {
         /// Term id.
+        id: Uuid,
+    },
+    /// Restore a recent deletion in this profile, using the core's copy of the original entry.
+    Restore {
+        /// Deleted term id.
         id: Uuid,
     },
     /// Reorder only the active list.
@@ -154,16 +185,26 @@ impl fmt::Debug for ProfileAction {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Create { .. } => "create",
+            Self::CreateInactive { .. } => "create_inactive",
             Self::Duplicate { .. } => "duplicate",
             Self::Rename { .. } => "rename",
             Self::Select { .. } => "select",
+            Self::SetEnabled { .. } => "set_enabled",
             Self::Delete { .. } => "delete",
             Self::Add { .. } => "add",
+            Self::AddTo { .. } => "add_to",
             Self::Update { .. } => "update",
             Self::Remove { .. } => "remove",
+            Self::Restore { .. } => "restore",
             Self::Reorder { .. } => "reorder",
         })
     }
+}
+
+/// A scene or preview can inherit the default selection. Nonempty ids are ordered and distinct.
+/// Unresolved ids in a saved scene are permitted after a partial restore or deletion.
+pub fn valid_selection(ids: &[Uuid]) -> bool {
+    ids.len() <= MAX_DICTIONARIES && ids.iter().collect::<HashSet<_>>().len() == ids.len()
 }
 
 pub(super) fn invalid(code: &str) -> VocabularyError {
@@ -183,6 +224,7 @@ impl DictionaryLibrary {
         Self {
             schema: PROFILES_SCHEMA,
             active_id: Uuid::nil(),
+            additional_ids: Vec::new(),
             revision: Uuid::nil(),
             profiles: vec![DictionaryProfile { id: Uuid::nil(), name: None, entries }],
         }
@@ -215,8 +257,18 @@ impl DictionaryLibrary {
             }
             super::store::check_stored_dictionary(&profile.entries).map_err(VocabularyError::Dictionary)?;
         }
-        if !ids.contains(&self.active_id) {
-            return Err(invalid("profile_missing"));
+        self.check_enabled(self.active_id, &self.additional_ids)
+    }
+
+    fn check_enabled(&self, primary: Uuid, others: &[Uuid]) -> Result<(), VocabularyError> {
+        let mut seen = HashSet::new();
+        for id in std::iter::once(&primary).chain(others) {
+            if !seen.insert(id) {
+                return Err(invalid("profile_id"));
+            }
+            if !self.profiles.iter().any(|p| p.id == *id) {
+                return Err(invalid("profile_missing"));
+            }
         }
         Ok(())
     }
@@ -233,6 +285,16 @@ impl DictionaryLibrary {
         self.profiles.iter().find(|p| p.id == self.active_id).map_or(&[], |p| p.entries.as_slice())
     }
 
+    /// Resolve entry ids across books, in the caller's order, omitting deleted entries
+    /// and duplicates. Entry ids are unique across the whole validated library.
+    pub(super) fn by_entry_ids(&self, ids: &[Uuid]) -> Vec<DictionaryEntry> {
+        if ids.is_empty() {
+            return Vec::new();
+        }
+        let mut found: std::collections::HashMap<_, _> = self.profiles.iter().flat_map(|p| &p.entries).map(|e| (e.id, e)).collect();
+        ids.iter().filter_map(|id| found.remove(id).cloned()).collect()
+    }
+
     pub(super) fn target(&self) -> DictionaryTarget {
         DictionaryTarget { id: self.active_id, revision: self.revision }
     }
@@ -240,12 +302,13 @@ impl DictionaryLibrary {
     pub(super) fn catalog(&self) -> DictionaryCatalog {
         DictionaryCatalog {
             target: self.target(),
+            additional_ids: self.additional_ids.clone(),
             profiles: self.profiles.iter().map(|p| ProfileSummary { id: p.id, name: p.name.clone(), count: p.entries.len() }).collect(),
             recording: None,
         }
     }
 
-    fn duplicate(&mut self, id: Option<Uuid>, name: String, now: u64) -> Result<(), VocabularyError> {
+    fn create(&mut self, id: Option<Uuid>, name: String, now: u64) -> Result<Uuid, VocabularyError> {
         if self.profiles.len() >= MAX_DICTIONARIES {
             return Err(invalid("profile_limit"));
         }
@@ -259,9 +322,9 @@ impl DictionaryLibrary {
             entry.created_at_ms = now;
             entry.updated_at_ms = now;
         }
-        self.active_id = Uuid::new_v4();
-        self.profiles.push(DictionaryProfile { id: self.active_id, name: Some(title(&name)?), entries });
-        Ok(())
+        let id = Uuid::new_v4();
+        self.profiles.push(DictionaryProfile { id, name: Some(title(&name)?), entries });
+        Ok(id)
     }
 
     pub(super) fn persist(&self, path: &Path, first: bool) -> Result<(), VocabularyError> {
@@ -302,8 +365,11 @@ impl DictionaryStore {
         }
         let mut library = self.snapshot().clone();
         match action {
-            ProfileAction::Create { name } => library.duplicate(None, name, now)?,
-            ProfileAction::Duplicate { id, name } => library.duplicate(Some(id), name, now)?,
+            ProfileAction::Create { name } => library.active_id = library.create(None, name, now)?,
+            ProfileAction::CreateInactive { name } => {
+                library.create(None, name, now)?;
+            }
+            ProfileAction::Duplicate { id, name } => library.active_id = library.create(Some(id), name, now)?,
             ProfileAction::Rename { id, name } => {
                 library.profiles.iter_mut().find(|p| p.id == id).ok_or_else(|| invalid("profile_missing"))?.name = Some(title(&name)?)
             }
@@ -314,7 +380,22 @@ impl DictionaryStore {
                 if !library.profiles.iter().any(|p| p.id == id) {
                     return Err(invalid("profile_missing"));
                 }
+                // Promoting an enabled dictionary keeps the rest of the enabled order.
+                // Selecting a new one replaces just the primary.
+                if let Some(i) = library.additional_ids.iter().position(|v| *v == id) {
+                    library.additional_ids.remove(i);
+                    library.additional_ids.insert(0, library.active_id);
+                }
                 library.active_id = id;
+            }
+            ProfileAction::SetEnabled { ids } => {
+                let Some((&primary, additional)) = ids.split_first() else { return Err(invalid("profile_missing")) };
+                library.check_enabled(primary, additional)?;
+                if primary == library.active_id && additional == library.additional_ids {
+                    return Ok(());
+                }
+                library.active_id = primary;
+                library.additional_ids = additional.to_vec();
             }
             ProfileAction::Delete { id, replacement } => {
                 if library.profiles.len() == 1 {
@@ -327,12 +408,15 @@ impl DictionaryStore {
                         .ok_or_else(|| invalid("profile_replacement"))?;
                 }
                 library.profiles.remove(index);
+                library.additional_ids.retain(|other| *other != id && *other != library.active_id);
             }
             ProfileAction::Add { entry, history_id } => {
                 return self.add(&entry, history_id.map_or(EntrySource::Manual, |history_id| EntrySource::History { history_id }), now).map(|_| ());
             }
+            ProfileAction::AddTo { id, entry } => return self.add_to(id, &entry, EntrySource::Manual, now).map(|_| ()),
             ProfileAction::Update { id, entry } => return self.update(id, &entry, now),
-            ProfileAction::Remove { id } => return self.remove(id),
+            ProfileAction::Remove { id } => return self.remove_for_undo(id),
+            ProfileAction::Restore { id } => return self.restore_removed(id),
             ProfileAction::Reorder { ids } => return self.reorder(&ids),
         }
         self.install_library(library)

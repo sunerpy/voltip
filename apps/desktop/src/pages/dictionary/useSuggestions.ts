@@ -1,6 +1,8 @@
 import {
   type BatchAcceptOutcome,
   type BatchUndoOutcome,
+  type DictionaryTarget,
+  PERSONAL_DICTIONARY,
   SUGGESTION_REPEATED_MIN,
   type Suggestion,
   type SuggestionPick,
@@ -8,14 +10,28 @@ import {
   type SuggestionUndo,
   type SuggestionsAnswer,
   type UndoOutcome,
+  type TFunction,
   errorText,
+  profileProblem,
 } from "@voltip/shared";
 import { useBackend, useUiState } from "@voltip/ui";
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useMemo, useReducer, useRef } from "react";
 
 /** A row's key: its pair, `heard` and `polished` exactly. */
 export function suggestionKey(row: Pick<Suggestion, "heard" | "polished">): string {
   return JSON.stringify([row.heard, row.polished]);
+}
+
+/** Core profile errors are identifiers and need the same localized explanation as the picker. */
+export function actionProblem(message: string, t: TFunction): string {
+  return message.includes("profile_") ? profileProblem(message, t) : errorText(message, t);
+}
+
+function refusalAction(refusal: SuggestionRefusal): RowAction {
+  // A stale read or a failed write is recoverable; only a real clash blocks a pair.
+  return refusal.kind === "failed"
+    ? { kind: "failed", message: refusal.message }
+    : { kind: "refused", refusal };
 }
 
 /** Why 撤销 changed nothing. */
@@ -28,16 +44,23 @@ export type BatchUndoFailure = Exclude<BatchUndoOutcome, { kind: "undone" }>;
  *  more, or all of them. */
 export type SuggestionsFilter = "repeated" | "all";
 
+/** The dictionary and entry that actually received the pair, regardless of the next choice. */
+export interface SavedPair {
+  profile: string;
+  entry: string;
+}
+
 /** What the user did to a row and how it went. A row acted on keeps its place while the page is
  *  open, even after the answer leaves it out (the dictionary corrects it now, or it is ignored). */
 export type RowAction =
   | { kind: "busy"; what: "accept" | "ignore" }
-  | { kind: "accepted"; undo: SuggestionUndo; busy: boolean }
+  | { kind: "accepted"; undo: SuggestionUndo; busy: boolean; saved: SavedPair }
   /** Accepted, and 撤销 did not happen. */
-  | { kind: "kept"; failure: UndoFailure }
+  | { kind: "kept"; failure: UndoFailure; saved: SavedPair }
   | { kind: "ignored"; busy: boolean }
   /** Accepted or ignored in a batch: 撤销 is the batch's, over the list. */
-  | { kind: "batched"; what: "accept" | "ignore"; batch: string }
+  | { kind: "batched"; what: "accept"; batch: string; saved: SavedPair }
+  | { kind: "batched"; what: "ignore"; batch: string }
   | { kind: "refused"; refusal: SuggestionRefusal }
   | { kind: "failed"; message: string };
 
@@ -47,6 +70,7 @@ export type BatchNotice =
   | {
       id: string;
       kind: "accept" | "ignore";
+      profile?: string;
       /** The rows the batch decided. */
       keys: readonly string[];
       /** Picks refused (加入词典 only); their reasons are under their rows. */
@@ -69,6 +93,9 @@ interface State {
   load: SuggestionsLoad;
   rows: readonly Suggestion[];
   actions: ReadonlyMap<string, RowAction>;
+  /** Destination is independent from the dictionary whose history supplied the pairs. */
+  destination: string;
+  focused: string | undefined;
   /** The row whose details are open. */
   expanded: string | undefined;
   /** The ignored pairs' keys as last seen, to notice one that 取消忽略 took off the list. */
@@ -87,13 +114,21 @@ type Step =
   | { type: "answer"; answer: SuggestionsAnswer }
   | { type: "failed"; message: string }
   | { type: "act"; key: string; action: RowAction | undefined }
-  | { type: "expand"; key: string | undefined }
+  | { type: "inspect"; key: string; details: boolean }
+  | { type: "destination"; id: string }
+  | { type: "forget"; keys: string[] }
   | { type: "ignored"; keys: ReadonlySet<string> }
   | { type: "filter"; filter: SuggestionsFilter }
   | { type: "search"; query: string }
   | { type: "select"; keys: readonly string[]; on: boolean }
   | { type: "batchStart"; keys: readonly string[]; what: "accept" | "ignore" }
-  | { type: "batchAccepted"; id: string; keys: readonly string[]; outcome: BatchAcceptOutcome }
+  | {
+      type: "batchAccepted";
+      id: string;
+      keys: readonly string[];
+      outcome: BatchAcceptOutcome;
+      profile: string;
+    }
   | { type: "batchIgnored"; id: string; keys: readonly string[]; undo: string }
   | { type: "batchFailed"; id: string; keys: readonly string[]; message: string }
   | { type: "undoStart"; id: string }
@@ -105,6 +140,8 @@ const INITIAL: State = {
   rows: [],
   actions: new Map(),
   expanded: undefined,
+  destination: PERSONAL_DICTIONARY,
+  focused: undefined,
   ignored: undefined,
   filter: "repeated",
   query: "",
@@ -133,7 +170,7 @@ function matches(row: Suggestion, filter: SuggestionsFilter, query: string) {
 }
 
 /** Whether a row with `action` is still to decide: never acted on, or the action did nothing. */
-function undecided(action: RowAction | undefined): boolean {
+export function undecided(action: RowAction | undefined): boolean {
   return action === undefined || action.kind === "refused" || action.kind === "failed";
 }
 
@@ -185,10 +222,25 @@ function reduce(state: State, step: Step): State {
       // A row decided on its own is no longer checked.
       const selected = new Set(state.selected);
       if (!undecided(step.action)) selected.delete(step.key);
-      return { ...state, actions, selected };
+      return { ...state, actions, selected, focused: step.key };
     }
-    case "expand":
-      return { ...state, expanded: step.key };
+    case "inspect":
+      return {
+        ...state,
+        focused: step.key,
+        expanded: step.details && state.expanded !== step.key ? step.key : undefined,
+        selected: new Set(),
+      };
+    case "destination": {
+      // A refusal for one dictionary says nothing about another one.
+      const actions = new Map([...state.actions].filter(([, action]) => !undecided(action)));
+      return { ...state, actions, destination: step.id };
+    }
+    case "forget": {
+      const actions = new Map(state.actions);
+      for (const key of step.keys) actions.delete(key);
+      return { ...state, actions };
+    }
     case "ignored": {
       // A pair taken off the ignored list (取消忽略 in 已忽略) is no longer 已忽略 on its row either.
       const actions = new Map(state.actions);
@@ -217,24 +269,43 @@ function reduce(state: State, step: Step): State {
         if (step.on) selected.add(key);
         else selected.delete(key);
       }
-      return { ...state, selected };
+      return {
+        ...state,
+        selected,
+        focused: step.keys.length === 1 ? step.keys[0] : state.focused,
+        expanded: undefined,
+      };
     }
     case "batchStart": {
       const actions = new Map(state.actions);
       for (const key of step.keys) actions.set(key, { kind: "busy", what: step.what });
-      return { ...state, actions, selected: new Set(), busy: true };
+      return {
+        ...state,
+        actions,
+        selected: new Set(),
+        busy: true,
+        focused: step.keys[0],
+        expanded: undefined,
+      };
     }
     case "batchAccepted": {
       const actions = new Map(state.actions);
       const decided: string[] = [];
       let refused = 0;
+      let firstRefusal: string | undefined;
       step.keys.forEach((key, i) => {
         const item = step.outcome.items[i];
         if (item?.kind === "accepted") {
-          actions.set(key, { kind: "batched", what: "accept", batch: step.id });
+          actions.set(key, {
+            kind: "batched",
+            what: "accept",
+            batch: step.id,
+            saved: { profile: step.profile, entry: item.entry_id },
+          });
           decided.push(key);
         } else if (item?.kind === "refused") {
-          actions.set(key, { kind: "refused", refusal: item.refusal });
+          actions.set(key, refusalAction(item.refusal));
+          firstRefusal ??= key;
           refused += 1;
         } else {
           actions.delete(key);
@@ -243,13 +314,20 @@ function reduce(state: State, step: Step): State {
       const notice: BatchNotice = {
         id: step.id,
         kind: "accept",
+        profile: step.profile,
         keys: decided,
         refused,
         undo: step.outcome.undo ?? undefined,
         undoing: false,
         failure: undefined,
       };
-      return { ...state, actions, batches: [notice, ...state.batches], busy: false };
+      return {
+        ...state,
+        actions,
+        batches: [notice, ...state.batches],
+        busy: false,
+        focused: firstRefusal ?? state.focused,
+      };
     }
     case "batchIgnored": {
       const actions = new Map(state.actions);
@@ -295,6 +373,11 @@ function reduce(state: State, step: Step): State {
 }
 
 export interface SuggestionsView {
+  destination: string;
+  missing: boolean;
+  setDestination: (id: string) => void;
+  focused: string | undefined;
+  inspect: (row: Suggestion, details?: boolean) => void;
   query: string;
   setQuery: (query: string) => void;
   load: SuggestionsLoad;
@@ -330,8 +413,6 @@ export interface SuggestionsView {
   ignore: (row: Suggestion) => void;
   /** 撤销 of an accepted or ignored row. */
   undo: (row: Suggestion) => void;
-  /** Open or close a row's details (one at a time). */
-  toggle: (row: Suggestion) => void;
 }
 
 /** The dictionary's learning suggestions (`vocabulary_suggestions`, docs/dictation.md §16.10) and
@@ -352,7 +433,50 @@ export function useSuggestions(): SuggestionsView {
     settings,
   } = useUiState();
   const recording = settings.history.enabled;
-  const [state, dispatch] = useReducer(reduce, INITIAL);
+  const sourceId = catalog?.target.id ?? PERSONAL_DICTIONARY;
+  // ActiveDictionary is keyed by sourceId. Switching the listening profile starts a fresh view.
+  const [state, dispatch] = useReducer(reduce, sourceId, (destination) => ({
+    ...INITIAL,
+    destination,
+  }));
+  const { destination } = state;
+  const missing = destination !== sourceId && !catalog?.profiles.some((p) => p.id === destination);
+  // A deleted destination must be chosen again, never silently replaced by the current profile.
+  const target: DictionaryTarget | undefined = catalog && {
+    id: destination,
+    revision: catalog.target.revision,
+  };
+  const revision = catalog?.target.revision;
+  const previousSnapshot = useRef({ dictionary, rules, revision });
+  useEffect(() => {
+    const previous = previousSnapshot.current;
+    previousSnapshot.current = { dictionary, rules, revision };
+    const changed =
+      previous.rules !== rules ||
+      (revision === undefined
+        ? previous.dictionary !== dictionary
+        : previous.revision !== revision);
+    const removed: string[] = [];
+    for (const [key, action] of state.actions) {
+      // Returning from the editor should recheck a formerly blocked pair against the new
+      // entries and rules. Its last refusal is reliable only for the old snapshot.
+      if (changed && action.kind === "refused") removed.push(key);
+      if (!("saved" in action)) continue;
+      const { profile, entry } = action.saved;
+      if (profile === sourceId) {
+        // A saved entry that disappeared must not leave a dead undo or a permanently hidden pair.
+        const row = state.rows.find((r) => suggestionKey(r) === key);
+        if (
+          row &&
+          previous.dictionary !== dictionary &&
+          previous.dictionary.some((e) => e.id === entry && e.heard_as.includes(row.heard)) &&
+          !dictionary.some((e) => e.id === entry && e.heard_as.includes(row.heard))
+        )
+          removed.push(key);
+      } else if (!catalog?.profiles.some((p) => p.id === profile)) removed.push(key);
+    }
+    if (removed.length) dispatch({ type: "forget", keys: removed });
+  }, [catalog, dictionary, revision, rules, sourceId, state.actions, state.rows]);
   const batchSeq = useRef(0);
   useEffect(() => {
     let alive = true;
@@ -383,17 +507,27 @@ export function useSuggestions(): SuggestionsView {
   const accept = (row: Suggestion) => {
     // A pair always comes from a take; the first one it was seen in is the new entry's source.
     const historyId = row.examples[0]?.history_id;
-    if (historyId === undefined) return;
+    if (historyId === undefined || missing) return;
     const key = suggestionKey(row);
     act(key, { kind: "busy", what: "accept" });
     backend
-      .vocabularySuggestionAccept({ heard: row.heard, polished: row.polished, historyId })
+      .vocabularySuggestionAccept({
+        heard: row.heard,
+        polished: row.polished,
+        historyId,
+        ...(target ? { destination: target } : {}),
+      })
       .then((outcome) => {
         act(
           key,
           outcome.kind === "accepted"
-            ? { kind: "accepted", undo: outcome.undo, busy: false }
-            : { kind: "refused", refusal: outcome.refusal },
+            ? {
+                kind: "accepted",
+                undo: outcome.undo,
+                busy: false,
+                saved: { profile: destination, entry: outcome.undo.entry_id },
+              }
+            : refusalAction(outcome.refusal),
         );
       }, failed(key));
   };
@@ -417,10 +551,19 @@ export function useSuggestions(): SuggestionsView {
       act(key, { ...action, busy: true });
       backend.vocabularySuggestionUndo(action.undo.id).then(
         (outcome) => {
-          act(key, outcome.kind === "undone" ? undefined : { kind: "kept", failure: outcome });
+          act(
+            key,
+            outcome.kind === "undone"
+              ? undefined
+              : { kind: "kept", failure: outcome, saved: action.saved },
+          );
         },
         (e: unknown) => {
-          act(key, { kind: "kept", failure: { kind: "failed", message: errorText(e) } });
+          act(key, {
+            kind: "kept",
+            failure: { kind: "failed", message: errorText(e) },
+            saved: action.saved,
+          });
         },
       );
     } else if (action?.kind === "ignored" && !action.busy) {
@@ -436,15 +579,17 @@ export function useSuggestions(): SuggestionsView {
         }, failed(key));
     }
   };
-  const toggle = (row: Suggestion) => {
-    const key = suggestionKey(row);
-    dispatch({ type: "expand", key: state.expanded === key ? undefined : key });
-  };
-
-  const visible = state.rows.filter((r) => matches(r, state.filter, state.query));
-  const selectable = visible.filter((r) => undecided(state.actions.get(suggestionKey(r))));
-  const checked = new Set(
-    selectable.map((r) => suggestionKey(r)).filter((key) => state.selected.has(key)),
+  const visible = useMemo(
+    () => state.rows.filter((r) => matches(r, state.filter, state.query)),
+    [state.rows, state.filter, state.query],
+  );
+  const selectable = useMemo(
+    () => visible.filter((r) => undecided(state.actions.get(suggestionKey(r)))),
+    [visible, state.actions],
+  );
+  const checked = useMemo(
+    () => new Set(selectable.map((r) => suggestionKey(r)).filter((key) => state.selected.has(key))),
+    [selectable, state.selected],
   );
   const nextBatch = () => {
     batchSeq.current += 1;
@@ -462,18 +607,23 @@ export function useSuggestions(): SuggestionsView {
             ],
           ];
     });
-    if (picked.length === 0 || state.busy) return;
+    if (picked.length === 0 || state.busy || missing) return;
     const id = nextBatch();
     const keys = picked.map(([key]) => key);
     dispatch({ type: "batchStart", keys, what: "accept" });
-    backend.vocabularySuggestionsAccept(picked.map(([, pick]) => pick)).then(
-      (outcome) => {
-        dispatch({ type: "batchAccepted", id, keys, outcome });
-      },
-      (e: unknown) => {
-        dispatch({ type: "batchFailed", id, keys, message: errorText(e) });
-      },
-    );
+    backend
+      .vocabularySuggestionsAccept(
+        picked.map(([, pick]) => pick),
+        ...(target ? [target] : []),
+      )
+      .then(
+        (outcome) => {
+          dispatch({ type: "batchAccepted", id, keys, outcome, profile: destination });
+        },
+        (e: unknown) => {
+          dispatch({ type: "batchFailed", id, keys, message: errorText(e) });
+        },
+      );
   };
   const ignoreRows = (rows: readonly Suggestion[]) => {
     if (rows.length === 0 || state.busy) return;
@@ -528,15 +678,27 @@ export function useSuggestions(): SuggestionsView {
   );
 
   const answer = state.load.kind === "answered" ? state.load.answer : undefined;
+  // Accepting into a different dictionary does not change this source's dictionary or ignores.
+  // That pair may still be in the answer. Do not count it as pending during this visit.
+  let count: number | undefined;
+  if (answer?.status === "ready") {
+    const included = answer.pairs.filter(
+      (pair) => passes(pair, state.filter) && !undecided(state.actions.get(suggestionKey(pair))),
+    ).length;
+    count = Math.max(0, (state.filter === "all" ? answer.total : answer.repeated) - included);
+  }
   return {
     ...state,
     visible,
-    count:
-      answer?.status === "ready"
-        ? state.filter === "all"
-          ? answer.total
-          : answer.repeated
-        : undefined,
+    count,
+    missing,
+    busy:
+      state.busy ||
+      [...state.actions.values()].some((a) => a.kind === "busy" || ("busy" in a && a.busy)) ||
+      batches.some((b) => b.kind !== "failed" && b.undoing),
+    setDestination: (id) => dispatch({ type: "destination", id }),
+    inspect: (row, details = false) =>
+      dispatch({ type: "inspect", key: suggestionKey(row), details }),
     setFilter: (filter) => {
       dispatch({ type: "filter", filter });
     },
@@ -562,6 +724,5 @@ export function useSuggestions(): SuggestionsView {
     accept,
     ignore,
     undo,
-    toggle,
   };
 }

@@ -923,8 +923,13 @@ fn rules_export(bridge: tauri::State<'_, Bridge>) -> Result<String, String> {
 
 /// Query: `text` through the dictionary and the rules with the pipeline's own code.
 #[tauri::command]
-fn vocabulary_preview(bridge: tauri::State<'_, Bridge>, text: String, draft: Option<PreviewDraft>) -> Result<VocabularyPreview, String> {
-    Ok(bridge.vocabulary_preview(&text, draft.as_ref())?)
+async fn vocabulary_preview(
+    bridge: tauri::State<'_, Bridge>,
+    text: String,
+    draft: Option<PreviewDraft>,
+    dictionary_ids: Option<Vec<uuid::Uuid>>,
+) -> Result<VocabularyPreview, String> {
+    Ok(bridge.vocabulary_preview(text, draft, dictionary_ids.unwrap_or_default()).await?)
 }
 
 /// Query (docs/dictation.md §16.9): what an unsaved dictionary entry or rule `draft` would change

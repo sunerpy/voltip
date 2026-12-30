@@ -52,7 +52,7 @@ impl Runtime {
             settings: self.settings.clone(),
             presets: Arc::new(self.presets.presets().to_vec()),
             scenes: Arc::new(self.scenes.scenes().to_vec()),
-            vocabulary: Arc::new(self.dictionary.compile(self.rules.rules())),
+            vocabulary: self.dictation.vocabulary(),
             // The engines the clients were built from, never newer: `set_engines` pushes with its
             // `Settings` event before the clients are built again (docs/dictation.md §10.10).
             engines: self.dictation.engines().clone(),

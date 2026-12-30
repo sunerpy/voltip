@@ -832,6 +832,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "imports_state",
     "import_pick",
     // The dictionary's learning suggestions and the rules' hints (docs/dictation.md §16.10).
+    "dictionary_entries",
     "vocabulary_suggestions",
     "vocabulary_suggestion_accept",
     "vocabulary_suggestion_undo",

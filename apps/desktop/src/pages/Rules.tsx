@@ -235,9 +235,9 @@ export function Rules({ compose = false }: RulesProps) {
       selection,
       dictionary: state.dictionary,
       rules,
-      profile: state.dictionary_profiles?.target.id,
+      revision: state.dictionary_profiles?.target.revision,
     }),
-    [input, selection, state.dictionary, rules, state.dictionary_profiles?.target.id],
+    [input, selection, state.dictionary, rules, state.dictionary_profiles?.target.revision],
   );
   const [lastRun, setLastRun] = useState<{ context: typeof context; answer: DryRun }>();
   const result = lastRun?.context === context ? lastRun.answer : undefined;
@@ -913,7 +913,11 @@ function DryRunResult({
         <div className="vocab-output">
           {ready ? (
             <span data-user-text data-testid="dry-run-corrected">
-              <Corrections before={ready.input} after={ready.preview.corrected} />
+              {ready.preview.correction_terms ? (
+                <Changes before={ready.input} after={ready.preview.corrected} />
+              ) : (
+                <Corrections before={ready.input} after={ready.preview.corrected} />
+              )}
             </span>
           ) : (
             <span className="text-fg-subtle">—</span>

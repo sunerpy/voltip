@@ -30,6 +30,7 @@ import type {
   EntryEdits,
   HistoryEditRequest,
   TextVersion,
+  DictionaryEntry,
   DictionaryTarget,
   ProfileAction,
   HistoryHits,
@@ -138,13 +139,21 @@ export interface Backend {
   takeLevels(onFrame: FrameListener): Promise<Unsubscribe>;
   /** The updater's current status (`update_status`); the same value `UiState.update` carries. */
   updateStatus(): Promise<UpdateStatus>;
-  /** Atomically switch or change a personal dictionary, guarding against a stale editor. */
+  /** Read a specific dictionary without selecting it. With entryIds use the current
+   * catalog target to resolve just the history hits across books in one revision. */
+  dictionaryEntries(target: DictionaryTarget, entryIds?: string[]): Promise<DictionaryEntry[]>;
+  /** Atomically switch or change the dictionary library, guarding against a stale editor. */
   dictionaryManage(target: DictionaryTarget | null, action: ProfileAction): Promise<void>;
-  /** `text` through the personal dictionary and the replacement rules exactly as a take would run
+  /** Use the default books or the specified scene order for this trial only.
+   *  Run `text` through those dictionaries and the replacement rules exactly as a take would run
    *  them, minus the LLM (`vocabulary_preview`, docs/dictation.md §16.4); `draft` stands in for the
    *  rule it names (or is appended). Rejects with the core's message when the draft is invalid (a
    *  regex that does not compile) or the text is over `MAX_TEXT_BYTES`. */
-  vocabularyPreview(text: string, draft?: PreviewDraft): Promise<VocabularyPreview>;
+  vocabularyPreview(
+    text: string,
+    draft?: PreviewDraft,
+    dictionaryIds?: string[],
+  ): Promise<VocabularyPreview>;
   /** What `draft`, a dictionary entry or a rule not saved yet, would change in the newest recognised
    *  takes, leaving out `historyId` (`vocabulary_backtest`, docs/dictation.md §16.9): the history
    *  page's quick-fix card shows it before anything is saved. Rejects with the core's message when
@@ -164,7 +173,10 @@ export interface Backend {
   /** 加入词典 for 1–`MAX_SUGGESTION_BATCH` suggestions at once (`vocabulary_suggestions_accept`):
    *  in order, picks with one right spelling into one entry, with one write; resolves with what
    *  became of each pick and what 撤销 sends back. Rejects, nothing changed, when a pair is not one. */
-  vocabularySuggestionsAccept(pairs: SuggestionPick[]): Promise<BatchAcceptOutcome>;
+  vocabularySuggestionsAccept(
+    pairs: SuggestionPick[],
+    destination?: DictionaryTarget,
+  ): Promise<BatchAcceptOutcome>;
   /** 忽略 for 1–`MAX_SUGGESTION_BATCH` suggestions at once (`vocabulary_suggestions_ignore`), with
    *  one write; resolves with what 撤销 sends back, or why nothing changed. */
   vocabularySuggestionsIgnore(

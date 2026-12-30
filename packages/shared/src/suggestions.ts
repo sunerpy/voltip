@@ -232,6 +232,9 @@ export function suggestVocabulary(
   ignored: readonly IgnoredPair[],
   limit: number = MAX_SUGGESTIONS,
   scanCells: number = MAX_SCAN_CELLS,
+  // Only the source book suppresses known spellings. Replaying past corrections can
+  // also need entries fired by other books that were selected for that take.
+  replayEntries: readonly DictionaryEntry[] = dictionary,
 ): ReadySuggestions {
   const known = dictionary.filter((e) => e.enabled).flatMap((e) => e.heard_as);
   const isKnown = (heard: string) => known.some((k) => sameIgnoringAsciiCase(k, heard));
@@ -275,9 +278,9 @@ export function suggestVocabulary(
     scanned += 1;
     compared.push(index);
     if (corrected !== undefined) edited += 1;
-    for (const pair of takePolishPairs(take, dictionary, rules))
+    for (const pair of takePolishPairs(take, replayEntries, rules))
       found.push({ take: index, pair, edit: false });
-    for (const pair of takeEditPairs(take, dictionary, rules))
+    for (const pair of takeEditPairs(take, replayEntries, rules))
       found.push({ take: index, pair, edit: true });
   }
   const bySuggestion = new Map<

@@ -1,5 +1,6 @@
 import {
   type AppRef,
+  profileChoices,
   MAX_SCENE_PROMPT_CHARS,
   OUTPUT_LANGUAGE_SOURCE,
   type Scene,
@@ -37,6 +38,7 @@ import { IconButton } from "../../components/IconButton";
 import { Input, Textarea } from "../../components/Input";
 import { Select } from "../../components/Select";
 import { useI18n } from "../../i18n/I18nProvider";
+import { SceneDictionaries } from "../vocabulary/DictionaryOrder";
 import { useFeatureShell } from "../shell";
 
 export interface SceneEditorProps {
@@ -156,9 +158,14 @@ export function SceneEditor({
         : addSceneApp(draft.apps, id),
     });
   };
+  const invalidBooks =
+    matchApps &&
+    draft.dictionaryIds !== undefined &&
+    (draft.dictionaryIds.length === 0 ||
+      draft.dictionaryIds.some((id) => !profileChoices(state).some((p) => p.id === id)));
   const save = async () => {
     setAttempted(true);
-    if (hasSceneProblems(problems)) return;
+    if (hasSceneProblems(problems) || invalidBooks) return;
     const payload = sceneDraftOf(draft);
     try {
       if (scene === undefined) await backend.invoke("scenes_add", { scene: payload });
@@ -251,6 +258,7 @@ export function SceneEditor({
             size="sm"
             variant="primary"
             keys="Ctrl S"
+            disabled={invalidBooks}
             onClick={() => {
               void save();
             }}>
@@ -404,6 +412,12 @@ export function SceneEditor({
           </>
         )}
 
+        {matchApps && (
+          <SceneDictionaries
+            value={draft.dictionaryIds}
+            onChange={(dictionaryIds) => update({ dictionaryIds })}
+          />
+        )}
         <fieldset className="flex flex-col gap-3" data-testid="scene-editor-overrides">
           <legend className="eyebrow mb-2">{t("sceneEditor.overrides")}</legend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

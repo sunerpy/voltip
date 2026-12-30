@@ -453,3 +453,28 @@ describe("the scene cards and editor (desktop 场景 settings and the phone, doc
     backend.destroy();
   });
 });
+
+it("regression: an app scene saves a private dictionary order and can go back to the global choice", async () => {
+  const user = userEvent.setup();
+  const backend = new MockBackend({ ...NO_BUILTIN, scenes: [CHAT] });
+  await backend.dictionaryManage(null, { kind: "create_inactive", name: "项目词典" });
+  const library = backend.peek().dictionary_profiles;
+  if (!library) throw Error("missing profile");
+  renderScenes(backend);
+  await user.click(await screen.findByRole("button", { name: /编辑.*聊天/ }));
+  await user.click(screen.getByRole("radio", { name: "为此场景指定" }));
+  await user.click(screen.getByRole("checkbox", { name: "项目词典" }));
+  await user.click(screen.getByRole("button", { name: "提高「项目词典」的优先级" }));
+  await user.click(screen.getByRole("button", { name: /保存/ }));
+  const ids = [library.profiles[1]?.id, library.profiles[0]?.id];
+  await waitFor(() => expect(backend.peek().scenes[0]?.overrides.dictionary_ids).toEqual(ids));
+  expect(backend.peek().dictionary_profiles?.target).toEqual(library.target);
+  await user.click(screen.getByRole("switch", { name: "启用 聊天" }));
+  await waitFor(() => expect(backend.peek().scenes[0]?.enabled).toBe(false));
+  expect(backend.peek().scenes[0]?.overrides.dictionary_ids).toEqual(ids);
+  await user.click(screen.getByRole("button", { name: /编辑.*聊天/ }));
+  expect(screen.getByRole("checkbox", { name: "项目词典" })).toBeChecked();
+  await user.click(screen.getByRole("radio", { name: "沿用默认词典" }));
+  await user.click(screen.getByRole("button", { name: /保存/ }));
+  await waitFor(() => expect(backend.peek().scenes[0]?.overrides.dictionary_ids).toBeUndefined());
+});

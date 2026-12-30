@@ -5,6 +5,7 @@
     "slack": null
   },
   "catalog": {
+    "additional_ids": ["00000000-0000-0000-0000-000000000000"],
     "profiles": [
       {
         "count": 0,
@@ -301,6 +302,7 @@
         "name": "代码评审",
         "overrides": {
           "chinese_script": "as_is",
+          "dictionary_ids": ["00000000-0000-0000-0000-000000000000"],
           "language": "en",
           "output_language": "en",
           "output_mode": "streaming_final",

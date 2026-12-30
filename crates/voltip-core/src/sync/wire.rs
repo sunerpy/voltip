@@ -69,10 +69,11 @@ fn known_issue<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Opti
 /// A scene as the phones get it: without the overrides a phone released before them cannot read
 /// (`SceneOverrides` refuses unknown fields, so one new field would drop the whole profile, as the
 /// zh-tw locale did before PR #301). The phones show a scene's name only (docs/dictation.md §20.8):
-/// the output language (§21.7) stays on the computer.
+/// output language (§21.7) and dictionary links stay on the computer.
 fn mirrored_scene(scene: &Scene) -> Scene {
     let mut scene = scene.clone();
     scene.overrides.output_language = None;
+    scene.overrides.dictionary_ids.clear();
     scene
 }
 
@@ -442,6 +443,20 @@ mod tests {
         let mut bytes = Vec::new();
         ciborium::into_writer(&profile, &mut bytes).unwrap();
         assert!(!bytes.windows(b"output_language".len()).any(|w| w == b"output_language"), "no new key on the wire");
+    }
+
+    /// A desktop-only dictionary association must not become an unknown override on an
+    /// older phone. Its read-only mirror has only the primary dictionary.
+    #[test]
+    fn regression_mirrored_scenes_do_not_include_desktop_dictionary_links() {
+        let mut scene = largest_profile().scenes.remove(0);
+        scene.overrides.dictionary_ids = vec![Uuid::new_v4(), Uuid::nil()];
+        let profile = Profile::new(&Settings::default(), &EngineStatus::default(), &[], &[], &[], std::slice::from_ref(&scene));
+        assert!(profile.scenes[0].overrides.dictionary_ids.is_empty());
+        assert_eq!(profile.scenes[0].overrides.prompt, scene.overrides.prompt);
+        let mut bytes = Vec::new();
+        ciborium::into_writer(&profile, &mut bytes).unwrap();
+        assert!(!bytes.windows(b"dictionary_ids".len()).any(|w| w == b"dictionary_ids"));
     }
 
     /// Groq chosen without a key: the computer pastes the text as recognised, and a phone showed

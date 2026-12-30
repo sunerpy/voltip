@@ -22,7 +22,7 @@ pub(crate) const PERSONAL_NAMES: [&str; 4] = ["个人词典", "個人詞典", "p
 
 pub use profiles::{
     DictionaryCatalog, DictionaryLibrary, DictionaryProfile, DictionaryTarget, MAX_DICTIONARIES, MAX_PROFILE_NAME, PROFILES_FILE_NAME, ProfileAction,
-    ProfileSummary, RecordingProfile,
+    ProfileSummary, RecordingProfile, valid_selection,
 };
 mod store;
 mod suggest;
@@ -30,6 +30,7 @@ mod toml_io;
 
 use std::collections::BTreeMap;
 use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -44,6 +45,7 @@ pub use suggest::{
     MAX_SUGGESTIONS, MAX_UNDOS, REPEATED_MIN, Refusal, Reply, Suggestion, SuggestionPair, SuggestionPick, SuggestionUndo, Suggestions, SuggestionsAnswer,
     UndoLog, UndoOutcome, accept, accept_batch, edit_picks, suggestions, undo, undo_batch,
 };
+pub(crate) use suggest::{accept_batch_to, accept_to};
 pub use toml_io::{RULES_TOML_VERSION, export_rules_toml, parse_rules_toml};
 
 /// Most dictionary entries kept.
@@ -298,6 +300,10 @@ pub struct VocabularyPreview {
     pub output: String,
     /// Entries that fired.
     pub corrections: Vec<VocabularyHit>,
+    /// Actual hits in a multi-book or non-primary preview. The webview already knows the
+    /// primary book, and must not fetch whole inactive dictionaries to label these hits.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub correction_terms: BTreeMap<Uuid, String>,
     /// Rules that fired.
     pub rules: Vec<VocabularyHit>,
     /// A step fell back to its input (the runtime would do the same), with the reason.
@@ -600,42 +606,15 @@ struct CompiledRule {
     replacement: String,
 }
 
-/// The compiled dictionary and rules the pipeline runs (one snapshot per change, shared behind an
-/// `Arc`): the correction matcher, the rules in order, and the glossary.
-#[derive(Clone)]
-pub struct Vocabulary {
-    /// Stable identity captured at the beginning of a take, never a display name.
-    pub(crate) dictionary_id: Option<Uuid>,
+/// A single immutable dictionary. Sharing these across the default and all scene selections
+/// keeps the number of compiled matchers bounded by the number of dictionaries.
+struct CompiledBook {
     corrections: Option<LiteralMatcher>,
-    /// Matcher target → (entry id, term).
     terms: Vec<(Uuid, String)>,
-    rules: Vec<CompiledRule>,
-    glossary: Vec<String>,
 }
 
-impl std::fmt::Debug for Vocabulary {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // Counts only: terms and patterns are the user's data.
-        f.debug_struct("Vocabulary").field("terms", &self.terms.len()).field("rules", &self.rules.len()).field("glossary", &self.glossary.len()).finish()
-    }
-}
-
-impl Default for Vocabulary {
-    fn default() -> Self {
-        Self::empty()
-    }
-}
-
-impl Vocabulary {
-    /// No dictionary, no rules, no glossary: every step passes its text through.
-    pub fn empty() -> Self {
-        Self { dictionary_id: None, corrections: None, terms: Vec::new(), rules: Vec::new(), glossary: Vec::new() }
-    }
-
-    /// Compile the enabled entries and the rules that run ([`ReplacementRule::runs`]: on, and not
-    /// waiting for approval). An entry or rule that does not compile (a store
-    /// validated at save time never has one) is skipped with a warning, never an error.
-    pub fn compile(dictionary: &[DictionaryEntry], rules: &[ReplacementRule]) -> Self {
+impl CompiledBook {
+    fn compile(dictionary: &[DictionaryEntry]) -> Self {
         let mut terms = Vec::new();
         let mut patterns = Vec::new();
         for entry in dictionary.iter().filter(|e| e.enabled) {
@@ -654,7 +633,152 @@ impl Vocabulary {
                 }
             }
         };
-        let compiled = rules
+        Self { corrections, terms }
+    }
+}
+
+/// The compiled dictionary and rules the pipeline runs (one snapshot per change, shared behind an
+/// `Arc`): the correction matcher, the rules in order, and the glossary.
+#[derive(Clone)]
+pub struct Vocabulary {
+    /// Stable identity captured at the beginning of a take, never a display name.
+    pub(crate) dictionary_id: Option<Uuid>,
+    pub(crate) additional_ids: Vec<Uuid>,
+    books: Arc<BTreeMap<Uuid, CompiledBook>>,
+    rules: Arc<[CompiledRule]>,
+    glossary: Vec<String>,
+}
+
+impl std::fmt::Debug for Vocabulary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Counts only: terms and patterns are the user's data.
+        f.debug_struct("Vocabulary")
+            .field("terms", &self.selected().map(|book| book.terms.len()).sum::<usize>())
+            .field("rules", &self.rules.len())
+            .field("glossary", &self.glossary.len())
+            .finish()
+    }
+}
+
+impl Default for Vocabulary {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
+impl Vocabulary {
+    /// No dictionary, no rules, no glossary: every step passes its text through.
+    pub fn empty() -> Self {
+        Self { dictionary_id: None, additional_ids: Vec::new(), books: Arc::default(), rules: Arc::default(), glossary: Vec::new() }
+    }
+
+    /// Compile the enabled entries and the rules that run ([`ReplacementRule::runs`]: on, and not
+    /// waiting for approval). An entry or rule that does not compile (a store
+    /// validated at save time never has one) is skipped with a warning, never an error.
+    pub fn compile(dictionary: &[DictionaryEntry], rules: &[ReplacementRule]) -> Self {
+        let books = BTreeMap::from([(Uuid::nil(), CompiledBook::compile(dictionary))]);
+        Self { books: Arc::new(books), rules: Self::compile_rules(rules), glossary: build_glossary(dictionary), ..Self::empty() }
+    }
+
+    pub(crate) fn from_library(library: &DictionaryLibrary, rules: &[ReplacementRule]) -> Self {
+        let books = library.profiles.iter().map(|p| (p.id, CompiledBook::compile(&p.entries))).collect();
+        let mut vocab = Self {
+            dictionary_id: Some(library.active_id),
+            additional_ids: library.additional_ids.clone(),
+            books: Arc::new(books),
+            rules: Self::compile_rules(rules),
+            glossary: Vec::new(),
+        };
+        vocab.glossary = vocab.selected_glossary();
+        vocab
+    }
+
+    fn selected(&self) -> impl Iterator<Item = &CompiledBook> {
+        std::iter::once(self.dictionary_id.unwrap_or_default()).chain(self.additional_ids.iter().copied()).filter_map(|id| self.books.get(&id))
+    }
+
+    fn selected_glossary(&self) -> Vec<String> {
+        glossary_from_terms(self.selected().flat_map(|book| book.terms.iter().map(|(_, term)| term.as_str())))
+    }
+
+    /// The default selection is the starting point for every take. Only this scene's personal
+    /// dictionaries can reach its recogniser and clean-up. If all disappeared, keep the missing
+    /// first id as provenance instead of attributing the take to the personal dictionary.
+    pub(crate) fn for_scene(self: &Arc<Self>, scene: &crate::scenes::Scene) -> Arc<Self> {
+        let ids = &scene.overrides.dictionary_ids;
+        let pack = scene.builtin.map_or(&[][..], packs::terms);
+        if ids.is_empty() && pack.is_empty() {
+            return Arc::clone(self);
+        }
+        let mut next = self.for_selection(ids);
+        if !pack.is_empty() {
+            next = next.with_terms(pack);
+        }
+        Arc::new(next)
+    }
+
+    /// Replay only the original dictionaries still associated with this enabled scene.
+    /// Losing the scene or every dictionary must not broaden what reaches a service.
+    pub(crate) fn for_recording(&self, original: &crate::audio_cache::RecordedDictionaries, scene: Option<&crate::scenes::Scene>) -> Arc<Self> {
+        let ids: Vec<_> = original.ids.iter().copied().filter(|id| scene.is_some_and(|s| s.overrides.dictionary_ids.contains(id))).collect();
+        let mut next = if ids.is_empty() || !valid_selection(&ids) {
+            Self { dictionary_id: original.ids.first().copied(), rules: self.rules.clone(), ..Self::empty() }
+        } else {
+            self.for_selection(&ids)
+        };
+        if let Some(builtin) = scene.and_then(|s| s.builtin) {
+            next = next.with_terms(packs::terms(builtin));
+        }
+        Arc::new(next)
+    }
+
+    fn for_selection(&self, ids: &[Uuid]) -> Self {
+        let mut next = self.clone();
+        if let Some(first) = ids.first() {
+            let mut existing = ids.iter().filter(|id| self.books.contains_key(*id)).copied();
+            next.dictionary_id = Some(existing.next().unwrap_or(*first));
+            next.additional_ids = existing.collect();
+            next.glossary = next.selected_glossary();
+        }
+        next
+    }
+
+    /// Run a preview on the immutable dictionary snapshot used by the next take. Interactive
+    /// previews may choose a different group and try an unsaved rule without changing the store.
+    pub fn preview_for(&self, ids: &[Uuid], rules: &[ReplacementRule], text: &str, draft: Option<&PreviewDraft>) -> Result<VocabularyPreview, VocabularyError> {
+        if !valid_selection(ids) {
+            return Err(profiles::invalid("profile_id"));
+        }
+        if text.len() > MAX_TEXT_BYTES {
+            return Err(rules_err(format!("试写文本最多 {} KiB", MAX_TEXT_BYTES / 1024)));
+        }
+        let mut vocabulary = self.for_selection(ids);
+        if let Some(draft) = draft {
+            vocabulary.rules = Self::compile_rules(&preview_rules(rules, draft)?);
+        }
+        Ok(vocabulary.preview_result(text, self.dictionary_id.unwrap_or_default()))
+    }
+
+    fn preview_result(&self, text: &str, primary: Uuid) -> VocabularyPreview {
+        let corrected = self.correct(text);
+        let ruled = self.apply_rules(&corrected.text);
+        let mut correction_terms = BTreeMap::new();
+        if !corrected.hits.is_empty() && (!self.additional_ids.is_empty() || self.dictionary_id.unwrap_or_default() != primary) {
+            let hits: std::collections::HashSet<_> = corrected.hits.iter().map(|hit| hit.id).collect();
+            correction_terms.extend(self.selected().flat_map(|book| book.terms.iter()).filter(|(id, _)| hits.contains(id)).cloned());
+        }
+        VocabularyPreview {
+            corrected: corrected.text,
+            correction_terms,
+            output: ruled.text,
+            corrections: corrected.hits,
+            rules: ruled.hits,
+            error: corrected.error.or(ruled.error),
+        }
+    }
+
+    fn compile_rules(rules: &[ReplacementRule]) -> Arc<[CompiledRule]> {
+        rules
             .iter()
             .filter(|r| r.runs())
             .filter_map(|rule| {
@@ -671,13 +795,12 @@ impl Vocabulary {
                     }
                 }
             })
-            .collect();
-        Self { dictionary_id: None, corrections, terms, rules: compiled, glossary: build_glossary(dictionary) }
+            .collect()
     }
 
     /// No correction and no rule would ever fire, and the glossary is empty.
     pub fn is_empty(&self) -> bool {
-        self.corrections.is_none() && self.rules.is_empty() && self.glossary.is_empty()
+        self.selected().all(|book| book.corrections.is_none()) && self.rules.is_empty() && self.glossary.is_empty()
     }
 
     /// The enabled terms for the recogniser prompt and the refiner (capped, dictionary order).
@@ -737,20 +860,28 @@ impl Vocabulary {
     /// Dictionary corrections: every mis-hearing of every enabled entry in one left-to-right pass,
     /// longest match first, replaced text never rescanned (docs/dictation.md §16.2).
     pub fn correct(&self, text: &str) -> Step {
-        let Some(matcher) = &self.corrections else { return Step::unchanged(text) };
+        let books: Vec<_> = self.selected().filter_map(|book| book.corrections.as_ref().map(|matcher| (matcher, &book.terms))).collect();
+        if books.is_empty() {
+            return Step::unchanged(text);
+        }
         guarded(text, || {
             if text.len() > MAX_TEXT_BYTES {
                 return Err((format!("文本超过 {} KiB，跳过词典纠正", MAX_TEXT_BYTES / 1024), StepFallback::too_long(None)));
             }
-            let (out, changed) = matcher
-                .replace(text, |target| self.terms.get(target).map_or("", |(_, term)| term.as_str()), MAX_TEXT_BYTES)
-                .map_err(|_| (format!("词典纠正让文本超过 {} KiB，本次不纠正", MAX_TEXT_BYTES / 1024), StepFallback::too_long(None)))?;
-            let mut counts: BTreeMap<usize, u32> = BTreeMap::new();
+            let term = |(book, target): (usize, usize)| books.get(book).and_then(|(_, terms)| terms.get(target));
+            let (out, changed) = LiteralMatcher::replace_ordered(
+                books.iter().map(|(matcher, _)| *matcher),
+                text,
+                |target| term(target).map_or("", |(_, word)| word.as_str()),
+                MAX_TEXT_BYTES,
+            )
+            .map_err(|_| (format!("词典纠正让文本超过 {} KiB，本次不纠正", MAX_TEXT_BYTES / 1024), StepFallback::too_long(None)))?;
+            let mut counts: BTreeMap<(usize, usize), u32> = BTreeMap::new();
             for target in changed {
                 let count = counts.entry(target).or_default();
                 *count = count.saturating_add(1);
             }
-            let hits = counts.into_iter().filter_map(|(target, count)| self.terms.get(target).map(|(id, _)| VocabularyHit { id: *id, count })).collect();
+            let hits = counts.into_iter().filter_map(|(target, count)| term(target).map(|(id, _)| VocabularyHit { id: *id, count })).collect();
             Ok(Step { text: out, hits, error: None, fallback: None })
         })
     }
@@ -767,7 +898,7 @@ impl Vocabulary {
             }
             let mut current = text.to_owned();
             let mut hits = Vec::new();
-            for rule in &self.rules {
+            for rule in self.rules.iter() {
                 let (next, count) =
                     rule.apply(&current).map_err(|e| (format!("规则「{}」{e}，本次不应用替换规则", rule.name), StepFallback::too_long(Some(rule.id))))?;
                 if count > 0 {
@@ -835,21 +966,25 @@ pub fn has_glossary(dictionary: &[DictionaryEntry]) -> bool {
 }
 
 fn build_glossary(dictionary: &[DictionaryEntry]) -> Vec<String> {
+    glossary_from_terms(dictionary.iter().filter(|entry| entry.enabled).map(|entry| entry.term.as_str()))
+}
+
+fn glossary_from_terms<'a>(terms: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut chars = 0usize;
-    for entry in dictionary.iter().filter(|e| e.enabled) {
+    for term in terms {
         if out.len() == MAX_GLOSSARY_TERMS {
             break;
         }
-        if out.iter().any(|t| t.eq_ignore_ascii_case(&entry.term)) {
+        if out.iter().any(|t| t.eq_ignore_ascii_case(term)) {
             continue;
         }
-        let cost = entry.term.chars().count() + if out.is_empty() { 0 } else { GLOSSARY_SEPARATOR.chars().count() };
+        let cost = term.chars().count() + if out.is_empty() { 0 } else { GLOSSARY_SEPARATOR.chars().count() };
         if chars + cost > MAX_GLOSSARY_CHARS {
             break;
         }
         chars += cost;
-        out.push(entry.term.clone());
+        out.push(term.to_owned());
     }
     out
 }
@@ -866,41 +1001,31 @@ pub fn preview(
     if text.len() > MAX_TEXT_BYTES {
         return Err(rules_err(format!("试写文本最多 {} KiB", MAX_TEXT_BYTES / 1024)));
     }
-    let rules: Vec<ReplacementRule> = match draft {
-        None => rules.to_vec(),
-        Some(draft) => {
-            let rule = validate_rule_draft(&draft.rule)?;
-            let as_rule = |id: Uuid| ReplacementRule {
-                id,
-                name: rule.name.clone(),
-                kind: rule.kind,
-                pattern: rule.pattern.clone(),
-                replacement: rule.replacement.clone(),
-                case_sensitive: rule.case_sensitive,
-                enabled: rule.enabled,
-                created_at_ms: 0,
-                updated_at_ms: 0,
-                source: EntrySource::Manual,
-                pending: false,
-            };
-            let mut list = rules.to_vec();
-            match draft.id.and_then(|id| list.iter().position(|r| r.id == id)) {
-                Some(i) => list[i] = as_rule(list[i].id),
-                None => list.push(as_rule(draft.id.unwrap_or_else(Uuid::nil))),
-            }
-            list
-        }
+    let list = draft.map(|d| preview_rules(rules, d)).transpose()?;
+    Ok(Vocabulary::compile(dictionary, list.as_deref().unwrap_or(rules)).preview_result(text, Uuid::nil()))
+}
+
+fn preview_rules(rules: &[ReplacementRule], draft: &PreviewDraft) -> Result<Vec<ReplacementRule>, VocabularyError> {
+    let rule = validate_rule_draft(&draft.rule)?;
+    let as_rule = |id: Uuid| ReplacementRule {
+        id,
+        name: rule.name.clone(),
+        kind: rule.kind,
+        pattern: rule.pattern.clone(),
+        replacement: rule.replacement.clone(),
+        case_sensitive: rule.case_sensitive,
+        enabled: rule.enabled,
+        created_at_ms: 0,
+        updated_at_ms: 0,
+        source: EntrySource::Manual,
+        pending: false,
     };
-    let vocabulary = Vocabulary::compile(dictionary, &rules);
-    let corrected = vocabulary.correct(text);
-    let ruled = vocabulary.apply_rules(&corrected.text);
-    Ok(VocabularyPreview {
-        corrected: corrected.text,
-        output: ruled.text,
-        corrections: corrected.hits,
-        rules: ruled.hits,
-        error: corrected.error.or(ruled.error),
-    })
+    let mut list = rules.to_vec();
+    match draft.id.and_then(|id| list.iter().position(|r| r.id == id)) {
+        Some(i) => list[i] = as_rule(list[i].id),
+        None => list.push(as_rule(draft.id.unwrap_or_else(Uuid::nil))),
+    }
+    Ok(list)
 }
 
 #[cfg(test)]

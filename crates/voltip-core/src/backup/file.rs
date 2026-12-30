@@ -42,7 +42,7 @@ use super::{BACKUP_EXTENSION, BACKUP_FORMAT, BACKUP_VERSION, Backup, BackupCount
 use crate::history::HistoryEntry;
 use crate::logged;
 use crate::presets::CustomPreset;
-use crate::scenes::Scene;
+use crate::scenes::{DictionaryLinks, Scene, join_dictionary_links, split_dictionary_links};
 use crate::vocabulary::{DictionaryEntry, ReplacementRule};
 
 /// Bytes the writer buffers before each write to the file.
@@ -116,6 +116,8 @@ struct BackupFile {
     rules: Vec<ReplacementRule>,
     #[serde(default)]
     scenes: Vec<Scene>,
+    #[serde(default)]
+    dictionary_links: DictionaryLinks,
     #[serde(default)]
     presets: Vec<CustomPreset>,
     counts: BackupCounts,
@@ -217,7 +219,11 @@ pub(super) fn write_backup(out: &mut impl Write, history_db: &Path, input: &Expo
         member(out, "dictionary_profiles", library)?;
     }
     let rules = list(out, "rules", input.rules)?;
-    let scenes = list(out, "scenes", input.scenes)?;
+    let (plain, dictionary_links) = split_dictionary_links(input.scenes);
+    let scenes = list(out, "scenes", &plain)?;
+    if !dictionary_links.is_empty() {
+        member(out, "dictionary_links", &dictionary_links)?;
+    }
     let presets = list(out, "presets", input.presets)?;
     let history = history(out, history_db)?;
     let counts = BackupCounts { history, dictionary, rules, scenes, presets };
@@ -355,7 +361,10 @@ pub fn parse(bytes: &[u8]) -> Result<Backup, BackupError> {
     if version > BACKUP_VERSION {
         return Err(BackupError::TooNew(version));
     }
-    let file = migrate(version, bytes)?;
+    let mut file = migrate(version, bytes)?;
+    if !join_dictionary_links(&mut file.scenes, file.dictionary_links) {
+        return Err(BackupError::Damaged("inconsistent scene dictionaries".into()));
+    }
     let mut counts = BackupCounts {
         history: count(file.history.len()),
         dictionary: count(file.dictionary.len()),

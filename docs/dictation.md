@@ -1766,13 +1766,15 @@ pub struct ReplacementRule {            // <data dir>/rules.json → { "schema":
 初次管理词典前沿用单本文件。原词典的标识为全零 UUID，未命名时显示译名。首次新建、复制或重命名时，将当前选择及全部词典写入 `dictionary-profiles.json`（schema 2），校验临时文件后原子安装，保留原单本文件。此后只认新文件。新文件无法读取时保留文件并禁止写入，避免用旧词条覆盖。
 
 - 一台设备最多 32 本，每本最多 500 条，名称去除首尾空白后为 1 到 40 个字符。名称不重复，词条标识跨本唯一。不同词典可以独立使用同一个误识别写法。复制生成新词条标识。删除当前词典时必须同时选择另一本，最后一本不能删除。
-- `UiState.dictionary` 和手机镜像仍只包含当前词典的词条。管理界面用 `dictionary_profiles` 读取名称、数量和选中目标。写入携带目标标识及修订号，切走又切回也要重开过期的编辑表单。录音开始时保留不可变的词典和规则，切换只影响之后的录音。服务端、导入、试运行和识别术语使用当前选择。
-- 历史记录的 `dictionary_id` 标明本次听写的词典，旧记录归入个人词典。学习建议、忽略列表按词典隔离，替换规则仍共用。备份保存整套词典和选择，同时保留旧版可读的当前词条列表。合并按词典标识保留当前选择，重名另行编号。恢复单本备份时只修改当前词典。
+- 默认听写词典按 `active_id`、`additional_ids` 的顺序使用。第一本是主词典，空的 `additional_ids` 省略。`set_enabled` 接收至少一本已存在的词典，顺序即优先级，不能重复。`select` 把已勾选的词典移到首位，选择尚未勾选的词典只替换主词典。场景可以为这一次听写指定另一组词典（§18.4）。
+- `UiState.dictionary` 和手机镜像只包含主词典的词条。`dictionary_profiles` 给出各本的名称与数量、主词典 `target` 和 `additional_ids`。管理操作用打开表单时的 `DictionaryTarget { id, revision }` 校验，切走又切回也要重开过期的表单。查看另一本的词条须显式指定该书和当前修订号。
+- 录音开始时保留词典、规则和场景的不可变快照，之后的修改从下次录音生效。`recording` 用 `session`、`id` 与 `additional_ids` 标记录音当时的选择。导入和本机服务沿用默认选择。试运行默认也使用这组词典，可手动指定一个场景的词典进行对照。
+- 历史的 `dictionary_id` 是本次使用的第一本词典，旧记录归入个人词典。学习建议与忽略列表按这一本隔离，替换规则共用。备份保存整套词典及其启用顺序，另存旧版可读的主词典词条列表。合并时按词典标识去重，保留本机的选择，重名另行编号。恢复单本备份时只修改主词典。
 
 ### 16.2 匹配语义
 
 - **字面匹配**（词典的误识别写法、`kind = literal` 的规则共用一个实现，aho-corasick）：大小写不敏感只针对 ASCII 字母（`case_sensitive = false` 的规则、以及**全部**词典写法），其他文字按原样比较。**词边界**只约束非 CJK 文字：写法以「词字符」开头时，匹配前一个字符不能是词字符；以词字符结尾时，后一个字符不能是词字符。词字符 = `_` 或 Unicode 字母数字，但**不含**汉字、假名、谚文、泰文（这些文字不用空格分词）。所以 `cat` 不会改到 `concatenate` 里，但会改到 `我用cat命令` 里；`提成` 会改到 `提成在` 里（CJK 按子串）。
-- **词典纠正**：所有启用词条的所有写法**一次扫描**，从左到右取最长匹配，替换后的文字不再参与匹配（不会连锁改写）。
+- **词典纠正**将本次选中的各本词典中启用的写法一起匹配。从左到右，每个起点取最长匹配，相同的误听写法由排在前面的词典决定。替换后的文字不再参与匹配。发给服务的术语按词典、词条的顺序取启用的正确写法，忽略 ASCII 大小写去重，最多 200 项、连分隔符共 1000 个字符。
 - **替换规则**：按列表顺序逐条执行，每条作用于上一条的输出（可以连锁，由用户排序控制）；每条替换全部不重叠的匹配。`regex` 使用 `regex` crate（线性时间，不支持回溯引用与环视），`RegexBuilder` 设 `case_insensitive(!case_sensitive)`、上述两个体积上限；**空匹配一律忽略**（`(嗯|啊)*` 不会在每个位置插入替换文本）。无效正则在保存 / 导入 / 试写时就以编译错误拒绝，运行时不会遇到。
 - 命中计数：词典按词条 id 累计替换次数，规则按规则 id 累计（只记非空匹配）。
 
@@ -1804,18 +1806,20 @@ live_inject     ：每个 committed 句子 / tail / 补齐的 remainder：句子
 | `dictionary_update` | `DictionaryUpdate` | `id`，`entry` | 整条替换 term / heard_as / enabled，`source` 与 `created_at_ms` 不变 |
 | `dictionary_remove` | `DictionaryRemove` | `id` | |
 | `dictionary_reorder` | `DictionaryReorder` | `ids: uuid[]` | 必须恰好是现有 id 的一个排列 |
+| `dictionary_manage` | —（等待核心确认） | `target: DictionaryTarget \| null`，`action: ProfileAction` | `select` 更换主词典，`set_enabled` 保存顺序，`create_inactive` 只建书，`add_to` 写入指定词典，`remove` / `restore` 删除或还原词条 |
+| `dictionary_entries` | —（桌面查询） | `target: DictionaryTarget` | 按指定词典和修订号返回 `DictionaryEntry[]`，不改变听写选择 |
 | `rules_add` | `RulesAdd` | `rule: { name, kind, pattern, replacement, case_sensitive, enabled }` | |
 | `rules_update` | `RulesUpdate` | `id`，`rule` | |
 | `rules_remove` | `RulesRemove` | `id` | |
 | `rules_reorder` | `RulesReorder` | `ids: uuid[]` | 同上 |
 | `rules_import` | `RulesImport` | `toml: string`，`mode: "replace" \| "merge"` | 见 16.5 |
 | `rules_export` | —（查询） | 无 | 返回 TOML 文本 |
-| `vocabulary_preview` | —（查询） | `text`，`draft?: { id: uuid \| null, rule } \| null` | 返回 `{ corrected, output, corrections, rules, error? }` |
+| `vocabulary_preview` | —（查询） | `text`，`dictionaryIds?: uuid[]`，`draft?: { id: uuid \| null, rule } \| null` | 返回 `{ corrected, output, corrections, rules, error? }` |
 
 - 参数形状错误、草稿本身不合法（空 / 超长 / 控制字符 / 正则编译失败 / TOML 解析失败）在 bridge 的 `into_core` 里**同步**拒绝，webview 的 `invoke` 直接收到错误文本；依赖现有列表的校验（重复、上限、未知 id、排列不完整）由核心执行，失败以 `error` 事件报告、列表不变。错误文本前缀 `dictionary:` / `rules:`，细节中文，正则编译错误附 `regex` crate 的原文。
-- 两个查询由 shell 用 bridge 缓存的 `UiState.dictionary` / `UiState.rules` 调用核心的纯函数（`Vocabulary::compile` + `preview`、`export_rules_toml`），与流水线同一份代码。`vocabulary_preview` 的 `draft` 表示「假如这条规则已保存」：`id` 相同的规则被它替换，`id = null` 时追加到末尾（它的命中记在 nil UUID 下）；草稿编译失败则查询返回错误——规则编辑器用它做保存前的即时校验。`corrected` = 词典纠正后，`output` = 再经规则后（试写不跑 LLM 润色）；某一步回退到它的输入时（输出膨胀超限等，与流水线相同）给出 `error`（原因文本，缺省不上 wire）。输入超过 `MAX_TEXT_BYTES` 时查询报错。
-- 事件：`UiEvent::Dictionary { entries }`、`UiEvent::Rules { rules }`（全量替换，`Ready` 后各一次、每次变更后一次）；`UiState` 新增 `dictionary`、`rules`（`#[serde(default)]`）。
-- 手机端（2026-10-01 起）：命令与查询和桌面相同，作用于手机自己识别的录音；界面见 §16.6。
+- 规则导出通过 `export_rules_toml` 读取规则。试运行用 `CoreCommand::VocabularySnapshot` 取得同一时刻的词典与规则，在后台执行 `Vocabulary::preview_for`。`dictionaryIds` 为空或省略时使用默认选择，显式列表只改变这次预览。`vocabulary_preview` 的 `draft` 表示「假如这条规则已保存」：`id` 相同的规则被它替换，`id = null` 时追加到末尾（它的命中记在 nil UUID 下）；草稿编译失败则查询返回错误——规则编辑器用它做保存前的即时校验。`corrected` = 词典纠正后，`output` = 再经规则后（试写不跑 LLM 润色）；某一步回退到它的输入时（输出膨胀超限等，与流水线相同）给出 `error`（原因文本，缺省不上 wire）。输入超过 `MAX_TEXT_BYTES` 时查询报错。
+- `UiEvent::Dictionary { entries, profiles }` 更新 `UiState.dictionary` 和可选的 `dictionary_profiles`。`UiEvent::Rules { rules }` 更新 `UiState.rules`。两者都在 `Ready` 后和相应内容变化后全量发送。
+- 手机上对自己识别的录音使用本机词典和规则。另一本的词条查询 `dictionary_entries` 只在桌面注册，手机界面见 §16.6。
 
 ### 16.5 TOML 导入 / 导出（只针对规则表）
 
@@ -1845,7 +1849,10 @@ case_sensitive = false
 
 ### 16.6 前端
 
-- **词典页**（`/dictionary`）：读写 `state.dictionary`，按匹配顺序列出；添加词条（表上方一行）/ 行内编辑（正确写法 + 可能被听成，多个写法用逗号、`·`、`、`、分号或换行分隔；Enter 保存、Esc 取消）/ 启用开关 / 上移下移 / 删除（行内确认）全部是 `dictionary_*` 命令。输入时本地先查空、超长、重复正确写法、写法过多（本地化文案）；其余由核心判定：草稿本身不合法时命令被拒、编辑器保持打开并显示核心原文，与其他词条冲突时核心发 `error` 事件（toast），列表不变。「命中」列与「历史记录里的命中」chip 来自 `history_hits` 对全部历史的汇总（§4.4）。右侧「试运行」对输入调用 `vocabulary_preview`（200 ms 防抖，列表变化时重问），列出命中的词条与次数、纠正后的文本，规则会进一步改动时另起一行显示；「用最近一次听写」取 `state.history_recent[0].raw_text`，「用剪贴板文本」读剪贴板。页头下的一句说明写明词典在识别后立即纠正、启用词条的正确写法作为术语表发给 AI 润色和支持术语表的识别服务；匹配顺序、词边界和数量上限收在列表下方的「高级」（`features/vocabulary/Advanced.tsx`，默认收起）。没有词条时给出一个例子（听成「扣子」→ 写成「Coze」）和一个主按钮；数量为 0 时不显示徽标；列表上方搜索在左，全部 / 已启用 / 已停用的筛选在右。`Ctrl N` 新建。
+- **词典页**（`/dictionary`）中「启用词典」打开「选择听写词典」，勾选并排序。词典名称切换主词典，列表只编辑主词典 `state.dictionary`。按正确写法、误听写法搜索，按启用状态或来源筛选。「命中」与历史命中汇总来自 `history_hits`（§4.4）。
+  - 「添加词条」或 `Ctrl N` 打开编辑器，新词可指定「保存到」。误听写法用 Enter 确认成独立标签，点标签可修改，粘贴可一次拆分多种写法。「保存」或 `Ctrl Enter` 提交，取消前保护未保存的修改。界面先检查空、超长、重复和数量，核心再校验目标修订号、写法冲突和上限。失败时保留草稿并说明原因。
+  - 列表未筛选时可拖动手柄排序，手柄获得焦点后也可用上下方向键。删除确认紧靠当前词条，Esc 取消。删除后可在提示中点「撤销」或按 `Ctrl Z`。核心用同本词典保留的原词条恢复原位，保留标识和来源。
+  - 「匹配说明」可以取例句试运行。点误听写法、使用最近一次听写或粘贴剪贴板文本，也可以直接在表格下输入。`vocabulary_preview` 在输入后防抖查询，列出命中次数、纠正结果和规则进一步改动的文字。切换视图、主词典或顺序时保留试运行输入。存在已启用且指定词典的场景时显示「试运行场景」，默认选「默认听写词典」。选场景只传入该场景的有序词典标识，保留其他设置，不调用 AI。
 - **规则页**（`/rules`）：读写 `state.rules`，一张表按执行顺序（序号、名称、类型、匹配 + 不区分大小写标记 `Aa`、替换或「（删除）」、命中、启用）；新建 / 编辑（名称、普通文字 / 正则表达式、匹配、替换、区分大小写）/ 上移下移 / 删除（确认对话框）；编辑器本地查空名称、重名、空匹配，其余交给核心：对草稿调用 `vocabulary_preview("", draft)`，正则按流水线同一个 Rust `regex` 编译，失败原文显示在状态行并禁用保存；`Ctrl S` 保存、`Esc` 取消、`Ctrl N` 新建。「试运行」对输入调用 `vocabulary_preview`（`Ctrl ↵`），显示词典纠正后与规则替换后的文本、命中的规则与次数；编辑器打开时「包含正在编辑的规则」开关把草稿一起带上（显示为「名称（未保存）」）。「导入规则」和「导出规则」在标题旁的「更多规则操作」菜单里。「导入规则」是文本对话框（粘贴 + 合并 / 替换），核心整份校验，拒绝时原文（含行号）显示在对话框里；「导出规则」对话框显示 `rules_export` 的文本并可复制（没有文件对话框插件）。页头下是一句说明；匹配方式、正则表达式的变量和文件格式（TOML）收在列表下方的「高级」。没有规则时给出一个例子（k8s → Kubernetes）和一个主按钮。
 - **历史页**：详情显示本次触发的词典纠正与规则（按当前列表取名称，已删除的显示「已删除的词条 / 规则」）；2026-10-13 起在原文里标记、选中后用快速卡片加入词典或新建规则（§16.9），「加入词典」按钮打开同一张卡片。
 - **侧栏**：历史、词典、规则的计数都来自核心列表，为 0 时不显示。
@@ -1899,24 +1906,27 @@ Rust：`vocabulary` 单测（上限、校验、字面 vs 正则、大小写、�
 
 **目标**：从历史记录里找出「识别成 A、被润色改成 B」的写法，以及「识别成 A、用户在应用里改成 B」的写法（§35），按次数排好，用户一键加入词典或忽略，可以撤销；加入之前能看到对过去记录的影响。全程只做逐字比较，不调用 AI（0.3.0 计划 R08 阶段一，只做电脑端；用户修改的来源 2026-11-18 加入）。
 
-- **来源**（`voltip_core::vocabulary::suggest::suggestions`）：`suggestions(dictionary, rules, history, ignored, limit) -> Suggestions { scanned, refined, edited, skipped, total, repeated, pairs }`。`history` 是 `HistoryReader::recent_texts(MAX_RECENT_TEXTS)` 读到的最新 2000 条识别记录（§16.9），只有听写：语音编辑、手机发来的文字和导入的文件（§31，里面可能是别人说的话）都不算，回测也一样。两个来源，按 `heard` 与 `polished` 合并计数：
+- **来源**（`voltip_core::vocabulary::suggest::suggestions`）：`suggestions(dictionary, rules, history, ignored, limit) -> Suggestions { scanned, refined, edited, skipped, total, repeated, pairs }`。`history` 是 `HistoryReader::recent_for_profile` 按主词典读到的最近至多 2000 条识别记录（§16.9），只有听写：语音编辑、手机发来的文字和导入的文件（§31，里面可能是别人说的话）都不算，回测也一样。两个来源，按 `heard` 与 `polished` 合并计数：
   - 润色：AI 润色做的替换，比较与 MCP 的 `vocabulary_candidates` 相同（`mcp::candidates::scan`，§25.4）：与 `takePolishPairs` 相同，没有润色的记录只计入 `scanned`，`refined` 是其中润色过的条数。
   - 你的修改（§35）：有 `corrected` 的记录里用户改正、而识别原文就是这个写法、词典和规则没碰过的替换（`vocabulary::learn::edit_changes`），每条记录每组算 1 次（同一条记录里改了两处相同的写法也是 1 次）；`edited` 是读到的记录里有修改的条数（比较格超出上限、被跳过的也算，与 `refined` 相同），`Suggestion.from_edits` 是一组里来自「从选中文字学习」的修改的次数，`Suggestion.from_follow` 是来自「自动跟踪输入框里的修改」（§35.10，`via: follow`）的次数（都为 0 时不写出）。
   - 两个来源都按 `diffSegments` 的切分成对，再做单字扩展（`mcp::candidates::widen`）：`heard` 或 `polished` 只有 1 个汉字、假名或谚文时，两侧都加上同一个相邻的、没有改动的字；左右都能加时，选扩展后的 `polished` 在读到的最终文字（各记录的 `text` 和 `corrected`）里出现次数更多的一边，一样多时取右边；两边都没有可加的字时保持 1 个字。所以「非书 → 飞书」就是「非书 → 飞书」（2026-11-18 之前汇总为「非 → 飞」），「钉丁 → 钉钉」取左边，因为「钉钉」在最终文字里更常见。
   - 比较格超过 `MAX_DIFF_CELLS` = 100 万（TS 里是 `MAX_PAIR_DIFF_CELLS`）的记录计入 `skipped`；一次累计最多 `MAX_SCAN_CELLS` = 5000 万个比较格（两个来源合计），到了就不再读更早的记录，`scanned` 只算读到的条数。
 - **过滤与排序**：去掉启用词条已有的曾听成写法（ASCII 大小写不敏感）和忽略列表里的组合（`heard` 与 `polished` 逐字相同）；扩展过的组合，扩展前的单字写法是已有的曾听成写法、或扩展前的单字组合在忽略列表里时也去掉（2026-11-18 之前忽略的单字组合继续有效）。按次数从多到少，次数相同时最近一次在前。`total` 是过滤后的组数，`repeated` 是其中「推荐」的组数：出现 `REPEATED_MIN` = 2 次及以上，或者 `from_edits`、`from_follow` 至少一个不为 0（用户决定 2026-11-18，只出现 1 次的修改也推荐；都在截到 `limit` 之前统计）。`pairs` 最多 `limit` 组（1–`MAX_SUGGESTIONS` = 200）；每组带 `count`、`from_edits`、`from_follow`、`last_at_ms` 和最多 3 个示例（`history_id`，识别原文中前后各 12 个字符的片段，两个来源合并后按新到旧取）。
-- **忽略列表**（`vocabulary::IgnoreStore`）：`<数据目录>/vocabulary-ignored.json`（`schema` 1，`IgnoredPair { heard, polished, at_ms }`），原子写入；最多 `MAX_IGNORED` = 2000 组，超出时去掉最早的，再次忽略同一组时移到末尾；文件无法使用时改名移开并在启动时提示（与 §16.1 的列表文件相同）。由运行时持有，`UiState.vocabulary_ignored` 与事件 `vocabulary_ignored { pairs }`（最早忽略的在前）把它送给界面，桌面的「已忽略」列表就是它。不进备份。
-- **加入词典**（`suggest::accept`，`vocabulary_suggestion_accept { heard, polished, historyId }`）：先看替换规则，正在执行的规则（启用且不在待确认中）会把 `polished` 改掉时拒绝（`Refusal::Rule { rule_id, name, becomes }`，加入后也不会生效）；再看词典：`heard` 是其他词条的正确写法（`heard_is_term`）或曾听成写法（`heard_taken`），或 `polished` 是其他词条的曾听成写法（`term_taken`）时拒绝。有正确写法相同（ASCII 大小写不敏感）的词条时，把 `heard` 加到它的曾听成写法，保留它的写法（它已停用时拒绝 `disabled`，已有 `MAX_HEARD_AS` = 10 个时拒绝 `too_many`）；否则新建启用的词条，来源 `EntrySource::History { history_id }`（第一个示例所在的记录），词典已满时拒绝（`Full { max }`）。拒绝是一种结果（`AcceptOutcome::Refused`），不是错误，界面按类型写出原因。
-- **撤销**：运行时在内存里记下每次加入前后的词条（`UndoLog`，最多 `MAX_UNDOS` = 100 条），返回 `SuggestionUndo { id, entry_id, term, created, previous_heard_as }`。`vocabulary_suggestion_undo { id }` 在词条仍是加入后的样子时还原（新建的删除，合并的恢复原来的曾听成写法），词条已删除时是 `gone`，之后改过时是 `changed`，没有这条记录时是 `expired`（每条只能撤销一次，重启后的旧记录也是 `expired`）。忽略的撤销是 `vocabulary_suggestion_unignore`。「加入词典」的撤销只在词典页打开期间提供；忽略的组合随时可以在「已忽略」里取消忽略（同一个命令，2026-10-31 用户决定加这个列表）。页面上写明这两点。
+- **忽略列表**（`vocabulary::IgnoreStore`）：个人词典用 `<数据目录>/vocabulary-ignored.json`，其他词典各用 `<数据目录>/dictionary-learning/<UUID>/vocabulary-ignored.json`（`schema` 1，`IgnoredPair { heard, polished, at_ms }`），原子写入；最多 `MAX_IGNORED` = 2000 组，超出时去掉最早的，再次忽略同一组时移到末尾；文件无法使用时改名移开并在启动时提示（与 §16.1 的列表文件相同）。由运行时持有，`UiState.vocabulary_ignored` 与事件 `vocabulary_ignored { pairs }`（最早忽略的在前）把它送给界面，桌面的「已忽略」列表就是它。不进备份。
+- **加入词典**（`suggest::accept_to`，`vocabulary_suggestion_accept { heard, polished, historyId, destination? }`）。多本模式先按 `historyId` 校验来源属于当前主词典。`destination` 是目标词典的 `DictionaryTarget`，省略时写主词典。目标修订号或来源过期时拒绝并提示重新选择。校验通过后，针对目标词典检查冲突。先看替换规则，正在执行的规则（启用且不在待确认中）会把 `polished` 改掉时拒绝（`Refusal::Rule { rule_id, name, becomes }`，加入后也不会生效）；再看词典：`heard` 是其他词条的正确写法（`heard_is_term`）或曾听成写法（`heard_taken`），或 `polished` 是其他词条的曾听成写法（`term_taken`）时拒绝。有正确写法相同（ASCII 大小写不敏感）的词条时，把 `heard` 加到它的曾听成写法，保留它的写法（它已停用时拒绝 `disabled`，已有 `MAX_HEARD_AS` = 10 个时拒绝 `too_many`）；否则新建启用的词条，来源 `EntrySource::History { history_id }`（第一个示例所在的记录），词典已满时拒绝（`Full { max }`）。拒绝是一种结果（`AcceptOutcome::Refused`），不是错误，界面按类型写出原因。
+- **撤销**：运行时在内存里记下每次加入的目标词典、加入前后的词条（`UndoLog`，最多 `MAX_UNDOS` = 100 条），返回 `SuggestionUndo { id, entry_id, term, created, previous_heard_as }`。`vocabulary_suggestion_undo { id }` 只在原目标的词条仍是加入后的样子时还原（新建的删除，合并的恢复原来的曾听成写法），词条已删除时是 `gone`，之后改过时是 `changed`，没有这条记录时是 `expired`（每条只能撤销一次，重启后的旧记录也是 `expired`）。忽略的撤销是 `vocabulary_suggestion_unignore`。「加入词典」的撤销只在该主词典的页面打开期间提供；忽略的组合随时可以在「已忽略」里取消忽略（同一个命令，2026-10-31 用户决定加这个列表）。页面上写明这两点。
 - **批量处理**（2026-11-02 用户决定：勾选后批量操作、全部忽略、默认只看出现 2 次及以上；不按正确写法分组）：
-  - 批量加入（`suggest::accept_batch(store, rules, picks, now)`，查询 `vocabulary_suggestions_accept { pairs: SuggestionPick[] }`，`SuggestionPick { heard, polished, history_id }`）：按列表顺序逐组处理，每组的检查与「加入词典」相同（同一个 `place`），针对的是前面各组加入之后的词典，所以正确写法相同的几组进同一个词条的曾听成写法（第一组新建词条，或加到已有的词条），某一组被替换规则、其他词条、停用的词条、写满 `MAX_HEARD_AS` 的曾听成写法或已满的词典挡住时，只拒绝这一组并给出与单组相同的 `Refusal`，其余照常加入。整个词典只写一次（`DictionaryStore::restore_list`，整表校验后原子写入），运行时只发一次 `Dictionary` 事件；写入失败时每一组都以 `Failed` 拒绝，词典不变。回答 `BatchAcceptOutcome { items, undo }`：`items` 与 `pairs` 一一对应，`accepted { entry_id, term, created }` 或 `refused { refusal }`；没有任何一组加入时 `undo` 为 `null`。
-  - 批量忽略（`IgnoreStore::add_batch`，查询 `vocabulary_suggestions_ignore { pairs: SuggestionPair[] }`）：一次写入，新忽略的组合按顺序排到末尾、时间相同，已在列表中的组合保持原位置和时间，不算这一批加入的；超过 `MAX_IGNORED` 时去掉最早的。`IgnoreStore` 在内存里保留一个稳定点（`base`）和此后对列表的每次改动（`journal`：单组忽略、取消忽略、一批忽略），`add_batch` 返回 `IgnoredBatch { id, added }`（这一批在日志里的编号和实际加入的组数），撤销用它。回答 `BatchIgnoreOutcome`：`ignored { undo }`，或写入失败时 `failed { message }`（列表不变）。
+  - 批量加入（`suggest::accept_batch_to`，查询 `vocabulary_suggestions_accept { pairs: SuggestionPick[], destination? }`，`SuggestionPick { heard, polished, history_id }`）：先一次校验来源和目标，过期则整批拒绝。再按列表顺序逐组处理，每组的检查与「加入词典」相同（同一个 `place`），针对的是前面各组加入之后的词典，所以正确写法相同的几组进同一个词条的曾听成写法（第一组新建词条，或加到已有的词条），某一组被替换规则、其他词条、停用的词条、写满 `MAX_HEARD_AS` 的曾听成写法或已满的词典挡住时，只拒绝这一组并给出与单组相同的 `Refusal`，其余照常加入。整个词典只写一次（`DictionaryStore::commit_to`，整表校验后原子写入），运行时只发一次 `Dictionary` 事件；写入失败时每一组都以 `Failed` 拒绝，词典不变。回答 `BatchAcceptOutcome { items, undo }`：`items` 与 `pairs` 一一对应，`accepted { entry_id, term, created }` 或 `refused { refusal }`；没有任何一组加入时 `undo` 为 `null`。
+  - 批量忽略（`IgnoreStore::add_batch`，查询 `vocabulary_suggestions_ignore { pairs: SuggestionPair[], target? }`）：一次写入，新忽略的组合按顺序排到末尾、时间相同，已在列表中的组合保持原位置和时间，不算这一批加入的；超过 `MAX_IGNORED` 时去掉最早的。`IgnoreStore` 在内存里保留一个稳定点（`base`）和此后对列表的每次改动（`journal`：单组忽略、取消忽略、一批忽略），`add_batch` 返回 `IgnoredBatch { id, added }`（这一批在日志里的编号和实际加入的组数），撤销用它。回答 `BatchIgnoreOutcome`：`ignored { undo }`，或写入失败时 `failed { message }`（列表不变）。
   - 整批撤销（查询 `vocabulary_suggestions_undo { id }` → `BatchUndoOutcome`）：批量加入的撤销在这一批新建或加入过的每个词条都还是这一批留下的样子时进行，新建的删除，加入的恢复原来的曾听成写法，一次写入，词典回到加入前的样子（之后改过的其他词条保持不变）；其中有词条之后被删除或修改时一个也不撤销，回答 `gone { term }` / `changed { term }`，点名第一个这样的词条；批量忽略的撤销（`IgnoreStore::remove_batch(&IgnoredBatch)`，一次写入）把日志里这一批标为已撤销，从稳定点起依次重放其余改动，列表就是这一批从没发生过时的样子：这一批加入的组合拿掉，它挤掉的组合按原来的时间回到原来的位置；之后单独取消忽略或又单独忽略的组合保持现在的样子，其余改动挤掉的仍是最早的组合。几批按任意顺序撤销都是如此，撤销过的一批不会因为撤销另一批而回到列表里（例如 11 批各 200 组、第 11 批挤掉第 1 批，按 1、11、10…2 的顺序撤销后列表与批量前相同）。稳定点之前的改动不再需要时并入稳定点：最早一个还能撤销的批次之前的改动，以及超过 `MAX_UNDOS` 批或 1 万次改动时最早的那一批（它从此不能撤销，回答 `expired`）。运行时在内存里记下每一批（`BatchLog`，最多 `MAX_UNDOS` = 100 批），每批只能撤销一次，未知或重启前的是 `expired`。一批 1–`MAX_BATCH` = 200 组；超出范围或其中有一组不是有效写法（与单组相同的校验）时，桥接层整批拒绝（`BadArgument`「vocabulary_suggestions_accept: pairs 1–200」），什么也不发给核心。
 - **规则提示**（`vocabulary::rule_warnings(rules, dictionary)`，查询 `rules_warnings`）：只看正在执行的规则和启用的词条。`Duplicate`：另一条规则的类型、匹配内容与大小写设置都相同，只有排在前面的那条会命中；`Inverse`：另一条同类型的规则正好把替换内容改回匹配内容（匹配与替换相同的规则不算）；`UndoesEntry`：这条规则单独作用于某个词条的正确写法时得到它的一个曾听成写法（ASCII 大小写不敏感），抵消词典的纠正。规则页在每条规则下面一行写出。
-- **IPC**：查询（`QUERY_COMMANDS`，只有桌面注册）`vocabulary_suggestions { limit? }` → `SuggestionsAnswer`：历史记录关闭时是 `{ status: "history_off" }`（不是空列表），否则 `{ status: "ready", scanned, refined, skipped, total, repeated, pairs }`，`limit` 越界是 `BadArgument`「vocabulary_suggestions: limit 1–200」；`vocabulary_suggestion_accept`、`vocabulary_suggestion_undo`、批量的 `vocabulary_suggestions_accept`、`vocabulary_suggestions_ignore`、`vocabulary_suggestions_undo`、`rules_warnings`。命令 `vocabulary_suggestion_ignore` / `vocabulary_suggestion_unignore { heard, polished }`。两个写法在两边都先校验（去掉首尾空白，不能为空，最多 64 个字符，不能有换行或控制字符，两者不能相同）。`Bridge::vocabulary_suggestions` 在后台线程计算并缓存结果，词典、规则、历史记录或忽略列表的事件让缓存失效（代次号在事件更新状态之后递增），同一时刻只算一次。zod：`suggestionsAnswerSchema`、`acceptOutcomeSchema`、`undoOutcomeSchema`、`batchAcceptOutcomeSchema`、`batchIgnoreOutcomeSchema`、`batchUndoOutcomeSchema`、`ruleWarningSchema`、`ignoredPairSchema`；夹具 `fixtures/ipc/vocabulary-suggestions.json`。`MockBackend` 用 `packages/shared/src/suggestions.ts` 的 `suggestVocabulary`、`acceptSuggestion`、`acceptSuggestions`、`undoSuggestions`、`ruleWarnings` 按同样语义回答。两个手机壳都不注册这些命令（`DESKTOP_ONLY`）；`UiState.vocabulary_ignored` 为空时不写出，缺省为空列表。
-- **桌面**（`apps/desktop/src/pages/Dictionary.tsx`、`pages/dictionary/`）：页头「个人词典」旁有两个视图「词条」「学习建议（n）」（`packages/ui` `Tabs`：`Segmented` 的外观加上 tab 的语义，左右方向键与 Home / End 切换），n 是当前显示范围内还没处理的组数（默认是 `repeated`，选「全部」时是 `total`），为 0 或历史记录关闭时不写；「添加词条」与 `Ctrl N` 回到词条视图。右侧的「试运行」只在词条视图里，学习建议视图占满整页宽度（2026-10-30 在 1152 × 720 的默认窗口里实测：放在「试运行」旁边时，听错的写法被截成「维… → Vol…」，表头也挤在一起），切回词条视图时「试运行」里的文字还在。学习建议视图有说明卡（来自 AI 润色的改动和你在其他应用里的修改（§35）；只逐字比较、不调用 AI；离开词典页后「加入词典」不能再撤销，忽略的写法可以在「已忽略」中取消忽略；「从选中文字学习」的快捷键还没设置时带「设置快捷键」，打开 设置 › 说话的这一行）和一张表「识别结果 → 正确写法 · 次数 · 最近一次」，每行有「加入词典」「忽略」和展开按钮；写法后面标出来源「润色」「你的修改」「自动跟踪」（§35.10），几种都有时都标；「润色」只在次数多于两种修改之和时标。展开后：识别原文里的示例（听错的写法高亮）；会新建哪个词条，或会加到哪个词条；`vocabulary_backtest`（§16.9，不排除任何记录，读最近 500 条）给出的「加入后，最近 N 条记录中有 x 条会被改动」，以及最终文本仍是原写法的条数；写法只有 1 个字或 1–2 个字母时提示容易误改其他词语。加入或忽略后该行留在原处，显示「已加入词典 · 撤销」或「已忽略 · 撤销」；被拒绝时原因写在这一行下面，与词条冲突时带「查看词条」（回到词条视图并选中那个词条），与规则冲突时带「打开替换规则」。表头右侧是显示范围「推荐」（默认：出现 2 次及以上的，以及你改正过的）/「全部」（`Segmented`）和「全部忽略（n）」，n 是当前显示、还没处理的行数，「全部忽略」只忽略这些行；切换显示范围时，隐藏的行取消勾选。表的第一列是勾选框（`packages/ui` `Checkbox`，原生复选框，Tab 到达、空格切换，名称「选择：A → B」），表头的「全选」勾选当前显示、还没处理的全部行，只选了一部分时显示为部分选中；已处理的行没有勾选框。有勾选的行时表上方出现「已选 n 组」与「加入词典」「忽略」（名称「将所选的 n 组加入词典」「忽略所选的 n 组」）和「取消选择」。一批处理完后，这些行显示「已加入词典」或「已忽略」，没有各自的撤销；表上方按时间倒序列出每一批的结果：「已将 n 组加入词典。」「已将 n 组加入词典，m 组无法加入，原因见对应的行。」「所选的 n 组都无法加入词典，原因见对应的行。」「已忽略 n 组。」，有内容加入或忽略时带「撤销」（页面打开期间有效），撤销后这些行回到「加入词典」「忽略」；撤销不成时写明原因（「无法撤销：词条「X」已被修改。」等）；整批失败时写「操作失败：…」，这些行恢复原样可以再试。在「已忽略」里取消忽略某一组后，学习建议里那一行回到「加入词典」「忽略」，一批的行都这样取回后，这一批的结果不再显示。列表下方的统计在「最近 N 条记录 · x 条经过 AI 润色」之后写「y 条有你的修改」（有时）和「显示 n 组」（只显示前 200 组时是「显示前 n 组 · 共 m 组」），默认范围下还有「隐藏 k 组只出现 1 次的建议」。空状态：历史记录关闭（「需要开启历史记录」，按钮打开 设置 › 隐私与数据）、最近的记录既没有经过 AI 润色也没有你的修改、没有新的写法可以加入（按比较过的记录写「最近 n 条经过 AI 润色的记录里」「最近 n 条有你修改的记录里」，两种都有时两者都写）；默认范围下只有不推荐的建议时写「没有推荐的建议」「另有 n 组只出现 1 次。」并带「显示全部」。表下面是「已忽略（n）」（`pages/dictionary/IgnoredList.tsx`）：忽略过的组合，最近忽略的在前，每行是「识别结果 → 正确写法 · 忽略时间」和「取消忽略」；超过 `IGNORED_SHOWN` = 5 组时先列最近 5 组，「显示全部（n）」列出全部，「收起」收回。列表就是 `UiState.vocabulary_ignored`，离开页面或重启后还在，与历史记录开关无关；没有忽略过的组合时不显示。在这里取消忽略后，学习建议里还显示「已忽略 · 撤销」的那一行回到「加入词典」「忽略」；取消忽略失败时原因写在那一组下面，组合留在列表里。词典、规则、历史记录、忽略列表或历史记录开关变化时重新查询；这些状态（连同显示范围、勾选和每一批的结果）由页面持有，切换视图不会丢掉撤销。侧栏不显示数量。手机没有这个视图。
+- **IPC**：查询（`QUERY_COMMANDS`，只有桌面注册）`vocabulary_suggestions { limit? }` → `SuggestionsAnswer`：历史记录关闭时是 `{ status: "history_off" }`（不是空列表），否则 `{ status: "ready", scanned, refined, skipped, total, repeated, pairs }`，`limit` 越界是 `BadArgument`「vocabulary_suggestions: limit 1–200」；`vocabulary_suggestion_accept`、`vocabulary_suggestion_undo`、批量的 `vocabulary_suggestions_accept`、`vocabulary_suggestions_ignore`、`vocabulary_suggestions_undo`、`rules_warnings`。命令 `vocabulary_suggestion_ignore` / `vocabulary_suggestion_unignore { heard, polished, target? }`。单组和批量忽略都以来源词典为准，多本时用 `target` 校验主词典和修订号。两个写法在两边都先校验（去掉首尾空白，不能为空，最多 64 个字符，不能有换行或控制字符，两者不能相同）。`Bridge::vocabulary_suggestions` 在后台线程计算并缓存结果，词典、规则、历史记录或忽略列表的事件让缓存失效（代次号在事件更新状态之后递增），同一时刻只算一次。zod：`suggestionsAnswerSchema`、`acceptOutcomeSchema`、`undoOutcomeSchema`、`batchAcceptOutcomeSchema`、`batchIgnoreOutcomeSchema`、`batchUndoOutcomeSchema`、`ruleWarningSchema`、`ignoredPairSchema`；夹具 `fixtures/ipc/vocabulary-suggestions.json`。`MockBackend` 用 `packages/shared/src/suggestions.ts` 的 `suggestVocabulary`、`acceptSuggestion`、`acceptSuggestions`、`undoSuggestions`、`ruleWarnings` 按同样语义回答。两个手机壳都不注册这些命令（`DESKTOP_ONLY`）；`UiState.vocabulary_ignored` 为空时不写出，缺省为空列表。
+- **桌面**（`apps/desktop/src/pages/Dictionary.tsx`、`pages/dictionary/`）。「词条」「学习建议」共用表格下方的试运行，`Tabs` 支持左右方向键与 Home / End。切换视图保留搜索、勾选和撤销，`Ctrl N` 回到词条视图新建。页面说明解释来源、逐字比较和撤销期限，未设「从选中文字学习」快捷键时可跳到设置。历史关闭时可打开「隐私与数据」，没有可比较的记录、没有新写法及仅有非推荐建议分别显示对应空状态。手机没有该视图。
+  - 默认「推荐」列出重复的和用户改正过的写法。「全部」包括只出现一次的润色建议。列表按识别结果与正确写法搜索，隐藏的行取消勾选。页签标出当前范围待处理组数，列表下方列出比较、显示、隐藏和截断统计。每行标出次数、上次出现时间与来源。`from_edits`、`from_follow` 各自产生「你的修改」「自动跟踪」，次数大于两者之和时另标「润色」。详情高亮原文片段，提示短写法可能误改的风险。保存到主词典时，`vocabulary_backtest`（§16.9）还会检查最近 500 条记录，显示潜在影响。
+  - 「加入到」可选一本现有词典或创建后选作目标。目标只决定本次保存位置。另一本用 `dictionary_entries` 查询，再按列表顺序预演新建、合并和冲突。读取失败、目标失效时禁止写入，提示重试或重选。冲突按行说明原因，关联到具体词条或替换规则。查看另一本的词条不更换主词典，只有用户明确要求切换时才执行 `select`。写入另一本不会把建议加入来源词典的忽略列表，重开来源词典时仍可见。
+  - 勾选框支持键盘，表头全选当前可见且待处理的行。批量预览把冲突列在前面，保存按钮标出可加入的组数。同一批仍按列表顺序交给核心校验。「全部忽略」先确认，仅作用于当前可见且待处理的行。处理过的行保留结果，单条或整批撤销，失败说明原因。「已忽略」与历史开关无关，按最近忽略在前，超过 5 组时可展开。取消忽略后恢复该行，重启后仍可取消。词典、规则、历史或忽略列表更新时重新查询。
 - **耗时**（2026-10-30，本机 32 核 CPU，`--release`，`voltip-tauri-bridge` 的 `timing_learning_suggestions_over_2000_takes`，运行方法见它的注释；测量时机器上还有其他进程，负载约 10）：测了两遍。2000 条约 100 字的润色记录：第一次 99 ms 与 66 ms（读出并比较全部 2000 条），之后命中缓存 9 µs；2000 条约 900 字的润色记录：比较格累计到 `MAX_SCAN_CELLS` = 5000 万时停止读更早的记录，只比较了最新的 73 条，第一次两遍都是 145 ms，`scanned` 如实写 73。计算在后台线程里进行，不占界面线程。
-- **门禁**：Rust `vocabulary::suggest` 14 条（含 `regression_a_pair_the_dictionary_already_explains_is_not_suggested`，批量 6 条：`the_repeated_suggestions_are_counted_before_the_cut`、`a_batch_goes_in_in_order_with_one_write_and_one_entry_per_spelling`、`a_batch_refuses_each_pick_in_the_way_and_takes_the_rest`、`a_batch_that_cannot_be_written_changes_nothing`、`undo_of_a_batch_puts_the_dictionary_back_while_its_entries_are_unchanged`、`the_batch_log_gives_each_batch_once_and_keeps_the_newest`；「只写一次」用单元测试里按线程计数的列表文件写入次数核对）、`vocabulary::ignored` 9 条（批量 6 条，含满额时撤销放回挤掉的组合、几批不按先后撤销、11 批各 200 组按 1、11、10…2 撤销、超过撤销上限的批次过期）、`vocabulary::tests::rule_warnings_*` 2 条、`crates/voltip-core/tests/vocabulary.rs@learning_suggestions_through_the_core`、`@the_ignored_list_holds_each_pair_with_when_it_was_ignored`、`@batches_of_suggestions_through_the_core`（一批只发一次 `Dictionary` 事件）、`@regression_undo_of_a_batch_ignore_on_a_full_list_puts_back_the_pairs_it_pushed_out`、`@regression_batches_ignored_on_a_full_list_and_taken_back_out_of_order_keep_the_oldest_first` 与 `@regression_eleven_full_batches_taken_back_out_of_order_leave_the_list_as_before`、bridge `learning_suggestions_follow_the_lists_and_the_history`、`the_ignored_list_is_in_the_state_with_its_times` 与 `batches_of_suggestions_follow_the_lists`、契约 `vocabulary_suggestions_fixture_matches_serde_output`、桌面命令层 `apps/desktop/src-tauri/tests/ipc.rs@learning_suggestions_run_through_the_command_layer` 与 `@batches_of_suggestions_run_through_the_command_layer`；TS `suggestions.test.ts` 15 条、`mock-backend.test.ts`「MockBackend learning suggestions」9 条、`ipc-contract.test.ts` 与 `tauri-backend.test.ts` 的对应用例、`packages/ui` `Tabs.test.tsx` 3 条与 `Checkbox.test.tsx` 3 条、`apps/desktop` `Dictionary.test.tsx`「learning suggestions」24 条（含 `regression: 学习建议 takes the page's whole width, and the test panel comes back with the entries`，「已忽略」3 条，批量与显示范围 9 条）与 `Rules.test.tsx`「hints」2 条。
+- **门禁**：Rust `vocabulary::suggest` 14 条（含 `regression_a_pair_the_dictionary_already_explains_is_not_suggested`，批量 6 条：`the_repeated_suggestions_are_counted_before_the_cut`、`a_batch_goes_in_in_order_with_one_write_and_one_entry_per_spelling`、`a_batch_refuses_each_pick_in_the_way_and_takes_the_rest`、`a_batch_that_cannot_be_written_changes_nothing`、`undo_of_a_batch_puts_the_dictionary_back_while_its_entries_are_unchanged`、`the_batch_log_gives_each_batch_once_and_keeps_the_newest`；「只写一次」用单元测试里按线程计数的列表文件写入次数核对）、`vocabulary::ignored` 9 条（批量 6 条，含满额时撤销放回挤掉的组合、几批不按先后撤销、11 批各 200 组按 1、11、10…2 撤销、超过撤销上限的批次过期）、`vocabulary::tests::rule_warnings_*` 2 条、`crates/voltip-core/tests/vocabulary.rs@learning_suggestions_through_the_core`、`@the_ignored_list_holds_each_pair_with_when_it_was_ignored`、`@batches_of_suggestions_through_the_core`（一批只发一次 `Dictionary` 事件）、`@regression_undo_of_a_batch_ignore_on_a_full_list_puts_back_the_pairs_it_pushed_out`、`@regression_batches_ignored_on_a_full_list_and_taken_back_out_of_order_keep_the_oldest_first` 与 `@regression_eleven_full_batches_taken_back_out_of_order_leave_the_list_as_before`、bridge `learning_suggestions_follow_the_lists_and_the_history`、`the_ignored_list_is_in_the_state_with_its_times` 与 `batches_of_suggestions_follow_the_lists`、契约 `vocabulary_suggestions_fixture_matches_serde_output`、桌面命令层 `apps/desktop/src-tauri/tests/ipc.rs@learning_suggestions_run_through_the_command_layer` 与 `@batches_of_suggestions_run_through_the_command_layer`；TS `suggestions.test.ts` 15 条、`mock-backend.test.ts`「MockBackend learning suggestions」9 条、`ipc-contract.test.ts` 与 `tauri-backend.test.ts` 的对应用例、`packages/ui` `Tabs.test.tsx` 3 条与 `Checkbox.test.tsx` 3 条、`apps/desktop` `Dictionary.test.tsx` 的学习建议、已忽略与批量处理用例（含 `regression: 学习建议 takes the page's whole width above the shared trial`）、`SuggestionDestinations.test.tsx` 的目标选择、冲突、过期与撤销用例与 `Rules.test.tsx`「hints」2 条。
 
 ## 17. 中文字形统一（2026-09-26）
 
@@ -1955,7 +1965,7 @@ Rust：`vocabulary` 单测（上限、校验、字面 vs 正则、大小写、�
 
 ## 18. 场景与上下文（2026-09-26）
 
-**目标**：用户正在往哪个应用里说话，决定这一次怎么处理文本。开始录音那一刻探测前台应用（按下热键时有焦点的窗口就是注入目标）；按顺序匹配到的第一个「场景」只为这一次覆盖输出方式、润色开关与预设（§21）、语言、中文字形，并可给 LLM 一段补充要求；AI 润色可以知道「当前应用」（隐私开关控制）。探测、匹配、覆盖任一环节失败都退回全局设置，**绝不阻塞一次听写**。
+**目标**：用户正在往哪个应用里说话，决定这一次怎么处理文本。开始录音那一刻探测前台应用（按下热键时有焦点的窗口就是注入目标）；按顺序匹配到的第一个「场景」只为这一次覆盖听写词典、输出方式、润色开关与预设（§21）、语言、中文字形，并可给 LLM 一段补充要求；AI 润色可以知道「当前应用」（隐私开关控制）。探测失败或没有匹配时按全局设置运行。已匹配的场景指定了词典时，按 §18.4 处理缺失的词典。
 
 几条刻意的取舍：场景只在这一次听写里生效，不改持久设置；上下文不采集剪贴板和截图；应用按稳定的进程名 / bundle id 识别，不用会随系统语言变化的显示名。
 
@@ -1976,6 +1986,7 @@ pub struct SceneMatch {
     pub title_contains: Vec<String>,        // 0–10 个窗口标题关键词（去首尾空白），各 1–64 字符；空 = 该应用的任何窗口
 }
 pub struct SceneOverrides {                 // 每项 None = 跟随全局；None 不上 wire
+    pub dictionary_ids: Vec<Uuid>,          // 按优先级排列，空列表沿用默认词典并省略此字段
     pub refine_enabled: Option<bool>,
     pub refine_preset: Option<PresetId>,    // §21：内置预设名或自定义预设的 UUID；读旧文件时也接受 refine_style（"default" = 校对）
     pub output_mode: Option<OutputMode>,    // §12 三种
@@ -1997,6 +2008,7 @@ pub struct SceneDraft {                     // scenes_add / scenes_update 的参
 | 用户场景数 `MAX_SCENES`（内置场景不计） | 50 | 新增被拒，列表不变 |
 | 名称 `MAX_SCENE_NAME_CHARS` | 32 字符 | 保存被拒 |
 | 每个场景的应用 `MAX_SCENE_APPS` / 每个 id `MAX_APP_ID_CHARS` | 20 个 / 128 字符 | 同上 |
+| 场景指定的词典 | 0–32 个不重复的 UUID | 同上 |
 | 标题关键词 `MAX_TITLE_KEYWORDS` / 每个 `MAX_TITLE_KEYWORD_CHARS` | 10 个 / 64 字符 | 同上 |
 | 补充要求 `MAX_SCENE_PROMPT_CHARS` | 500 字符 | 同上 |
 | 语言代码 `MAX_LANGUAGE_CHARS` | 16 字符 | 同上 |
@@ -2004,7 +2016,8 @@ pub struct SceneDraft {                     // scenes_add / scenes_update 的参
 | `recent_apps` 返回 `MAX_RECENT_APPS` | 20 个 | 只取最新的 |
 
 - 同一个应用可以出现在多个场景里（例如「Chrome · 标题含 GitHub」排在「Chrome」前面）——这正是顺序与标题关键词的用途；唯一的跨场景约束是名称。
-- **持久化**与 §16.1 相同（同一实现 `crate::list_file`）：原子写；文件无法使用（JSON 解析失败、`schema` 不是 1、任一场景不通过校验或不是规范形式、名称重复、超过上限）改名为 `scenes.json.corrupt-<unix 秒>`（从不删除），从空列表开始，`Ready` 之后发一条 `error` 事件；读失败（非「不存在」）从空列表开始且不写该文件。
+- **持久化**与 §16.1 一样：原子写；文件无法使用（JSON 解析失败、`schema` 不是 1、任一场景不通过校验或不是规范形式、名称重复、超过上限）改名为 `scenes.json.corrupt-<unix 秒>`（从不删除），从空列表开始，`Ready` 之后发一条 `error` 事件；读失败（非「不存在」）从空列表开始且不写该文件。
+- `scenes.json` 在 `scenes` 同级用 `dictionary_links` 保存场景 ID 到词典 ID 列表的映射，读取后装回 `overrides.dictionary_ids`。旧版严格检查 `overrides` 的字段，分开存放可保持旧版可读。未关联时省略映射。
 
 示例（`UiState.scenes[0]`）：
 
@@ -2071,13 +2084,14 @@ DictationStart ─▶ Listening（立即上报，胶囊跟手）
     ├─ 有探针：spawn_blocking(foreground)，限时 PROBE_DEADLINE ─▶ Internal::Context { session, app? }
     │      ─▶ 仍在 Listening：匹配场景 → 本次覆盖 → 上报带 context 的 Listening
     │      ─▶ 打开设备（CaptureOptions.max_duration 按覆盖后的输出方式）并开始 max_recording 计时
-    │         （§30.2：一次听写、且没有启用的场景改输出方式时，设备在按下时就与探针同时打开）
+    │         （§30.2 中可并行的听写在按下时就同时打开设备）
     └─ 无探针（手机、fakes::ports()）：立即打开设备（与之前完全相同）
 松开 ─▶ 识别(语言=本次) → 字形(本次) → 词典 → 润色(开关 / 风格 / 语言 / 输出语言=本次，上下文块) → 字形(本次，§21.7) → 规则 → 注入 → 历史(app, scene, output_language)
 ```
 
-- 探针先于设备打开：`Internal::Context` 总在该 session 的 `CaptureStarted` 之前到达，所以解码线程（§11 的 `open(language)` 与字形）和录音上限都用覆盖后的值。代价是设备晚开探针那点时间（Windows / macOS 微秒级、本机 X11 约 1 ms、最坏 100 ms）；胶囊的 `Listening` 不等探针。2026-11-01 起（§30.2）这只用于语音编辑和有场景可能改输出方式的时候；其余听写的设备在按下时就打开，录音上限按全局的输出方式（场景改不了它），解码线程等探针回答后再开始，之前的声音留在 live tap 里。
-- 探针超时、报错、panic 或返回 `None`：没有 context，没有场景，按全局设置。探针返回前就松开（比探针还快的点按）：这一次没有场景（Context 到达时已不在 `Listening`；设备照旧打开再立即关闭，与今天的快速点按相同）。探针返回前取消：设备不再打开。
+- 启用的场景中只要有一个指定词典，听写和语音翻译就先等前台探针（最多 100 ms），再打开设备。场景可改变输出方式时，听写也走这条路径。语音编辑需先检查目标应用。其余听写可以同时打开设备，解码等探针返回后开始，这段时间的声音保留在 live tap 里（§30.2）。
+- 探针超时、报错、panic 或返回 `None` 时按全局设置。启用的场景中有指定词典时，即使用户在探针返回前松开录音键，也要按结果匹配场景，确保只发出本次场景允许的术语。没有这种关联时，松开后才到的结果不再套用场景。取消后不再启动设备。
+- `Vocabulary::for_scene` 使用匹配场景的 `dictionary_ids` 替换本次听写的默认选择。列表为空时沿用默认选择。指定词典缺失时跳过，全部缺失时不使用个人词条，历史保留列表中的第一个标识，避免误归到个人词典。内置场景的术语包仍独立生效（§18.10）。识别、词典纠正与 AI 润色使用同一份选择。
 - 覆盖只作用于这一次，从不写进设置；下一次重新探测。每次运行在 `start` 时取场景列表与隐私开关的快照（与 §16 词典快照相同），运行中的修改从下一次起生效。
 - 覆盖的解析：`refine_enabled` / `refine_preset`（§21）/ `language`（`auto` = 不给提示）/ `chinese_script` / `output_language`（`source` = 保持说话的语言，§21.7）直接替换全局值；`output_mode` 与全局设置同一套规则——流式两种要 `live_ready`（流式听写有边说边识别的来源，§11.10；用提供预览的内置服务识别时总有，不论两个开关，备用模型顶替它的时候除外），否则本次按 `whole_take` 运行，并在 `Done.live_error` 与历史里写明原因（全局设置的同类回落不写 `live_error`，因为设置页一直显示「当前生效」；场景的回落没有别处可看）。原因写明场景要的方式和情形（`scene_mode_fallback`，2026-11-23 起；此前一律写「场景要求边说边识别，但实时预览未就绪…」，「边说边输入」和备用模型顶替时也这样写，`engine.rs@regression_a_scenes_fallback_names_its_mode_and_the_stand_in`）：
   - 没有任何来源：「场景要求「边说边识别」，但说话时没有识别结果（实时预览已关闭或「实时预览」模型未下载），本次按整段输出处理」；
@@ -2137,7 +2151,7 @@ UiEvent::Scenes { scenes }                                                   // 
 - 设置 › AI 与模型 › 场景（`/settings/ai?focus=scenes`；旧地址 `/settings/scenes`、`/settings/scene` 仍可用），下面的「词典与规则」是到词典页和规则页的两行；发送给 AI 润色的上下文在设置 › 隐私与数据：
   - 隐私与数据的「发送给 AI 润色的上下文」：两个开关（应用名称 / 窗口标题）写 `settings_set_context_sharing`，说明只在开启 AI 润色时发送、不会发送给识别服务；
   - 场景卡片列表（按匹配顺序）：序号、名称、应用 id chip、标题关键词（没有时写「任何窗口」）、覆盖摘要（没有时写「全部跟随全局设置」）、启用开关、上移 / 下移、编辑、删除（确认）；空态说明场景做什么；满 50 个时「新建场景」禁用；
-  - 「新建场景」/「编辑」打开编辑对话框：名称、应用（chip；「最近的应用」来自 `recent_apps`，也可输入 id 回车添加）、窗口标题关键词（chip）、覆盖项（润色 / 润色风格 / 输出方式 / 语言 / 中文字形 / 输出语言，每项默认「跟随全局」；输出语言另有「跟随原文」，§21.7）、补充要求（textarea，计数 500）；本地先查空名称、重名（忽略 ASCII 大小写）、没有应用、应用 / 关键词个数与补充要求长度——缺项在第一次点保存后才标红，其余输入时就提示——其余交给核心（拒绝原文显示在对话框里，对话框不关）；`Ctrl S` 保存，Esc 只关编辑器；输出方式覆盖为流式而流式模型未就绪时注明「流式模型未下载时本场景按整段输出」。
+  - 「新建场景」/「编辑」打开编辑对话框：名称、应用（chip；「最近的应用」来自 `recent_apps`，也可输入 id 回车添加）、窗口标题关键词（chip）、覆盖项（「听写词典」可「沿用默认词典」或「为此场景指定」有序的多本词典，以及润色 / 润色风格 / 输出方式 / 语言 / 中文字形 / 输出语言，每项默认「跟随全局」；输出语言另有「跟随原文」，§21.7）、补充要求（textarea，计数 500）；本地先查空名称、重名（忽略 ASCII 大小写）、没有应用、应用 / 关键词个数与补充要求长度——缺项在第一次点保存后才标红，其余输入时就提示——其余交给核心（拒绝原文显示在对话框里，对话框不关）；`Ctrl S` 保存，Esc 只关编辑器；输出方式覆盖为流式而流式模型未就绪时注明「流式模型未下载时本场景按整段输出」。
 - 胶囊：`listening` / `locked` / `processing` 时紧跟模式 tag 显示场景名（`pill-scene`，`title`「场景：{name}」）；没有场景不显示。
 - 历史页：日志行显示应用的小图标（§18.12）、应用名与场景徽标（`history-context`），详情显示「应用：名称 · id」与「场景」（没有匹配时「未匹配场景」）；搜索也匹配应用名、应用 id 与场景名。
 - `MockBackend`：同样的上限、校验与拒绝文本（`packages/shared/src/scenes.ts`），`setForegroundApp(app | null)` 假探针（答复按 `ForegroundApp::sanitized` 的规则清洗：id 规范化、名称单行），`recentApps()`；一次模拟听写在开始时匹配，覆盖输出方式与润色开关，`context` 进状态、`app` / `scene` 进历史。
@@ -2704,6 +2718,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 - 长条目（录音超过 2 分钟，或文字超过 2000 字）的历史详情有「用 润色预设处理」：选一个预设，开始、看进度、取消。
 - `history_process { requestId, id, preset }` / `history_process_cancel { requestId }`；答复是 `history_process { request_id, id, state }` 事件：`running { done, total }`、`done { processed }`、`failed { reason }`、`cancelled`。
+- 按历史记录处理时使用所选的润色预设。术语表优先按照该记录关联的原录音选择（§26.4）。没有录音关联时查历史中的原场景，无关联线索则使用默认选择，不探测当前前台应用。
 - 全文切成不超过 1500 字的部分：在最后一个句末（。！？；… ! ? ; 换行，英文句点后面要有空白）之后切，没有句末就在最后一个停顿（，、：, : 空格）之后，再没有就在 1500 字处；每部分按顺序交给当前的 AI 润色服务，带预设、语言和词典术语；返回空文本的部分保留原文。要点整理在多于一部分时，把各部分的要点合并后，长度不超过 1500 字就再汇总一次（这一次也计入进度）。
 - 结果存为 `HistoryEntry.processed { text, preset, at_ms }`：原文不变，搜索也能找到处理后文本；再处理一次会替换它。没有配置 AI 服务、条目已删除时立即 `failed`。界面上有「处理后」视图，注明用哪个预设处理；用内置服务时提示受免费额度限制、速度较慢。
 
@@ -3108,6 +3123,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 ### 26.2 存储（`voltip_core::audio_cache`）
 
 - `<数据目录>/audio-cache/<id>.wav`：不超过 2 分钟的听写，识别服务收到的那段 WAV（16 kHz 单声道 16 位）；`index.json`（`schema` 1）记录每段录音的 `KeptRecording { id, at_ms, duration_ms, bytes, app?, status, format? }`，新的在前。`format` 缺省为 `wav`，长录音为 `opus`。
+- 若录音时的场景明确指定了词典，`index.json` 在 `recordings` 同级的 `dictionary_links` 中，以录音 UUID 为键，记录 `RecordedDictionaries { scene, ids }`。`scene` 是原场景的标识，`ids` 是有序词典标识列表。缓存不保存窗口标题和词条内容。这项关联随本机录音缓存保留，不写入 `KeptRecording` 的 IPC 视图，也不进入手机副本或备份。
 - `<数据目录>/audio-cache/<id>/`：超过 2 分钟的听写（`dictation/archive.rs`、`ogg.rs`）。
   - `part-00000.opus` …：每 30 s 一个 Ogg Opus 文件（RFC 7845；16 kHz 单声道，VoIP，20 ms 一帧，每帧最多 61 字节；实测约 21.5 kbit/s，每小时约 10 MB，编码速度约为实时的 57 倍）。每个分片有自己的编码器，能单独解码；每个 Ogg 页带 CRC-32，读的时候校验，坏的分片读作静音并作为空缺标出，不影响其他分片。
   - `manifest.json`（`schema` 1）：总样本数 `total`、分片长度 `part_samples`、分片数 `parts`、录音线程切段的位置 `cuts`、没有声音的区间 `gaps`（环形缓冲丢的样本、没写成的分片）。
@@ -3136,7 +3152,9 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 ### 26.4 重新识别（`audio_retake { id, asr?, refine? }`）
 
 - 先读出录音：缓存里已经没有它时报「这段录音已不在录音缓存中」并重发 `audio_cache`；这台设备不保留录音时报「这台设备不保留录音」；正在听写时拒绝（`Busy`）。
-- 重新识别是一次新的听写：不打开麦克风，直接从「识别中」开始；按录音当时的应用匹配场景（§18），按整段识别（不走流式模式）；得到的文字用 `Injector::copy` 放进剪贴板，从不粘贴到当前的前台窗口；记为一条新的历史（`outcome` 为 `inserted`，`via: clipboard`），录音改为链接这条新条目。处理中和结束时 `DictationStatus.retake` 为真，`recording` 指向这段录音；回到空闲时两者都清空。
+- 重新识别是一次新的听写：不打开麦克风，直接从「识别中」开始；按原录音解析词典和场景（下文），整段识别（不走流式模式）；得到的文字用 `Injector::copy` 放进剪贴板，从不粘贴到当前的前台窗口；记为一条新的历史（`outcome` 为 `inserted`，`via: clipboard`），录音改为链接这条新条目。处理中和结束时 `DictationStatus.retake` 为真，`recording` 指向这段录音；回到空闲时两者都清空。
+- 对指定过词典的录音，用原场景标识找到仍启用的场景。只保留原词典中仍存在且仍与该场景关联的各本，按原顺序读取最新词条。原场景删除、停用或原词典全部失效时，不使用任何个人词条，不回退到默认选择。窗口标题只在首次匹配时读取，重新识别不需要再次获取。
+- 即使录音未能生成历史记录，也可读取已保存的关联。旧缓存没有这项关联时，尝试从链接的历史记录找回场景。原场景仍指定词典时用其当前选择。若原场景已删除或解除关联、且历史主词典与当前默认主词典不同，不发送个人词条。没有关联线索时按录制时的应用匹配，窗口标题缺省。
 - 重新识别失败或被取消时，录音的状态随之更新；已经链接到条目的录音保持原来的链接。
 - 换用其他模型（2026-10-26 起，只用于这一次，设置不变）：`asr` 为 `RecognitionChoice`（`{ kind: "remote", provider, model }` 或已下载的本地模型 `{ kind: "local", id }`），`refine` 为 `PolishChoice`（`{ kind: "off" }` 不润色，或 `{ kind: "remote", provider, model }`），都可以省略。运行时把选择套在当前设置的一份副本上（`RetakeModels::apply`，与在设置里切换到这些模型相同，服务商的接口地址照旧），像保存设置一样检查（`check_engines`）并解析，再为这一次听写建识别和润色的客户端（`TakeClients`：仍按 §3.5 接上备用模型），交给 `Retake.clients`。选的识别模型不能用（缺密钥、本地模型未下载）或选的润色模型不能用时拒绝，说明原因，不开始听写。选了润色模型就润色、选「不润色」就不润色，与场景的设置无关；没有选润色时照旧按场景和设置。条目记下实际用的模型。`settings.json` 与之后的听写不受影响。
 - 长录音按 §22.3 分段识别：切段用 `manifest.cuts`（录音线程当时的切法）；中断后补全的录音没有切段，先在后台线程上用切段器重新切（桌面为 VAD，缺模型时为核心的兜底）。每段从分片解码后交给识别服务；坏的分片读作静音并作为空缺标出。文字照常拼接，内置服务超过 2000 字跳过润色，个人服务可润色更长全文，结果放进剪贴板。
@@ -3583,9 +3601,9 @@ Windows 的钩子在下一个按键或鼠标事件到达时推断上次主键已
 ### 30.2 设备打开与前台探测并行
 
 - **之前**：按下后先问前台探测（§18.4）这次匹配哪个场景，回答之后才打开设备；探测最多等 `PROBE_DEADLINE`（100 ms），这段时间说的话录不进去。
-- **现在**：`capture_independent_of_scene(scenes, kind)` 为真时，设备在按下时就开始打开，与探测同时进行（`ProbeWait::Alongside`）；条件是这是一次听写，且没有启用的场景改输出模式（输出模式决定手机录音的来源和每次的流式路径）。其他情况照旧等回答再打开（`ProbeWait::First`）：语音编辑（终端在前台时，在打开任何东西之前就拒绝，§19.2），以及有场景可能改输出模式时。
-- 探测回答之后再套用场景，并启动等着它的实时预览：实时预览的语言、字形、术语包和断句都跟场景走（§18.5），开始之前的声音留在 live tap 里，不会丢。探测回答之前就松开或取消：这次不套用场景，实时预览也一样。停止后继续录音的那段时间里引擎仍在「录音中」，但松开已经记下（`released_ms`），这时到的回答同样不套用（`DictationEngine::scene_still_open`）。
-- **测试**：`without_a_scene_that_changes_the_mode_the_device_opens_while_the_probe_runs`、`a_scene_that_may_change_the_mode_or_a_voice_edit_waits_for_the_probe`、`the_live_preview_waits_for_the_answer_while_the_device_opens_at_once`、`cancel_or_stop_before_the_probe_answered`（假探针一直不回答，等状态，不等事件）；`the_capture_waits_for_the_probe_only_when_a_scene_may_change_the_mode`；松开之后才到的回答：`regression_an_answer_after_the_release_applies_no_scene_where_the_device_waited`（先等探针的路径），`tests/scenes.rs@regression_a_probe_answering_during_the_extra_recording_applies_no_scene`（经运行时的延录）。
+- `capture_independent_of_scene(scenes, kind)` 为真时，设备在按下时开始打开，与探测并行（`ProbeWait::Alongside`）。听写要求所有启用的场景都不改变输出方式，也不指定词典。语音翻译只检查是否指定词典。AI 问答不匹配场景。语音编辑要先检查终端（§19.2），和需要等待场景的听写、语音翻译一样先等探针（`ProbeWait::First`）。
+- 探测回答后再启动等待中的实时预览。语言、字形、术语表和断句都跟场景走，开始之前的声音留在 live tap 里。`DictationEngine::scene_still_open` 通过 `released_ms` 识别延录期间的松开动作。一般松开后就不再套用场景，启用了指定词典的场景时按 §18.4 继续匹配。取消后不再处理探测结果。
+- **测试**：`without_a_scene_that_changes_the_mode_the_device_opens_while_the_probe_runs`、`a_scene_that_may_change_the_mode_or_a_voice_edit_waits_for_the_probe`、`the_live_preview_waits_for_the_answer_while_the_device_opens_at_once`、`cancel_or_stop_before_the_probe_answered`（假探针一直不回答，等状态，不等事件）；`the_capture_waits_for_the_probe_only_when_a_scene_may_change_the_mode`；松开之后才到的回答：`regression_an_answer_after_the_release_applies_no_scene_where_the_device_waited`（先等探针的路径），`tests/scenes.rs@regression_a_probe_answering_during_the_extra_recording_applies_no_scene`（经运行时的延录），以及有词典关联时的 `regression_a_linked_dictionary_never_sends_the_defaults_on_an_early_release`。
 - **实测**见 §30.4 的首字测量：Xvfb 里没有窗口管理器，探测立即回答，并行没有可省的时间；改动前后按下到设备打开都约 15 ms，首字都没有丢。
 
 ### 30.3 「可以说话」提示音
@@ -3653,7 +3671,7 @@ Windows 的钩子在下一个按键或鼠标事件到达时推断上次主键已
 
 - 「语音模型」页识别服务下方的「试识别」：「用最近一条录音试识别」按当前保存的设置把录音缓存（§26）里最近的一条录音识别一次，结果只显示在这里：文字、识别服务与模型、识别耗时、术语表是否发出、AI 润色（服务、模型、耗时或失败原因）、总耗时。不粘贴、不复制，不写历史记录。
 - 命令 `RecognitionTrial`（不带参数），事件 `CoreEvent::RecognitionTrial(TrialView)` → `UiEvent::RecognitionTrial`，`UiState.recognition_trial: Option<TrialView>`。`TrialView` 是 `Running { recording, started_at }`、`Done(TrialResult)` 或 `Failed { recording?, failure }`；`TrialFailure` 是 `NoRecording` 或 `Failed { code, message }`。
-- 它是单独的命令，不是 `deliver: false` 的重新识别：重新识别会改听写的阶段、悬浮窗和历史。试识别用引擎当前的客户端（即下一次听写会用的），场景按录音当时的应用匹配（`serve::resolve_recipe`，与重新识别相同），用量来源记为 `Retake`（计入额度，没有历史记录，所以不计节省的时间）。
+- 试识别使用单独的命令，沿用下一次听写的客户端，按 §26.4 的原录音和场景选择词典。听写阶段、悬浮窗和历史记录保持原样。用量来源记为 `Retake`，计入额度。试识别无历史记录，不计节省的时间。
 - 润色与下一次听写一致：输出方式按录音的场景（它的输出方式能用时）或当前生效的输出方式（`DictationEngine::take_output_mode`），是「边说边输入」时不润色（§12），结果的 `live_inject` 为真，界面写「边说边输入时不润色」。
 - 只取最近一条 WAV（长录音的 Opus 不算）；同一时间只运行一个，第二次请求返回「上一次试识别还没有结束」（`TRIAL_BUSY`）。按钮在历史记录关闭、录音缓存关闭或没有可用录音时不可用，并写明原因。
 - 测试：核心 `trial.rs` 的单测，`tests/audio_cache.rs` 的 `a_trial_recognises_the_newest_recording_and_delivers_nothing`、`a_trial_cleans_up_as_the_settings_say_and_one_runs_at_a_time`、`a_failed_trial_says_why`、`regression_a_trial_in_live_inject_runs_no_clean_up`；契约夹具；`EnginesPane.test.tsx` 的三种状态；`mock-backend.test.ts`。手机上没有录音缓存，两个手机壳把 `recognition_trial` 列为仅电脑的命令（`apps/mobile/src-tauri/tests/ipc.rs`、`apps/mobile-rn/rust/tests/shell.rs` 的 `DESKTOP_ONLY`）。用用户自己的密钥对百炼和一个 OpenAI 兼容服务各试一次，在用户的电脑上做。
@@ -3675,8 +3693,8 @@ Windows 的钩子在下一个按键或鼠标事件到达时推断上次主键已
 | 以上会发送、但没有启用的词条，也没有启用的带术语包的内置场景 | 不发送 | `empty` |
 
 - 备用模型顶替所选模型时（额度用完，或服务出错且开着「服务出错时也改用备用模型」，§3.5、§3.14），状态按顶替的模型（`FallbackTarget::glossary_route`），与实际收到请求的客户端一致；预览的 `resolveEngineStatus` 同样按 `quotaOut` 选出的备用模型。
-- 启用的内置场景在它的应用里把术语包加进术语表（§18.10，聊天没有术语包）。所以词典为空、但有这样的场景时状态不是 `empty`（`runtime::no_glossary`，场景或词典变化时重算）。
-- `EngineStatus.glossary`：设置的识别服务下方与词典页顶部各一句，「当前识别服务会收到术语表。」（词典没有启用的词条时是「词典没有启用的词条；在已启用的内置场景里，当前识别服务会收到该场景的术语表。」）「当前识别服务不接收术语表，词典只在识别之后纠正。」「本地模型不接收术语表，词典只在识别之后纠正。」「没有启用的词条，目前不会向识别服务发送术语表。」；核心还说不清（没有能运行的识别服务）时不显示。
+- `runtime::no_glossary` 在场景或词典变化时重新检查默认组、各启用场景指定的词典和内置场景的术语包（§18.10）。只要其中任意一处有可用术语，服务状态就可能显示接收术语表。每次听写实际采用的词典仍由当次场景决定。
+- `EngineStatus.glossary`：设置的识别服务下方与词典表格下方各一句，「当前识别服务会收到术语表。」（词典没有启用的词条时是「词典没有启用的词条；在已启用的内置场景里，当前识别服务会收到该场景的术语表。」）「当前识别服务不接收术语表，词典只在识别之后纠正。」「本地模型不接收术语表，词典只在识别之后纠正。」「没有启用的词条，目前不会向识别服务发送术语表。」；核心还说不清（没有能运行的识别服务）时不显示。
 - `HistoryEntry.glossary_sent`（`#[serde(default)]`）：这一次用到其文字的识别请求里，是否至少有一个带了术语表：整段、流式的终稿与重新解码、长录音的各段、备用模型链上实际给出文字的那一个。每个识别客户端都报告自己的请求带没带（`Transcript.glossary_sent`，流式会话的 `StreamFinal.glossary_sent`）。历史详情的「术语表」一行写「已发给识别服务」或「没有发给识别服务」；旧记录没有这个字段，不显示这一行。
 - **帮助文字更正**：此前设置页与词典页写「正确写法同时作为术语表发给云端识别和 AI 润色」，但百炼的大部分识别模型不接收；现在写「还会作为术语表发给 AI 润色，以及支持术语表的识别服务」，并由上面这句说明当前的服务。
 - 测试：`the_status_says_where_the_glossary_goes`、`the_status_says_when_the_dictionary_has_no_glossary_to_send`、`the_history_says_whether_the_glossary_went_to_the_recogniser`、`every_recognition_client_says_whether_the_glossary_went_out`、`the_glossary_goes_out_as_hot_words_only_where_the_model_takes_them`、`a_streamed_take_says_whether_its_requests_carried_the_glossary`、`an_imported_entry_says_whether_the_glossary_went_out`、`regression_the_glossary_route_follows_the_model_standing_in`、`tests/scenes.rs@regression_an_enabled_builtin_scene_sends_its_terms_with_an_empty_dictionary`（状态、一次听写的历史与试识别）；前端 `Dictionary.test.tsx`、`HistoryDetail.test.tsx`、`EnginesPane.test.tsx`、`fallback.test.ts`（备用模型顶替时）、`mock-backend.test.ts`（内置场景的术语包）。
@@ -3974,14 +3992,15 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 
 1. 有听写还没到终态（录音、识别、润色中）：忽略，只写日志。空闲和终态（完成、失败、取消）时照常进行。
 2. 历史记录关闭：结果 `history_off`，不按任何键。
-3. 在后台任务里先问前台探针，最多等它的期限。前台是终端（`injector.holds_program_output`）时结果 `terminal`，不按任何键：终端里选中的是程序输出。这张表包括 macOS 的终端（`voltip_platform::insert_check::holds_program_output`，与写入确认跳过的终端相同）；语音编辑的表（`is_terminal_app`）在 macOS 上是空的，因为 Cmd+C 在那里不会打断程序，所以学习不能沿用它。探针没有回答时（纯 Wayland、超时）照常复制，与语音编辑相同。
+3. 触发学习时保留词典目录及修订号、场景列表的快照。在后台任务里先问前台探针，最多等它的期限。前台是终端（`injector.holds_program_output`）时结果 `terminal`，不按任何键：终端里选中的是程序输出。这张表包括 macOS 的终端（`voltip_platform::insert_check::holds_program_output`，与写入确认跳过的终端相同）；语音编辑的表（`is_terminal_app`）在 macOS 上是空的，因为 Cmd+C 在那里不会打断程序，所以学习不能沿用它。探针没有回答时（纯 Wayland、超时）照常复制，与语音编辑相同。
+   - 复制前用同一份探测结果按 §18.3 的应用、窗口标题及场景顺序确定词典。场景未指定词典或未匹配时，用默认主词典。指定时以第一本仍存在的词典为准，保留其 `DictionaryTarget`。关联词典全部缺失时，直接得到 `no_match { context: false }`，不复制文字或写入历史。
 4. 在阻塞线程里调用 `injector.copy_selection(&held)`（§19.2：保存剪贴板，按复制键，读出选区，放回剪贴板）。同一进程里一次只做一次复制（`voltip_inject::selection` 的进程锁，从保存到放回）：连按两次快捷键、或学习和语音编辑同时复制时，后一次等前一次放回剪贴板再开始，不会把前一次清空的剪贴板当成用户的内容保存，也不会把前一次放回的内容当成选区。复制为空时继续第 5 步，上下文也没读到才是 `no_selection`；出错是 `failed { message }`，超过 `MAX_LEARN_SELECTION_CHARS` = 8000 个字符是 `too_long { max }`。
 5. **读上下文**（2026-11-25）：探针说出了前台应用、而注入器有焦点控件的读取器（`Injector::focus_reader`，与写入确认相同，不受「检查文字是否写入」开关影响）时，在阻塞线程里调用 `FocusReader::context(app, hint)`，`hint` 是复制到的文字：读出焦点控件里选区（没有选区时为光标）所在段落的前后各至多 `CONTEXT_CHARS` = 200 个字符，选区本身完整保留（`FocusContext`，§28.3）。跳过规则、截止时间与写入确认相同；读不到时（不支持的控件、超时、纯 Wayland 说不出应用、密码框、远程桌面）只用复制到的文字。复制到的文字为空、上下文也没读到时才是 `no_selection`。读到的文字只在内存里，日志只写字数。
-6. 在阻塞线程里读最新 `LEARN_TAKES` = 50 条识别记录：运行时自己的只读 `HistoryReader` 调用 `recent_texts`，只有听写，与学习建议相同。读到上下文时按 35.4 的 `match_around` 匹配，只留光标处的听写；在光标处一条也没找到、复制到的文字又不为空时，退回只用复制到的文字匹配（`match_selection`，读到的上下文可能不是最新的）。一条也没匹配到是 `no_match { context }`，`context` 表示读到了上下文（通知的文案据此不同）；匹配到的都与写入的文字相同是 `unchanged`。任务把结果连同 `context` 交回（`Compared { corrections, context }`）。
-7. 对匹配到的每条记录：改后的整段有可学的改动时（35.4 的 `storable`）保存，`HistoryStore::set_corrected(id, Some(CorrectedText { text, at_ms, via: selection }))`；没有可学的改动、而这条记录原来有 `corrected` 时清除它（用户把修改又改回了原文）。有写入时发 `history` 事件，学习建议的缓存随之失效。
-8. 算出这几条记录给学习建议的组合（`suggest::edit_picks`：与 §16.10 的「你的修改」来源算法相同，去掉忽略的和词典已知的）。有组合时结果是 `learned { pairs, safe }`，`pairs` 是 `SuggestionPick` 列表，`safe` 为假表示其中有 1 个字或 1–2 个字母的写法；没有组合时是 `no_pairs`。然后设置通知（35.6）。
+6. 在阻塞线程里调用 `HistoryReader::recent_for_profile`，只在该词典的最近 `LEARN_TAKES` = 50 条记录里查找，范围同学习建议。读到上下文时按 35.4 的 `match_around` 匹配，只留光标处的听写；在光标处一条也没找到、复制到的文字又不为空时，退回只用复制到的文字匹配（`match_selection`，读到的上下文可能不是最新的）。一条也没匹配到是 `no_match { context }`，`context` 表示读到了上下文（通知的文案据此不同）；匹配到的都与写入的文字相同是 `unchanged`。任务把结果连同 `context` 交回（`Compared { target, corrections, context }`）。
+7. 先复核目标词典修订号及每条记录的 `dictionary_id`。对匹配到的每条记录，改后的整段有可学的改动时（35.4 的 `storable`）保存，`HistoryStore::set_corrected(id, Some(CorrectedText { text, at_ms, via: selection }))`；没有可学的改动、而这条记录原来有 `corrected` 时清除它（用户把修改又改回了原文）。有写入时发 `history` 事件，学习建议的缓存随之失效。
+8. 使用同一本词典的词条、忽略列表和最近至多 2000 条记录，算出这几条记录给学习建议的组合（`suggest::edit_picks`：与 §16.10 的「你的修改」来源算法相同，去掉忽略的和词典已知的）。有组合时结果是 `learned { pairs, safe }`，`pairs` 是 `SuggestionPick` 列表，`safe` 为假表示其中有 1 个字或 1–2 个字母的写法；没有组合时是 `no_pairs`。然后设置通知（35.6）。
 
-只有最新一次请求的回答算数：再按一次快捷键后，前一次的回答到了也丢掉。日志只写结果种类、条数和字数，不写文字。
+按快捷键发起新请求，或更改场景时，之前的请求失效。更换主词典也会清除旧通知。收到比较或计数结果时，再次校验请求编号和词典版本。接受通知时仍需校验原来的目标，防止处理期间更改词典后把旧建议写到别处。日志只写结果种类、条数和字数，不写文字。
 
 ### 35.4 匹配与可学的改动（`crates/voltip-core/src/vocabulary/learn.rs`）
 
@@ -4015,7 +4034,7 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
   - 按钮操作后重新计时；时间到了由核心清掉；新的一次听写开始时，清掉排队中和显示中的通知；再学一次时，新通知替换旧的；× 立即清掉。
 - 桌面壳（`apps/desktop/src-tauri/src/overlay.rs`）：听写空闲、通知已显示时，悬浮窗切到固定状态 `learned`（与 `copied` 共用 `show_fixed`），通知清掉后隐藏。结果卡片在屏幕上时通知不会处于已显示状态，所以不会盖住卡片。
 - 卡片（`apps/desktop/src/pages/Overlay.tsx` 的 `learnCard`）：学到、加入、撤销成功时用结果卡片「已写入」的样子，其余用「失败」的样子。
-  - 「加入词典」→ `learn_notice_accept { id }`：核心对 `pairs` 运行 `suggest::accept_batch`，检查与词典页的批量加入相同，批次记进同一个 `BatchLog`。`safe` 为假时没有这个按钮。
+  - 「加入词典」→ `learn_notice_accept { id }`：核心将本次学习确定的词典同时用作来源和保存目标，对 `pairs` 运行 `suggest::accept_batch_to`，检查与词典页的批量加入相同，批次记进同一个 `BatchLog`。`safe` 为假时没有这个按钮。
   - 「撤销」→ `learn_notice_undo { id }`，即整批撤销（§16.10）。
   - 「查看」→ 壳命令 `open_suggestions`：主窗口收到 `voltip://tray` 的 `{ action: "suggestions" }`，打开词典页的学习建议（路由 `/dictionary/suggestions`）。同时调用 `learn_notice_keep { id }`，通知重新停留 8 秒，与其他按钮相同（D3）。
   - 「打开设置」（只在 `history_off` 时）→ 壳命令 `open_privacy`（`{ action: "privacy" }`），打开 设置 › 隐私与数据，同样调用 `learn_notice_keep { id }`。悬浮窗不能让主窗口换页，所以与「查看」一样用单独的壳命令。
@@ -4041,7 +4060,7 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 
 ### 35.7 学习建议
 
-用户修改是学习建议的第二个来源，与单字扩展、「推荐」的显示范围一起写在 §16.10。快捷键还没设置时，学习建议的说明卡里有「设置快捷键」，打开 设置 › 说话。
+用户修改是学习建议的第二个来源，与单字扩展、「推荐」的显示范围一起写在 §16.10。未设置快捷键时，学习建议列表上方的说明弹窗提供「设置快捷键」，打开设置 › 说话。
 
 ### 35.8 门禁
 
@@ -4065,7 +4084,7 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 ### 35.9 限制
 
 - 复制靠应用响应复制键（Windows / Linux 是 Ctrl+Insert，macOS 是 Cmd+C，§19.2）；不响应的应用里复制为空，读得到上下文时照样按光标处的段落学习，读不到时结果是 `no_selection`。
-- 只比较最新 50 条听写；更早的听写改正后选中也学不到（`no_match`）。
+- 只比较此次选中的词典最近 50 条听写。更早的听写和其他词典的记录不会匹配（`no_match`）。
 - 触发过的词条或规则在这条记录之后改过时，这条记录不产生「你的修改」（与润色来源相同的局限，§16.9）。
 - 手机没有这个功能；手机的历史副本带着修改，但不显示。
 - 上下文靠焦点控件的辅助功能接口（§28.3）：Linux 上的 Chromium / Electron 应用、macOS 上没有开辅助功能树的 Electron 应用、纯 Wayland（说不出应用）都读不到，只按选中的文字比较，通知请用户连同前后没改的字一起选中。Windows 读取器先读整个控件的文字（不超过 1 Mi 个 UTF-16 单位），很长的文档可能超过 300 ms 截止时间，同样退回选中的文字。

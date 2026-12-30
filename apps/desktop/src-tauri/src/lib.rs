@@ -72,7 +72,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 207] = [
+pub const COMMANDS: [&str; 208] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -196,6 +196,7 @@ pub const COMMANDS: [&str; 207] = [
     "dictionary_remove",
     "dictionary_reorder",
     "dictionary_manage",
+    "dictionary_entries",
     "rules_add",
     "rules_update",
     "rules_remove",
@@ -1266,7 +1267,17 @@ fn dictionary_remove(bridge: tauri::State<'_, Bridge>, id: String) -> Result<(),
     Ok(bridge.dispatch(UiCommand::DictionaryRemove { id })?)
 }
 
-/// Reorder the dictionary (every id, new order; order = glossary priority).
+/// Read one book for a suggestion or entry preview without selecting it for dictation.
+#[tauri::command]
+async fn dictionary_entries(
+    bridge: tauri::State<'_, Bridge>,
+    target: voltip_core::vocabulary::DictionaryTarget,
+    entry_ids: Option<Vec<uuid::Uuid>>,
+) -> Result<Vec<voltip_core::DictionaryEntry>, String> {
+    bridge.dictionary_entries(target, entry_ids).await.map_err(String::from)
+}
+
+/// Commit one guarded change to the dictionary library.
 #[tauri::command]
 async fn dictionary_manage(
     bridge: tauri::State<'_, Bridge>,
@@ -1276,6 +1287,7 @@ async fn dictionary_manage(
     bridge.dictionary_manage(target, action).await.map_err(String::from)
 }
 
+/// Reorder the dictionary (every id, new order; order = glossary priority).
 #[tauri::command]
 fn dictionary_reorder(bridge: tauri::State<'_, Bridge>, ids: Vec<String>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::DictionaryReorder { ids })?)
@@ -1321,8 +1333,13 @@ fn rules_export(bridge: tauri::State<'_, Bridge>) -> Result<String, String> {
 /// Query: `text` through the dictionary and the rules with the pipeline's own code, optionally with
 /// an unsaved rule `draft` in place (docs/dictation.md §16.4).
 #[tauri::command]
-fn vocabulary_preview(bridge: tauri::State<'_, Bridge>, text: String, draft: Option<PreviewDraft>) -> Result<VocabularyPreview, String> {
-    Ok(bridge.vocabulary_preview(&text, draft.as_ref())?)
+async fn vocabulary_preview(
+    bridge: tauri::State<'_, Bridge>,
+    text: String,
+    draft: Option<PreviewDraft>,
+    dictionary_ids: Option<Vec<uuid::Uuid>>,
+) -> Result<VocabularyPreview, String> {
+    Ok(bridge.vocabulary_preview(text, draft, dictionary_ids.unwrap_or_default()).await?)
 }
 
 /// Query (docs/dictation.md §16.9): what an unsaved dictionary entry or rule `draft` would change
@@ -1359,8 +1376,9 @@ async fn vocabulary_suggestion_accept(
     heard: String,
     polished: String,
     history_id: uuid::Uuid,
+    destination: Option<voltip_core::vocabulary::DictionaryTarget>,
 ) -> Result<voltip_core::vocabulary::AcceptOutcome, String> {
-    Ok(bridge.vocabulary_suggestion_accept(heard, polished, history_id, SUGGESTION_WAIT).await?)
+    Ok(bridge.vocabulary_suggestion_accept(heard, polished, history_id, destination, SUGGESTION_WAIT).await?)
 }
 
 /// 撤销 of an accepted suggestion, while the entry is still as the accept left it.
@@ -1376,8 +1394,9 @@ async fn vocabulary_suggestion_undo(bridge: tauri::State<'_, Bridge>, id: uuid::
 async fn vocabulary_suggestions_accept(
     bridge: tauri::State<'_, Bridge>,
     pairs: Vec<voltip_core::vocabulary::SuggestionPick>,
+    destination: Option<voltip_core::vocabulary::DictionaryTarget>,
 ) -> Result<voltip_core::vocabulary::BatchAcceptOutcome, String> {
-    Ok(bridge.vocabulary_suggestions_accept(pairs, SUGGESTION_WAIT).await?)
+    Ok(bridge.vocabulary_suggestions_accept(pairs, destination, SUGGESTION_WAIT).await?)
 }
 
 /// 忽略 for several learning suggestions at once, with one write; answers what 撤销 sends back.
@@ -2443,6 +2462,7 @@ pub fn build_app<R: Runtime>(
             dictionary_remove,
             dictionary_reorder,
             dictionary_manage,
+            dictionary_entries,
             rules_add,
             rules_update,
             rules_remove,

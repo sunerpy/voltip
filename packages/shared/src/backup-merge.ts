@@ -28,6 +28,7 @@ import { validateSceneDraft } from "./scenes";
 import { checkDictionary, validateDictionaryDraft, validateRuleDraft } from "./vocabulary";
 
 export interface BackupDictionaries {
+  additional_ids?: string[];
   active: string;
   books: { id: string; name: string | null; entries: DictionaryEntry[] }[];
 }

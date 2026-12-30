@@ -145,6 +145,11 @@ impl IgnoreStore {
         (Self { file, base: pairs.clone(), pairs, journal: Vec::new(), next_batch: 0 }, notice)
     }
 
+    /// Read another dictionary's ignored list without moving or creating any files.
+    pub(crate) fn read(dir: &Path) -> Result<Vec<IgnoredPair>, String> {
+        ListFile::read(dir, IGNORED_FILE_NAME, IGNORED_SCHEMA, pairs_of, check_stored)
+    }
+
     /// The pairs, oldest first.
     pub fn list(&self) -> &[IgnoredPair] {
         &self.pairs

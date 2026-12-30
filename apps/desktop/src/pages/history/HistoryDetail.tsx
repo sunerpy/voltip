@@ -74,6 +74,7 @@ import { type CardOpen, KnownCard, QuickFixCard, type SavedFix } from "./QuickFi
 import { SelectionToolbar } from "./SelectionToolbar";
 import { type FloatBox, boxOf, useFloatingStyle } from "./floating";
 import { boundaryOffset, selectOffsets, selectionIn } from "./text-offsets";
+import { useHistoryDictionary } from "./useHistoryDictionary";
 
 export type View = "raw" | "polished" | "diff" | "processed";
 
@@ -259,13 +260,17 @@ export function HistoryDetail({
 
   // The replacements the AI polish made: none when the take was not polished, and none that its
   // own corrections and rules account for (§16.9 3.1).
+  const { entries: dictionary, unresolved } = useHistoryDictionary(entry);
   const pairs = useMemo(
-    () => (fixing ? takePolishPairs(entry, state.dictionary, state.rules) : []),
-    [fixing, entry, state.dictionary, state.rules],
+    () => (fixing ? takePolishPairs(entry, dictionary, state.rules) : []),
+    [fixing, entry, dictionary, state.rules],
   );
+  // The current dictionary may spell the same form differently from the one
+  // that actually fired. Wait for its id before showing a clickable spelling.
   const marks = useMemo(
-    () => (fixing && shown === "raw" ? textMarks(entry.raw_text, pairs, state.dictionary) : []),
-    [fixing, shown, entry.raw_text, pairs, state.dictionary],
+    () =>
+      fixing && shown === "raw" && !unresolved ? textMarks(entry.raw_text, pairs, dictionary) : [],
+    [fixing, shown, entry.raw_text, pairs, dictionary, unresolved],
   );
   // Computing the token diff allocates a table. A recording over the same limit
   // as quick fixes still shows both texts in full, with no unbounded allocation.
@@ -290,8 +295,17 @@ export function HistoryDetail({
   >(undefined);
   const live =
     liveState?.entryId === entry.id && liveState.target.view === shown ? liveState : undefined;
-  const card = cardState?.entryId === entry.id ? cardState : undefined;
-  const tip = tipState?.entryId === entry.id && card === undefined ? tipState : undefined;
+  // A lookup can replace a mark or remove it when its book changes. Hide a
+  // stale read-only card or tip, leaving typed quick-fix drafts intact.
+  const card =
+    cardState?.entryId === entry.id &&
+    (cardState.open.mode !== "known" || marks.includes(cardState.open.mark))
+      ? cardState
+      : undefined;
+  const tip =
+    tipState?.entryId === entry.id && card === undefined && marks.includes(tipState.mark)
+      ? tipState
+      : undefined;
   const dirty = useRef(false);
   const seq = useRef(0);
   const latest = useRef(state);
@@ -894,7 +908,14 @@ export function HistoryDetail({
           </p>
         )}
         <CorrectedDetail entry={entry} />
-        {entry.vocabulary !== undefined && <VocabularyHits hits={entry.vocabulary} t={t} />}
+        {entry.vocabulary !== undefined && (
+          <VocabularyHits
+            hits={entry.vocabulary}
+            dictionary={dictionary}
+            unresolved={unresolved}
+            t={t}
+          />
+        )}
       </div>
       <div
         className="history-actions flex flex-wrap items-center gap-2 lg:sticky lg:bottom-[calc(-1*var(--card-pad))]"

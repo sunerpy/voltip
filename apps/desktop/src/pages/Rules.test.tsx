@@ -665,3 +665,38 @@ describe("Rules page · hints (docs/dictation.md §16.10)", () => {
     expect(screen.queryAllByTestId("rule-warnings")).toEqual([]);
   });
 });
+
+it("regression: rules show other enabled dictionaries' corrections and discard a trial if another window edits that book", async () => {
+  const backend = seeded();
+  const user = userEvent.setup();
+  const target = () => backend.peek().dictionary_profiles?.target ?? null;
+  await backend.dictionaryManage(null, { kind: "create_inactive", name: "设计" });
+  const active = target();
+  const other = backend.peek().dictionary_profiles?.profiles.find((d) => d.name === "设计");
+  if (!active || !other) throw Error("test requires two profiles");
+  await backend.dictionaryManage(target(), {
+    kind: "add_to",
+    id: other.id,
+    entry: { term: "Figma", heard_as: ["飞格玛"], enabled: true },
+  });
+  await backend.dictionaryManage(target(), { kind: "set_enabled", ids: [active.id, other.id] });
+  renderApp({ path: "/rules", backend });
+  const trial = within(await screen.findByRole("region", { name: "试运行" }));
+  const input = trial.getByLabelText("识别原文");
+  await user.type(input, "飞格玛{Control>}{Enter}{/Control}");
+  expect(await trial.findByTestId("dry-run-corrected")).toHaveTextContent("Figma");
+  expect(trial.getByTestId("dry-run-corrected").querySelector("ins")).toHaveTextContent("Figma");
+  expect(trial.getByRole("combobox", { name: "当前词典" })).toHaveAttribute(
+    "title",
+    "个人词典 · 设计",
+  );
+  await act(() =>
+    backend.dictionaryManage(target(), {
+      kind: "add_to",
+      id: other.id,
+      entry: { term: "GitHub", heard_as: ["吉特哈布"], enabled: true },
+    }),
+  );
+  expect(trial.queryByTestId("dry-run-result")).toBeNull();
+  expect(input).toHaveValue("飞格玛");
+});

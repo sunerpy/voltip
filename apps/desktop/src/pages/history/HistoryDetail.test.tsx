@@ -1,10 +1,16 @@
 // The history detail's quick fix (docs/dictation.md §16.9) on the whole app with the in-memory
 // core: marks, the selection toolbar, the dictionary and rule cards, the diff view's question,
 // the undo toast, where the fix does not apply, and the keyboard.
-import { type DictionaryEntry, type HistoryEntry, type ReplacementRule } from "@voltip/shared";
-import { MockBackend } from "@voltip/shared/mock";
+import {
+  PERSONAL_DICTIONARY,
+  type DictionaryEntry,
+  type HistoryEntry,
+  type ReplacementRule,
+} from "@voltip/shared";
+import { MockBackend, sampleBackup } from "@voltip/shared/mock";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { renderApp } from "../../test/render";
 
 /** The board's sample take (Penpot 「快速纠错」 01): two wordings the polish fixed, one it kept. */
@@ -119,6 +125,181 @@ function selectWord(word: string, nth = 0): void {
 function card() {
   return screen.getByTestId("fix-card");
 }
+
+describe("History detail · linked dictionaries", () => {
+  const work = "00000000-0000-4000-a000-000000000311";
+  const earlier = { created_at_ms: T - 600_000, updated_at_ms: T - 600_000 };
+  const personal = entry("千问3", ["千问三"], earlier);
+  const tool = entry("Voltip", ["维他命"], earlier);
+  const gone = "00000000-0000-4000-a000-000000000312";
+  const row = take(1, RAW, TEXT, {
+    dictionary_id: PERSONAL_DICTIONARY,
+    vocabulary: { corrections: [{ id: tool.id, count: 1 }], rules: [] },
+  });
+  async function books(history: HistoryEntry[]) {
+    const backend = new MockBackend({ now: () => T, history });
+    backend.simulateBackupFile({
+      ...sampleBackup(T),
+      dictionary: [personal],
+      dictionaries: {
+        active: PERSONAL_DICTIONARY,
+        additional_ids: [work],
+        books: [
+          { id: PERSONAL_DICTIONARY, name: null, entries: [personal] },
+          { id: work, name: "开发", entries: [tool] },
+        ],
+      },
+    });
+    const preview = await backend.backupOpen("项目词典");
+    if (preview.kind !== "preview") throw Error("expected a backup");
+    await backend.backupImport(
+      preview.token,
+      { dictionary: true, presets: false, rules: false, scenes: false, history: false },
+      "replace",
+    );
+    const target = backend.peek().dictionary_profiles?.target;
+    if (!target) throw Error("expected multiple books");
+    const read = vi.spyOn(backend, "dictionaryEntries");
+    const user = userEvent.setup();
+    const open = () => renderApp({ path: "/history", backend, wrapper: StrictMode });
+    return { backend, target, read, user, open };
+  }
+
+  it("regression: an additional dictionary hit keeps its name and the polish's other change", async () => {
+    // A live correction in book B appeared as 已删除的词条 and prevented replay of the entire take.
+    const { backend, read, target, user, open } = await books([row]);
+    open();
+    const block = await screen.findByTestId("history-vocabulary");
+    await waitFor(() => expect(block).toHaveTextContent("词典纠正Voltip ×1"));
+    expect(block).not.toHaveTextContent("已删除的词条");
+    await showRaw(user);
+    const known = screen.getByRole("button", { name: "已加入词典：维他命，正确写法为 Voltip" });
+    expect(screen.getByRole("button", { name: /润色时已改正：酷伯内特斯/ })).toBeInTheDocument();
+    await user.click(known);
+    expect(
+      within(screen.getByTestId("fix-known")).getByRole("button", { name: "打开词典" }),
+    ).toBeVisible();
+    expect(read).toHaveBeenCalledExactlyOnceWith(target, [tool.id]);
+    expect(backend.peek().dictionary_profiles?.target).toEqual(target);
+    await act(() =>
+      backend.dictionaryManage(target, { kind: "delete", id: work, replacement: null }),
+    );
+    expect(block).toHaveTextContent("已删除的词条 ×1");
+    expect(screen.queryByTestId("fix-known")).toBeNull();
+  });
+
+  it("regression: one query resolves only missing hit ids and a confirmed deletion stays labelled", async () => {
+    // A history row can have hits from several books, a deleted term, and a deleted rule at once.
+    const { read, target, open } = await books([
+      {
+        ...row,
+        vocabulary: {
+          corrections: [
+            { id: personal.id, count: 1 },
+            { id: tool.id, count: 2 },
+            { id: gone, count: 3 },
+          ],
+          rules: [{ id: gone, count: 1 }],
+        },
+      },
+    ]);
+    open();
+    const block = await screen.findByTestId("history-vocabulary");
+    await waitFor(() => expect(block).toHaveTextContent("千问3 ×1、Voltip ×2、已删除的词条 ×3"));
+    expect(block).toHaveTextContent("替换规则已删除的规则 ×1");
+    expect(read).toHaveBeenCalledExactlyOnceWith(target, [tool.id, gone]);
+  });
+
+  it("makes no request for a take already covered by the displayed dictionary", async () => {
+    const { read, open } = await books([
+      { ...row, vocabulary: { corrections: [{ id: personal.id, count: 2 }], rules: [] } },
+    ]);
+    open();
+    expect(await screen.findByTestId("history-vocabulary")).toHaveTextContent("词典纠正千问3 ×2");
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("regression: stale replies cannot resurrect a hit after its book was removed", async () => {
+    // The delayed lookup refers to a revision that disappeared while the reader stayed open.
+    const { backend, target, read, open } = await books([row]);
+    let release: (entries: DictionaryEntry[]) => void = () => {};
+    const pending = new Promise<DictionaryEntry[]>((resolve) => {
+      release = resolve;
+    });
+    read.mockReturnValueOnce(pending);
+    open();
+    const block = await screen.findByTestId("history-vocabulary");
+    expect(block).toHaveTextContent("其他词典或已删除的词条");
+    await act(() =>
+      backend.dictionaryManage(target, { kind: "delete", id: work, replacement: null }),
+    );
+    await act(async () => {
+      release([tool]);
+      await pending;
+    });
+    expect(block).toHaveTextContent("词典纠正已删除的词条 ×1");
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("regression: a failed lookup does not assert deletion or retry on each view change", async () => {
+    const { read, user, open } = await books([row]);
+    read.mockRejectedValueOnce(Error("profile_stale"));
+    open();
+    const block = await screen.findByTestId("history-vocabulary");
+    await showRaw(user);
+    expect(block).toHaveTextContent("其他词典或已删除的词条");
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("regression: a conflicting form in the current book cannot mask the scene's hit while it loads", async () => {
+    // A selected project used 维他命 → Voltip. On opening its raw text the current
+    // book also knows this form, as 维生素. Until the id resolves neither is certain.
+    const { backend, target, read, user, open } = await books([{ ...row, dictionary_id: work }]);
+    await backend.dictionaryManage(target, {
+      kind: "add",
+      entry: { term: "维生素", heard_as: ["维他命"], enabled: true },
+    });
+    let release: (entries: DictionaryEntry[]) => void = () => {};
+    const pending = new Promise<DictionaryEntry[]>((resolve) => {
+      release = resolve;
+    });
+    read.mockReturnValueOnce(pending);
+    open();
+    await showRaw(user);
+    expect(screen.queryByRole("button", { name: /正确写法为 维生素/ })).toBeNull();
+    await act(async () => {
+      release([tool]);
+      await pending;
+    });
+    expect(screen.getByRole("button", { name: /正确写法为 Voltip/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /正确写法为 维生素/ })).toBeNull();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates a renamed word at a new revision and leaves its changed take unattributed", async () => {
+    const { backend, target, read, open, user } = await books([row]);
+    const library = () => backend.peek().dictionary_profiles?.target ?? null;
+    await backend.dictionaryManage(target, { kind: "select", id: work });
+    open();
+    const block = await screen.findByTestId("history-vocabulary");
+    expect(block).toHaveTextContent("Voltip ×1");
+    expect(read).not.toHaveBeenCalled();
+    await act(() =>
+      backend.dictionaryManage(library(), {
+        kind: "update",
+        id: tool.id,
+        entry: { term: "Voltip Pro", heard_as: tool.heard_as, enabled: true },
+      }),
+    );
+    await act(() =>
+      backend.dictionaryManage(library(), { kind: "select", id: PERSONAL_DICTIONARY }),
+    );
+    await waitFor(() => expect(block).toHaveTextContent("Voltip Pro ×1"));
+    expect(read).toHaveBeenCalledExactlyOnceWith(library(), [tool.id]);
+    await showRaw(user);
+    expect(screen.queryByRole("button", { name: /润色时已改正：/ })).toBeNull();
+  });
+});
 
 describe("History detail · quick fix (docs/dictation.md section 16.9)", () => {
   it("marks the polish's replacements in the original text, with a legend, labels and a tooltip", async () => {

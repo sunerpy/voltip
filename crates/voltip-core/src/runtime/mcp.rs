@@ -293,8 +293,11 @@ impl Runtime {
             return;
         }
         if tool.read_only() {
-            let lists =
-                Lists { dictionary_id: self.dictionary.profile_id(), dictionary: self.dictionary.entries().to_vec(), rules: self.rules.rules().to_vec() };
+            let lists = Lists {
+                dictionary_id: Some(self.dictionary.profile_id().unwrap_or_default()),
+                dictionary: self.dictionary.entries().to_vec(),
+                rules: self.rules.rules().to_vec(),
+            };
             let reader = self.mcp.reader.clone();
             let tx = self.mcp.tx.clone();
             let started = std::time::Instant::now();

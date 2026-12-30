@@ -8,6 +8,7 @@
 @import "@fontsource-variable/instrument-sans/index.css";
 @import "@fontsource-variable/jetbrains-mono/index.css";
 @import "@fontsource-variable/noto-sans-sc/index.css";
+@import "./features/vocabulary/dictionary-order.css";
 
 /* The themes. Each carries its own canvas and the lights over it (`--canvas-image`), its surfaces,
  * lines, text, shadows and accent, and the seven function colours: talking, translating, asking,

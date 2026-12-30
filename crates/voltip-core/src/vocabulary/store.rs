@@ -3,6 +3,7 @@
 //! writes it atomically and only then replaces the list in memory; a file that cannot be used is
 //! moved aside to `<file>.corrupt-<unix seconds>` (never deleted) and the store starts empty.
 
+use std::collections::VecDeque;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -12,7 +13,7 @@ use super::{
     DictionaryDraft, DictionaryEntry, EntrySource, ImportMode, ReplacementRule, RuleDraft, VocabularyError, check_dictionary, check_rules,
     validate_dictionary_draft, validate_rule_draft,
 };
-use super::{DictionaryLibrary, PROFILES_FILE_NAME};
+use super::{DictionaryLibrary, DictionaryTarget, MAX_UNDOS, PROFILES_FILE_NAME, profiles::invalid};
 use crate::list_file::{ListFile, permute};
 
 /// File name of the dictionary inside the app data directory.
@@ -84,6 +85,22 @@ pub struct DictionaryStore {
     path: std::path::PathBuf,
     library: DictionaryLibrary,
     writable: bool,
+    removed: VecDeque<Removal>,
+}
+
+/// Only deletions requested by the entry editor are reversible. Do not accept an arbitrary
+/// entry, provenance or timestamps from the webview to restore one.
+struct Removal {
+    entry: DictionaryEntry,
+    index: usize,
+    previous: Option<Uuid>,
+    next: Option<Uuid>,
+}
+
+impl std::fmt::Debug for Removal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Removal(..)")
+    }
 }
 
 impl DictionaryStore {
@@ -92,21 +109,29 @@ impl DictionaryStore {
         let path = dir.join(PROFILES_FILE_NAME);
         if !matches!(path.try_exists(), Ok(false)) {
             return match DictionaryLibrary::load(&path) {
-                Ok(library) => (Self { legacy: None, path, library, writable: true }, None),
-                Err(_) => (Self { legacy: None, path, library: DictionaryLibrary::personal(Vec::new()), writable: false }, Some("profile_read".to_owned())),
+                Ok(library) => (Self { legacy: None, path, library, writable: true, removed: VecDeque::new() }, None),
+                Err(_) => (
+                    Self { legacy: None, path, library: DictionaryLibrary::personal(Vec::new()), writable: false, removed: VecDeque::new() },
+                    Some("profile_read".to_owned()),
+                ),
             };
         }
         let (file, entries, notice) = ListFile::load(dir, DICTIONARY_FILE_NAME, VOCABULARY_SCHEMA, dictionary_of, check_stored_dictionary);
         let writable = file.writable();
-        (Self { legacy: Some(file), path, library: DictionaryLibrary::personal(entries), writable }, notice)
+        (Self { legacy: Some(file), path, library: DictionaryLibrary::personal(entries), writable, removed: VecDeque::new() }, notice)
     }
 
     /// Read-only (in particular for the standalone speech service). No migration or quarantine.
     pub fn read(dir: &Path) -> Result<Vec<DictionaryEntry>, String> {
+        Ok(Self::read_snapshot(dir)?.active().to_vec())
+    }
+
+    /// Resolve the source once. A legacy file is always the original personal dictionary.
+    pub(crate) fn read_snapshot(dir: &Path) -> Result<DictionaryLibrary, String> {
         if let Some(library) = Self::read_library(dir)? {
-            return Ok(library.active().to_vec());
+            return Ok(library);
         }
-        ListFile::read(dir, DICTIONARY_FILE_NAME, VOCABULARY_SCHEMA, dictionary_of, check_stored_dictionary)
+        ListFile::read(dir, DICTIONARY_FILE_NAME, VOCABULARY_SCHEMA, dictionary_of, check_stored_dictionary).map(DictionaryLibrary::personal)
     }
 
     /// A validated multi-profile document, only when one exists.
@@ -132,6 +157,48 @@ impl DictionaryStore {
         self.library.active()
     }
 
+    /// The requested dictionary as the caller saw it. A stale form must re-read the catalogue
+    /// before it may inspect another book, even after an A → B → A round trip.
+    pub(crate) fn entries_at(&self, target: DictionaryTarget) -> Result<&[DictionaryEntry], VocabularyError> {
+        if self.library().is_none_or(|library| library.revision != target.revision) {
+            return Err(invalid("profile_stale"));
+        }
+        self.book_entries(target.id)
+    }
+
+    /// A historical hit may come from any dictionary. Bind a cross-book query to the
+    /// catalogue's primary target, including its revision, and return only the requested ids.
+    pub(crate) fn entries_by_id(&self, target: DictionaryTarget, ids: &[Uuid]) -> Result<Vec<DictionaryEntry>, VocabularyError> {
+        if !self.accepts_target(Some(target)) {
+            return Err(invalid("profile_stale"));
+        }
+        Ok(self.library.by_entry_ids(ids))
+    }
+
+    /// Supplement a single-book suggestion scan with only the historical hits missing from
+    /// that book. Replay enables each fired term explicitly, while the known-form filter
+    /// consults enabled entries only. No terms of another book become active or reach the UI.
+    pub fn include_replay_hits(
+        dir: &Path,
+        target: Option<DictionaryTarget>,
+        history: &[crate::history::HistoryText],
+        entries: &mut Vec<DictionaryEntry>,
+    ) -> Result<(), String> {
+        let Some(target) = target else { return Ok(()) };
+        let mut seen: std::collections::HashSet<_> = entries.iter().map(|e| e.id).collect();
+        let ids: Vec<_> = history.iter().flat_map(|take| &take.vocabulary.corrections).map(|hit| hit.id).filter(|id| seen.insert(*id)).collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let library = Self::read_library(dir)?.filter(|library| library.revision == target.revision).ok_or("profile_stale")?;
+        entries.extend(library.by_entry_ids(&ids).into_iter().map(|entry| DictionaryEntry { enabled: false, ..entry }));
+        Ok(())
+    }
+
+    pub(super) fn book_entries(&self, id: Uuid) -> Result<&[DictionaryEntry], VocabularyError> {
+        self.library.profiles.iter().find(|book| book.id == id).map(|book| book.entries.as_slice()).ok_or_else(|| invalid("profile_missing"))
+    }
+
     /// Profile identity for the current dictionary. Before profiles all entries are personal.
     pub fn profile_id(&self) -> Option<Uuid> {
         self.library().map(|lib| lib.active_id)
@@ -139,17 +206,19 @@ impl DictionaryStore {
 
     /// Ignoring a suggestion in one project must not suppress it in another.
     pub(crate) fn learning_dir(&self, root: &Path) -> std::path::PathBuf {
-        match self.profile_id() {
-            Some(id) if !id.is_nil() => root.join("dictionary-learning").join(id.to_string()),
-            _ => root.to_owned(),
-        }
+        Self::learning_dir_for(root, self.profile_id().unwrap_or_default())
+    }
+
+    pub(crate) fn learning_dir_for(root: &Path, profile: Uuid) -> std::path::PathBuf {
+        if profile.is_nil() { root.to_owned() } else { root.join("dictionary-learning").join(profile.to_string()) }
     }
 
     /// Build a new immutable vocabulary for future work. Running takes retain their Arc.
     pub fn compile(&self, rules: &[ReplacementRule]) -> super::Vocabulary {
-        let mut result = super::Vocabulary::compile(self.entries(), rules);
-        result.dictionary_id = self.profile_id();
-        result
+        match self.library() {
+            Some(library) => super::Vocabulary::from_library(library, rules),
+            None => super::Vocabulary::compile(self.entries(), rules),
+        }
     }
 
     pub(crate) fn install_library(&mut self, mut library: DictionaryLibrary) -> Result<(), VocabularyError> {
@@ -172,14 +241,25 @@ impl DictionaryStore {
         }
         library.revision = Uuid::new_v4();
         library.persist(&self.path, first)?;
+        if self.library.active_id != library.active_id {
+            self.removed.clear();
+        }
         self.library = library;
         self.legacy = None;
         Ok(())
     }
 
     fn commit(&mut self, entries: Vec<DictionaryEntry>) -> Result<(), VocabularyError> {
+        self.commit_to(self.library.active_id, entries)
+    }
+
+    /// Commit exactly one book, leaving both the primary and the enabled order untouched.
+    pub(super) fn commit_to(&mut self, id: Uuid, entries: Vec<DictionaryEntry>) -> Result<(), VocabularyError> {
         check_dictionary(&entries)?;
         if let Some(file) = &self.legacy {
+            if !id.is_nil() {
+                return Err(invalid("profile_missing"));
+            }
             if !matches!(self.path.try_exists(), Ok(false)) {
                 return Err(super::profiles::invalid("profile_stale"));
             }
@@ -188,16 +268,20 @@ impl DictionaryStore {
             return Ok(());
         }
         let mut next = self.library.clone();
-        let book = next.profiles.iter_mut().find(|p| p.id == next.active_id).ok_or_else(|| super::profiles::invalid("profile_missing"))?;
+        let book = next.profiles.iter_mut().find(|p| p.id == id).ok_or_else(|| invalid("profile_missing"))?;
         book.entries = entries;
         self.install_library(next)
     }
 
     /// Append a new entry; returns its id.
     pub fn add(&mut self, draft: &DictionaryDraft, source: EntrySource, now_ms: u64) -> Result<Uuid, VocabularyError> {
+        self.add_to(self.library.active_id, draft, source, now_ms)
+    }
+
+    pub(super) fn add_to(&mut self, profile: Uuid, draft: &DictionaryDraft, source: EntrySource, now_ms: u64) -> Result<Uuid, VocabularyError> {
         let draft = validate_dictionary_draft(draft)?;
         let id = Uuid::new_v4();
-        let mut entries = self.entries().to_vec();
+        let mut entries = self.book_entries(profile)?.to_vec();
         entries.push(DictionaryEntry {
             id,
             term: draft.term,
@@ -207,7 +291,7 @@ impl DictionaryStore {
             created_at_ms: now_ms,
             updated_at_ms: now_ms,
         });
-        self.commit(entries)?;
+        self.commit_to(profile, entries)?;
         Ok(id)
     }
 
@@ -230,6 +314,35 @@ impl DictionaryStore {
         }
         let entries = self.entries().iter().filter(|e| e.id != id).cloned().collect();
         self.commit(entries)
+    }
+
+    pub(super) fn remove_for_undo(&mut self, id: Uuid) -> Result<(), VocabularyError> {
+        let list = self.entries();
+        let index = list.iter().position(|e| e.id == id).ok_or_else(|| unknown_entry(id))?;
+        let record = Removal { entry: list[index].clone(), index, previous: list[..index].last().map(|e| e.id), next: list.get(index + 1).map(|e| e.id) };
+        self.remove(id)?;
+        self.removed.retain(|record| record.entry.id != id);
+        self.removed.push_back(record);
+        if self.removed.len() > MAX_UNDOS {
+            self.removed.pop_front();
+        }
+        Ok(())
+    }
+
+    pub(super) fn restore_removed(&mut self, id: Uuid) -> Result<(), VocabularyError> {
+        let at = self.removed.iter().position(|record| record.entry.id == id).ok_or_else(|| invalid("profile_stale"))?;
+        let record = &self.removed[at];
+        let mut entries = self.entries().to_vec();
+        if entries.iter().any(|e| e.id == id) {
+            return Err(invalid("profile_stale"));
+        }
+        let position = |id| entries.iter().position(|entry| entry.id == id);
+        let index =
+            record.next.and_then(position).or_else(|| record.previous.and_then(position).map(|i| i + 1)).unwrap_or_else(|| record.index.min(entries.len()));
+        entries.insert(index, record.entry.clone());
+        self.commit(entries)?;
+        self.removed.remove(at);
+        Ok(())
     }
 
     /// Put `entry` back exactly as it was, in its place (the undo of an AI tool's change,

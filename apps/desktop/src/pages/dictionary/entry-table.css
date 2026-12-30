@@ -1,0 +1,428 @@
+/* The list scrolls inside the common vocabulary shell. Keep the same colgroup in
+   the header and the rows so a scrollbar never pushes the actions out of line. */
+.dict-entry-grid {
+  container: dict-grid / inline-size;
+  isolation: isolate;
+  min-width: 0;
+}
+.dict-entry-grid .dict-entry-table {
+  --dict-grip: 44px;
+  --dict-term: clamp(150px, 19.5cqw, 330px);
+  --dict-source: clamp(100px, 10cqw, 150px);
+  --dict-count: 117px;
+  --dict-switch: 80px;
+  --dict-tools: 82px;
+  --dict-line: color-mix(in srgb, var(--border) 78%, transparent);
+  --dict-motion: cubic-bezier(0.22, 0.84, 0.21, 1);
+  min-width: 0;
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+.dict-entry-table thead tr > th {
+  height: 39px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: color-mix(in srgb, var(--inset) 43%, var(--surface));
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--fg-muted);
+  font-size: calc(12.5px * var(--type-scale));
+  font-weight: 515;
+}
+.dict-entry-grid .dict-entry-table tr > :is(th, td:not([colspan])) {
+  padding-inline: 5px;
+  text-overflow: clip;
+  max-width: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.dict-entry-grid .dict-entry-table tr > :is(th, td):last-child {
+  padding-right: 17px;
+}
+.dict-entry-table .vocab-row {
+  position: relative;
+  color: var(--fg);
+  background: transparent;
+}
+.dict-entry-grid .dict-entry-table .vocab-row > td {
+  height: var(--dict-fit, var(--vocab-row));
+  padding-block: 5px;
+  border: none;
+  border-bottom: 1px solid var(--dict-line);
+  border-radius: 0;
+}
+.dict-entry-grid .dict-entry-table .vocab-row:last-child > td {
+  border-bottom-color: transparent;
+}
+.dict-entry-table .vocab-row.is-removing > td {
+  background: color-mix(in srgb, var(--danger-soft) 61%, var(--surface));
+}
+.dict-entry-table .vocab-row[data-dragging] {
+  z-index: 2;
+  background-color: var(--float);
+  box-shadow: var(--shadow-pop);
+  cursor: grabbing;
+}
+.dict-entry-table[data-sorting] .vocab-row:not([data-dragging]) {
+  pointer-events: none;
+}
+.dict-entry-table .dict-entry-grip {
+  color: var(--fg-subtle);
+  cursor: grab;
+  touch-action: none;
+}
+.dict-entry-grip > svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.7;
+  opacity: 0.57;
+}
+.dict-entry-grip:is(:hover, :focus-visible) > svg {
+  opacity: 1;
+}
+.dict-entry-table[data-sorting] .dict-entry-grip {
+  cursor: grabbing;
+}
+.dict-entry-table .dict-entry-grip:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.dict-entry-name,
+.dict-entry-forms button,
+.dict-entry-source {
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dict-entry-name {
+  display: block;
+  font-size: calc(15px * var(--type-scale));
+  font-weight: 615;
+  letter-spacing: -0.006em;
+  min-height: 31px;
+  text-align: start;
+  border-radius: 5px;
+}
+.dict-entry-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dict-entry-table mark {
+  border-radius: 3px;
+  color: var(--fg);
+  background: var(--fn-warn-soft);
+}
+.dict-entry-forms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  padding: 2px 7px 2px 0;
+  color: var(--fg-muted);
+  font-size: calc(13px * var(--type-scale));
+}
+.dict-entry-forms button {
+  min-height: 26px;
+  padding: 2px 9px;
+  font-size: calc(13.5px * var(--type-scale));
+  font-weight: 450;
+  background: color-mix(in srgb, var(--field) 72%, var(--inset));
+  border: 1px solid color-mix(in srgb, var(--border) 59%, transparent);
+  border-radius: 7px;
+}
+.dict-entry-forms button:is(:hover, :focus-visible) {
+  color: var(--fn-talk-text);
+  background: var(--fn-talk-soft);
+  border-color: color-mix(in srgb, var(--fn-talk-icon) 30%, transparent);
+}
+.dict-entry-source {
+  display: block;
+  color: var(--fg-muted);
+  font-size: calc(13px * var(--type-scale));
+}
+.dict-entry-source > svg {
+  display: inline-block;
+  vertical-align: -0.16em;
+  margin-right: 5px;
+  color: var(--fn-polish-icon);
+}
+.dict-entry-count,
+.dict-entry-tools {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+.dict-entry-count {
+  gap: 8px;
+  font-size: calc(13.5px * var(--type-scale));
+  color: var(--fg-muted);
+  font-weight: 535;
+}
+.dict-entry-count > :first-child {
+  width: 45px;
+  height: 5px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+.dict-entry-count i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--fn-talk-icon) 62%, var(--fg-muted));
+}
+.dict-entry-count > :last-child {
+  min-width: 25px;
+  text-align: end;
+}
+.dict-entry-table
+  .vocab-off
+  :is(.dict-entry-name, .dict-entry-count, .dict-entry-source, .dict-entry-forms) {
+  color: var(--fg-subtle);
+}
+.dict-entry-tools {
+  gap: 3px;
+}
+.dict-entry-tools > button:is(:hover, :focus-visible) {
+  color: var(--fg);
+}
+.dict-entry-tools > button:last-child:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.dict-entry-action {
+  position: fixed;
+  z-index: 45;
+  max-width: calc(100vw - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--fg);
+  background: var(--float);
+  border: 1px solid var(--raised-edge);
+  border-radius: 15px;
+  box-shadow: var(--shadow-pop);
+  overflow-wrap: anywhere;
+  font-size: calc(13.5px * var(--type-scale));
+  line-height: 1.55;
+}
+.dict-entry-action h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: calc(15.5px * var(--type-scale));
+  font-weight: 635;
+}
+.dict-entry-remove {
+  width: 329px;
+  padding: 16px 17px;
+}
+.dict-entry-remove h2 > span {
+  display: grid;
+  flex: none;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: 9px;
+}
+.dict-entry-remove p {
+  margin: 10px 0;
+  color: var(--fg-muted);
+}
+.dict-entry-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  color: var(--fg-muted);
+  background: var(--field);
+  border-radius: 8px;
+  font-size: calc(13px * var(--type-scale));
+}
+.dict-entry-pair > strong {
+  color: var(--fg);
+  font-weight: 615;
+}
+.dict-entry-pair > svg {
+  flex: none;
+}
+.dict-entry-remove footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  justify-content: end;
+  margin-top: 14px;
+}
+.dict-entry-order {
+  display: flex;
+  flex-direction: column;
+  width: 205px;
+  padding: 6px;
+  gap: 2px;
+}
+.dict-entry-order h2 {
+  padding: 7px 10px;
+  font-size: calc(12.5px * var(--type-scale));
+  color: var(--fg-muted);
+  font-weight: 535;
+}
+.dict-entry-order > button {
+  height: auto;
+  min-height: 34px;
+  justify-content: start;
+  white-space: normal;
+}
+.dict-entry-order hr {
+  border-color: var(--border);
+  margin: 4px;
+}
+.dict-entry-order > button:nth-last-child(-n + 2) svg {
+  transform: rotate(90deg);
+}
+
+@container dict-grid (max-width: 1050px) {
+  .dict-entry-grid .dict-entry-table {
+    --dict-source: 94px;
+    --dict-count: 91px;
+    --dict-switch: 71px;
+    --dict-tools: 75px;
+  }
+  .dict-entry-count > :first-child {
+    width: 34px;
+  }
+}
+@container dict-grid (max-width: 865px) {
+  .dict-entry-grid .dict-entry-table {
+    --dict-grip: 35px;
+    --dict-term: clamp(115px, 19cqw, 162px);
+    --dict-source: 78px;
+    --dict-count: 64px;
+    --dict-switch: 61px;
+    --dict-tools: 70px;
+  }
+  .dict-entry-grid .dict-entry-table tr > :is(th, td):last-child {
+    padding-right: 5px;
+  }
+  .dict-entry-source > svg,
+  .dict-entry-count > :first-child {
+    display: none;
+  }
+  .dict-entry-count > :last-child {
+    text-align: center;
+  }
+  .dict-entry-name {
+    font-size: calc(14px * var(--type-scale));
+  }
+  .dict-entry-forms button {
+    font-size: calc(12.5px * var(--type-scale));
+  }
+}
+/* The header remains present for assistive technology. Cards would lose the
+   semantics of the existing table, so only reshape each row at this breakpoint. */
+@container dict-grid (max-width: 630px) {
+  .dict-entry-grid .dict-entry-table,
+  .dict-entry-grid .dict-entry-table tbody {
+    display: block;
+  }
+  .dict-entry-grid .dict-entry-table colgroup {
+    display: none;
+  }
+  .dict-entry-grid .dict-entry-table thead {
+    position: absolute;
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .dict-entry-grid .dict-entry-table .vocab-row {
+    display: grid;
+    grid-template-columns: 31px minmax(0, 1fr) 41px 62px;
+    align-items: center;
+    border-bottom: 1px solid var(--dict-line);
+    gap: 2px 3px;
+    padding: 7px 6px;
+  }
+  .dict-entry-grid .dict-entry-table .vocab-row > td {
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0;
+    padding: 0;
+    height: auto;
+    border: none;
+  }
+  .dict-entry-grid .dict-entry-table .vocab-row > :first-child {
+    grid-area: 1 / 1 / 4 / 2;
+  }
+  .dict-entry-grid .dict-entry-table .vocab-row > :nth-child(2) {
+    grid-area: 1 / 2;
+  }
+  .dict-entry-grid .dict-entry-table .vocab-row > :nth-child(3) {
+    grid-area: 3 / 2;
+  }
+  .dict-entry-grid .dict-entry-table .vocab-row > :nth-child(4) {
+    grid-area: 2 / 2;
+    padding-right: 42px;
+  }
+  .dict-entry-grid .dict-entry-table .vocab-row > :nth-child(5) {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+  .dict-entry-grid .dict-entry-table .vocab-row > :nth-child(6) {
+    grid-area: 1 / 3 / 4 / 4;
+  }
+  .dict-entry-grid .dict-entry-table .vocab-row > :last-child {
+    grid-area: 1 / 4 / 4 / 5;
+  }
+  .dict-entry-source,
+  .dict-entry-count {
+    font-size: calc(11px * var(--type-scale));
+  }
+  .dict-entry-count > :last-child {
+    min-width: 0;
+  }
+  .dict-entry-name {
+    min-height: 22px;
+  }
+  .dict-entry-forms {
+    padding-right: 0;
+    gap: 4px;
+  }
+  .dict-entry-forms button {
+    min-height: 23px;
+    padding: 2px 6px;
+  }
+  .dict-entry-grid .dict-entry-table tr > td:only-child {
+    width: 100%;
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dict-entry-action {
+    animation: dict-action-in 160ms cubic-bezier(0.22, 0.84, 0.21, 1);
+    --offset: -5px;
+  }
+  .dict-entry-action[data-side="top"] {
+    --offset: 5px;
+  }
+  .dict-entry-table[data-sorting] .vocab-row:not([data-dragging]) {
+    transition: transform 160ms var(--dict-motion);
+  }
+  .dict-entry-forms button {
+    transition:
+      color 140ms ease,
+      background-color 140ms ease,
+      border-color 140ms ease;
+  }
+  @keyframes dict-action-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--offset));
+    }
+  }
+}

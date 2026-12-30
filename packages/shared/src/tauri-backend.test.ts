@@ -822,3 +822,46 @@ it("keeps the input recording and the expected local revision separate on the ph
     /revision/,
   );
 });
+
+it("regression: destination survives both desktop suggestion commands and an inactive read is validated", async () => {
+  const invoke = vi.fn(async (command: string, _args?: unknown): Promise<unknown> =>
+    command === "dictionary_entries"
+      ? []
+      : command === "vocabulary_suggestions_accept"
+        ? { items: [], undo: null }
+        : { kind: "refused", refusal: { kind: "full", max: 500 } },
+  );
+  const backend = new TauriBackend({ ...fakeTransport().transport, invoke });
+  const destination = { id: "work", revision: "r" };
+  const args = { heard: "星河", polished: "星禾", historyId: "original", destination };
+  await backend.vocabularySuggestionAccept(args);
+  expect(invoke).toHaveBeenLastCalledWith("vocabulary_suggestion_accept", args);
+  await backend.vocabularySuggestionsAccept([], destination);
+  expect(invoke).toHaveBeenLastCalledWith("vocabulary_suggestions_accept", {
+    pairs: [],
+    destination,
+  });
+  expect(await backend.dictionaryEntries(destination)).toEqual([]);
+  expect(invoke).toHaveBeenLastCalledWith("dictionary_entries", { target: destination });
+  expect(await backend.dictionaryEntries(destination, ["word"])).toEqual([]);
+  expect(invoke).toHaveBeenLastCalledWith("dictionary_entries", {
+    target: destination,
+    entryIds: ["word"],
+  });
+  invoke.mockResolvedValueOnce([{ id: "invalid" }]);
+  await expect(backend.dictionaryEntries(destination)).rejects.toThrow(/term/);
+  invoke.mockResolvedValueOnce({
+    corrected: "星禾",
+    output: "星禾",
+    rules: [],
+    corrections: [{ id: "one", count: 1 }],
+    correction_terms: { one: "星禾" },
+  });
+  const result = await backend.vocabularyPreview("星河", undefined, ["work"]);
+  expect(invoke).toHaveBeenLastCalledWith("vocabulary_preview", {
+    text: "星河",
+    draft: null,
+    dictionaryIds: ["work"],
+  });
+  expect(result).toMatchObject({ correction_terms: { one: "星禾" } });
+});

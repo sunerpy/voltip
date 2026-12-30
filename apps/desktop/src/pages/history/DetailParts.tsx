@@ -2,6 +2,7 @@
 // dictionary corrections and rules that fired, and the timing bar; and the user's correction of a
 // take (docs/dictation.md §35).
 import {
+  type DictionaryEntry,
   type HistoryEntry,
   type LlmWork,
   type TakeTiming,
@@ -106,9 +107,13 @@ export function EditDetail({ entry }: { entry: HistoryEntry }) {
 /** Which dictionary entries and rules fired in this take, named from the current lists. */
 export function VocabularyHits({
   hits,
+  dictionary,
+  unresolved,
   t,
 }: {
   hits: NonNullable<HistoryEntry["vocabulary"]>;
+  dictionary: readonly DictionaryEntry[];
+  unresolved: boolean;
   t: TFunction;
 }) {
   const state = useUiState();
@@ -126,8 +131,8 @@ export function VocabularyHits({
       list: hits.corrections,
       text: named(
         hits.corrections,
-        (id) => state.dictionary.find((e) => e.id === id)?.term,
-        t("history.vocabulary.deletedEntry"),
+        (id) => dictionary.find((e) => e.id === id)?.term,
+        unresolved ? t("dictionary.entry.unresolved") : t("history.vocabulary.deletedEntry"),
       ),
     },
     {
