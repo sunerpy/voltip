@@ -585,6 +585,10 @@ async fn a_second_key_next_to_a_press_that_ended_the_take_is_ignored() {
     node.quiet(Duration::from_millis(150), "no press is held").await;
     node.press(DICTATE).await;
     node.join(TRANSLATE).await;
+    // The key goes up again. Held, the text would wait for it as long as the engine's END_KEY_WAIT,
+    // 10 s, the same as one step of this test: the done status came 9.94 s after the event before
+    // it on an idle machine, and later than the step under the coverage run.
+    node.release(DICTATE).await;
     let end = node.ended().await;
     node.check_end(DICTATE, &end, "the take that ended");
     node.dismiss().await;
