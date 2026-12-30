@@ -35,7 +35,7 @@ Voltip 在各个桌面系统上是同一个应用。本页列出各平台之间�
 ## Linux
 
 - **安装包**：`.deb` 和 AppImage，x64。在 Ubuntu 22.04 上构建，需要 glibc 2.34 或更高版本。
-- **会话**支持 X11 和 Wayland。0.3.3 关闭主窗口即退出。新版的托盘、恢复窗口和登录启动选项见[启动与关闭](/zh/guide/updates#启动与关闭)。
+- **会话**支持 X11 和 Wayland。从 0.3.3 升级后，关闭主窗口默认仍会退出应用。新安装时，如果桌面能显示托盘图标，默认在后台运行。更改设置和找回窗口的方法见[启动与关闭](/zh/guide/updates#启动与关闭)。
 - **翻译、翻译选中文字和 AI 助手**各有快捷键，在 X11 上依次是 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Y</kbd>、<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>U</kbd> 和 <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Q</kbd>；不支持按住听写按键再按第二键。见[三种说话方式](/zh/dictation/shortcuts#三种说话方式)。
 - **GPU**：Vulkan，需要支持 Vulkan 的驱动（`libvulkan1`）。
 - **系统音频**：通过 PulseAudio 录制默认输出设备的监听源；PipeWire 的 PulseAudio 服务（`pipewire-pulse`）同样可用。没有音频服务时这个选项置灰。麦克风的录制方式不受音频服务影响。

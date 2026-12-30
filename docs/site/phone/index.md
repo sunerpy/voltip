@@ -50,7 +50,7 @@ If AI polish times out on the phone and the dictionary or a replacement rule cha
 
 When a paired computer is online, **Where to transcribe** at the top of **Talk** is set to **Send to** and the computer's name, and the recording goes to the computer as described below; choose **Transcribe on the phone** to have the phone transcribe it instead. A recording keeps its route until it ends, even if a computer comes online or goes offline in the meantime.
 
-### Edit a transcript <StatusTag status="building" />
+### Edit a transcript
 
 On Android, open a local recording in **Recent results** or **History**. Select the version you want and tap **Edit text**. Change a meeting room to “Room 310”, for example, then **Save** before copying or sharing. You can still view the original, polished and processed versions. Text already pasted into another app stays as it was.
 

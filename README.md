@@ -28,12 +28,12 @@ planned for a later release.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/site/public/screens/home-en-dark.webp">
-  <img src="./docs/site/public/screens/home-en-light.webp" alt="Voltip's home page: the key that starts a dictation, the choice of microphone, system audio or both, and Talk, Translate and Assistant; below them the recent results, the time saved per month and the services in use. The sidebar shows the paired phone's connection and today's use of the built-in service.">
+  <img src="./docs/site/public/screens/home-en-light.webp" alt="Voltip Home shows Right Alt for dictation. Press once to start and again to finish. The selected microphone and dictionary appear above recent results, usage statistics and active services.">
 </picture>
 
 ## Video
 
-In this preview of Voltip 0.4.0, the speaker says “two” and then “three.” Voltip removes
+In this demo of Voltip 0.4.0, the speaker says “two” and then “three.” Voltip removes
 filler words and keeps “three.”
 This 80-second film also shows how to ask about selected text, edit by voice, translate,
 dictate prompts in Claude Code and Codex, and preview all ten themes.
@@ -74,11 +74,12 @@ https://github.com/user-attachments/assets/6c26df8a-e136-42ab-bf9d-44e15b6a777f
 - Optional clean-up by an LLM (the built-in service until January 15, 2027, or one of your own:
   OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio,
   DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local
-  Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes words the recogniser
-  keeps getting wrong, literal and regex replacement rules, and Simplified / Traditional Chinese
-  normalisation.
-- Scenes: the app in focus when you start picks the polish style, output mode, language and extra
-  instructions for that take.
+  Ollama or any OpenAI-compatible endpoint), literal and regex replacement rules, and Simplified
+  and Traditional Chinese normalisation.
+- On desktop, enable one or more [dictionaries](https://voltip.firlab.app/recognition/dictionary)
+  and put them in priority order. Choose where to save each suggestion.
+- [Scenes](https://voltip.firlab.app/recognition/scenes) can switch dictionaries, polish style,
+  output mode, language and extra instructions based on the app in focus when you start speaking.
 - Long recordings: record the microphone, the sound your computer plays, or both mixed, for up to
   two hours in one take. A take is transcribed in segments while you speak, so the text is ready
   soon after you stop. In the history, an AI preset processes a long text in parts (Key

@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/sunerpy/voltip/main/scripts/install
 - **Linux**：有 apt 的系统通过 apt 安装 `.deb`，会要求输入密码；否则把 AppImage 放到 `~/.local/bin`，并添加到应用菜单。
 - **macOS**：自动识别处理器类型（在 Rosetta 终端中同样适用），下载对应的 dmg，把应用放进 `/Applications`；没有写入权限时放进 `~/Applications`。用这种方式安装的应用，打开时不会被 Gatekeeper 拦下。
 
-### 在 Mac 上再次运行安装命令 <StatusTag status="building" />
+### 在 Mac 上再次运行安装命令
 
 如果目标目录已有 Voltip，请先打开它。安装脚本会下载签名更新包并交给运行中的应用完成更新。旧版缺少更新命令时，脚本会保留原应用，请用应用内的「检查更新」。需要测试同版本候选包时，见 [Mac 更新命令](/zh/reference/cli#在-mac-上安装签名更新包)。
 
@@ -97,9 +97,9 @@ dmg 安装包使用项目自己的证书签名，但未经 Apple 公证。打开
 
 从 0.0.50 起，Android 应用换成了界面使用 Android 原生控件的新版本（0.0.46 至 0.0.49 以 Voltip RN 的名字单独发布）。在 0.0.49 及更早的 Voltip 上直接覆盖安装即可升级，配对、设置和记录都会保留。之前单独安装的 Voltip RN 是另一个应用，它的配对、设置和记录不会转到新版本，确认新版本可用后可以把它卸载。
 
-#### Android 8.0 和 8.1 <StatusTag status="building" />
+#### Android 8.0 和 8.1
 
-部分版本在这些系统上可能刚打开就退出。新版修复了启动时的兼容性问题。更新时可以直接覆盖安装，无需先清除历史记录或解除配对。
+部分旧版在 Android 8.0 和 8.1 上可能刚打开就退出。Voltip 0.4.0 修复了这个问题。更新时可以直接覆盖安装，无需先清除历史记录或解除配对。
 
 ## 核对下载的文件
 

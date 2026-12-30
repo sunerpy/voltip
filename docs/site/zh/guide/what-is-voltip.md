@@ -4,32 +4,31 @@ description: Voltip 是什么，一次听写从快捷键到光标处的过程，
 
 # Voltip 是什么
 
-Voltip 是 Windows、macOS 和 Linux 上的语音输入工具。按下一个按键说话，录音结束后，文字会出现在当前应用的光标处。它也可以翻译你说的话。AI 助手可以回答你的问题，或按你说的修改选中的文字。
+Voltip 是 Windows、macOS、Linux 和 [Android](/zh/phone/) 上的语音输入工具。在电脑上，轻按一下听写键，看到悬浮窗后开始说话。录音结束后，文字会出现在当前应用的光标处。它也可以翻译你说的话。AI 助手可以回答你的问题，或按你说的修改选中的文字。
 
-## 观看教程视频
+<div id="观看教程视频" aria-hidden="true"></div>
 
-<VideoFigure src="/media/voltip-tutorial-zh.mp4" poster="/media/voltip-tutorial-zh.webp" width="1920" height="1080" title="Voltip 使用教程" caption="时长 2 分 38 秒，使用 Voltip 0.1.3 录制。英文版见英文页面。" />
+## 观看介绍片
 
-| 时间 | 章节 |
+<VideoFigure src="/media/voltip-film-zh.mp4" poster="/media/voltip-film-zh-poster.webp" width="1920" height="1080" title="Voltip 介绍片" caption="时长 1 分 20 秒，部分等待时间已缩短。英文版见英文页面。" />
+
+| 时间 | 内容 |
 | --- | --- |
-| 0:00 | 简介 |
-| 0:10 | 安装 |
-| 0:22 | 首页与麦克风测试 |
-| 0:40 | 第一次听写 |
-| 1:02 | AI 润色 |
-| 1:25 | 语音编辑 |
-| 1:42 | 本地识别 |
-| 2:11 | 词典与规则 |
-| 2:21 | 历史记录 |
-| 2:31 | 更多信息 |
+| 0:05 | 日常听写，文字随说话出现 |
+| 0:17 | AI 润色去掉口头禅，保留改口后的说法 |
+| 0:28 | 选中文字并提问 |
+| 0:35 | 选中文字，说出修改要求 |
+| 0:42 | 说中文，写入英文 |
+| 0:51 | 在 Codex 和 Claude Code 中说提示词 |
+| 1:05 | 十种主题 |
 
-视频中的 AI 润色和语音编辑使用内置的 AI 服务，它在 [2027 年 1 月 15 日](/zh/recognition/cloud#内置-ai-润色将于-2027-年-1-月-15-日关闭)之前可以使用。录制之后界面已有变化，当前的界面见[快速开始](/zh/guide/quick-start)。
+片中使用内置的 Qwen3-ASR-1.7B 识别语音，另配了 Amazon Bedrock 的 GPT-OSS 120B 用于 AI 润色、翻译和 AI 助手，可能产生费用。部分场景使用自定义提示词。设置方法见[云端服务](/zh/recognition/cloud)。安装和第一次听写的步骤见[快速开始](/zh/guide/quick-start)。
 
 ## 一次听写的过程
 
-1. **按下按键**：新安装默认为右 Alt，Mac 上为右 Option。Voltip 打开麦克风，出现一个小悬浮窗（默认在屏幕底部），其中的波形随你的声音变化。
+1. **轻按并松开听写键。** 默认使用右 Alt，Mac 上为右 Option。用这两个键按默认方式听写时，松开按键才会打开麦克风。请等悬浮窗出现后再说话。
 2. **说话。** 使用内置服务、实时识别模型或已下载的本地实时识别模型时，识别出的文字会随着说话显示在悬浮窗里，并写明来源。
-3. **结束录音。** 再按一次按键，或松开按键，由你选择的[录音方式](/zh/dictation/shortcuts#录音方式)决定。录音交给本机下载好的模型或云端服务识别，随后依次经过你的词典、AI 润色（已开启时）和替换规则。
+3. **结束录音。** 再按一次按键，或松开按键，由你选择的[录音方式](/zh/dictation/shortcuts#录音方式)决定。录音交给本机下载好的模型或云端服务识别，随后按顺序使用已启用的词典，经过 AI 润色（已开启时）和替换规则。
 4. **文字粘贴到光标处**，写入你正在使用的应用，同时在本机的历史记录中保存一份。
 
 听写过程中任何时候按 Esc 都可以取消。
@@ -39,12 +38,12 @@ Voltip 是 Windows、macOS 和 Linux 上的语音输入工具。按下一个按�
 - **录音的开始与结束方式**：按一下开始再按一下结束、按住说话，或短按锁定长段录音；可以使用单个按键、组合键或鼠标键。见[快捷键与录音方式](/zh/dictation/shortcuts)。
 - **说的话用来做什么**：写入文字、翻译，或交给 AI 助手。见[三种说话方式](/zh/dictation/shortcuts#三种说话方式)。
 - **在哪里识别**：用本地模型在这台电脑上识别，或使用内置服务、你选择的云端服务商。见[本地识别](/zh/recognition/local)和[云端服务](/zh/recognition/cloud)。
-- **文字如何整理**：AI 润色、个人词典、替换规则，以及针对特定应用的场景。见[AI 润色与预设](/zh/recognition/polish)、[词典与替换规则](/zh/recognition/dictionary)和[场景](/zh/recognition/scenes)。
+- **文字如何整理**：AI 润色、一本或多本词典、替换规则，以及针对特定应用的场景。见[AI 润色与预设](/zh/recognition/polish)、[词典与替换规则](/zh/recognition/dictionary)和[场景](/zh/recognition/scenes)。
 - **文字如何写入**：粘贴到光标处或仅复制到剪贴板；整段写入或边说边输入。见[文字的写入方式](/zh/dictation/output)。
 
 ## Voltip 不做的事
 
-Voltip 只处理文字，不控制电脑：没有唤醒词，不会打开应用，也不会执行命令。只有在你使用 [AI 助手](/zh/dictation/voice-edit)或语音编辑时，它才会回答问题或改写选中的文字。麦克风只在录音或测试时打开。
+听写只写入文字，没有唤醒词，不会打开应用或执行命令。如果配置了自己的 Home Assistant，可以用单独的[智能家居快捷键](/zh/dictation/smart-home)发送家居指令。只有在你使用 [AI 助手](/zh/dictation/voice-edit)或语音编辑时，它才会回答问题或改写选中的文字。麦克风只在录音或测试时打开。
 
 键盘和输入法照常使用，因为 Voltip 像普通应用一样通过粘贴写入文字。少数场合不接受粘贴的文字，原因见[文字的写入方式](/zh/dictation/output#无法粘贴时)。
 

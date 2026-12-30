@@ -28,7 +28,7 @@ If a download fails, the script shows the address and the error it received. Che
 - **Linux**: the `.deb` is installed through apt where apt is available, which asks for your password; otherwise the AppImage goes to `~/.local/bin` with an entry in the applications menu.
 - **macOS**: the dmg for the Mac's processor is chosen automatically, also from a Rosetta terminal. The app goes to `/Applications`, or to `~/Applications` when that folder is not writable. Installed this way, it opens without the Gatekeeper prompt.
 
-### Running the install command again on a Mac <StatusTag status="building" />
+### Running the install command again on a Mac
 
 If the destination already contains Voltip, open it first. The script downloads a signed update and passes it to the running app. If that version lacks the update command, the script leaves it in place. Use **Check for updates** in Voltip first. For a test build with the same version number, see [Mac update commands](/reference/cli#installing-a-signed-update-on-a-mac).
 
@@ -97,9 +97,9 @@ A new version installs over the old one and keeps the pairing, because every rel
 
 From 0.0.50 the Android app is the new version whose screens use Android's own controls (released on its own as Voltip RN from 0.0.46 to 0.0.49). Install it over Voltip 0.0.49 or earlier to update; the pairing, settings and history stay. A Voltip RN installed before is another app: its pairing, settings and history do not move to the new version, and once the new version works you can uninstall it.
 
-#### Android 8.0 and 8.1 <StatusTag status="building" />
+#### Android 8.0 and 8.1
 
-Some builds can close immediately after launch on these versions of Android. The upcoming update fixes the startup issue. Install it over your current version to keep your history and pairing.
+Some older builds close as soon as you open them on Android 8.0 or 8.1. Voltip 0.4.0 fixes this. Install it over your current version to keep your history and pairing.
 
 ## Check a download
 

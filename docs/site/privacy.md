@@ -97,8 +97,6 @@ With [AI tools](/recognition/mcp) turned on, AI tools on this computer that hold
 
 ## Smart home
 
-<StatusTag status="building" />
-
 With [smart home](/dictation/smart-home) set up, the smart home shortcut records a command, and the recording goes to the recognition service in use, as for a dictation. The recognised text goes only to your own Home Assistant, at the address you entered. An address on your local network is always reached directly, never through a proxy; with `http://` the token and the command cross your local network unencrypted, and any other address must use `https://`. The access token is stored only in the system keychain, never in the settings file, the logs or backups, and it is not synced to your phone. The names Voltip reads from Home Assistant, those of your areas, devices and entities and their aliases, are kept only in memory on this computer and are used only to recognise smart home commands: for each command, up to 200 of them go with the recording as the recognition glossary, to the built-in service or to the provider you chose when it takes a glossary or hotwords. Local models receive none. Commands and answers are not kept in the history, and Home Assistant's answers are only shown. The log records the steps and how long they took, never the command, the answer, the token, the address or the names.
 
 ## What stays on your computer
@@ -112,7 +110,7 @@ With [smart home](/dictation/smart-home) set up, the smart home shortcut records
 
 [Updates, uninstall and your data](/guide/updates#where-your-data-is-kept) lists the folders.
 
-### Dictionary profiles and phone edits <StatusTag status="building" />
+### Dictionary profiles and phone edits
 
 For each dictation, the correct spellings of enabled entries in the selected dictionaries may be sent to recognition services that accept a glossary and to AI polish. A built-in scene can also supply its own terms.
 

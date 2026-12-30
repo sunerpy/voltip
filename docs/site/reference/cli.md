@@ -22,11 +22,11 @@ These options are passed to the Voltip that is already running. Without a runnin
 | `--quit` | Quits the running Voltip, as **Quit Voltip** in the tray menu does |
 | `--copy-last` | Puts the latest result on the clipboard, as **Copy Last Result** in the tray menu does |
 | `--learn-selection` | [Learns from the text selected](/recognition/dictionary#learn-from-selection) in the app in front |
-| `--home-toggle` | Starts a [smart home command](/dictation/smart-home), or ends it and sends it to Home Assistant <StatusTag status="building" /> |
+| `--home-toggle` | Starts a [smart home command](/dictation/smart-home), or ends it and sends it to Home Assistant |
 
 On Linux with Wayland, bind system shortcuts to `--toggle`, `--translate-toggle`, `--translate-selection`, `--ask-toggle`, `--edit-toggle`, `--cancel`, `--copy-last`, `--learn-selection` and `--home-toggle`; see [Shortcuts and recording modes](/dictation/shortcuts#linux-with-wayland).
 
-## Installing a signed update on a Mac <StatusTag status="building" />
+## Installing a signed update on a Mac
 
 Open the installed copy of Voltip. Finish any recording or file import. Download the update for your Mac and its matching `.sig` file into the same folder. Choose `_aarch64.app.tar.gz` for Apple silicon or `_x64.app.tar.gz` for Intel. Keep the original filenames.
 
