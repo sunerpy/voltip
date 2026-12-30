@@ -21,6 +21,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter as _, Manager as _, Runtime};
 use voltip_cloud::feedback;
+use voltip_core::prompts::{PromptKind, StarMoment};
 use voltip_core::ui::{GuidePage, ProjectLink, UI_EVENT_NAME, UiState, UpdateStatus};
 use voltip_core::{
     Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, EngineSettingsPatch, ImportMode, Locale, OverlayPlacement,
@@ -38,7 +39,7 @@ pub const KEYSTORE_SERVICE: &str = "dev.voltip.mobile";
 /// desktop-only commands (the local speech service's, the MCP service's, the recording cache's and
 /// the automatic backups', docs/dictation.md §23.6, §25, §26, §4.6.1) that `tests/ipc.rs` lists as
 /// `DESKTOP_ONLY`.
-pub const COMMANDS: [&str; 137] = [
+pub const COMMANDS: [&str; 141] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -90,6 +91,7 @@ pub const COMMANDS: [&str; 137] = [
     "chat_thinking_options",
     "provider_console_open",
     "project_link_open",
+    "release_page_open",
     "guide_open",
     "feedback_diagnostics",
     "feedback_log",
@@ -159,6 +161,9 @@ pub const COMMANDS: [&str; 137] = [
     "refine_notice_close",
     "refine_retired_close",
     "refine_reminder",
+    "prompt_shown",
+    "star_opened",
+    "wechat_followed",
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
@@ -583,6 +588,13 @@ fn project_link_open<R: Runtime>(app: AppHandle<R>, link: ProjectLink) -> Result
 
 /// `url` in the browser: Android's `ACTION_VIEW` through the opener plugin. The desktop-hosted
 /// builds of this crate (tests) have no browser to hand it to.
+/// Open a version's release page in the phone's browser (docs/dictation.md §40, 完整更新说明): the
+/// webview names the version, which must read as one, and the shell builds the URL.
+#[tauri::command]
+fn release_page_open<R: Runtime>(app: AppHandle<R>, version: String) -> Result<(), String> {
+    open_in_browser(&app, &voltip_core::ui::release_page_url(REPOSITORY, &version)?)
+}
+
 /// Open a page of the user guide in the phone's browser (as on the desktop).
 #[tauri::command]
 fn guide_open<R: Runtime>(app: AppHandle<R>, page: GuidePage, locale: String, provider: Option<ProviderId>) -> Result<(), String> {
@@ -1188,6 +1200,25 @@ fn refine_reminder(bridge: tauri::State<'_, Bridge>, reminder: RefineReminder) -
     Ok(bridge.dispatch(UiCommand::RefineReminder { reminder })?)
 }
 
+/// An automatic prompt was closed, or was on screen for three seconds (docs/dictation.md §40); the
+/// core answers with a `prompts` event.
+#[tauri::command]
+fn prompt_shown(bridge: tauri::State<'_, Bridge>, kind: PromptKind, moment: Option<StarMoment>, silent: Option<bool>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::PromptShown { kind, moment, silent: silent.unwrap_or(false) })?)
+}
+
+/// The browser opened the project's page for a Star (docs/dictation.md §40).
+#[tauri::command]
+fn star_opened(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::StarOpened)?)
+}
+
+/// The user says they follow the official account (docs/dictation.md §40).
+#[tauri::command]
+fn wechat_followed(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::WechatFollowed)?)
+}
+
 /// Ask the built-in service for this device's usage now (docs/dictation.md §27).
 #[tauri::command]
 fn usage_refresh(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
@@ -1402,6 +1433,7 @@ pub fn build_app<R: Runtime>(
             chat_thinking_options,
             provider_console_open,
             project_link_open,
+            release_page_open,
             guide_open,
             feedback_diagnostics,
             feedback_log,
@@ -1460,6 +1492,9 @@ pub fn build_app<R: Runtime>(
             refine_notice_close,
             refine_retired_close,
             refine_reminder,
+            prompt_shown,
+            star_opened,
+            wechat_followed,
             usage_refresh,
             usage_notice_dismiss,
             scenes_add,

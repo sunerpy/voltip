@@ -207,6 +207,11 @@ pub enum UiEvent {
         /// The closing; `None` once it has closed, and in a build without the clean-up.
         closing: Option<RefineClosing>,
     },
+    /// Which automatic prompt is due, and what 关于与更新 says of them (docs/dictation.md §40).
+    Prompts {
+        /// All of it.
+        prompts: crate::prompts::PromptsView,
+    },
     /// The settings came to hold, or stopped holding, the keys recommended for this computer
     /// (docs/dictation.md §39.5).
     RecommendedKeys {
@@ -314,6 +319,18 @@ impl ProjectLink {
             Self::Releases => format!("{base}/releases"),
         }
     }
+}
+
+/// The release page of `version` under `repository` (`release_page_open`, docs/dictation.md §40):
+/// `{repository}/releases/tag/v{version}`. The webview names the version, which must be
+/// `major.minor.patch` in digits, without leading zeros: nothing else reaches the address.
+pub fn release_page_url(repository: &str, version: &str) -> Result<String, String> {
+    let part = |p: &str| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()) && (p == "0" || !p.starts_with('0'));
+    let parts: Vec<&str> = version.split('.').collect();
+    if parts.len() != 3 || !parts.iter().all(|p| part(p)) {
+        return Err("release_page_open: the version must be major.minor.patch".into());
+    }
+    Ok(format!("{}/releases/tag/v{version}", repository.trim().trim_end_matches('/')))
 }
 
 /// The user guide's site (docs/site, published from sunerpy/firlab): English at the root,
@@ -758,6 +775,10 @@ pub struct UiState {
     /// build without it, and once it has closed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refine_closing: Option<RefineClosing>,
+    /// Which automatic prompt is due, and what 关于与更新 says of them (docs/dictation.md §40);
+    /// `None` until the core said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompts: Option<crate::prompts::PromptsView>,
     /// The settings hold the keys recommended for this computer (docs/dictation.md §39.5); also
     /// where none are recommended (the phone).
     #[serde(default = "yes")]
@@ -862,6 +883,7 @@ impl Default for UiState {
             refine_notice: None,
             refine_retired: None,
             refine_closing: None,
+            prompts: None,
             recommended_keys: true,
             usage: crate::usage::UsageView::default(),
         }
@@ -1013,6 +1035,10 @@ impl UiState {
                 self.refine_closing.clone_from(&closing);
                 UiEvent::RefineClosing { closing }
             }
+            CoreEvent::Prompts(prompts) => {
+                self.prompts = Some(prompts.clone());
+                UiEvent::Prompts { prompts }
+            }
             CoreEvent::RecommendedKeys(in_force) => {
                 self.recommended_keys = in_force;
                 UiEvent::RecommendedKeys { in_force }
@@ -1077,6 +1103,11 @@ mod tests {
         assert_eq!(ProjectLink::Source.url(repo), repo);
         assert_eq!(ProjectLink::Feedback.url(&format!("{repo}/")), format!("{repo}/issues/new/choose"));
         assert_eq!(ProjectLink::Releases.url(repo), format!("{repo}/releases"));
+        assert_eq!(release_page_url(&format!("{repo}/"), "0.4.1"), Ok(format!("{repo}/releases/tag/v0.4.1")));
+        assert_eq!(release_page_url(repo, "10.0.123"), Ok(format!("{repo}/releases/tag/v10.0.123")));
+        for bad in ["", "0.4", "0.4.1.2", "v0.4.1", "0.4.1-rc.1", "0.04.1", "0.4.1/../../x", "0.4.1?x", "0.4. 1", "1234567.0.0", "０.4.1"] {
+            assert!(release_page_url(repo, bad).is_err(), "{bad}");
+        }
         assert_eq!(GuidePage::Start.url("zh-CN"), "https://voltip.firlab.app/zh/guide/quick-start");
         assert_eq!(GuidePage::Start.url("en"), "https://voltip.firlab.app/guide/quick-start");
         assert_eq!(serde_json::to_string(&GuidePage::Start).unwrap(), r#""start""#);

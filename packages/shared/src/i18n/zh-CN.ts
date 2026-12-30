@@ -5003,6 +5003,86 @@ export const zhCN = {
       promptTooLong: "补充要求最多 {max} 个字符",
     },
   },
+  /** docs/dictation.md §40: the new features and fixes of the versions the user has not seen,
+   *  shown once after an update and again from 设置 › 关于与更新 › 新功能介绍. `entries.<id>`: one
+   *  item of a version's list (`whats-new/manifests.ts`), its `title` and one-sentence `body`. */
+  whatsNew: {
+    title: {
+      /** One version. */
+      version: "Voltip {version} 新功能",
+      /** Several versions at once: the one seen last. */
+      since: "自 {version} 以来的更新",
+      /** Opened from the settings. */
+      recent: "新功能介绍",
+      /** A version with fixes alone. */
+      fixes: "Voltip {version} 问题修复",
+    },
+    versionHeading: "版本 {version}",
+    kind: { feature: "新功能", fix: "修复" },
+    fixesHeading: "问题修复",
+    page: "{n} / {total}",
+    previous: "上一个",
+    next: "下一个",
+    done: "完成",
+    goTo: "前往查看",
+    fullNotes: "完整更新说明",
+    earlier: "更早版本的更新，请查看完整更新说明。",
+    laterHint: "以后可以在「设置 › 关于与更新 › 新功能介绍」中再次查看。",
+    empty: "最近的版本没有需要介绍的新功能。",
+    entries: {},
+  },
+  /** docs/dictation.md §40: the invitation to star Voltip on GitHub and the card of the official
+   *  account FirLab, which the app shows by itself now and then, and their rows under 设置 ›
+   *  关于与更新. `{days}` and `{takes}` are `stats.*`; `{saved}` is a duration. The account's card
+   *  promises nothing and asks for nothing: following changes nothing in the app. */
+  prompts: {
+    stats: {
+      days: { one: "{n} 天", other: "{n} 天" },
+      takes: { one: "{n} 次听写", other: "{n} 次听写" },
+    },
+    star: {
+      firstSuccess: {
+        title: "已完成 {takes}",
+        body: "如果 Voltip 对你有帮助，欢迎在 GitHub 上为它点 Star。",
+      },
+      longUse: {
+        title: "Voltip 用得还顺手吗？",
+        body: "你已使用 Voltip {days}，完成了 {takes}，大约节省了 {saved}。如果它对你有帮助，欢迎在 GitHub 上为它点 Star，让更多人看到它。",
+      },
+      savedHour: {
+        title: "Voltip 已为你节省 {saved}",
+        body: "如果 Voltip 对你有帮助，欢迎在 GitHub 上为它点 Star。",
+      },
+      open: "去 GitHub Star",
+      later: "以后再说",
+      close: "关闭",
+      thanks: "感谢你的支持",
+    },
+    wechat: {
+      title: "关注公众号 FirLab",
+      name: "FirLab",
+      lede: "在公众号 FirLab 了解 Voltip 的新版本和使用方法。",
+      scan: "建议用微信扫码关注",
+      search: "也可以在微信里搜索「FirLab」",
+      free: "关注与否不影响 Voltip 的任何功能",
+      qr: "公众号 FirLab 的二维码",
+      later: "以后再说",
+      followed: "已关注",
+      thanks: "感谢关注",
+    },
+    about: {
+      whatsNew: "新功能介绍",
+      whatsNewHelp: "最近几个版本的新功能和问题修复。",
+      whatsNewOpen: "查看",
+      wechat: "公众号 FirLab",
+      wechatHelp: "了解 Voltip 的新版本和使用方法。",
+      wechatOpen: "显示二维码",
+      star: "支持 Voltip",
+      starHelp: "在 GitHub 上为 Voltip 点 Star，让更多人看到它。",
+      starOpen: "GitHub Star",
+      starThanks: "感谢你的支持",
+    },
+  },
   update: {
     title: "发现新版本 {version}",
     titleReady: "新版本 {version} 已下载",
@@ -5946,6 +6026,9 @@ export const zhCN = {
       feedback: "报告问题 建议 联系 提交问题",
       logs: "日志 诊断 排查 故障 记录 log",
       source_code: "GitHub 开源 仓库",
+      whats_new: "新功能 新版本 更新内容 更新说明 版本说明 改进 修复",
+      wechat_account: "微信 公众号 FirLab 六月水蓝 二维码 关注",
+      support_star: "GitHub Star 星标 支持 开源 推荐",
       licence: "开源协议 AGPL 第三方声明",
       model_sources: "模型来源 Hugging Face 下载来源",
     },

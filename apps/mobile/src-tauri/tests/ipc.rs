@@ -606,6 +606,9 @@ fn hotkeys_are_refused_but_engines_secrets_and_history_work() {
         assert_eq!(invoke(webview, "provider_models_refresh", json!({ "provider": "groq", "kind": "llm" })), Ok(Value::Null));
         assert_eq!(invoke(webview, "guide_open", json!({ "page": "service", "locale": "zh-CN" })), Err(Value::String(BROWSER_UNAVAILABLE.into())));
         assert_eq!(invoke(webview, "project_link_open", json!({ "link": "source" })), Err(Value::String(BROWSER_UNAVAILABLE.into())));
+        // docs/dictation.md §40: a version is checked before any browser is asked.
+        assert_eq!(invoke(webview, "release_page_open", json!({ "version": "0.4.1" })), Err(Value::String(BROWSER_UNAVAILABLE.into())));
+        assert!(invoke(webview, "release_page_open", json!({ "version": "../x" })).unwrap_err().as_str().unwrap().starts_with("release_page_open: "));
         // Feedback goes from the phone too (docs/feedback.md; user decision 2026-10-01, it was
         // refused before): what a report would carry names no host and no graphical session, and
         // a build without the endpoint refuses to send.
@@ -949,6 +952,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "chat_thinking_options",
             "provider_console_open",
             "project_link_open",
+            "release_page_open",
             "guide_open",
             "model_folder_open",
             "model_link_open",

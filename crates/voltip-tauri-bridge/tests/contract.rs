@@ -29,6 +29,7 @@ use voltip_core::paste::{CopyReason, PasteFailure, PasteOutcome};
 use voltip_core::phone::{PhoneTakeFailure, PhoneTakeState, PhoneTakeView};
 use voltip_core::phone::{PhoneTextSource, SentText, SentTextFailure, SentTextState};
 use voltip_core::presets::{BuiltinPreset, CustomPreset, PresetDraft, PresetId, PresetRef, PresetTryOutcome};
+use voltip_core::prompts::{PromptStats, PromptsView, StarMoment, WhatsNewDue};
 use voltip_core::trial::{TrialFailure, TrialResult, TrialView};
 use voltip_core::ui::{
     ClosingReminder, GpuDevice, HardwareStatus, HomeStatus, HotkeyCapabilities, HotkeyStatus, NetworkStatus, RefineClosing, RefineNotice, RefineRetired,
@@ -1894,6 +1895,16 @@ fn full_state() -> UiState {
         // The other half of §3.19: a build that carries the clean-up says when it closes, and
         // reminds a user who has not been told.
         refine_closing: Some(RefineClosing { closes_on: voltip_core::closing::REFINE_CLOSES_ON.into(), due: false, reminder: Some(ClosingReminder::Dialog) }),
+        // docs/dictation.md §40: an upgrade introduced to what came since the version before, its
+        // Star page opened already.
+        prompts: Some(PromptsView {
+            whats_new: Some(WhatsNewDue { since: voltip_core::prompts::WHATS_NEW_BASELINE.into(), running: "0.4.2".into() }),
+            star: None,
+            wechat: false,
+            stats: PromptStats { days: 3, takes: 12, saved_ms: 91_200 },
+            star_opened: true,
+            wechat_followed: false,
+        }),
         // docs/dictation.md §39.5: this computer's recommended keys are not all in force.
         recommended_keys: false,
         // docs/dictation.md §27: the built-in service's day and this device's record.
@@ -2003,12 +2014,13 @@ fn event_tag(event: &UiEvent) -> &'static str {
         UiEvent::RefineNotice { .. } => "refine_notice",
         UiEvent::RefineRetired { .. } => "refine_retired",
         UiEvent::RefineClosing { .. } => "refine_closing",
+        UiEvent::Prompts { .. } => "prompts",
         UiEvent::RecommendedKeys { .. } => "recommended_keys",
         UiEvent::Usage(_) => "usage",
     }
 }
 
-const ALL_EVENT_TAGS: [&str; 39] = [
+const ALL_EVENT_TAGS: [&str; 40] = [
     "state",
     "identity",
     "settings",
@@ -2039,6 +2051,7 @@ const ALL_EVENT_TAGS: [&str; 39] = [
     "refine_notice",
     "refine_retired",
     "refine_closing",
+    "prompts",
     "network",
     "mcp",
     "usage",
@@ -2199,6 +2212,19 @@ fn all_events() -> Vec<UiEvent> {
         },
         UiEvent::RefineClosing { closing: Some(RefineClosing { closes_on: voltip_core::closing::REFINE_CLOSES_ON.into(), due: false, reminder: None }) },
         UiEvent::RefineClosing { closing: None },
+        // docs/dictation.md §40: nothing due; then a Star invitation after a while of use, with
+        // the account's card due behind it.
+        UiEvent::Prompts { prompts: PromptsView::default() },
+        UiEvent::Prompts {
+            prompts: PromptsView {
+                whats_new: None,
+                star: Some(StarMoment::LongUse),
+                wechat: true,
+                stats: PromptStats { days: 7, takes: 30, saved_ms: 1_368_000 },
+                star_opened: false,
+                wechat_followed: false,
+            },
+        },
         UiEvent::RecommendedKeys { in_force: true },
         UiEvent::Usage(usage_view()),
         // A build without the built-in service: nothing reported, nothing recorded.
@@ -3466,6 +3492,9 @@ fn command_variant(cmd: &UiCommand) -> &'static str {
         UiCommand::RefineRetiredClose => "RefineRetiredClose",
         UiCommand::RefineReminder { .. } => "RefineReminder",
         UiCommand::SetupGuideClose => "SetupGuideClose",
+        UiCommand::PromptShown { .. } => "PromptShown",
+        UiCommand::StarOpened => "StarOpened",
+        UiCommand::WechatFollowed => "WechatFollowed",
         UiCommand::KeysNoticeDismiss => "KeysNoticeDismiss",
         UiCommand::UsageRefresh => "UsageRefresh",
         UiCommand::UsageNoticeDismiss { .. } => "UsageNoticeDismiss",
@@ -3716,6 +3745,11 @@ fn all_commands() -> Vec<(&'static str, Value, &'static str)> {
         ("refine_reminder", json!({ "reminder": "dismissed" }), "RefineReminder"),
         // docs/dictation.md §15.1.
         ("setup_guide_close", Value::Null, "SetupGuideClose"),
+        // docs/dictation.md §40: a Star invitation shown at its moment (the other forms are the
+        // bridge's unit test's); the Star's page opened, and 已关注.
+        ("prompt_shown", json!({ "kind": "star", "moment": "long_use" }), "PromptShown"),
+        ("star_opened", Value::Null, "StarOpened"),
+        ("wechat_followed", Value::Null, "WechatFollowed"),
         // docs/dictation.md §39.5.
         ("keys_notice_dismiss", Value::Null, "KeysNoticeDismiss"),
         // docs/dictation.md §27.
@@ -4333,6 +4367,9 @@ fn commands_fixture_is_the_wire_form_and_parses_into_every_variant() {
         "HomeSyncNames",
         "SetupGuideClose",
         "KeysNoticeDismiss",
+        "PromptShown",
+        "StarOpened",
+        "WechatFollowed",
     ] {
         assert!(seen.contains(variant), "commands fixture lacks {variant}");
     }

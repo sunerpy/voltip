@@ -43,6 +43,7 @@ import { baseName } from "./imports";
 import { applyEnginePatch } from "./engine-patch";
 import { wholeTakeModelInUse } from "./fallback";
 import { polishNeedsSetup, polishService } from "./polish";
+import { WHATS_NEW_BASELINE, WHATS_NEW_MANIFESTS } from "./whats-new";
 import {
   type AppIcons,
   type AppRef,
@@ -82,7 +83,9 @@ import {
   type VocabularyHits,
   DEFAULT_PRESET,
   type PreviewDraft,
+  type PromptsView,
   type RefineClosing,
+  type StarMoment,
   type RefineRetired,
   type RefineFailure,
   type ReplacementRule,
@@ -283,6 +286,7 @@ import {
   providerIdSchema,
   REFINE_REMINDERS,
   refineReminderSchema,
+  starMomentSchema,
 } from "./schema";
 import {
   type PresetTrial,
@@ -401,6 +405,10 @@ export interface MockBackendOptions {
    *  or `due` once the day has come (default: the preview says nothing about it); `setRefineClosing`
    *  switches it while the preview runs. */
   refineClosing?: MockRefineClosing;
+  /** The automatic prompts at start (docs/dictation.md §40): what is due and what was answered,
+   *  over a view with nothing due (`mockPrompts` builds each one; `setPrompts` changes it while
+   *  the preview runs). */
+  prompts?: Partial<PromptsView>;
   /** Why the secret store refuses every key written, from the start (`simulateKeyStoreFailure`). */
   keyStoreFailure?: string;
   /** Why no engine setting can be written, from the start (`simulateSettingsFailure`). */
@@ -1749,6 +1757,8 @@ export class MockBackend implements Backend {
   modelRefreshes = 0;
   /** `project_link_open` calls, for tests. */
   readonly linksOpened: ProjectLink[] = [];
+  /** `release_page_open` calls (the versions), for tests. */
+  readonly releasePagesOpened: string[] = [];
   /** What `send_text` sent, for tests. */
   readonly textsSent: { publicKey: string; body: string }[] = [];
   /** `guide_open` calls (page, language and the provider whose section), for tests. */
@@ -2027,6 +2037,8 @@ export class MockBackend implements Backend {
     if (retired !== null) this.state.refine_retired = retired;
     const closing = this.closingView();
     if (closing !== null) this.state.refine_closing = closing;
+    // docs/dictation.md §40: the core tells it once it runs, as it does here.
+    this.state.prompts = { ...emptyPrompts(), ...structuredClone(options.prompts) };
   }
 
   /** `UiState.refine_retired` (docs/dictation.md §3.19), as the core works it out: there is the
@@ -4680,11 +4692,49 @@ export class MockBackend implements Backend {
         return;
       }
       this.emit({ type: "settings", ...this.state.settings, refine_reminder: reminder });
+      // docs/dictation.md §40: the dialog, answered, was the day's automatic prompt.
+      if (reminder === "reminded") this.takePromptDay();
     },
     // docs/dictation.md §15.1: cleared for good; nothing to clear for anyone but a new install.
+    // Left while pending, it was the day's automatic prompt (§40).
     setup_guide_close: () => {
       if (this.state.settings.setup_guide_pending !== true) return;
       this.emit({ type: "settings", ...this.state.settings, setup_guide_pending: undefined });
+      this.takePromptDay();
+    },
+    // docs/dictation.md §40: checked as the core checks it; counted only when it was due, and
+    // then the day is taken (unless what's new had nothing to show).
+    prompt_shown: (args) => {
+      const shown = required(args);
+      const prompts = this.prompts();
+      if (shown.kind === "whats_new") {
+        if (shown.silent !== undefined && typeof shown.silent !== "boolean")
+          throw new Error("prompt_shown: silent must be true or false");
+        if ("moment" in shown) throw new Error("prompt_shown: only star has a moment");
+        if (prompts.whats_new === undefined) return;
+        const { whats_new: _seen, ...rest } = prompts;
+        this.emit({ type: "prompts", prompts: rest });
+        if (shown.silent !== true) this.takePromptDay();
+        return;
+      }
+      if ("silent" in shown) throw new Error("prompt_shown: only whats_new is silent");
+      if (shown.kind === "star") {
+        if (shown.moment === undefined) throw new Error("prompt_shown: star needs its moment");
+        if (prompts.star === shown.moment) this.takePromptDay();
+        return;
+      }
+      if ("moment" in shown) throw new Error("prompt_shown: only star has a moment");
+      if (prompts.wechat) this.takePromptDay();
+    },
+    star_opened: () => {
+      const { star: _asked, ...rest } = this.prompts();
+      this.emit({ type: "prompts", prompts: { ...rest, star_opened: true } });
+    },
+    wechat_followed: () => {
+      this.emit({
+        type: "prompts",
+        prompts: { ...this.prompts(), wechat: false, wechat_followed: true },
+      });
     },
     // docs/dictation.md §39.5: closed for good.
     keys_notice_dismiss: () => {
@@ -6018,6 +6068,31 @@ export class MockBackend implements Backend {
   projectLinkOpen(link: ProjectLink): Promise<void> {
     this.linksOpened.push(link);
     return Promise.resolve();
+  }
+
+  /** docs/dictation.md §40: the shell takes a version and nothing else. */
+  releasePageOpen(version: string): Promise<void> {
+    if (!/^(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})$/.test(version))
+      return Promise.reject(new Error("release_page_open: the version must be major.minor.patch"));
+    this.releasePagesOpened.push(version);
+    return Promise.resolve();
+  }
+
+  /** `UiState.prompts` as the preview has it now. */
+  private prompts(): PromptsView {
+    return this.state.prompts ?? emptyPrompts();
+  }
+
+  /** An automatic prompt took the day (docs/dictation.md §40): nothing else is due before the next. */
+  private takePromptDay() {
+    const { whats_new: _new, star: _star, ...rest } = this.prompts();
+    this.emit({ type: "prompts", prompts: { ...rest, wechat: false } });
+  }
+
+  /** Change what is due and what was answered while the preview runs (docs/dictation.md §40), as
+   *  the core would tell it: a new day, a version, a moment. */
+  setPrompts(prompts: Partial<PromptsView>) {
+    this.emit({ type: "prompts", prompts: { ...emptyPrompts(), ...structuredClone(prompts) } });
   }
 
   guideOpen(page: GuidePage, locale: string, provider?: ProviderId): Promise<void> {
@@ -9314,7 +9389,11 @@ export type SampleUsageState = "ok" | "near" | "out" | "count" | "unknown";
  *  - `polish=off`: the AI polish is off;
  *  - `scenes=polish`: one enabled scene turns the AI polish on by itself;
  *  - `keystore=fail`: the secret store refuses every key;
- *  - `settings=fail`: no engine setting can be written. */
+ *  - `settings=fail`: no engine setting can be written;
+ *  - `prompt=whats_new,star,wechat` (any of them): these automatic prompts are due
+ *    (docs/dictation.md §40), the Star invitation at `moment=first_success|long_use|saved_hour`
+ *    (default `long_use`) and what's new since `since=` (default the baseline);
+ *    `answered=star,wechat`: the Star's page was opened, the user follows the account. */
 export function mockOptionsFromQuery(
   query: Pick<URLSearchParams, "get">,
 ): Pick<
@@ -9326,6 +9405,7 @@ export function mockOptionsFromQuery(
   | "scenes"
   | "keyStoreFailure"
   | "settingsFailure"
+  | "prompts"
 > {
   const named = (query.get("keys") ?? "")
     .split(",")
@@ -9334,6 +9414,11 @@ export function mockOptionsFromQuery(
   const off = query.get("polish") === "off";
   const refine = query.get("refine");
   const reminder = refineReminderSchema.safeParse(query.get("reminder")).data;
+  const listed = (name: string) => (query.get(name) ?? "").split(",").map((v) => v.trim());
+  const due = listed("prompt").filter((v): v is MockPrompt => MOCK_PROMPTS.some((p) => p === v));
+  const answered = listed("answered").filter((v) => v === "star" || v === "wechat");
+  const moment = starMomentSchema.safeParse(query.get("moment")).data;
+  const since = query.get("since") ?? undefined;
   const engines = {
     ...defaultEngineSettings(),
     ...(llm === undefined ? {} : { llm_provider: llm }),
@@ -9365,6 +9450,62 @@ export function mockOptionsFromQuery(
     ...(query.get("scenes") === "polish" ? { scenes: [polishingScene()] } : {}),
     ...(query.get("keystore") === "fail" ? { keyStoreFailure: MOCK_KEY_STORE_FAILURE } : {}),
     ...(query.get("settings") === "fail" ? { settingsFailure: MOCK_SETTINGS_FAILURE } : {}),
+    ...(due.length === 0 && answered.length === 0
+      ? {}
+      : {
+          prompts: mockPrompts(due, {
+            answered,
+            ...(moment ? { moment } : {}),
+            ...(since ? { since } : {}),
+          }),
+        }),
+  };
+}
+
+/** The automatic prompts the previews can show (docs/dictation.md §40). */
+export type MockPrompt = "whats_new" | "star" | "wechat";
+const MOCK_PROMPTS: readonly MockPrompt[] = ["whats_new", "star", "wechat"];
+
+/** `UiState.prompts` with nothing due and nothing answered: a new install's, or the core's before
+ *  anything was counted. */
+export function emptyPrompts(): PromptsView {
+  return {
+    wechat: false,
+    stats: { days: 0, takes: 0, saved_ms: 0 },
+    star_opened: false,
+    wechat_followed: false,
+  };
+}
+
+/** The figures beside each moment's Star invitation: a new install's three takes, two weeks of use,
+ *  an hour saved (spoken × 1.9). */
+export const MOCK_PROMPT_STATS: Readonly<Record<StarMoment, PromptsView["stats"]>> = {
+  first_success: { days: 1, takes: 3, saved_ms: 8_550 },
+  long_use: { days: 12, takes: 86, saved_ms: 2_052_000 },
+  saved_hour: { days: 9, takes: 140, saved_ms: 3_720_000 },
+};
+
+/** The version an upgrade is introduced up to in the previews: the newest bundled list's. */
+export const MOCK_WHATS_NEW_RUNNING = WHATS_NEW_MANIFESTS[0]?.version ?? WHATS_NEW_BASELINE;
+
+/** `UiState.prompts` with `due` due: what's new up to the newest bundled list since `since`, the
+ *  Star invitation at `moment` with its figures, the official account's card; `answered`: the
+ *  Star's page was opened, the user follows the account. */
+export function mockPrompts(
+  due: readonly MockPrompt[],
+  {
+    moment = "long_use",
+    since = WHATS_NEW_BASELINE,
+    answered = [],
+  }: { moment?: StarMoment; since?: string; answered?: readonly ("star" | "wechat")[] } = {},
+): PromptsView {
+  return {
+    ...(due.includes("whats_new") ? { whats_new: { since, running: MOCK_WHATS_NEW_RUNNING } } : {}),
+    ...(due.includes("star") ? { star: moment } : {}),
+    wechat: due.includes("wechat"),
+    stats: { ...MOCK_PROMPT_STATS[moment] },
+    star_opened: answered.includes("star"),
+    wechat_followed: answered.includes("wechat"),
   };
 }
 

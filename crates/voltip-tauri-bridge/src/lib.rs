@@ -748,6 +748,21 @@ pub enum UiCommand {
     },
     /// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again.
     SetupGuideClose,
+    /// An automatic prompt was closed, or was on screen for three seconds (docs/dictation.md §40).
+    PromptShown {
+        /// `whats_new` | `star` | `wechat`.
+        kind: voltip_core::prompts::PromptKind,
+        /// The Star invitation's moment; with `star` only.
+        #[serde(default)]
+        moment: Option<voltip_core::prompts::StarMoment>,
+        /// What's new had nothing for this platform and was not shown; with `whats_new` only.
+        #[serde(default)]
+        silent: bool,
+    },
+    /// The browser opened the project's page for a Star (docs/dictation.md §40).
+    StarOpened,
+    /// The user says they follow the official account (docs/dictation.md §40).
+    WechatFollowed,
     /// Close the notice of the keys an update gave (docs/dictation.md §39.5).
     KeysNoticeDismiss,
     /// Ask the built-in service for this device's usage now (docs/dictation.md §27); answered by a
@@ -986,6 +1001,11 @@ impl UiCommand {
             Self::RefineRetiredClose => CoreCommand::RefineRetiredClose,
             Self::RefineReminder { reminder } => CoreCommand::RefineReminder(reminder),
             Self::SetupGuideClose => CoreCommand::SetupGuideClose,
+            Self::PromptShown { kind, moment, silent } => {
+                CoreCommand::PromptShown(voltip_core::prompts::PromptShown::from_parts(kind, moment, silent).map_err(BridgeError::BadArgument)?)
+            }
+            Self::StarOpened => CoreCommand::StarOpened,
+            Self::WechatFollowed => CoreCommand::WechatFollowed,
             Self::KeysNoticeDismiss => CoreCommand::KeysNoticeDismiss,
             Self::UsageRefresh => CoreCommand::UsageRefresh,
             Self::UsageNoticeDismiss { notice } => CoreCommand::UsageNoticeDismiss(notice),
@@ -1868,6 +1888,36 @@ mod tests {
     use super::*;
     use std::time::Duration;
     use voltip_identity::MemorySecretStore;
+
+    /// docs/dictation.md §40: a moment goes with a Star invitation and nothing else, silence with
+    /// what's new alone; a kind or a moment the core does not know is refused here.
+    #[test]
+    fn a_prompt_shown_names_its_kind_and_only_its_own_details() {
+        use voltip_core::prompts::{PromptShown, StarMoment};
+        let parse = |text: &str| serde_json::from_str::<UiCommand>(text).map_err(|e| e.to_string()).and_then(|c| c.into_core().map_err(String::from));
+        assert!(matches!(parse(r#"{"command":"prompt_shown","kind":"whats_new"}"#), Ok(CoreCommand::PromptShown(PromptShown::WhatsNew { silent: false }))));
+        assert!(matches!(
+            parse(r#"{"command":"prompt_shown","kind":"whats_new","silent":true}"#),
+            Ok(CoreCommand::PromptShown(PromptShown::WhatsNew { silent: true }))
+        ));
+        assert!(matches!(
+            parse(r#"{"command":"prompt_shown","kind":"star","moment":"first_success"}"#),
+            Ok(CoreCommand::PromptShown(PromptShown::Star(StarMoment::FirstSuccess)))
+        ));
+        assert!(matches!(parse(r#"{"command":"prompt_shown","kind":"wechat"}"#), Ok(CoreCommand::PromptShown(PromptShown::Wechat))));
+        assert!(matches!(parse(r#"{"command":"star_opened"}"#), Ok(CoreCommand::StarOpened)));
+        assert!(matches!(parse(r#"{"command":"wechat_followed"}"#), Ok(CoreCommand::WechatFollowed)));
+        for refused in [
+            r#"{"command":"prompt_shown","kind":"star"}"#,
+            r#"{"command":"prompt_shown","kind":"wechat","moment":"long_use"}"#,
+            r#"{"command":"prompt_shown","kind":"star","moment":"long_use","silent":true}"#,
+            r#"{"command":"prompt_shown","kind":"star","moment":"shared"}"#,
+            r#"{"command":"prompt_shown","kind":"rating"}"#,
+            r#"{"command":"prompt_shown"}"#,
+        ] {
+            assert!(parse(refused).is_err(), "{refused}");
+        }
+    }
 
     #[test]
     fn ui_commands_parse_camel_case_and_translate() {

@@ -346,6 +346,21 @@ fn chat_options_resolve_before_the_user_saves_a_model() {
     assert!(controls.as_array().unwrap().contains(&json!("off")));
 }
 
+/// docs/dictation.md §40: the prompts' commands take the generic path to the core, which checks
+/// what they name, and the state says what became of them.
+#[test]
+fn the_prompts_commands_reach_the_core() {
+    let running = Running::start(RecordingHost::default());
+    running.wait(|s| s["prompts"].is_object());
+    running.invoke("prompt_shown", json!({ "kind": "wechat" })).unwrap();
+    running.invoke("prompt_shown", json!({ "kind": "whats_new", "silent": true })).unwrap();
+    running.invoke("star_opened", Value::Null).unwrap();
+    running.invoke("wechat_followed", Value::Null).unwrap();
+    assert!(running.invoke("prompt_shown", json!({ "kind": "star" })).unwrap_err().contains("moment"));
+    let state = running.wait(|s| s["prompts"]["star_opened"] == json!(true) && s["prompts"]["wechat_followed"] == json!(true));
+    assert_eq!(state["prompts"]["stats"]["takes"], json!(0), "{state}");
+}
+
 /// The app names a provider, a page or a link; the shell builds the URL (as the desktop does).
 #[test]
 fn pages_open_from_urls_the_shell_builds() {
@@ -358,6 +373,10 @@ fn pages_open_from_urls_the_shell_builds() {
     // §3.16: where Tencent Cloud's speech recognition is activated, and its section of the guide.
     running.invoke("provider_console_open", json!({ "provider": "tencent", "page": "setup" })).unwrap();
     running.invoke("guide_open", json!({ "page": "providers", "locale": "en", "provider": "volcengine_speech" })).unwrap();
+    // docs/dictation.md §40: one version's release page, and nothing but a version reaches it.
+    running.invoke("release_page_open", json!({ "version": "0.4.1" })).unwrap();
+    assert!(running.invoke("release_page_open", json!({ "version": "0.4.1/../../x" })).unwrap_err().starts_with("release_page_open: "));
+    assert!(running.invoke("release_page_open", Value::Null).unwrap_err().contains("version"));
     let opened: Vec<String> = running
         .host
         .calls()
@@ -367,13 +386,14 @@ fn pages_open_from_urls_the_shell_builds() {
             _ => None,
         })
         .collect();
-    assert_eq!(opened.len(), 6, "{opened:?}");
+    assert_eq!(opened.len(), 7, "{opened:?}");
     assert_eq!(opened[0], "https://github.com/sunerpy/voltip/releases");
     assert!(opened[1].starts_with("https://"), "{}", opened[1]);
     assert!(opened[2].starts_with("https://") && opened[2].contains("groq"), "{}", opened[2]);
     assert_eq!(opened[3], voltip_core::ProviderId::Aliyun.spec().quota_url.unwrap());
     assert_eq!(opened[4], voltip_core::ProviderId::Tencent.spec().setup_url.unwrap());
     assert_eq!(opened[5], "https://voltip.firlab.app/recognition/providers#volcengine-speech");
+    assert_eq!(opened[6], "https://github.com/sunerpy/voltip/releases/tag/v0.4.1");
     assert!(running.invoke("provider_console_open", json!({ "provider": "groq", "page": "setup" })).unwrap_err().contains("no setup page"));
     assert!(running.invoke("provider_console_open", json!({ "provider": "custom" })).unwrap_err().contains("no key page"));
     assert!(running.invoke("provider_console_open", json!({ "provider": "groq", "page": "quota" })).unwrap_err().contains("no quota page"));

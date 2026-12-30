@@ -68,6 +68,7 @@ mod models_move;
 mod network;
 mod notice;
 mod processing;
+mod prompts;
 mod serve;
 pub use serve::SERVE_UNAVAILABLE;
 mod sync;
@@ -273,6 +274,10 @@ pub struct TestHooks {
     /// The time the built-in clean-up's closing goes by (docs/dictation.md §3.19) instead of the
     /// computer's.
     pub clock: Option<crate::closing::Clock>,
+    /// The time the automatic prompts go by (docs/dictation.md §40) instead of the computer's.
+    pub prompts_clock: Option<crate::prompts::Clock>,
+    /// The time zone their days are counted in instead of the computer's.
+    pub prompts_offset: Option<crate::prompts::LocalOffset>,
 }
 
 impl std::fmt::Debug for TestHooks {
@@ -284,6 +289,8 @@ impl std::fmt::Debug for TestHooks {
             .field("drop_peer_payload", &self.drop_peer_payload.is_some())
             .field("built_in", &self.built_in.is_some())
             .field("clock", &self.clock.is_some())
+            .field("prompts_clock", &self.prompts_clock.is_some())
+            .field("prompts_offset", &self.prompts_offset.is_some())
             .finish()
     }
 }
@@ -976,8 +983,16 @@ pub enum CoreCommand {
     /// §3.19, [`Settings::refine_reminder`]). It only moves forward.
     RefineReminder(crate::settings::RefineReminder),
     /// The setup guide was left (docs/dictation.md §15.1): it does not open by itself again
-    /// ([`Settings::setup_guide_pending`]).
+    /// ([`Settings::setup_guide_pending`]). Left while it was pending, it took the day's automatic
+    /// prompt (§40).
     SetupGuideClose,
+    /// The interface showed an automatic prompt (docs/dictation.md §40): closed, or on screen for
+    /// three seconds. Counted only when it was due.
+    PromptShown(crate::prompts::PromptShown),
+    /// The browser opened the project's page for a Star (docs/dictation.md §40): no invitation again.
+    StarOpened,
+    /// The user says they follow the official account (docs/dictation.md §40): no card again.
+    WechatFollowed,
     /// Close the notice of the keys an update gave (docs/dictation.md §39.5) for good
     /// ([`Settings::keys_notice`]).
     KeysNoticeDismiss,
@@ -1176,6 +1191,9 @@ pub enum CoreEvent {
     /// What there is to say about the built-in clean-up's closing came, changed (`Some`) or went
     /// (docs/dictation.md §3.19).
     RefineClosing(Option<crate::ui::RefineClosing>),
+    /// Which automatic prompt is due, and what 关于与更新 says of them (docs/dictation.md §40); on
+    /// `Ready` and after every change.
+    Prompts(crate::prompts::PromptsView),
     /// The settings hold the keys recommended for this computer, or no longer do (docs/dictation.md
     /// §39.5).
     RecommendedKeys(bool),
@@ -1304,6 +1322,9 @@ impl AppCore {
         let built_in = closing.built_in();
         // Asked before `UsageRuntime` below, which may set an unreadable record aside.
         let never_used = never_saved && !crate::usage::has_record(&config.data_dir) && history.is_open() && history.total() == 0;
+        // docs/dictation.md §40: a new install has seen its own version; anything else that finds
+        // no record came from a version before them.
+        let prompts = prompts::PromptsRuntime::new(&config.data_dir, never_used, &config.app_version, &config.test_hooks);
         // Somebody who filled the lists or paired a phone knows the app, even without a take or a
         // changed setting. The built-in scenes are there from the first start.
         let nothing_added = dictionary.entries().is_empty()
@@ -1473,6 +1494,7 @@ impl AppCore {
             mcp,
             notice: notice::NoticeRuntime::default(),
             closing,
+            prompts,
             proxy_password,
             network_status: crate::ui::NetworkStatus::default(),
             system_fingerprint: 0,
@@ -1992,6 +2014,8 @@ struct Runtime {
     notice: notice::NoticeRuntime,
     /// The built-in clean-up's closing (docs/dictation.md §3.19); `built_in` follows it.
     closing: closing::ClosingRuntime,
+    /// The automatic prompts (docs/dictation.md §40).
+    prompts: prompts::PromptsRuntime,
     /// The manual proxy's password as the keychain holds it (docs/dictation.md §24).
     proxy_password: Option<String>,
     /// `UiState.network` as last told.
@@ -2184,6 +2208,7 @@ impl Runtime {
         }
         self.check_refine_retired();
         self.check_refine_closing();
+        self.check_prompts();
         self.check_recommended_keys();
         self.emit_usage();
         self.emit_imports();
@@ -2667,6 +2692,18 @@ impl Runtime {
             CoreCommand::RefineRetiredClose => self.close_refine_retired(),
             CoreCommand::RefineReminder(reminder) => self.set_refine_reminder(reminder),
             CoreCommand::SetupGuideClose => self.close_setup_guide(),
+            CoreCommand::PromptShown(shown) => {
+                self.prompt_shown(shown);
+                Ok(())
+            }
+            CoreCommand::StarOpened => {
+                self.star_opened();
+                Ok(())
+            }
+            CoreCommand::WechatFollowed => {
+                self.wechat_followed();
+                Ok(())
+            }
             CoreCommand::KeysNoticeDismiss => self.dismiss_keys_notice(),
             CoreCommand::Answered { .. } => Err(CoreError::Invalid("an answered command holds another".into())),
             CoreCommand::UsageRefresh => {
@@ -4162,6 +4199,8 @@ impl Runtime {
     }
 
     fn apply_dictation(&mut self, effects: Vec<Effect>) {
+        // Read before the effects run: a press remembered meanwhile may start the next take.
+        let again = self.dictation.status().retake;
         for effect in effects {
             match effect {
                 Effect::Status(status) => {
@@ -4225,6 +4264,10 @@ impl Runtime {
                     // docs/dictation.md §35.10: the field it was written to is followed once the
                     // entry is in the history; a control kept for it is released otherwise.
                     let followed = self.settings.engines.follow_edits.then(|| entry.clone());
+                    // docs/dictation.md §40: counted whether or not the history keeps it.
+                    if !again {
+                        self.count_prompt_take(&entry);
+                    }
                     let recorded = self.record_history(entry);
                     match followed {
                         Some(entry) if recorded => self.start_edit_follow(&entry),
@@ -4725,6 +4768,8 @@ impl Runtime {
         self.settings_store.save(&next)?;
         self.settings = next;
         self.emit(CoreEvent::Settings(self.settings.clone()));
+        // docs/dictation.md §40: the guide was the day's automatic prompt.
+        self.take_prompt_day();
         Ok(())
     }
 
@@ -5310,6 +5355,8 @@ impl Runtime {
         self.sync_tick().await;
         self.usage_tick();
         self.follow_refine_closing();
+        // docs/dictation.md §40: a new day, a gap that ran out, a first success that lapsed.
+        self.check_prompts();
         self.backup_tick_at(now_ms());
         self.check_takes();
         self.check_texts();

@@ -1343,6 +1343,51 @@ export const refineClosingSchema = z.object({
 });
 export type RefineClosing = z.infer<typeof refineClosingSchema>;
 
+/** When the app invites the user to star the project (docs/dictation.md §40,
+ *  `voltip_core::prompts::StarMoment`): a new install's third successful take (a toast), a while of
+ *  use (a small dialog with the figures), an hour saved (a toast). */
+export const STAR_MOMENTS = ["first_success", "long_use", "saved_hour"] as const;
+export const starMomentSchema = z.enum(STAR_MOMENTS);
+export type StarMoment = z.infer<typeof starMomentSchema>;
+
+/** The automatic prompts as `prompt_shown` names them (`voltip_core::prompts::PromptKind`). */
+export const promptKindSchema = z.enum(["whats_new", "star", "wechat"]);
+export type PromptKind = z.infer<typeof promptKindSchema>;
+
+/** What's new is due: every version after `since` up to `running` (`voltip_core::prompts::WhatsNewDue`).
+ *  Which of them have anything for this platform is the interface's to work out
+ *  (`whats-new/`); one with nothing is reported as `prompt_shown { kind: "whats_new", silent: true }`. */
+export const whatsNewDueSchema = z.object({
+  since: z.string(),
+  running: z.string(),
+});
+export type WhatsNewDue = z.infer<typeof whatsNewDueSchema>;
+
+/** The figures of the Star dialog (`voltip_core::prompts::PromptStats`): local days with a
+ *  successful take, successful takes, and the time they saved (spoken × 1.9). */
+export const promptStatsSchema = z.object({
+  days: z.number().int().nonnegative(),
+  takes: z.number().int().nonnegative(),
+  saved_ms: z.number().int().nonnegative(),
+});
+export type PromptStats = z.infer<typeof promptStatsSchema>;
+
+/** `UiState.prompts` (docs/dictation.md §40, `voltip_core::prompts::PromptsView`): which automatic
+ *  prompt is due now, as the core's rules have it (one a day, the caps and gaps of each). The
+ *  interface adds whether the moment suits one (no take under way, nothing else open, a Chinese
+ *  interface for the account's card) and shows the first due of what's new, Star, account. */
+export const promptsViewSchema = z.object({
+  whats_new: whatsNewDueSchema.optional(),
+  star: starMomentSchema.optional(),
+  wechat: z.boolean().default(false),
+  stats: promptStatsSchema.default({ days: 0, takes: 0, saved_ms: 0 }),
+  /** The project's page for a Star was opened (关于与更新 thanks instead of asking). */
+  star_opened: z.boolean().default(false),
+  /** The user said they follow the official account. */
+  wechat_followed: z.boolean().default(false),
+});
+export type PromptsView = z.infer<typeof promptsViewSchema>;
+
 /** The built-in service's usage (docs/dictation.md §27, `voltip_core::usage`). */
 export const quotaModeSchema = z.enum(["count", "limit"]);
 export type QuotaMode = z.infer<typeof quotaModeSchema>;
@@ -4158,6 +4203,9 @@ export const uiStateSchema = z.object({
   /** The day the built-in clean-up closes (docs/dictation.md §3.19); absent in a build without it,
    *  once it has closed, and from an older core. */
   refine_closing: refineClosingSchema.optional(),
+  /** Which automatic prompt is due (docs/dictation.md §40); absent until the core said, and from an
+   *  older core. */
+  prompts: promptsViewSchema.optional(),
   /** The built-in service's usage today and this device's record (docs/dictation.md §27). */
   usage: usageViewSchema.default(emptyUsageView),
   /** The settings hold the keys recommended for this computer (docs/dictation.md §39.5); `true`
@@ -4276,6 +4324,8 @@ export const uiEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("refine_retired"), notice: refineRetiredSchema.nullable() }),
   /** What there is to say about the built-in clean-up's closing came, changed or went (§3.19). */
   z.object({ type: z.literal("refine_closing"), closing: refineClosingSchema.nullable() }),
+  /** Which automatic prompt is due, whole (§40). */
+  z.object({ type: z.literal("prompts"), prompts: promptsViewSchema }),
   /** The built-in service's usage and this device's record, whole (§27). */
   usageViewSchema.extend({ type: z.literal("usage") }),
   /** What the local models can run on (§10.6), reported once by the desktop shell. */
@@ -4590,6 +4640,9 @@ export interface CommandArgs {
   provider_console_open: { provider: ProviderId; page?: ConsolePage; site?: SiteId };
   /** Open a project page in the browser; the shell builds the URL from its repository. */
   project_link_open: { link: ProjectLink };
+  /** Open the release page of `version` (`major.minor.patch`) in the browser (§40, 完整更新说明);
+   *  the shell builds the URL from its repository. */
+  release_page_open: { version: string };
   /** Open a page of the user guide in `locale`'s language; `provider` names the section of the
    *  providers page (docs/dictation.md §3.16). */
   guide_open: { page: GuidePage; locale: string; provider?: ProviderId };
@@ -4837,8 +4890,19 @@ export interface CommandArgs {
   /** The dialog about the built-in clean-up's closing was answered (`reminded`), or its card was
    *  closed (`dismissed`, §3.19). It only moves forward. */
   refine_reminder: { reminder: RefineReminder };
-  /** The setup guide was left (§15.1): it does not open by itself again. */
+  /** The setup guide was left (§15.1): it does not open by itself again. Left while it was
+   *  pending, it took the day's automatic prompt (§40). */
   setup_guide_close: undefined;
+  /** An automatic prompt was closed, or was on screen for three seconds (§40); counted only when it
+   *  was due. What's new with `silent`: it had nothing for this platform and was not shown. */
+  prompt_shown:
+    | { kind: "whats_new"; silent?: boolean }
+    | { kind: "star"; moment: StarMoment }
+    | { kind: "wechat" };
+  /** The browser opened the project's page for a Star (§40): no invitation again. */
+  star_opened: undefined;
+  /** The user says they follow the official account (§40): no card again. */
+  wechat_followed: undefined;
   /** The notice of the keys an update gave was closed, for good (docs/dictation.md §39.5). */
   keys_notice_dismiss: undefined;
   /** Ask the built-in service for this device's usage now (§27); answered by a `usage` event. */
@@ -4992,6 +5056,7 @@ export type QueryCommand =
   | "chat_thinking_options"
   | "provider_console_open"
   | "project_link_open"
+  | "release_page_open"
   | "guide_open"
   | "model_folder_open"
   | "model_link_open"
@@ -5069,6 +5134,7 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "chat_thinking_options",
   "provider_console_open",
   "project_link_open",
+  "release_page_open",
   "guide_open",
   "model_folder_open",
   "model_link_open",
@@ -5285,6 +5351,8 @@ export function applyEvent(state: UiState, event: UiEvent): UiState {
       const { type: _type, ...usage } = event;
       return { ...state, usage };
     }
+    case "prompts":
+      return { ...state, prompts: event.prompts };
     case "recommended_keys":
       return { ...state, recommended_keys: event.in_force };
     case "trusted":

@@ -163,6 +163,10 @@ impl Runtime {
         self.settings = next;
         self.emit(CoreEvent::Settings(self.settings.clone()));
         self.check_refine_closing();
+        // docs/dictation.md §40: the dialog, answered, was the day's automatic prompt.
+        if reminder == RefineReminder::Reminded {
+            self.take_prompt_day();
+        }
         Ok(())
     }
 }

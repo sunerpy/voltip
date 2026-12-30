@@ -33,6 +33,7 @@ pub mod paste;
 mod peer;
 pub mod phone;
 pub mod presets;
+pub mod prompts;
 pub mod providers;
 mod runtime;
 pub mod scenes;
