@@ -306,6 +306,7 @@ describe("BackendProvider", () => {
       historyEdits: inner.historyEdits.bind(inner),
       historyEdit: inner.historyEdit.bind(inner),
       desktopStartup: inner.desktopStartup.bind(inner),
+      dictionaryEntries: inner.dictionaryEntries.bind(inner),
       dictionaryManage: inner.dictionaryManage.bind(inner),
       historyStats: inner.historyStats.bind(inner),
       historyHits: inner.historyHits.bind(inner),
@@ -614,6 +615,7 @@ describe("BackendProvider", () => {
       historyEdits: () => Promise.resolve({}),
       historyEdit: () => Promise.reject(new Error("core down")),
       desktopStartup: () => Promise.resolve(null),
+      dictionaryEntries: () => Promise.reject(new Error("core down")),
       dictionaryManage: () => Promise.reject(new Error("core down")),
       historyStats: () =>
         Promise.resolve({

@@ -253,7 +253,7 @@ async fn learning_suggestions_through_the_core() {
     let history_id = uuid::Uuid::new_v4();
 
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionAccept { heard: "维他命".into(), polished: "Voltip".into(), history_id, reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionAccept { destination: None, heard: "维他命".into(), polished: "Voltip".into(), history_id, reply }).await.unwrap();
     let AcceptOutcome::Accepted { undo } = answer(rx).await else { panic!("accepted") };
     let list = dictionary(&mut node).await;
     assert_eq!(list.len(), 1);
@@ -275,7 +275,7 @@ async fn learning_suggestions_through_the_core() {
     node.handle.send(CoreCommand::RuleAdd(rule("改回去", RuleKind::Literal, "Voltip", "维他命"))).await.unwrap();
     let back = rules(&mut node).await;
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionAccept { heard: "维他命".into(), polished: "Voltip".into(), history_id, reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionAccept { destination: None, heard: "维他命".into(), polished: "Voltip".into(), history_id, reply }).await.unwrap();
     assert_eq!(answer(rx).await, AcceptOutcome::Refused { refusal: Refusal::Rule { rule_id: back[0].id, name: "改回去".into(), becomes: "维他命".into() } });
     assert!(dictionary_file(dir.path()).is_empty(), "nothing changed");
 
@@ -442,7 +442,7 @@ async fn batches_of_suggestions_through_the_core() {
 
     let picks = vec![pick("非书", "飞书"), pick("飞输", "飞书"), pick("维他命", "Voltip"), pick("非书", "飞书")];
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionsAccept { picks: picks.clone(), reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionsAccept { destination: None, picks: picks.clone(), reply }).await.unwrap();
     let accepted = answer(rx).await;
     let undo = accepted.undo.expect("something went in");
     let kinds: Vec<&str> = accepted.items.iter().map(|i| if matches!(i, BatchItem::Accepted { .. }) { "accepted" } else { "refused" }).collect();
@@ -487,7 +487,7 @@ async fn batches_of_suggestions_through_the_core() {
     assert!(ignored(&mut node).await.is_empty(), "the batch is off the list");
 
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionsAccept { picks: vec![pick("库伯内特斯", "Kubernetes")], reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionsAccept { destination: None, picks: vec![pick("库伯内特斯", "Kubernetes")], reply }).await.unwrap();
     let kept = answer(rx).await.undo.expect("accepted");
     assert_eq!(dictionary(&mut node).await.len(), 1);
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
@@ -573,4 +573,140 @@ async fn regression_a_late_ignore_cannot_write_to_another_dictionary() {
     node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs: vec![pair("维他命", "Voltip")], reply }).await.unwrap();
     assert!(matches!(rx.await.unwrap(), BatchIgnoreOutcome::Failed { .. }));
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// The desktop reported that a new destination could only be made by switching away
+/// from the suggestions. A legacy personal dictionary must keep its identity and words.
+#[test]
+fn regression_a_destination_can_be_created_without_changing_dictation() {
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    store.add(&draft("Voltip", &["沃尔提普"]), EntrySource::Manual, 1).unwrap();
+    let action: ProfileAction = serde_json::from_str(r#"{"kind":"create_inactive","name":"Work"}"#).unwrap();
+    store.manage(None, action, 2).unwrap();
+    let catalog = store.catalog().unwrap();
+    assert_eq!(catalog.target.id, uuid::Uuid::nil());
+    assert_eq!(catalog.profiles[0].count, 1);
+    assert_eq!(catalog.profiles[1].count, 0);
+}
+
+/// The delete confirmation on the bottom row had no undo. Keep the original id,
+/// timestamps, provenance and position, even after an unrelated edit.
+#[test]
+fn regression_removing_a_term_can_be_reversed_in_place_in_the_same_book() {
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    store.add(&draft("first", &[]), EntrySource::Manual, 1).unwrap();
+    let id = store.add(&draft("Voltip", &["沃尔提普"]), EntrySource::History { history_id: uuid::Uuid::new_v4() }, 2).unwrap();
+    let after = store.add(&draft("last", &[]), EntrySource::Manual, 3).unwrap();
+    let before = store.entries()[1].clone();
+    let restore = || serde_json::from_value(serde_json::json!({"kind":"restore","id":id})).unwrap();
+    store.manage(None, ProfileAction::Remove { id }, 4).unwrap();
+    store.manage(None, ProfileAction::Update { id: after, entry: draft("edited", &[]) }, 5).unwrap();
+    store.manage(None, restore(), 6).unwrap();
+    assert_eq!(store.entries()[1], before);
+    assert_eq!(store.entries()[2].term, "edited");
+    assert!(store.manage(None, restore(), 7).is_err());
+    assert!(store.catalog().is_none());
+    assert_eq!(DictionaryStore::read(dir.path()).unwrap(), store.entries());
+    store.manage(None, ProfileAction::Remove { id }, 8).unwrap();
+    store.manage(None, ProfileAction::Create { name: "Other".into() }, 9).unwrap();
+    assert!(store.manage(Some(store.catalog().unwrap().target), restore(), 10).is_err());
+    assert!(store.entries().is_empty());
+}
+
+/// Selecting a different primary used to leave no way to keep other dictionaries enabled.
+/// The order the user picked must survive saving and reopening the library.
+#[test]
+fn regression_the_ordered_enabled_set_survives_reopening_the_library() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    store.manage(None, ProfileAction::Create { name: "Work".into() }, 1).unwrap();
+    let work = store.catalog().unwrap().target;
+    let action: ProfileAction = serde_json::from_value(serde_json::json!({"kind":"set_enabled","ids":[Uuid::nil(),work.id]})).unwrap();
+    store.manage(Some(work), action, 2).unwrap();
+    let again = DictionaryStore::open(dir.path()).0.catalog().unwrap();
+    assert!(again.target.id.is_nil());
+    assert_eq!(serde_json::to_value(&again).unwrap()["additional_ids"], serde_json::json!([work.id]));
+    for ids in [vec![], vec![work.id, work.id], vec![Uuid::new_v4()]] {
+        assert!(store.manage(Some(again.target), ProfileAction::SetEnabled { ids }, 3).is_err());
+        assert_eq!(store.catalog().as_ref(), Some(&again));
+    }
+    assert!(store.manage(Some(work), ProfileAction::SetEnabled { ids: vec![work.id] }, 4).is_err());
+    store.manage(Some(again.target), ProfileAction::Delete { id: work.id, replacement: None }, 5).unwrap();
+    assert!(store.catalog().unwrap().additional_ids.is_empty());
+}
+
+/// The desktop's selection was saved but only the primary dictionary was compiled.
+/// Verify both the glossary (before recognition) and the single leftmost-longest pass.
+#[test]
+fn regression_default_dictionaries_are_applied_in_priority_order() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    let first = store.add(&draft("星禾", &["星河", "你好"]), EntrySource::Manual, 1).unwrap();
+    store.manage(None, ProfileAction::Create { name: "工作".into() }, 2).unwrap();
+    let second = store.add(&draft("星合", &["星河", "星和", "星禾", "你好世界"]), EntrySource::Manual, 3).unwrap();
+
+    let target = store.catalog().unwrap().target;
+    store.manage(Some(target), ProfileAction::SetEnabled { ids: vec![Uuid::nil(), target.id] }, 4).unwrap();
+    let vocab = store.compile(&[]);
+    assert_eq!(vocab.glossary(), ["星禾", "星合"]);
+    let corrected = vocab.correct("星河和星和，你好世界");
+    assert_eq!(corrected.text, "星禾和星合，星合");
+    assert_eq!(corrected.hits, [VocabularyHit { id: first, count: 1 }, VocabularyHit { id: second, count: 2 }]);
+    store.manage(Some(store.catalog().unwrap().target), ProfileAction::Select { id: target.id }, 5).unwrap();
+    assert_eq!(store.compile(&[]).correct("星河").text, "星合");
+    assert_eq!(vocab.correct("星河").text, "星禾");
+}
+
+/// A discarded overlapping candidate in the second book must not hide the next valid
+/// match. Empty, disabled and duplicate terms must not crowd out useful glossary hints.
+#[test]
+fn overlapping_matches_keep_the_longest_across_all_dictionaries() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    store.add(&draft("Voltip", &["甲乙"]), EntrySource::Manual, 1).unwrap();
+    store.manage(None, ProfileAction::Create { name: "Work".into() }, 2).unwrap();
+    store.add(&draft("voltip", &["乙丙"]), EntrySource::Manual, 3).unwrap();
+    store.add(&draft("Last", &["丙"]), EntrySource::Manual, 4).unwrap();
+    store.add(&DictionaryDraft { enabled: false, ..draft("Secret", &["甲乙丙"]) }, EntrySource::Manual, 5).unwrap();
+    let target = store.catalog().unwrap().target;
+    store.manage(Some(target), ProfileAction::SetEnabled { ids: vec![Uuid::nil(), target.id] }, 6).unwrap();
+    let vocab = store.compile(&[]);
+    assert_eq!(vocab.glossary(), ["Voltip", "Last"]);
+    assert_eq!(vocab.correct("甲乙丙").text, "VoltipLast");
+    assert!(vocab.preview_for(&[target.id, target.id], &[], "甲乙丙", None).is_err());
+}
+
+/// An inactive dictionary was missing from the webview, so it could not name a correction
+/// from that book in a preview. Return the terms of actual hits only, never the whole book.
+#[test]
+fn regression_a_preview_names_only_hits_outside_the_primary_dictionary_view() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    let primary = store.add(&draft("Hello", &["你好"]), EntrySource::Manual, 1).unwrap();
+    let preview =
+        |store: &DictionaryStore, ids: &[Uuid], text: &str| serde_json::to_value(store.compile(&[]).preview_for(ids, &[], text, None).unwrap()).unwrap();
+    assert!(preview(&store, &[], "你好").get("correction_terms").is_none());
+    store.manage(None, ProfileAction::Create { name: "Work".into() }, 2).unwrap();
+    let hit = store.add(&draft("Team", &["世界"]), EntrySource::Manual, 3).unwrap();
+    store.add(&draft("Secret", &["保密"]), EntrySource::Manual, 4).unwrap();
+    let work = store.catalog().unwrap().target;
+    store.manage(Some(work), ProfileAction::SetEnabled { ids: vec![Uuid::nil(), work.id] }, 5).unwrap();
+    let single = preview(&store, &[work.id], "你好，世界");
+    assert_eq!(single["correction_terms"], serde_json::json!({(hit.to_string()):"Team"}));
+    let multi = preview(&store, &[], "你好，世界");
+    assert_eq!(multi["correction_terms"], serde_json::json!({(primary.to_string()):"Hello", (hit.to_string()):"Team"}));
+    assert!(preview(&store, &[Uuid::nil()], "你好").get("correction_terms").is_none());
+    assert!(preview(&store, &[], "无命中").get("correction_terms").is_none());
 }

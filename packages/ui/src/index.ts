@@ -86,6 +86,7 @@ export * from "./features/presets/PresetTrialForm";
 export * from "./features/presets/PresetsSection";
 export * from "./features/vocabulary/usePreview";
 export * from "./features/vocabulary/useHitTotals";
+export * from "./features/vocabulary/DictionaryOrder";
 export * from "./features/scenes/SceneEditor";
 export * from "./features/scenes/SceneCards";
 export * from "./features/rules/RulesTransfer";

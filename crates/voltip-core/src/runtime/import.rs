@@ -334,7 +334,7 @@ impl Runtime {
             clients,
             language: request.language.clone(),
             script: self.settings.engines.chinese_script,
-            vocabulary: Arc::new(self.dictionary.compile(self.rules.rules())),
+            vocabulary: self.dictation.vocabulary(),
             cancel: cancel.clone(),
             busy: self.imports.busy.subscribe(),
         };

@@ -1,0 +1,481 @@
+/* Keep the shell gutters and the records viewport when the two tabs have different content. */
+.vocab-page.vocab-dictionary {
+  container-name: vocabulary board;
+  --dict-ease: cubic-bezier(0.22, 0.84, 0.21, 1);
+  --dict-radius: var(--radius-panel, 15px);
+}
+.vocab-dictionary .vocab-profiles {
+  gap: 8px;
+  align-items: center;
+  min-height: 45px;
+  flex-wrap: nowrap;
+}
+.vocab-dictionary .vocab-profiles > .dict-shelf-label {
+  font-size: var(--vocab-label);
+  color: var(--fg-muted);
+  font-weight: 510;
+  white-space: nowrap;
+  margin: 0 4px 0 0;
+}
+.vocab-profiles .dict-shelf {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.vocab-profiles .dict-shelf[role="radiogroup"] .dict-shelf-book,
+.vocab-profiles .dict-choose-one {
+  align-items: center;
+  display: inline-flex;
+  min-width: 0;
+  min-height: 45px;
+  gap: 8px;
+  padding: 0 12px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  color: var(--fg-muted);
+  font-size: calc(14.5px * var(--type-scale));
+  font-weight: 570;
+  transition:
+    background-color 150ms var(--dict-ease),
+    border-color 180ms var(--dict-ease),
+    box-shadow 170ms var(--dict-ease);
+}
+.vocab-profiles .dict-shelf[role="radiogroup"] .dict-shelf-book[aria-checked="true"],
+.vocab-profiles .dict-choose-one {
+  color: var(--fg);
+  background: var(--surface);
+  border-color: var(--border-strong);
+  box-shadow:
+    0 1px 2px #14234b0c,
+    0 2px 4px #26366505;
+}
+.vocab-profiles .dict-shelf[role="radiogroup"] .dict-shelf-book:enabled:hover {
+  background: var(--inset);
+}
+.dict-shelf-book:enabled:hover .dict-cover {
+  transform: translateY(-1px);
+}
+.dict-shelf-book[data-included="false"] .dict-cover {
+  opacity: 0.88;
+  filter: saturate(0.8);
+}
+.dict-shelf-book[data-included="false"] .dict-priority {
+  visibility: hidden;
+}
+.dict-priority,
+.dict-extra-count {
+  color: var(--fn-talk-text);
+  background: var(--fn-talk-soft);
+  font-weight: 620;
+  font-size: 12px;
+}
+.dict-priority {
+  width: 16px;
+  height: 16px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  flex: none;
+}
+.dict-extra-count {
+  padding-inline: 5px;
+  min-width: 20px;
+  text-align: center;
+  border-radius: 6px;
+}
+.dict-shelf-short {
+  display: none;
+}
+.dict-shelf-long,
+.dict-shelf-short {
+  min-width: 0;
+  max-width: min(38cqw, 360px);
+}
+.dict-choose-one {
+  max-width: 100%;
+  min-width: 0;
+}
+.dict-create {
+  white-space: nowrap;
+  flex: none;
+}
+.dict-shelf-tools,
+.dict-tool,
+.dict-help-body footer,
+.dict-trial-toggle,
+.dict-help-body h3,
+.dict-help-example {
+  display: flex;
+  align-items: center;
+}
+.dict-shelf-tools {
+  margin-left: auto;
+  gap: 8px;
+  flex: none;
+}
+.dict-shelf-tools .dict-enable {
+  min-height: 34px;
+  white-space: nowrap;
+  gap: 7px;
+}
+.dict-tool {
+  font-size: var(--vocab-label);
+  font-weight: 505;
+  color: var(--fg-muted);
+  line-height: 1.5;
+  min-height: 34px;
+  border-radius: 8px;
+  padding: 0 8px;
+  gap: 6px;
+}
+.dict-tool:is(:hover, [aria-expanded="true"]) {
+  background: var(--inset);
+  color: var(--fg);
+}
+.dict-help-body {
+  padding: 4px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  font-size: var(--vocab-label);
+  line-height: 1.62;
+}
+.dict-help [role="dialog"] {
+  width: min(375px, calc(100vw - 28px));
+  border-radius: 15px;
+}
+.dict-help-body h3 {
+  gap: 10px;
+  font-size: calc(16px * var(--type-scale));
+  font-weight: 640;
+  color: var(--fg);
+}
+.dict-help-body h3 svg,
+.dict-trial-toggle > svg:first-child {
+  box-sizing: content-box;
+  background: var(--fn-talk-soft);
+  border-radius: 9px;
+  padding: 7px;
+  color: var(--fn-talk);
+}
+.dict-help-body > div {
+  display: flex;
+  gap: 11px;
+  color: var(--fg-muted);
+}
+.dict-help-body > div:not(.dict-help-example) > svg {
+  margin-top: 4px;
+}
+.dict-help-body p > b {
+  display: block;
+  color: var(--fg);
+  font-size: var(--vocab-body);
+  font-weight: 580;
+  margin-bottom: 2px;
+}
+.dict-help-example {
+  padding: 12px 14px;
+  background: var(--inset);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  font-size: var(--vocab-body);
+}
+.dict-help-example b {
+  color: var(--fn-ask-text);
+  font-weight: 590;
+}
+.dict-help-body footer {
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+.vocab-dictionary .desktop-card.vocab-list {
+  padding: 0;
+  overflow: clip;
+  min-height: 0;
+  isolation: isolate;
+}
+.vocab-dictionary .vocab-list .vocab-tools {
+  min-height: 66px;
+  padding: 0 var(--vocab-pad);
+  border-bottom: 1px solid var(--border);
+  align-items: center;
+  gap: 10px;
+}
+.vocab-dictionary .vocab-list .vocab-tabs {
+  position: relative;
+  isolation: isolate;
+  gap: 16px;
+  height: 66px;
+  flex: none;
+}
+.vocab-dictionary .vocab-tabs:before {
+  content: "";
+  position: absolute;
+  background: var(--fg);
+  border-radius: 6px 6px 0 0;
+  bottom: 0;
+  left: 4px;
+  width: calc(var(--dict-tab-width) - 8px);
+  height: 2px;
+  transform: translateX(var(--dict-tab-left));
+}
+.vocab-dictionary .vocab-tabs > [role="tab"] {
+  height: 100%;
+  font-size: calc(15.5px * var(--type-scale));
+  padding-inline: 4px;
+  font-weight: 535;
+  gap: 8px;
+  outline-offset: -3px;
+}
+.vocab-dictionary .vocab-tabs > [aria-selected="true"] {
+  font-weight: 640;
+}
+.vocab-dictionary #dictionary-tab-suggestions[aria-selected="false"] .vocab-count {
+  background: var(--fn-polish-soft);
+  color: var(--fn-polish-text);
+}
+.vocab-dictionary :is(.dict-entries-host, .dict-suggestions-host) {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  min-height: 0;
+}
+.vocab-dictionary .vocab-scroll.dict-suggestions-host {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.vocab-dictionary .vocab-scroll > .learn-layout {
+  flex: 1;
+  min-height: 0;
+}
+.vocab-dictionary .vocab-scroll > .vocab-empty {
+  margin: auto;
+  max-width: 100%;
+  padding-inline: 16px;
+}
+.vocab-dictionary .vocab-footer {
+  padding-inline: var(--vocab-pad);
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  position: relative;
+}
+.vocab-dictionary .vocab-list .vocab-footer > .vocab-hits {
+  margin-left: auto;
+}
+.vocab-dictionary .vocab-hits + .vocab-new-key {
+  display: none;
+}
+.vocab-dictionary .vocab-trial {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--dict-radius);
+  gap: 0;
+  box-shadow: 0 1px 2px #13244806;
+}
+.vocab-dictionary .vocab-trial .vocab-trial-head {
+  min-height: 51px;
+  padding: 0 var(--vocab-pad);
+}
+.vocab-dictionary .vocab-trial .vocab-trial-head .dict-trial-toggle {
+  font-weight: 550;
+  gap: 9px;
+  border-radius: 9px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.vocab-dictionary .dict-trial-toggle > svg:last-child {
+  color: var(--fg-muted);
+}
+.vocab-dictionary .vocab-trial .dict-trial-toggle strong {
+  font-size: calc(15.5px * var(--type-scale));
+}
+.vocab-dictionary .vocab-trial [hidden] {
+  display: none;
+}
+.vocab-dictionary .vocab-trial .desktop-card.vocab-stages:not([hidden]) {
+  display: flex;
+  padding: 0 var(--vocab-pad);
+  gap: 12px;
+  box-shadow: none;
+  background: none;
+  border: none;
+  min-width: 0;
+}
+.vocab-dictionary .vocab-stage {
+  flex: 1;
+}
+.vocab-dictionary .vocab-stage-title {
+  font-size: var(--vocab-small);
+}
+.vocab-dictionary .vocab-output:has(ins) {
+  background: color-mix(in srgb, var(--fn-ask-soft) 28%, var(--surface));
+  border-color: color-mix(in srgb, var(--fn-ask) 22%, transparent);
+}
+.vocab-dictionary .vocab-output ins {
+  background: var(--fn-ask-soft);
+  color: var(--fn-ask-text);
+  font-weight: 580;
+  border-radius: 4px;
+  padding-inline: 2px;
+}
+.vocab-dictionary .vocab-output,
+.vocab-dictionary .vocab-stage textarea {
+  min-height: 55px;
+}
+.vocab-dictionary .dict-preview-books {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vocab-dictionary .vocab-note {
+  padding: 4px var(--vocab-pad) 7px;
+  min-height: 34px;
+}
+.vocab-dictionary .vocab-stage-title span[data-testid] {
+  color: var(--fn-ask-text);
+  white-space: nowrap;
+}
+@container board (max-width:1050px) {
+  .vocab-dictionary .vocab-profiles > .dict-shelf-label {
+    display: none;
+  }
+  .vocab-dictionary .vocab-profiles {
+    gap: 6px;
+  }
+  .vocab-dictionary .dict-shelf-tools {
+    gap: 5px;
+  }
+  .vocab-dictionary .dict-tool {
+    padding-inline: 6px;
+  }
+  .vocab-dictionary .vocab-profiles .dict-shelf-book {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+}
+@container board (max-width:920px) {
+  .vocab-dictionary .vocab-profiles .dict-shelf:not(:has(> :only-child)) {
+    display: none;
+  }
+  .dict-shelf-short {
+    display: block;
+  }
+  .vocab-dictionary .vocab-tools .vocab-tabs {
+    gap: 6px;
+  }
+  .vocab-dictionary .vocab-profiles .dict-tool {
+    height: 34px;
+    width: 34px;
+    justify-content: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .dict-tool span,
+  .dict-tool > svg:nth-child(3) {
+    display: none;
+  }
+}
+@container board (max-width:675px) {
+  .vocab-dictionary .vocab-tools {
+    flex-wrap: wrap;
+  }
+  .vocab-dictionary .vocab-list .vocab-tools {
+    padding: 0 13px 9px;
+    gap: 6px 8px;
+  }
+  .vocab-dictionary .vocab-list .vocab-tools .vocab-tabs {
+    height: 42px;
+    flex-basis: 100%;
+  }
+  .vocab-dictionary .vocab-tools .vocab-search {
+    flex: 1;
+  }
+  .vocab-dictionary .vocab-profiles {
+    flex-wrap: wrap;
+  }
+  .vocab-dictionary .vocab-profiles .dict-shelf-long,
+  .vocab-dictionary .vocab-profiles .dict-shelf-short {
+    max-width: 40cqw;
+  }
+  .vocab-dictionary .dict-shelf-tools .dict-enable {
+    padding-inline: 8px;
+  }
+  .dict-enable > svg:first-child {
+    display: none;
+  }
+  .vocab-dictionary .vocab-trial-head {
+    flex-wrap: wrap;
+    gap: 2px;
+    padding-block: 4px;
+  }
+  .vocab-dictionary .vocab-trial-tools {
+    gap: 6px;
+  }
+  .vocab-dictionary .vocab-footer .vocab-new-key {
+    display: none;
+  }
+}
+@container board (max-height:665px) {
+  .vocab-dictionary .vocab-list .vocab-tools,
+  .vocab-dictionary .vocab-list .vocab-tabs {
+    min-height: 51px;
+    height: 51px;
+  }
+  .vocab-dictionary .vocab-trial .vocab-trial-head {
+    min-height: 44px;
+  }
+  .vocab-dictionary .vocab-footer {
+    min-height: 36px;
+  }
+  .vocab-dictionary .vocab-note {
+    min-height: 29px;
+    padding-block: 2px;
+  }
+}
+@container board (max-height:665px) and (max-width:675px) {
+  .vocab-dictionary .vocab-list .vocab-tools {
+    height: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vocab-dictionary .vocab-tabs:before {
+    transition:
+      transform 0.22s var(--dict-ease),
+      width 0.22s var(--dict-ease);
+  }
+  .vocab-dictionary .vocab-trial .vocab-stages:not([hidden]) {
+    animation: dict-trial-show 0.17s var(--dict-ease);
+  }
+  .dict-priority {
+    transition: background-color 0.16s var(--dict-ease);
+  }
+}
+@keyframes dict-trial-show {
+  from {
+    opacity: 0.6;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vocab-profiles .dict-shelf .dict-shelf-book,
+  .dict-cover {
+    transition: none;
+    transform: none;
+  }
+}
+
+.vocab-dictionary .dict-test-scene {
+  min-width: 0;
+  max-width: clamp(135px, 22cqw, 240px);
+}
+.vocab-dictionary .dict-test-scene select {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

@@ -823,6 +823,7 @@ fn scenes() -> Vec<Scene> {
             enabled: true,
             matching: SceneMatch { apps: vec!["chrome".into(), "code".into()], title_contains: vec!["Pull request".into()] },
             overrides: SceneOverrides {
+                dictionary_ids: vec![uuid::Uuid::nil()],
                 refine_enabled: Some(true),
                 refine_preset: Some(PresetId::Builtin(BuiltinPreset::Formal)),
                 output_mode: Some(OutputMode::StreamingFinal),
@@ -2151,6 +2152,7 @@ fn catalog() -> voltip_core::vocabulary::DictionaryCatalog {
     use voltip_core::vocabulary::{DictionaryCatalog, DictionaryTarget, ProfileSummary};
     DictionaryCatalog {
         target: DictionaryTarget { id: uuid(DICT_ID), revision: uuid(HISTORY_ID) },
+        additional_ids: vec![],
         profiles: vec![
             ProfileSummary { id: uuid::Uuid::nil(), name: None, count: 0 },
             ProfileSummary { id: uuid(DICT_ID), name: Some("Studio".into()), count: 3 },
@@ -4423,7 +4425,8 @@ fn history_queries_fixture_matches_serde_output() {
         "entry": entry,
         "profiled": HistoryEntry { dictionary_id: Some(uuid(DICT_ID)), ..entry.clone() },
         "catalog": voltip_core::vocabulary::DictionaryCatalog {
-            recording: Some(RecordingProfile { session: 42, id: uuid::Uuid::nil() }),
+            additional_ids: vec![uuid::Uuid::nil()],
+            recording: Some(RecordingProfile { session: 42, id: uuid::Uuid::nil(), additional_ids: Vec::new() }),
             ..catalog()
         },
         // Local versions are sent only in response to explicit edit queries.

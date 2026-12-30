@@ -639,3 +639,33 @@ fn only_saved_local_edits_move_with_the_entries_actually_restored() {
     target.push(take(2, AT + 10), 1).unwrap();
     assert!(read.edits(&[id]).unwrap().is_empty(), "retention also drops local text");
 }
+
+/// Older backups parse scenes with strict overrides. Per-app dictionaries need the same
+/// compatible extension as scenes.json, or an older reader loses access to the entire backup.
+#[test]
+fn regression_backup_keeps_dictionary_links_outside_strict_scene_overrides() {
+    use crate::vocabulary::{DictionaryLibrary, DictionaryProfile};
+    let dir = tempfile::tempdir().unwrap();
+    let mut books = DictionaryLibrary::personal(vec![dict("Personal", &[])]);
+    let team = Uuid::new_v4();
+    books.profiles.push(DictionaryProfile { id: team, name: Some("Team".into()), entries: vec![dict("Work", &[])] });
+    books.additional_ids.push(team);
+    let mut linked = scene("合作", &["slack"]);
+    linked.overrides.dictionary_ids = vec![team];
+    let mut file = Vec::new();
+    let export = ExportInput { dictionary_profiles: Some(&books), ..input(books.active(), &[], std::slice::from_ref(&linked), &[]) };
+    write_backup(&mut file, &dir.path().join(HISTORY_DB_FILE_NAME), &export).unwrap();
+    let mut raw: Value = serde_json::from_slice(&file).unwrap();
+    assert_eq!(raw["scenes"][0]["overrides"], json!({}));
+    let checked = parse(&file).unwrap();
+    assert_eq!(checked.scenes, [linked.clone()]);
+    let incoming = checked.dictionary_profiles.unwrap();
+    let current = DictionaryLibrary::personal(vec![dict("Local", &[])]);
+    assert_eq!(merge::profiles(&current, &incoming, ImportMode::Replace).0, books);
+    assert!(merge::profiles(&current, &incoming, ImportMode::Merge).0.additional_ids.is_empty());
+    raw["dictionary_profiles"]["additional_ids"] = json!([team, team]);
+    assert!(matches!(parse(&serde_json::to_vec(&raw).unwrap()), Err(BackupError::Damaged(_))));
+    raw["dictionary_profiles"]["additional_ids"] = json!([team]);
+    raw["dictionary_links"][linked.id.to_string()] = json!([team, team]);
+    assert!(matches!(parse(&serde_json::to_vec(&raw).unwrap()), Err(BackupError::Damaged(_))));
+}

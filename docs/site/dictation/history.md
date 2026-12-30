@@ -84,6 +84,16 @@ When recognition or AI polish fails, there is no need to record again. By defaul
 
 The overlay says so as well: when no text was recognised and the recording was kept, it shows **Recording kept to try again**; when the recording is kept after you cancel, it shows **Cancelled · recording kept**.
 
+### Dictionaries for saved recordings <StatusTag status="building" />
+
+If the [scene](/recognition/scenes#choose-dictionaries-for-an-app) specified dictionaries when you recorded, **Recognise again** and [Test with the newest recording](/recognition/cloud#test-recognition) use their latest entries in the original order. Voltip skips any dictionaries you have deleted or unlinked. Dictionaries added to the scene later stay out of that recording.
+
+For example, say the Coding scene used “Developer terms” and “Team names”. If you unlink “Team names”, recognising that recording again uses only “Developer terms”. If you turn off or delete the original scene, or none of its original dictionaries remain available, recognition uses no personal terms.
+
+For recordings kept by an earlier version, Voltip checks the related history entry for the original scene and uses the dictionaries still linked to it. Without that information, it matches the app you recorded in to a scene.
+
+**Process with a polish preset** also looks at the recording and scene linked to the entry when choosing dictionaries. It uses the preset you select to process the text.
+
 ## How much is kept
 
 Under **Settings → Privacy and data**:
@@ -151,7 +161,7 @@ When the chosen file is not a Voltip backup, is damaged, was made by a newer ver
 
 ### Backing up dictionaries and edits <StatusTag status="building" />
 
-Backups include all [dictionary profiles](/recognition/dictionary#dictionary-profiles). Merging keeps this device's active dictionary and skips duplicate entries within the same dictionary. If two distinct dictionaries have the same name, the imported name gets a number. Replacing restores the dictionaries and selection from the backup. An older single-dictionary backup updates only the active dictionary.
+Backups include all [dictionary profiles](/recognition/dictionary#dictionary-profiles) and the order of enabled dictionaries. Merging keeps this device's selection and order and skips duplicate entries within the same dictionary. If two distinct dictionaries have the same name, the imported name gets a number. Replacing restores the dictionaries and selection from the backup. An older single-dictionary backup updates only the primary dictionary.
 
 A history backup includes saved edits. Unfinished drafts stay on the original device. Keep the backup file private.
 

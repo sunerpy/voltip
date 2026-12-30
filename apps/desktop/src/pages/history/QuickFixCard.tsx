@@ -875,6 +875,7 @@ export interface KnownCardProps {
  *  fired, and the way to edit it in the dictionary. */
 export function KnownCard({ mark, anchor, onClose, onOpenDictionary }: KnownCardProps) {
   const { t } = useI18n();
+  const { dictionary } = useUiState();
   const panel = useRef<HTMLDivElement>(null);
   const { style } = useFloatingStyle(panel, anchor, { side: "bottom", align: "start" });
   const hits = useHitTotals("corrections");
@@ -930,7 +931,9 @@ export function KnownCard({ mark, anchor, onClose, onOpenDictionary }: KnownCard
       </dl>
       <div className="mt-4 flex justify-end">
         <Button size="md" icon="book" data-autofocus="" onClick={onOpenDictionary}>
-          {t("history.fix.known.edit")}
+          {dictionary.some((word) => word.id === entry.id)
+            ? t("history.fix.known.edit")
+            : t("history.fix.card.openDictionary")}
         </Button>
       </div>
     </div>

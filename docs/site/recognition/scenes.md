@@ -22,6 +22,18 @@ Scenes are matched in the order of the list; move a more specific scene above a 
 
 The overlay shows the name of the scene that applies, and each history entry records the app and the scene.
 
+## Choose dictionaries for an app <StatusTag status="building" />
+
+For example, use “Developer terms” and “Team names” together in your code editor, and only your personal dictionary in chat.
+
+1. On the computer, open **Manage dictionaries → Choose by app** from **Dictionary**, or open **Scenes** in **Settings**. Create or edit a scene. Select your code editor. Add any other apps that should use the same dictionaries.
+2. Under **Dictation dictionaries**, select **Choose for this scene** and check “Developer terms” and “Team names”. Use the arrows to set their order. If the same mishearing has two corrections, the first dictionary wins.
+3. Save and enable the scene. Dictating in one of those apps now uses those two dictionaries automatically. After you switch apps, Voltip checks for a match again at the start of your next recording.
+
+The scene's list replaces the [default selection](/recognition/dictionary#dictionary-profiles). If you select **Use default dictionaries**, or no enabled scene matches the app, Voltip uses the dictionaries checked on the **Dictionary** page. If a linked dictionary is deleted, the scene skips it. If all its dictionaries have been deleted, the scene uses no personal terms until you choose again.
+
+On the **Dictionary** page, select **Default dictionaries** beside **Test run**, then choose the scene. Try the same sentence with both selections to compare their corrections.
+
 ## Output language
 
 A scene's overrides also include **Output language**: follow the global setting, **Same as spoken** (no translation in this scene), or a language. The text is translated only when the scene polishes it; if the scene turns AI polish off, the editor says that its output language has no effect. See [Output language](/recognition/polish#output-language).

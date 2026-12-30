@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    DictionaryDraft, DictionaryEntry, DictionaryStore, EntrySource, IgnoredBatch, IgnoredPair, MAX_DICTIONARY_ENTRIES, MAX_HEARD_AS, ReplacementRule,
-    Vocabulary, validate_dictionary_draft,
+    DictionaryDraft, DictionaryEntry, DictionaryStore, DictionaryTarget, EntrySource, IgnoredBatch, IgnoredPair, MAX_DICTIONARY_ENTRIES, MAX_HEARD_AS,
+    ReplacementRule, Vocabulary, validate_dictionary_draft,
 };
 use crate::history::HistoryText;
 use crate::mcp::candidates::{MAX_PAIRS, Pair, PairExample, scan, tally, widen};
@@ -284,6 +284,8 @@ pub enum UndoOutcome {
 /// What an accept changed: the entry before (`None`: the accept created it) and as it left it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Accepted {
+    /// Undo stays bound to the destination even when the source is a different book.
+    pub profile: Uuid,
     /// Before.
     pub before: Option<DictionaryEntry>,
     /// After.
@@ -359,23 +361,31 @@ fn place(entries: &[DictionaryEntry], ruled: &Vocabulary, rules: &[ReplacementRu
 /// `history_id`. Refused, with nothing changed, when a rule that runs rewrites the spelling, an
 /// entry is in the way, or the dictionary is full.
 pub fn accept(store: &mut DictionaryStore, rules: &[ReplacementRule], heard: &str, polished: &str, history_id: Uuid, now_ms: u64) -> Result<Accepted, Refusal> {
-    let (term, heard) = normalised(heard, polished)?;
-    let (before, id) = match place(store.entries(), &Vocabulary::compile(&[], rules), rules, &term, &heard)? {
-        Placement::Into(at) => {
-            let entry = store.entries()[at].clone();
-            let mut heard_as = entry.heard_as.clone();
-            heard_as.push(heard);
-            store.update(entry.id, &DictionaryDraft { term: entry.term.clone(), heard_as, enabled: true }, now_ms).map_err(failed)?;
-            let id = entry.id;
-            (Some(entry), id)
-        }
-        Placement::New => {
-            (None, store.add(&DictionaryDraft { term, heard_as: vec![heard], enabled: true }, EntrySource::History { history_id }, now_ms).map_err(failed)?)
-        }
-    };
-    let after =
-        store.entries().iter().find(|e| e.id == id).cloned().ok_or_else(|| Refusal::Failed { message: "dictionary: 词条保存后不见了".into() })?;
-    Ok(Accepted { before, after })
+    let pick = SuggestionPick { heard: heard.into(), polished: polished.into(), history_id };
+    accept_to(store, rules, &pick, None, now_ms)
+}
+
+/// Use an explicit, revision-checked destination rather than temporarily changing the
+/// library's selection. Omitted destinations keep the original single-book behaviour.
+fn working_copy(store: &DictionaryStore, destination: Option<DictionaryTarget>) -> Result<(Uuid, Vec<DictionaryEntry>), Refusal> {
+    match destination {
+        None => Ok((store.profile_id().unwrap_or_default(), store.entries().to_vec())),
+        Some(target) => store.entries_at(target).map(|entries| (target.id, entries.to_vec())).map_err(|_| Refusal::Failed { message: "profile_stale".into() }),
+    }
+}
+
+pub(crate) fn accept_to(
+    store: &mut DictionaryStore,
+    rules: &[ReplacementRule],
+    pick: &SuggestionPick,
+    destination: Option<DictionaryTarget>,
+    now_ms: u64,
+) -> Result<Accepted, Refusal> {
+    let (profile, mut entries) = working_copy(store, destination)?;
+    let (index, _, before) = accept_into(&mut entries, &Vocabulary::compile(&[], rules), rules, pick, now_ms)?;
+    let after = entries[index].clone();
+    store.commit_to(profile, entries).map_err(failed)?;
+    Ok(Accepted { profile, before, after })
 }
 
 /// One suggestion picked for a batch 加入词典 (`vocabulary_suggestions_accept`): the pair, and the
@@ -526,17 +536,30 @@ fn accept_into(
 /// refused on its own; then the whole dictionary is written once. When that write fails, every
 /// pick is refused with its reason and nothing changes.
 pub fn accept_batch(store: &mut DictionaryStore, rules: &[ReplacementRule], picks: &[SuggestionPick], now_ms: u64) -> AcceptedBatch {
+    accept_batch_to(store, rules, picks, None, now_ms)
+}
+
+pub(crate) fn accept_batch_to(
+    store: &mut DictionaryStore,
+    rules: &[ReplacementRule],
+    picks: &[SuggestionPick],
+    destination: Option<DictionaryTarget>,
+    now_ms: u64,
+) -> AcceptedBatch {
+    let (profile, mut entries) = match working_copy(store, destination) {
+        Ok(copy) => copy,
+        Err(refusal) => return AcceptedBatch { items: vec![BatchItem::Refused { refusal }; picks.len()], changes: Vec::new() },
+    };
     let ruled = Vocabulary::compile(&[], rules);
-    let mut entries = store.entries().to_vec();
     // Each entry the batch changes, as it was before the batch, in the order first changed.
-    let mut touched: Vec<(Uuid, Option<DictionaryEntry>)> = Vec::new();
+    let mut touched: Vec<(usize, Option<DictionaryEntry>)> = Vec::new();
     let mut items = Vec::with_capacity(picks.len());
     for pick in picks {
         let item = match accept_into(&mut entries, &ruled, rules, pick, now_ms) {
             Ok((at, created, before)) => {
                 let entry = &entries[at];
-                if !touched.iter().any(|(id, _)| *id == entry.id) {
-                    touched.push((entry.id, before));
+                if !touched.iter().any(|(index, _)| *index == at) {
+                    touched.push((at, before));
                 }
                 BatchItem::Accepted { entry_id: entry.id, term: entry.term.clone(), created }
             }
@@ -547,7 +570,9 @@ pub fn accept_batch(store: &mut DictionaryStore, rules: &[ReplacementRule], pick
     if touched.is_empty() {
         return AcceptedBatch { items, changes: Vec::new() };
     }
-    if let Err(e) = store.restore_list(entries) {
+    // Placement appends or updates in place, so each touched index is stable.
+    let changes = touched.into_iter().map(|(index, before)| Accepted { profile, before, after: entries[index].clone() }).collect();
+    if let Err(e) = store.commit_to(profile, entries) {
         let refusal = failed(e);
         for item in &mut items {
             if matches!(item, BatchItem::Accepted { .. }) {
@@ -556,10 +581,6 @@ pub fn accept_batch(store: &mut DictionaryStore, rules: &[ReplacementRule], pick
         }
         return AcceptedBatch { items, changes: Vec::new() };
     }
-    let changes = touched
-        .into_iter()
-        .filter_map(|(id, before)| store.entries().iter().find(|e| e.id == id).map(|after| Accepted { before, after: after.clone() }))
-        .collect();
     AcceptedBatch { items, changes }
 }
 
@@ -568,17 +589,19 @@ pub fn accept_batch(store: &mut DictionaryStore, rules: &[ReplacementRule], pick
 /// nothing is undone and the answer names the first entry changed or deleted since. Changes to
 /// other entries since stay.
 pub fn undo_batch(store: &mut DictionaryStore, changes: &[Accepted]) -> BatchUndoOutcome {
+    let Some(first) = changes.first() else { return BatchUndoOutcome::Undone };
+    let Ok(original) = store.book_entries(first.profile) else { return BatchUndoOutcome::Expired };
     for change in changes {
-        match store.entries().iter().find(|e| e.id == change.after.id) {
+        if change.profile != first.profile {
+            return BatchUndoOutcome::Expired;
+        }
+        match original.iter().find(|e| e.id == change.after.id) {
             None => return BatchUndoOutcome::Gone { term: change.after.term.clone() },
             Some(current) if *current != change.after => return BatchUndoOutcome::Changed { term: change.after.term.clone() },
             Some(_) => {}
         }
     }
-    if changes.is_empty() {
-        return BatchUndoOutcome::Undone;
-    }
-    let mut entries = store.entries().to_vec();
+    let mut entries = original.to_vec();
     for change in changes {
         match &change.before {
             None => entries.retain(|e| e.id != change.after.id),
@@ -589,7 +612,7 @@ pub fn undo_batch(store: &mut DictionaryStore, changes: &[Accepted]) -> BatchUnd
             }
         }
     }
-    match store.restore_list(entries) {
+    match store.commit_to(first.profile, entries) {
         Ok(()) => BatchUndoOutcome::Undone,
         Err(e) => BatchUndoOutcome::Failed { message: e.to_string() },
     }
@@ -631,18 +654,12 @@ impl BatchLog {
 /// Put the entry `accepted` changed back as it was, while it is still exactly as the accept left
 /// it.
 pub fn undo(store: &mut DictionaryStore, accepted: &Accepted) -> UndoOutcome {
-    match store.entries().iter().find(|e| e.id == accepted.after.id) {
-        None => return UndoOutcome::Gone,
-        Some(current) if *current != accepted.after => return UndoOutcome::Changed,
-        Some(_) => {}
-    }
-    let result = match &accepted.before {
-        None => store.remove(accepted.after.id),
-        Some(before) => store.restore(before.clone()),
-    };
-    match result {
-        Ok(()) => UndoOutcome::Undone,
-        Err(e) => UndoOutcome::Failed { message: e.to_string() },
+    match undo_batch(store, std::slice::from_ref(accepted)) {
+        BatchUndoOutcome::Undone => UndoOutcome::Undone,
+        BatchUndoOutcome::Gone { .. } => UndoOutcome::Gone,
+        BatchUndoOutcome::Changed { .. } => UndoOutcome::Changed,
+        BatchUndoOutcome::Expired => UndoOutcome::Expired,
+        BatchUndoOutcome::Failed { message } => UndoOutcome::Failed { message },
     }
 }
 
@@ -1142,7 +1159,14 @@ mod tests {
         );
         assert_eq!(DictionaryStore::read(dir.path()).unwrap(), store.entries(), "on disk");
         // What 撤销 needs: each entry once, as it was before the batch and as the batch left it.
-        assert_eq!(batch.changes, [Accepted { before: None, after: feishu }, Accepted { before: Some(k8s), after }, Accepted { before: None, after: voltip },]);
+        assert_eq!(
+            batch.changes,
+            [
+                Accepted { profile: Uuid::nil(), before: None, after: feishu },
+                Accepted { profile: Uuid::nil(), before: Some(k8s), after },
+                Accepted { profile: Uuid::nil(), before: None, after: voltip },
+            ]
+        );
     }
 
     /// A pick a rule, an entry or a cap stands in the way of is refused on its own, with the same

@@ -306,7 +306,8 @@ pub async fn run(shell: &Shell, command: &str, args: Value) -> Result<Value, Str
         "vocabulary_preview" => {
             let text: String = arg(command, &args, "text")?;
             let draft: Option<voltip_core::PreviewDraft> = arg(command, &args, "draft")?;
-            to_json(&bridge.vocabulary_preview(&text, draft.as_ref()).map_err(String::from)?)
+            let ids: Option<Vec<uuid::Uuid>> = arg(command, &args, "dictionaryIds")?;
+            to_json(&bridge.vocabulary_preview(text, draft, ids.unwrap_or_default()).await.map_err(String::from)?)
         }
         // docs/dictation.md §16.9: the correction sheet's effect on the phone's own recent takes.
         "vocabulary_backtest" => {

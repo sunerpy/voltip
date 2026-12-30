@@ -46,6 +46,7 @@ fn open_user(dir: &std::path::Path) -> (SceneStore, Option<String>) {
 fn drafts_are_normalised() {
     let mut d = draft(" 聊天 ", &[" Slack.EXE", "slack", "  ", "WeChat.exe", "com.Tinyspeck.SlackMacGap"], &[" GitHub ", "github", "", "拉取请求"]);
     d.overrides = SceneOverrides {
+        dictionary_ids: Vec::new(),
         refine_enabled: Some(true),
         refine_preset: Some(PresetId::Builtin(BuiltinPreset::Punctuation)),
         output_mode: Some(OutputMode::StreamingFinal),
@@ -554,4 +555,36 @@ fn reading_the_scenes_never_moves_or_writes_the_file() {
     assert!(err.contains("scenes.json 无法使用"), "{err}");
     assert_eq!(std::fs::read(&path).unwrap(), b"{not json", "left where it is");
     assert!(corrupt_files(dir.path()).is_empty(), "nothing set aside");
+}
+
+/// A previous installation treats unknown keys inside overrides as a broken scene file.
+/// Keep the links next to the scenes and restore them by id, in user order.
+#[test]
+fn linked_dictionaries_round_trip_on_disk_and_over_ipc() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = open_user(dir.path());
+    let mut linked = draft("工作", &["slack"], &[]);
+    let book = Uuid::new_v4();
+    linked.overrides.dictionary_ids = vec![book, Uuid::nil()];
+    let id = store.add(&linked, 1).unwrap();
+    let unlinked = store.add(&draft("笔记", &["notes"], &[]), 2).unwrap();
+    store.reorder(&[unlinked, id]).unwrap();
+    let wire = serde_json::to_value(store.scenes()).unwrap();
+    assert_eq!(wire[1]["overrides"]["dictionary_ids"], serde_json::json!([book, Uuid::nil()]));
+    assert!(wire[0]["overrides"].get("dictionary_ids").is_none());
+    let file: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.path().join(SCENES_FILE_NAME)).unwrap()).unwrap();
+    assert_eq!(file["scenes"][1]["overrides"], serde_json::json!({}));
+    assert_eq!(file["dictionary_links"][id.to_string()], wire[1]["overrides"]["dictionary_ids"]);
+    assert_eq!(SceneStore::read_on(dir.path(), Platform::Other, 3).unwrap(), store.scenes());
+    let (again, notice) = open_user(dir.path());
+    assert_eq!(notice, None);
+    assert_eq!(again.scenes(), store.scenes());
+    linked.overrides.dictionary_ids = vec![book, book];
+    assert!(store.update(id, &linked, 4).is_err());
+    linked.overrides.dictionary_ids = (0..=crate::vocabulary::MAX_DICTIONARIES).map(|_| Uuid::new_v4()).collect();
+    assert!(store.update(id, &linked, 5).is_err());
+    assert_eq!(store.scenes(), again.scenes());
+    linked.overrides.dictionary_ids.clear();
+    store.update(id, &linked, 6).unwrap();
+    assert!(open_user(dir.path()).0.scenes()[1].overrides.is_empty());
 }

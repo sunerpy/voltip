@@ -53,6 +53,7 @@ import {
   entryEditsSchema,
   type HistoryEditRequest,
   type TextVersion,
+  dictionaryEntrySchema,
   type DictionaryTarget,
   type ProfileAction,
   historyHitsSchema,
@@ -238,12 +239,27 @@ export class TauriBackend implements Backend {
     return updateStatusSchema.parse(raw);
   }
 
+  async dictionaryEntries(target: DictionaryTarget, entryIds?: string[]) {
+    return dictionaryEntrySchema
+      .array()
+      .parse(
+        await this.transport.invoke(
+          "dictionary_entries",
+          entryIds ? { target, entryIds } : { target },
+        ),
+      );
+  }
+
   async dictionaryManage(target: DictionaryTarget | null, action: ProfileAction) {
     await this.transport.invoke("dictionary_manage", { target, action });
   }
 
-  async vocabularyPreview(text: string, draft?: PreviewDraft) {
-    const raw = await this.transport.invoke("vocabulary_preview", { text, draft: draft ?? null });
+  async vocabularyPreview(text: string, draft?: PreviewDraft, dictionaryIds?: string[]) {
+    const raw = await this.transport.invoke("vocabulary_preview", {
+      text,
+      draft: draft ?? null,
+      ...(dictionaryIds ? { dictionaryIds } : {}),
+    });
     return vocabularyPreviewSchema.parse(raw);
   }
 
@@ -266,6 +282,7 @@ export class TauriBackend implements Backend {
       heard: args.heard,
       polished: args.polished,
       historyId: args.historyId,
+      ...(args.destination ? { destination: args.destination } : {}),
     });
     return acceptOutcomeSchema.parse(raw);
   }
@@ -275,8 +292,11 @@ export class TauriBackend implements Backend {
     return undoOutcomeSchema.parse(raw);
   }
 
-  async vocabularySuggestionsAccept(pairs: SuggestionPick[]) {
-    const raw = await this.transport.invoke("vocabulary_suggestions_accept", { pairs });
+  async vocabularySuggestionsAccept(pairs: SuggestionPick[], destination?: DictionaryTarget) {
+    const raw = await this.transport.invoke("vocabulary_suggestions_accept", {
+      pairs,
+      ...(destination ? { destination } : {}),
+    });
     return batchAcceptOutcomeSchema.parse(raw);
   }
 

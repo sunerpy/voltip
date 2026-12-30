@@ -524,3 +524,13 @@ describe("the rules page's hints", () => {
     expect(same.map((w) => w.kind)).toEqual(["duplicate", "duplicate"]);
   });
 });
+
+it("regression: an additional book's correction can explain just its part of a polished take", () => {
+  const secondary = entry("飞书", ["非书"]);
+  const row = {
+    ...take("发到非书群，跑千问", "发到飞书群，跑Qwen", 10),
+    vocabulary: { corrections: [{ id: secondary.id, count: 1 }], rules: [] },
+  };
+  const result = suggestVocabulary([], [], [row], [], undefined, undefined, [secondary]);
+  expect(result.pairs.map((p) => [p.heard, p.polished])).toEqual([["千问", "Qwen"]]);
+});

@@ -15,21 +15,25 @@ const IDLE: PreviewState = { kind: "idle" };
 /** `text` through the core's dictionary and rules (`vocabulary_preview`), with `draft` standing in
  *  for the rule it names; re-asked when the text, the draft or either list changes. An empty text
  *  is only sent when `allowEmpty` (the rule editor uses it to have the core check a draft). Pass a
- *  memoised `draft`: a new object every render asks again every render. */
+ *  memoised `draft` and scene dictionary list: a new object every render asks again every render. */
 export function useVocabularyPreview(
   text: string,
   draft?: PreviewDraft,
   allowEmpty = false,
+  dictionaryIds?: string[],
 ): PreviewState {
   const { backend } = useBackend();
-  const { dictionary, rules } = useUiState();
+  const { dictionary, rules, dictionary_profiles: catalog } = useUiState();
   const [state, setState] = useState<PreviewState>(IDLE);
   const active = allowEmpty || text.length > 0;
   useEffect(() => {
     if (!active) return;
     let alive = true;
     const handle = setTimeout(() => {
-      backend.vocabularyPreview(text, draft).then(
+      const request = dictionaryIds
+        ? backend.vocabularyPreview(text, draft, dictionaryIds)
+        : backend.vocabularyPreview(text, draft);
+      request.then(
         (preview) => {
           if (alive) setState({ kind: "ok", preview });
         },
@@ -44,6 +48,6 @@ export function useVocabularyPreview(
     };
     // The core previews against the lists it caches: a changed list is a reason to ask again.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [backend, text, draft, active, dictionary, rules]);
+  }, [backend, text, draft, active, dictionary, rules, dictionaryIds, catalog?.target.revision]);
   return active ? state : IDLE;
 }

@@ -755,6 +755,19 @@ pub enum CoreCommand {
     DictionaryRemove(Uuid),
     /// Reorder the dictionary (a permutation of the current ids; order = glossary priority).
     DictionaryReorder(Vec<Uuid>),
+    /// Obtain the current immutable matchers and the matching rule drafts in one snapshot.
+    /// Text stays at the bridge, where the preview runs off the main and core threads.
+    VocabularySnapshot(crate::vocabulary::Reply<(Arc<crate::vocabulary::Vocabulary>, Vec<ReplacementRule>)>),
+    /// Inspect one explicitly selected destination at the revision in the UI, without
+    /// broadcasting its entries to any other window.
+    DictionaryEntries {
+        /// Book to read and expected revision.
+        target: crate::vocabulary::DictionaryTarget,
+        /// If present, only these historical hits, across all books, at this revision.
+        entry_ids: Option<Vec<Uuid>>,
+        /// The complete list or requested hits, or a stale snapshot refusal.
+        reply: crate::vocabulary::Reply<Result<Vec<DictionaryEntry>, String>>,
+    },
     /// Apply one change to an identified dictionary snapshot and acknowledge it after fsync.
     DictionaryManage {
         /// Absent only on a legacy single dictionary.
@@ -768,6 +781,8 @@ pub enum CoreCommand {
     /// history entry `history_id`, or `heard` added to the entry with that right spelling; `reply`
     /// gets what 撤销 needs, or why nothing changed.
     SuggestionAccept {
+        /// Explicit destination. Omission keeps the existing active-book behaviour.
+        destination: Option<crate::vocabulary::DictionaryTarget>,
         /// What the recogniser wrote.
         heard: String,
         /// What the polished text has instead: the right spelling.
@@ -806,6 +821,8 @@ pub enum CoreCommand {
     /// order, with one write and one new list; `reply` gets what became of each pick and what
     /// 撤销 needs.
     SuggestionsAccept {
+        /// Explicit destination. Omission keeps the existing active-book behaviour.
+        destination: Option<crate::vocabulary::DictionaryTarget>,
         /// The picks, in the order the page lists them.
         picks: Vec<crate::vocabulary::SuggestionPick>,
         /// Where the answer goes.
@@ -1396,7 +1413,8 @@ impl AppCore {
             history,
             audio,
             recovery: Recovery { leftovers, stop: Arc::new(std::sync::atomic::AtomicBool::new(false)), tx: recover_tx },
-            glossary_empty: no_glossary(dictionary.entries(), scenes.scenes()),
+            glossary_empty: no_glossary(&dictionary, scenes.scenes()),
+            announced_books: None,
             trial_busy: Arc::default(),
             dictionary,
             rules,
@@ -1591,9 +1609,16 @@ fn check_fallback_models(kind: ServiceKind, fallback: &FallbackSettings, library
 
 /// Nothing can go out as the glossary (docs/dictation.md §30.6): no enabled dictionary entry, and
 /// no enabled built-in scene whose term pack joins a take's glossary when it matches (§18.10).
-fn no_glossary(dictionary: &[crate::vocabulary::DictionaryEntry], scenes: &[crate::scenes::Scene]) -> bool {
-    !crate::vocabulary::has_glossary(dictionary)
-        && !scenes.iter().any(|scene| scene.enabled && scene.builtin.is_some_and(|category| !crate::vocabulary::packs::terms(category).is_empty()))
+fn no_glossary(dictionary: &crate::vocabulary::DictionaryStore, scenes: &[crate::scenes::Scene]) -> bool {
+    let library = dictionary.snapshot();
+    let enabled = |id: &Uuid| library.profiles.iter().any(|p| p.id == *id && p.entries.iter().any(|e| e.enabled));
+    !enabled(&library.active_id)
+        && !library.additional_ids.iter().any(enabled)
+        && !scenes.iter().any(|scene| {
+            scene.enabled
+                && (scene.overrides.dictionary_ids.iter().any(enabled)
+                    || scene.builtin.is_some_and(|category| !crate::vocabulary::packs::terms(category).is_empty()))
+        })
 }
 
 /// How a connection test ended. What the service said about it stays with the interface.
@@ -1859,6 +1884,9 @@ struct Runtime {
     recovery: Recovery,
     /// `dictionary.json` (docs/dictation.md §16).
     dictionary: DictionaryStore,
+    /// Last scene selection announced for this take. Live level/status updates must not
+    /// rebroadcast the complete word list.
+    announced_books: Option<crate::vocabulary::RecordingProfile>,
     /// Nothing can go out as the glossary: the dictionary has no enabled entry and no enabled
     /// built-in scene adds a term pack (docs/dictation.md §30.6), as `UiState.engines` last said.
     glossary_empty: bool,
@@ -2457,6 +2485,18 @@ impl Runtime {
             CoreCommand::ModelTermsAccept(id) => self.model_terms_accept(&id),
             CoreCommand::ModelsRelocate(to) => self.models_relocate(to),
             CoreCommand::ModelsRelocateCancel => self.models_relocate_cancel(),
+            CoreCommand::VocabularySnapshot(reply) => {
+                reply.send((self.dictation.vocabulary(), self.rules.rules().to_vec()));
+                Ok(())
+            }
+            CoreCommand::DictionaryEntries { target, entry_ids, reply } => {
+                let result = match entry_ids {
+                    Some(ids) => self.dictionary.entries_by_id(target, &ids),
+                    None => self.dictionary.entries_at(target).map(<[_]>::to_vec),
+                };
+                reply.send(result.map_err(|e| e.to_string()));
+                Ok(())
+            }
             CoreCommand::DictionaryManage { target, action, reply } => {
                 let old = self.dictionary.profile_id();
                 let outcome = self.dictionary.manage(target, action, now_ms());
@@ -2487,8 +2527,9 @@ impl Runtime {
                 let result = self.dictionary.reorder(&ids);
                 self.dictionary_changed(result)
             }
-            CoreCommand::SuggestionAccept { heard, polished, history_id, reply } => {
-                reply.send(self.accept_suggestion(&heard, &polished, history_id));
+            CoreCommand::SuggestionAccept { heard, polished, history_id, destination, reply } => {
+                let pick = crate::vocabulary::SuggestionPick { heard, polished, history_id };
+                reply.send(self.accept_suggestion(&pick, destination));
                 Ok(())
             }
             CoreCommand::SuggestionUndo { id, reply } => {
@@ -2506,8 +2547,8 @@ impl Runtime {
                 let result = self.ignored.remove(&heard, &polished);
                 self.ignored_changed(result)
             }
-            CoreCommand::SuggestionsAccept { picks, reply } => {
-                reply.send(self.accept_suggestions(&picks));
+            CoreCommand::SuggestionsAccept { picks, destination, reply } => {
+                reply.send(self.accept_suggestions(&picks, self.dictionary.profile_id(), destination));
                 Ok(())
             }
             CoreCommand::SuggestionsIgnore { pairs, reply, target } => {
@@ -3840,33 +3881,57 @@ impl Runtime {
 
     // ---------------- dictionary and rules (docs/dictation.md §16) ----------------
 
-    /// The engine's next runs take the new lists; the running one keeps its snapshot. The status
-    /// says it when the glossary appears or goes (docs/dictation.md §30.6).
+    /// The engine's next runs take the new lists; the running one keeps its snapshot.
+    /// Compile before publishing either list: emit also updates the local speech service.
     fn recompile_vocabulary(&mut self) {
         let vocabulary = self.dictionary.compile(self.rules.rules());
         tracing::debug!(?vocabulary, "vocabulary recompiled");
         self.dictation.set_vocabulary(Arc::new(vocabulary));
-        self.refresh_glossary_empty();
     }
 
     /// Whether anything can go out as the glossary, from the dictionary and the scenes; the status
     /// says it when that changes (docs/dictation.md §30.6).
     fn refresh_glossary_empty(&mut self) {
-        let empty = no_glossary(self.dictionary.entries(), self.scenes.scenes());
+        let empty = no_glossary(&self.dictionary, self.scenes.scenes());
         if empty != self.glossary_empty {
             self.glossary_empty = empty;
             self.emit(CoreEvent::Engines(self.engine_status()));
         }
     }
 
-    fn emit_dictionary(&self) {
+    fn recording_books(&self) -> Option<crate::vocabulary::RecordingProfile> {
+        let status = self.dictation.status();
+        if matches!(status.phase, DictationPhase::Idle) || status.phase.is_terminal() {
+            return None;
+        }
+        Some(crate::vocabulary::RecordingProfile {
+            session: status.session,
+            id: self.dictation.take_dictionary_id().unwrap_or_default(),
+            additional_ids: self.dictation.take_additional_ids().to_vec(),
+        })
+    }
+
+    fn announce_scene_dictionaries(&mut self) {
+        let Some(library) = self.dictionary.library() else { return };
+        let Some(current) = self.recording_books() else {
+            self.announced_books = None;
+            return;
+        };
+        if self.announced_books.as_ref() == Some(&current) {
+            return;
+        }
+        if (current.id != library.active_id || current.additional_ids != library.additional_ids)
+            || self.announced_books.as_ref().is_some_and(|previous| previous.session == current.session)
+        {
+            self.emit_dictionary();
+        }
+    }
+
+    fn emit_dictionary(&mut self) {
         let entries = self.dictionary.entries().to_vec();
         if let Some(mut catalog) = self.dictionary.catalog() {
-            let status = self.dictation.status();
-            if !matches!(status.phase, DictationPhase::Idle) && !status.phase.is_terminal() {
-                catalog.recording =
-                    Some(crate::vocabulary::RecordingProfile { session: status.session, id: self.dictation.take_dictionary_id().unwrap_or_default() });
-            }
+            catalog.recording = self.recording_books();
+            self.announced_books.clone_from(&catalog.recording);
             self.emit(CoreEvent::DictionaryProfiled(entries, catalog));
         } else {
             self.emit(CoreEvent::Dictionary(entries));
@@ -3885,44 +3950,56 @@ impl Runtime {
                 self.emit(CoreEvent::Error(message));
             }
         }
+        self.publish_dictionary();
+    }
+
+    fn publish_dictionary(&mut self) {
         self.recompile_vocabulary();
         self.emit_dictionary();
+        self.refresh_glossary_empty();
     }
 
     /// After a dictionary command: on success tell the UI and recompile; a refusal changed nothing.
     fn dictionary_changed(&mut self, result: Result<(), crate::vocabulary::VocabularyError>) -> Result<(), CoreError> {
         result?;
-        self.emit_dictionary();
-        self.recompile_vocabulary();
+        self.publish_dictionary();
         Ok(())
     }
 
     /// After a rule command: on success tell the UI and recompile; a refusal changed nothing.
     fn rules_changed(&mut self, result: Result<(), crate::vocabulary::VocabularyError>) -> Result<(), CoreError> {
         result?;
-        self.emit(CoreEvent::Rules(self.rules.rules().to_vec()));
         self.recompile_vocabulary();
+        self.emit(CoreEvent::Rules(self.rules.rules().to_vec()));
         Ok(())
     }
 
     // A suggestion can remain on screen while a switch is in flight. Never infer its
     // destination from the current page once it has crossed the command queue.
-    fn same_dictionary_as(&self, id: Uuid) -> bool {
-        self.dictionary.profile_id().is_none_or(|active| self.history.get(id).ok().flatten().is_some_and(|e| e.dictionary_id.unwrap_or_default() == active))
+    fn same_dictionary_as(&self, id: Uuid, source: Option<Uuid>) -> bool {
+        match self.history.get(id) {
+            Ok(Some(entry)) => entry.dictionary_id.unwrap_or_default() == source.unwrap_or_default(),
+            // Legacy single-book callers may add a word from an entry removed since the read.
+            Ok(None) => source.is_none() && self.dictionary.library().is_none(),
+            Err(_) => false,
+        }
     }
 
     /// 加入词典 on a learning suggestion (docs/dictation.md §16.10): on success the new list goes
     /// out and the accept is remembered for 撤销.
-    fn accept_suggestion(&mut self, heard: &str, polished: &str, history_id: Uuid) -> crate::vocabulary::AcceptOutcome {
+    fn accept_suggestion(
+        &mut self,
+        pick: &crate::vocabulary::SuggestionPick,
+        destination: Option<crate::vocabulary::DictionaryTarget>,
+    ) -> crate::vocabulary::AcceptOutcome {
         use crate::vocabulary::AcceptOutcome;
-        if !self.same_dictionary_as(history_id) {
+        if !self.same_dictionary_as(pick.history_id, self.dictionary.profile_id()) {
             return AcceptOutcome::Refused { refusal: crate::vocabulary::Refusal::Failed { message: "profile_stale".into() } };
         }
-        match crate::vocabulary::accept(&mut self.dictionary, self.rules.rules(), heard, polished, history_id, now_ms()) {
+        match crate::vocabulary::accept_to(&mut self.dictionary, self.rules.rules(), pick, destination, now_ms()) {
             Ok(accepted) => {
                 let undo = self.suggestion_undos.push(accepted);
-                self.emit_dictionary();
-                self.recompile_vocabulary();
+                self.publish_dictionary();
                 AcceptOutcome::Accepted { undo }
             }
             Err(refusal) => AcceptOutcome::Refused { refusal },
@@ -3935,8 +4012,7 @@ impl Runtime {
         let Some(accepted) = self.suggestion_undos.take(id) else { return UndoOutcome::Expired };
         let outcome = crate::vocabulary::undo(&mut self.dictionary, &accepted);
         if outcome == UndoOutcome::Undone {
-            self.emit_dictionary();
-            self.recompile_vocabulary();
+            self.publish_dictionary();
         }
         outcome
     }
@@ -3950,9 +4026,14 @@ impl Runtime {
 
     /// A batch 加入词典 (docs/dictation.md §16.10): one write and one new list for the whole batch,
     /// remembered for 撤销 when anything went in.
-    fn accept_suggestions(&mut self, picks: &[crate::vocabulary::SuggestionPick]) -> crate::vocabulary::BatchAcceptOutcome {
+    fn accept_suggestions(
+        &mut self,
+        picks: &[crate::vocabulary::SuggestionPick],
+        source: Option<Uuid>,
+        destination: Option<crate::vocabulary::DictionaryTarget>,
+    ) -> crate::vocabulary::BatchAcceptOutcome {
         use crate::vocabulary::{Batch, BatchAcceptOutcome};
-        if picks.iter().any(|p| !self.same_dictionary_as(p.history_id)) {
+        if picks.iter().any(|p| !self.same_dictionary_as(p.history_id, source)) {
             return BatchAcceptOutcome {
                 items: picks
                     .iter()
@@ -3961,13 +4042,12 @@ impl Runtime {
                 undo: None,
             };
         }
-        let batch = crate::vocabulary::accept_batch(&mut self.dictionary, self.rules.rules(), picks, now_ms());
+        let batch = crate::vocabulary::accept_batch_to(&mut self.dictionary, self.rules.rules(), picks, destination, now_ms());
         if batch.changes.is_empty() {
             return BatchAcceptOutcome { items: batch.items, undo: None };
         }
         let undo = self.suggestion_batches.push(Batch::Accepted(batch.changes));
-        self.emit_dictionary();
-        self.recompile_vocabulary();
+        self.publish_dictionary();
         BatchAcceptOutcome { items: batch.items, undo: Some(undo) }
     }
 
@@ -3993,8 +4073,7 @@ impl Runtime {
             Some(Batch::Accepted(changes)) => {
                 let outcome = crate::vocabulary::undo_batch(&mut self.dictionary, &changes);
                 if outcome == BatchUndoOutcome::Undone && !changes.is_empty() {
-                    self.emit_dictionary();
-                    self.recompile_vocabulary();
+                    self.publish_dictionary();
                 }
                 outcome
             }
@@ -4018,6 +4097,7 @@ impl Runtime {
     /// take keeps its snapshot); a refusal changed nothing.
     fn scenes_changed(&mut self, result: Result<(), crate::scenes::SceneError>) -> Result<(), CoreError> {
         result?;
+        self.reset_learn_selection();
         let scenes = self.scenes.scenes().to_vec();
         self.dictation.set_scenes(Arc::new(scenes.clone()));
         self.emit(CoreEvent::Scenes(scenes));
@@ -4110,6 +4190,7 @@ impl Runtime {
                     self.follow_refine_notice(&status.phase);
                     let phase = status.phase.clone();
                     self.emit(CoreEvent::Dictation(status));
+                    self.announce_scene_dictionaries();
                     // docs/dictation.md §35: after the phase, so the pill sees it idle first.
                     self.follow_learn_notice(&phase);
                     // docs/dictation.md §35.10: a new take is under way; the last one's follow ends. A

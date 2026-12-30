@@ -1699,9 +1699,16 @@ export const sceneMatchSchema = z.object({
 });
 export type SceneMatch = z.infer<typeof sceneMatchSchema>;
 
+export const MAX_DICTIONARIES = 32;
+const dictionaryOrder = z
+  .array(z.string())
+  .max(MAX_DICTIONARIES)
+  .refine((ids) => new Set(ids).size === ids.length);
 /** What a scene changes for one take (`SceneOverrides`); absent / `null` follows the global
  *  setting. The core omits unset ones (`skip_serializing_if`); drafts may send `null`. */
 export const sceneOverridesSchema = z.object({
+  /** Empty or absent follows the default selection. The first book wins ties. */
+  dictionary_ids: dictionaryOrder.optional(),
   refine_enabled: z.boolean().nullable().optional(),
   /** The preset of this scene's takes (docs/dictation.md §21). */
   refine_preset: presetIdSchema.nullable().optional(),
@@ -2100,11 +2107,11 @@ export type DictionaryDraft = z.infer<typeof dictionaryDraftSchema>;
 
 /** Selectors and a write guard only. Inactive entries stay on this device. */
 export const PERSONAL_DICTIONARY = "00000000-0000-0000-0000-000000000000";
-export const MAX_DICTIONARIES = 32;
 export const MAX_PROFILE_NAME = 40;
 export const dictionaryTargetSchema = z.object({ id: z.string(), revision: z.string() });
 export const dictionaryCatalogSchema = z.object({
   target: dictionaryTargetSchema,
+  additional_ids: dictionaryOrder.optional(),
   profiles: z
     .array(
       z.object({
@@ -2115,7 +2122,13 @@ export const dictionaryCatalogSchema = z.object({
     )
     .min(1)
     .max(MAX_DICTIONARIES),
-  recording: z.object({ id: z.string(), session: z.number().int().nonnegative() }).optional(),
+  recording: z
+    .object({
+      id: z.string(),
+      session: z.number().int().nonnegative(),
+      additional_ids: dictionaryOrder.optional(),
+    })
+    .optional(),
 });
 export type DictionaryCatalog = z.infer<typeof dictionaryCatalogSchema>;
 export type DictionaryTarget = z.infer<typeof dictionaryTargetSchema>;
@@ -2127,6 +2140,10 @@ export type WordAction =
   | { kind: "reorder"; ids: string[] };
 export type ProfileAction =
   | WordAction
+  | { kind: "set_enabled"; ids: string[] }
+  | { kind: "create_inactive"; name: string }
+  | { kind: "add_to"; id: string; entry: DictionaryDraft }
+  | { kind: "restore"; id: string }
   | { kind: "select"; id: string }
   | { kind: "create"; name: string }
   | { kind: "duplicate" | "rename"; id: string; name: string }
@@ -2203,6 +2220,7 @@ export const vocabularyPreviewSchema = z.object({
   corrected: z.string(),
   output: z.string(),
   corrections: z.array(vocabularyHitSchema),
+  correction_terms: z.record(z.string(), z.string()).optional(),
   rules: z.array(vocabularyHitSchema),
   error: z.string().optional(),
 });
@@ -4366,6 +4384,7 @@ export type DictionaryAddArgs = {
 
 /** `vocabulary_preview` arguments: the text, and optionally one rule draft standing in. */
 export type VocabularyPreviewArgs = {
+  dictionaryIds?: string[];
   text: string;
   draft?: PreviewDraft | null;
 };
@@ -4382,6 +4401,7 @@ export type VocabularyBacktestArgs = {
 /** `vocabulary_suggestion_accept` arguments (docs/dictation.md §16.10): the pair, and the history
  *  entry of its first example (the new entry's source). */
 export type SuggestionAcceptArgs = {
+  destination?: DictionaryTarget;
   heard: string;
   polished: string;
   historyId: string;
@@ -4703,6 +4723,7 @@ export interface CommandArgs {
   dictionary_update: { id: string; entry: DictionaryDraft };
   dictionary_remove: { id: string };
   dictionary_reorder: { ids: string[] };
+  dictionary_entries: { target: DictionaryTarget; entryIds?: string[] };
   dictionary_manage: { target: DictionaryTarget | null; action: ProfileAction };
   /** Replacement rules (§16.4 / §16.5): the same verbs, plus a TOML import (validated whole). */
   rules_add: { rule: RuleDraft };
@@ -4724,7 +4745,7 @@ export interface CommandArgs {
   /** Query: 撤销 of an accepted suggestion (the undo's `id`). */
   vocabulary_suggestion_undo: { id: string };
   /** Query: 加入词典 for several suggestions at once, in order; answers for each and with the undo. */
-  vocabulary_suggestions_accept: { pairs: SuggestionPick[] };
+  vocabulary_suggestions_accept: { pairs: SuggestionPick[]; destination?: DictionaryTarget };
   /** Query: 忽略 for several suggestions at once; answers with the undo. */
   vocabulary_suggestions_ignore: { pairs: SuggestionPair[]; target?: DictionaryTarget };
   /** Query: 撤销 of a batch (its undo id). */
@@ -4935,6 +4956,7 @@ export type QueryCommand =
   | "history_edits"
   | "history_edit"
   | "dictionary_manage"
+  | "dictionary_entries"
   | "history_stats"
   | "history_hits"
   | "mirror_history_query"
@@ -5013,6 +5035,7 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "history_edits",
   "history_edit",
   "dictionary_manage",
+  "dictionary_entries",
   "history_stats",
   "history_hits",
   "mirror_history_query",

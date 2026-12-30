@@ -114,7 +114,13 @@ With [smart home](/dictation/smart-home) set up, the smart home shortcut records
 
 ### Dictionary profiles and phone edits <StatusTag status="building" />
 
-Only the dictionary used for this recording supplies personal terms for requests. Words from other dictionaries stay out of the request. Switching while recording takes effect on the next dictation.
+For each dictation, the correct spellings of enabled entries in the selected dictionaries may be sent to recognition services that accept a glossary and to AI polish. A built-in scene can also supply its own terms.
+
+When the matching [scene](/recognition/scenes#choose-dictionaries-for-an-app) specifies dictionaries, only those dictionaries supply personal terms. If they have all been deleted, no personal terms are sent. If the scene follows the default or no scene matches, Voltip uses the dictionaries checked on the **Dictionary** page. Changes during a recording apply to the next dictation. Choosing where to save a suggestion does not switch the dictionaries used for dictation.
+
+If the scene specifies dictionaries, the computer keeps a reference to that scene and its ordered list of dictionaries with the saved recording. Voltip uses this for [recognition tests and retries](/dictation/history#dictionaries-for-saved-recordings). These references stay in the local recording cache. They contain no window titles and are never sent with the audio or synced to the phone. If the scene has been disabled or deleted, or none of its original dictionaries remain available, no personal terms are sent.
+
+[Learn from selection](/recognition/dictionary#learn-in-the-current-app) matches the current scene on your computer and uses the first available dictionary's history and ignored pairs. Matching the dictionary and comparing text do not use AI.
 
 Editing a transcript on your phone does not paste text automatically, train suggestions or sync the edit with history. Saved edits follow the retention period of the entry and are included in history backups. Drafts stay on this device and are deleted with the original entry. If you copy or share a version, the receiving app can read it.
 

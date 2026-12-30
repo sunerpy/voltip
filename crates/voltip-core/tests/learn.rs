@@ -384,3 +384,86 @@ async fn the_notice_says_whether_the_text_around_the_cursor_was_read() {
     let (outcome, _, _) = learned_with(FakeInjector::paste(), &unreadable).await;
     assert_eq!(outcome, LearnOutcome::NoSelection);
 }
+
+/// Default A and a Slack-specific B. Selecting a correction in Slack must compare B's
+/// history only, see B's own ignored list, and add/undo in B without changing defaults.
+#[tokio::test]
+async fn regression_learning_uses_the_matched_scene_dictionary() {
+    use voltip_core::vocabulary::{BatchUndoOutcome, DictionaryCatalog, DictionaryStore, DictionaryTarget, ProfileAction, Reply};
+    use voltip_core::{SceneDraft, SceneMatch, SceneOverrides};
+    let probe = Arc::new(FakeProbe::app("notes", "Notes", None));
+    let mut node = start(FakeInjector::paste().with_selection(FIXED), Some(probe.clone()), false);
+    ready(&mut node).await;
+    let (reply, rx) = Reply::channel();
+    node.handle.send(CoreCommand::DictionaryManage { target: None, action: ProfileAction::CreateInactive { name: "Work".into() }, reply }).await.unwrap();
+    rx.await.unwrap().unwrap();
+    let catalog: DictionaryCatalog = wait(&mut node, |event| if let CoreEvent::DictionaryProfiled(_, c) = event { Some(c.clone()) } else { None }).await;
+    let work = catalog.profiles[1].id;
+    let default = catalog.target.id;
+    let read = || DictionaryStore::read_library(node._dir.path()).unwrap().unwrap();
+    assert_eq!(read().active_id, default);
+    node.handle.send(CoreCommand::SuggestionIgnore { target: Some(catalog.target), heard: "Quinn for".into(), polished: "Qwen 4".into() }).await.unwrap();
+    wait(&mut node, |event| matches!(event, CoreEvent::VocabularyIgnored(items) if !items.is_empty()).then_some(())).await;
+    // A similar old take belongs to A. The selection cannot be attached to it.
+    dictate(&mut node).await;
+    let old = history_with(&mut node, |e| e.dictionary_id == Some(default)).await;
+    node.handle.send(CoreCommand::DictationCancel).await.unwrap();
+    idle(&mut node).await;
+    let draft = SceneDraft {
+        name: "Work".into(),
+        enabled: true,
+        matching: SceneMatch { apps: vec!["slack".into()], title_contains: vec!["Projects".into()] },
+        overrides: SceneOverrides { dictionary_ids: vec![uuid::Uuid::new_v4(), work, default], ..Default::default() },
+    };
+    node.handle.send(CoreCommand::SceneAdd(draft.clone())).await.unwrap();
+    let scene = wait(&mut node, |e| if let CoreEvent::Scenes(s) = e { s.iter().find(|s| s.name == "Work").cloned() } else { None }).await;
+    probe.set_app("slack", "Slack", Some("Projects"));
+    dictate(&mut node).await;
+    let current = history_with(&mut node, |e| e.dictionary_id == Some(work)).await;
+    node.handle.send(CoreCommand::DictationCancel).await.unwrap();
+    idle(&mut node).await;
+    learn(&node).await;
+    let learned = notice(&mut node).await.unwrap();
+    let LearnOutcome::Learned { pairs, safe: true } = learned.outcome else { panic!("unexpected notice: {:?}", learned.outcome) };
+    assert_eq!(pairs[0].history_id, current.id);
+    let original = voltip_core::HistoryReader::new(node._dir.path()).recent_for_profile(5, Some(default)).unwrap();
+    assert_eq!(original[0].id, old.id);
+    assert!(original[0].corrected.is_none());
+    node.handle.send(CoreCommand::LearnNoticeAccept { id: learned.id }).await.unwrap();
+    let accepted = notice(&mut node).await.unwrap();
+    assert_eq!(accepted.accepted.unwrap().added, 1);
+    let read = |node: &Node| DictionaryStore::read_library(node._dir.path()).unwrap().unwrap();
+    let books = read(&node);
+    assert_eq!(books.active_id, default);
+    assert!(books.active().is_empty());
+    assert_eq!(books.profiles[1].entries[0].term, "Qwen 4");
+    node.handle.send(CoreCommand::LearnNoticeUndo { id: learned.id }).await.unwrap();
+    assert_eq!(notice(&mut node).await.unwrap().undone, Some(BatchUndoOutcome::Undone));
+    assert!(read(&node).profiles[1].entries.is_empty());
+    learn(&node).await;
+    let stale = notice(&mut node).await.unwrap();
+    assert!(matches!(stale.outcome, LearnOutcome::Learned { .. }));
+    let (reply, answer) = Reply::channel();
+    let target = DictionaryTarget { id: default, revision: read(&node).revision };
+    node.handle
+        .send(CoreCommand::DictionaryManage { target: Some(target), action: ProfileAction::Rename { id: work, name: "Project".into() }, reply })
+        .await
+        .unwrap();
+    answer.await.unwrap().unwrap();
+    node.handle.send(CoreCommand::LearnNoticeAccept { id: stale.id }).await.unwrap();
+    assert_eq!(notice(&mut node).await.unwrap().accepted.unwrap().refused, 1);
+    assert!(read(&node).profiles.iter().all(|b| b.entries.is_empty()));
+
+    learn(&node).await;
+    let stale = notice(&mut node).await.unwrap();
+    assert!(matches!(stale.outcome, LearnOutcome::Learned { .. }));
+    let mut unlinked = draft;
+    unlinked.overrides.dictionary_ids = vec![uuid::Uuid::new_v4()];
+    node.handle.send(CoreCommand::SceneUpdate { id: scene.id, draft: unlinked }).await.unwrap();
+    assert_eq!(notice(&mut node).await, None);
+    node.handle.send(CoreCommand::LearnNoticeAccept { id: stale.id }).await.unwrap();
+    learn(&node).await;
+    assert!(matches!(notice(&mut node).await.unwrap().outcome, LearnOutcome::NoMatch { .. }));
+    assert!(read(&node).profiles.iter().all(|b| b.entries.is_empty()));
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}

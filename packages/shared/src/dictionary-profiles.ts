@@ -42,7 +42,9 @@ export function recordingDictionary(state: UiState, t: TFunction): string | unde
   if (
     !live ||
     live.session !== session ||
-    live.id === state.dictionary_profiles?.target.id ||
+    (live.id === state.dictionary_profiles?.target.id &&
+      (live.additional_ids ?? []).join() ===
+        (state.dictionary_profiles?.additional_ids ?? []).join()) ||
     phase.phase === "idle" ||
     phase.phase === "done" ||
     phase.phase === "failed" ||
@@ -51,8 +53,7 @@ export function recordingDictionary(state: UiState, t: TFunction): string | unde
     phase.phase === "replied"
   )
     return undefined;
-  const previous = profileChoices(state).find((p) => p.id === live.id);
-  return previous ? profileTitle(previous, t) : t("dictionary.profiles.previous");
+  return dictionaryNames(state, [live.id, ...(live.additional_ids ?? [])], t);
 }
 
 /** Validate a name before asking the core. Selection and entry conflicts are still checked at commit. */
@@ -126,4 +127,24 @@ export function sameDictionary(
   after: DictionaryCatalog | undefined,
 ): boolean {
   return (before?.target.id ?? PERSONAL_DICTIONARY) === (after?.target.id ?? PERSONAL_DICTIONARY);
+}
+
+/** The active profile is both the editable book and first in the default dictation order. */
+export function enabledDictionaryIds(state: Pick<UiState, "dictionary_profiles">): string[] {
+  const library = state.dictionary_profiles;
+  return library ? [library.target.id, ...(library.additional_ids ?? [])] : [PERSONAL_DICTIONARY];
+}
+
+export function dictionaryNames(
+  state: Pick<UiState, "dictionary" | "dictionary_profiles">,
+  ids: readonly string[],
+  t: TFunction,
+): string {
+  const choices = profileChoices(state);
+  return ids
+    .map((id) => {
+      const book = choices.find((p) => p.id === id);
+      return book ? profileTitle(book, t) : t("dictionary.profiles.previous");
+    })
+    .join(" · ");
 }

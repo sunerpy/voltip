@@ -150,6 +150,7 @@ export function cleanOutputLanguage(raw: string): string | undefined | { refused
 /** Only the overrides that are set, as the core stores them (unset keys absent, not `null`). */
 function setOverrides(overrides: SceneOverrides): SceneOverrides {
   const out: SceneOverrides = {};
+  if (overrides.dictionary_ids?.length) out.dictionary_ids = overrides.dictionary_ids.slice();
   if (overrides.refine_enabled != null) out.refine_enabled = overrides.refine_enabled;
   if (overrides.refine_preset != null) out.refine_preset = overrides.refine_preset;
   if (overrides.output_mode != null) out.output_mode = overrides.output_mode;

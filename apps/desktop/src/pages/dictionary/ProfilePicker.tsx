@@ -1,5 +1,7 @@
 import {
   activeDictionary,
+  dictionaryNames,
+  enabledDictionaryIds,
   profileChoices,
   profileNameIssue,
   profileProblem,
@@ -17,7 +19,7 @@ import {
   Icon,
   Input,
   Menu,
-  Segmented,
+  DictionaryOrder,
   Select,
   useBackend,
   useT,
@@ -25,10 +27,12 @@ import {
 } from "@voltip/ui";
 import { type ReactNode, useState } from "react";
 
+import { BookIcon } from "./BookChoice";
+import { useRouter } from "../../app/router";
 import { useShell } from "../../app/shell-context";
 
 type Form = {
-  kind: "create" | "duplicate" | "rename" | "delete" | "choose";
+  kind: "create" | "duplicate" | "rename" | "delete" | "choose" | "enabled";
   target: DictionaryTarget | null;
 };
 
@@ -47,6 +51,8 @@ export function ProfilePicker({
 }) {
   const { backend } = useBackend();
   const shell = useShell();
+  const { navigate } = useRouter();
+  const [chosen, setChosen] = useState<string[]>([]);
   const state = useUiState();
   const t = useT();
   const [form, setForm] = useState<Form>();
@@ -62,11 +68,18 @@ export function ProfilePicker({
   const others = profiles.filter((p) => p.id !== active);
   const count = state.dictionary.length;
   const canCreate = profiles.length < MAX_DICTIONARIES;
-  const inline = profiles.length <= 4 && profiles.every((p) => profileTitle(p, t).length <= 14);
+  const enabled = enabledDictionaryIds(state);
+  const listening = dictionaryNames(state, enabled, t);
+  const changed = chosen.join() !== enabled.join();
+  const inline =
+    profiles.length <= 3 &&
+    profiles.reduce((n, p) => n + Array.from(profileTitle(p, t)).length, 0) <= 18;
+  const setInvalid = !chosen.length || chosen.some((id) => !profiles.some((p) => p.id === id));
   const issue = profileNameIssue(name, profiles, form?.kind === "rename" ? active : undefined);
   const first = profiles.length === 1 && !target && count === 0;
   const label = t(first ? "dictionary.profiles.title" : "dictionary.profiles.active");
   const begin = (kind: Form["kind"]) => {
+    setChosen(enabled);
     setName(
       kind === "rename"
         ? title
@@ -100,18 +113,26 @@ export function ProfilePicker({
     if (id === active) dismiss();
     else void change({ kind: "select", id });
   };
+  const scenes = () => {
+    dismiss();
+    navigate({ name: "settings", section: "ai", anchor: "scenes" });
+  };
   const submit = () => {
     if (!form || form.kind === "choose" || saving) return;
-    if (form.kind === "delete") {
+    if (form.kind === "enabled") {
+      if (!setInvalid) void change({ kind: "set_enabled", ids: chosen });
+    } else if (form.kind === "delete") {
       if (replacement) void change({ kind: "delete", id: active, replacement });
     } else if (!issue) {
       if (form.kind === "create") void change({ kind: "create", name: name.trim() });
       else void change({ kind: form.kind, id: active, name: name.trim() });
     }
   };
-  const naming = form !== undefined && form.kind !== "delete" && form.kind !== "choose";
+  const naming =
+    form !== undefined &&
+    (form.kind === "rename" || form.kind === "duplicate" || form.kind === "create");
   const action =
-    form?.kind === "rename"
+    form?.kind === "rename" || form?.kind === "enabled"
       ? t("common.save")
       : form?.kind === "duplicate"
         ? t("dictionary.profiles.copy")
@@ -119,15 +140,17 @@ export function ProfilePicker({
           ? t("dictionary.profiles.remove")
           : t("dictionary.profiles.create");
   const heading =
-    form?.kind === "choose"
-      ? t("dictionary.profiles.choose")
-      : form?.kind === "delete"
-        ? t("dictionary.profiles.removeQuestion", { name: title })
-        : form?.kind === "rename"
-          ? t("dictionary.profiles.rename")
-          : form?.kind === "duplicate"
-            ? t("dictionary.profiles.duplicate")
-            : t("dictionary.profiles.new");
+    form?.kind === "enabled"
+      ? t("dictionary.books.set")
+      : form?.kind === "choose"
+        ? t("dictionary.profiles.choose")
+        : form?.kind === "delete"
+          ? t("dictionary.profiles.removeQuestion", { name: title })
+          : form?.kind === "rename"
+            ? t("dictionary.profiles.rename")
+            : form?.kind === "duplicate"
+              ? t("dictionary.profiles.duplicate")
+              : t("dictionary.profiles.new");
   const hits = profiles.filter((p) =>
     profileTitle(p, t).toLowerCase().includes(name.trim().toLowerCase()),
   );
@@ -137,7 +160,7 @@ export function ProfilePicker({
     disabled: locked || saving,
   }));
   const status = recording
-    ? t("dictionary.profiles.later", { previous: recording, name: title })
+    ? t("dictionary.profiles.later", { previous: recording, name: listening })
     : locked
       ? t("dictionary.profiles.locked")
       : undefined;
@@ -152,38 +175,35 @@ export function ProfilePicker({
         className="vocab-book-select"
         data-user-text=""
         aria-label={t("dictionary.profiles.active")}
-        title={locked ? t("rules.finishEditing") : (status ?? title)}
-        options={options}
+        title={locked ? t("rules.finishEditing") : (status ?? listening)}
+        options={options.map((option) =>
+          option.value === active && enabled.length > 1
+            ? { ...option, label: option.label + " +" + (enabled.length - 1) }
+            : option,
+        )}
         value={active}
         onChange={pick}
         disabled={locked || saving}
       />
     );
   }
-  const selector =
-    inline && !compact ? (
-      <Segmented
-        value={active}
-        label={label}
-        options={options}
-        onChange={pick}
-        className="h-auto! max-w-full [&>button]:h-auto [&>button]:min-h-7"
-      />
-    ) : (
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => begin("choose")}
-        disabled={locked || saving}
-        aria-label={t("dictionary.profiles.choose")}
-        title={title}
-        className="max-w-full">
-        <span className="max-w-full truncate" data-user-text>
-          {title}
-        </span>
-        <Icon name="chevronDown" size={14} />
-      </Button>
-    );
+  const selector = (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => begin("choose")}
+      disabled={locked || saving}
+      aria-label={t("dictionary.profiles.choose")}
+      title={listening}
+      className="dict-choose-one">
+      {!compact && <BookIcon id={active} />}
+      <span className="min-w-0 truncate" data-user-text>
+        {title}
+      </span>
+      {enabled.length > 1 && <span className="dict-extra-count">+{enabled.length - 1}</span>}
+      <Icon name="chevronDown" size={14} />
+    </Button>
+  );
   if (compact && profiles.length < 2) return null;
   return (
     <>
@@ -191,37 +211,116 @@ export function ProfilePicker({
         className="flex min-w-0 flex-col gap-1.5"
         data-testid={compact ? "home-profiles" : "dictionary-profiles"}>
         <div className={compact ? "flex flex-wrap items-center gap-2" : "vocab-profiles"}>
-          <span className="mr-1 inline-flex items-center gap-2 text-aux font-medium text-fg-muted">
-            {compact && <Icon name="book" size={16} />}
-            {label}
-          </span>
-          {first ? null : profiles.length === 1 ? (
-            <span className="min-w-0 truncate text-body font-semibold" data-user-text>
-              {title}
-            </span>
+          {compact ? (
+            <>
+              <span className="mr-1 inline-flex items-center gap-2 text-aux font-medium text-fg-muted">
+                <Icon name="book" size={16} />
+                {label}
+              </span>
+              {selector}
+            </>
           ) : (
-            selector
+            <>
+              <span className="dict-shelf-label">{t("dictionary.books.listen")}</span>
+              {inline && (
+                <div className="dict-shelf" role="radiogroup" aria-label={label}>
+                  {options.map((item, i) => {
+                    const priority = enabled.indexOf(item.value);
+                    const primary = item.value === active;
+                    return (
+                      <button
+                        key={item.value}
+                        role="radio"
+                        type="button"
+                        aria-checked={primary}
+                        aria-label={item.label}
+                        disabled={item.disabled}
+                        className="dict-shelf-book"
+                        data-included={priority >= 0}
+                        title={
+                          primary
+                            ? t("dictionary.books.primary")
+                            : t("dictionary.profiles.switchTo", { name: item.label })
+                        }
+                        onClick={() => pick(item.value)}
+                        onKeyDown={(event) => {
+                          const move =
+                            event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                          if (!move) return;
+                          const next = options[(i + move + options.length) % options.length];
+                          if (next) {
+                            event.preventDefault();
+                            pick(next.value);
+                          }
+                        }}>
+                        <BookIcon id={item.value} size={26} />
+                        <span className="truncate" data-user-text>
+                          {item.label}
+                        </span>
+                        <span className="dict-priority" aria-hidden>
+                          {enabled.length > 1 && priority >= 0 ? (
+                            priority + 1
+                          ) : (
+                            <Icon name="check" size={12} />
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {profiles.length > 1 && (
+                <div className={inline ? "dict-shelf-short" : "dict-shelf-long"}>{selector}</div>
+              )}
+            </>
           )}
           {!compact && (
             <>
               <Button
                 size="sm"
                 variant="text"
+                className="dict-create"
                 icon="plus"
                 disabled={!canCreate || locked || saving}
                 onClick={() => begin("create")}>
                 {t("dictionary.profiles.new")}
               </Button>
-              <div className="ml-auto flex shrink-0 items-center gap-2">
+              <div className="dict-shelf-tools">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon="book"
+                  disabled={saving || locked}
+                  title={listening}
+                  className="dict-enable"
+                  aria-label={t("dictionary.books.set")}
+                  onClick={() => begin("enabled")}>
+                  {enabled.length === 1
+                    ? t("dictionary.books.enabled")
+                    : t("dictionary.books.group", { n: enabled.length })}
+                  <Icon name="chevronDown" size={14} />
+                </Button>
                 {advanced}
                 <Menu
                   label={t("dictionary.profiles.manage")}
-                  trigger={<Icon name="more" size={17} />}
+                  trigger={
+                    <>
+                      <Icon name="sliders" size={16} />
+                      <span>{t("dictionary.books.management")}</span>
+                      <Icon name="chevronDown" size={13} />
+                    </>
+                  }
                   align="end"
-                  triggerClassName="inline-flex size-8 items-center justify-center rounded-control text-fg-muted hover:bg-inset"
+                  triggerClassName="dict-tool"
                   sections={[
                     {
                       items: [
+                        {
+                          kind: "action",
+                          id: "scenes",
+                          icon: "sliders",
+                          label: t("dictionary.books.link"),
+                        },
                         {
                           kind: "action",
                           id: "rename",
@@ -251,7 +350,8 @@ export function ProfilePicker({
                   ]}
                   disabled={locked || saving}
                   onSelect={(id) => {
-                    if (id === "rename" || id === "delete" || id === "duplicate") begin(id);
+                    if (id === "scenes") scenes();
+                    else if (id === "rename" || id === "delete" || id === "duplicate") begin(id);
                   }}
                 />
               </div>
@@ -278,7 +378,10 @@ export function ProfilePicker({
               <Button
                 variant={form?.kind === "delete" ? "danger" : "primary"}
                 disabled={
-                  saving || (naming && !!issue) || (form?.kind === "delete" && !replacement)
+                  saving ||
+                  (form?.kind === "enabled" && setInvalid) ||
+                  (naming && !!issue) ||
+                  (form?.kind === "delete" && !replacement)
                 }
                 onClick={submit}>
                 {action}
@@ -287,6 +390,21 @@ export function ProfilePicker({
           </>
         }>
         <div className="flex min-w-0 flex-col gap-3">
+          {form?.kind === "enabled" && (
+            <>
+              <DictionaryOrder value={chosen} onChange={setChosen} disabled={saving} />
+              <p className="text-aux text-fg-muted">{t("dictionary.books.editPrimary")}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-aux text-fg-muted">
+                  {t(changed ? "dictionary.books.linkDirty" : "dictionary.books.linkHelp")}
+                </span>
+                <Button variant="text" size="sm" disabled={saving || changed} onClick={scenes}>
+                  {t("dictionary.books.link")}
+                  <Icon name="chevronRight" size={14} />
+                </Button>
+              </div>
+            </>
+          )}
           {naming && (
             <>
               <Input
@@ -361,7 +479,12 @@ export function ProfilePicker({
                   <span className="text-aux tabular-nums text-fg-muted">
                     {t("dictionary.countBadge", { n: p.count })}
                   </span>
-                  {p.id === active && <Icon name="check" size={15} />}
+                  {enabled.includes(p.id) && (
+                    <span className="text-caption text-fg-muted">
+                      {enabled.length > 1 ? enabled.indexOf(p.id) + 1 : null}
+                      <Icon name="check" size={15} />
+                    </span>
+                  )}
                 </button>
               ))}
             </>

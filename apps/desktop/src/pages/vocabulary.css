@@ -302,7 +302,6 @@
 }
 /* Table's default flexible widths live on the first row. Let the colgroup allocate
    the available space after reserving the movement, toggle and action columns. */
-.vocab-dictionary .vocab-table:not(.vocab-pair-table) th:nth-child(n + 2):nth-child(-n + 4),
 .vocab-rules .vocab-table th:nth-child(n + 2):nth-child(-n + 5) {
   width: auto !important;
 }
@@ -400,12 +399,6 @@
   border-radius: 6px;
   padding: 2px 9px;
   max-width: 100%;
-}
-.vocab-dictionary .vocab-table:not(.vocab-pair-table) col:nth-child(2) {
-  width: 21%;
-}
-.vocab-dictionary .vocab-table:not(.vocab-pair-table) col:nth-child(4) {
-  width: 13%;
 }
 .vocab-rules .vocab-table col:nth-child(2) {
   width: 15%;
@@ -558,49 +551,6 @@
   min-height: var(--spacing-control-sm, 32px);
   padding: 4px 9px;
   font-size: var(--vocab-label);
-}
-.vocab-suggestions {
-  min-width: 0;
-  padding-bottom: 12px;
-}
-.vocab-explain {
-  font-size: var(--vocab-label);
-  color: var(--fg-muted);
-  padding-bottom: 10px;
-}
-.vocab-explain details {
-  margin-top: 2px;
-}
-.vocab-explain [data-testid="suggestions-learn-hint"] {
-  margin-top: 1px;
-  font-size: var(--vocab-small);
-}
-.vocab-pair-table {
-  table-layout: auto;
-}
-.vocab-pair-table :is(th, td):not([colspan]):is(:first-child, :nth-child(3), :nth-child(4)) {
-  white-space: nowrap;
-  overflow-wrap: normal;
-}
-.vocab-pair-table :is(th, td):not([colspan]):first-child {
-  min-width: 32px;
-}
-.vocab-pair-table :is(th, td):not([colspan]):nth-child(3) {
-  min-width: 56px;
-}
-.vocab-pair-table td:not([colspan]) {
-  white-space: nowrap;
-  height: 55px;
-}
-.vocab-pair-table td:has([data-testid="suggestion-pair"]) > span {
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.vocab-pair-table [data-testid="suggestion-pair"] {
-  max-width: 100%;
-}
-.vocab-suggestions > [data-testid="suggestions-footer"] {
-  margin-block: 10px;
 }
 .vocab-trial-wrap,
 .vocab-trial {
