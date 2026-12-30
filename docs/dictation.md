@@ -4771,7 +4771,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 **记录**：`<数据目录>/prompts.json`（`PromptRecord`），与 `builtin-refine-closed.json` 同目录。不是设置，不进备份，不同步到其他设备，不联网，也不上报；是否点了 Star、是否关注，都不离开这台设备。日志只记代码。
 
 - 写入方式：先写 `prompts.json.tmp`，再改名。写失败只记日志，改动留在内存里，这次运行照常。
-- 解析不了：改名为 `prompts.json.invalid`，记录按「升级」重新开始。读不了（文件被占用、没有权限）：不覆盖，这次运行只在内存里记。
+- 解析不了：改名为 `prompts.json.invalid`，记录按「升级」重新开始。读不了（文件被占用、没有权限）：不覆盖，这次运行只在内存里记，并把当前版本记为已看。文件里记的是什么无从得知，按基线算的话，每次启动都会再介绍一遍同样的版本。
 - 字段：`install`（`fresh` 或 `upgrade`）、`last_seen_version`、`takes`、`spoken_ms`、`days`、`last_day`、`day_slot`、`star { asked[{moment, at_ms, version}], opened, first_success_due_at }`、`wechat { asked[{version, at_ms}], followed }`。`star.asked` 保留最近 4 条，`wechat.asked` 保留最近 2 条。较新版本多出的字段读时忽略。
 
 **新安装与升级**：核心构造 `Runtime` 时打开记录，与 `start_new_install` 是同一步。
@@ -4801,7 +4801,7 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 
 | 时机 | 条件 | 形式 |
 | --- | --- | --- |
-| `first_success` | 新安装的第 3 次成功听写记下到期时间；24 小时内没有出现就作废（`Expired`），一生只有一次 | 提示条 |
+| `first_success` | 新安装的第 3 次成功听写记下到期时间；3 天（72 小时）内没有出现就作废（`Expired`），一生只有一次。新安装的第一天通常已被设置向导占用，主窗口之后也可能一两天都留在托盘里 | 提示条 |
 | `long_use` | 有听写的天数满 7 天，并且累计 30 次成功听写 | 小对话框，附天数、次数和节省时间 |
 | `saved_hour` | 节省时间满 60 分钟 | 提示条 |
 
@@ -4825,14 +4825,14 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 写内容：用户能看到的改动在同一个 PR 里把条目加进待发布的清单（`packages/shared/src/whats-new/manifests.ts` 的第一个，版本行带 `// x-release-please-version`），三种语言的 `whatsNew.entries.<id>` 各写一个标题和一句说明。界面上看不到的改动不写；Star 邀请和公众号卡片本身不作为新功能介绍。每个版本每个平台最多 6 条新功能、8 条修复。
 - 截图：电脑端是 `apps/desktop/src/features/whats-new/images/<截图 id>-<zh|en>.webp`，中文界面（简体和繁体）用 `zh`，其他用 `en`；1104×622（对话框里显示宽度的两倍），单张不超过 60 KB，每个版本每种语言合计不超过 300 KB。取自 dev mock（`docs/site/README.md`「Screenshots」），以设备像素比 2 截取界面里一块 16:9 的区域再缩到 1104×622。手机端的截图放在 `apps/mobile-rn/src/features/whats-new/images/` 并在 `images.ts` 登记，可以只有文字。
 - 版本号：`release-please-config.json` 把清单文件登记为 `generic` 的 extra-file，release-please 开发布 PR 时把带注释那一行改成要发布的版本；候选的 delta 证明把它算作只改版本号的文件（`RELEASE_DELTA_VERSION_ONLY_GLOBS`）。
-- 检查（`.github/scripts/check-whats-new.mjs`）：PR 上（`ci.yml` 的 `verify-web`，发布 PR 也跑）以 PR 的 base 为准，版本不大于 base 的 `.release-please-manifest.json` 的清单已经发布，必须与 base 完全相同（打包只保留 5 个版本，删掉最旧的可以）；新条目只能写进比上一个发布更新的清单；已发布清单的条目换到别的版本号，说明 release-please 改写了一个已经发布的清单（发布后没有人把注释移到新清单），报错并说明怎样改。发布 PR 和候选（`release-candidate.yml` 的 prepare，`--version` 是正在构建的版本）上，比上一个发布更新的清单，版本号都必须等于正在构建的版本。
+- 检查（`.github/scripts/check-whats-new.mjs`）：PR 上（`ci.yml` 的 `verify-web`，发布 PR 也跑）以 PR 的 base 为准，版本不大于 base 的 `.release-please-manifest.json` 的清单已经发布，必须与 base 完全相同（打包只保留 5 个版本，删掉最旧的可以）；新条目只能写进比上一个发布更新的清单；已发布清单的条目换到别的版本号，说明 release-please 改写了一个已经发布的清单（发布后没有人把注释移到新清单），报错并说明怎样改。比上一个发布更新的清单最多一个，它必须排在第一个，版本行带注释，注释也只能在这一行。任何两个清单的版本号都不能相同（按数字比较，测试版后缀不计），每种模式都检查。没有清单文件的源码（清单出现之前的标签，例如补建旧版本的候选）视为没有清单，检查通过。发布 PR 和候选（`release-candidate.yml` 的 prepare，`--version` 是正在构建的版本）上，比上一个发布更新的清单，版本号都必须等于正在构建的版本。
 - 发布后：下一个加条目的 PR 在最上面新开一个清单，把注释移过去，旧清单的版本号从此不再变（`docs/runbook.md`「发布」）。
 - 冒烟：预写 `settings.json` 的冒烟（`smoke-desktop-linux.sh`、`smoke-wayland-linux.sh`、`smoke-streaming-linux.sh`、`smoke-tray-macos.sh` 的界面检查、`smoke-windows-paste.ps1`、`smoke-tray-windows.ps1`、`scripts/measure/tail-loss.py`）同时预写 `prompts.json`：`install: upgrade`，`last_seen_version` 为被测构建的版本（Linux 读根 `package.json`，macOS 读包的 `CFBundleShortVersionString`，Windows 读 exe 的 `ProductVersion`），这样新功能介绍不会盖住它们要点的窗口，冒烟里的听写也不会带来「首次成功」。Windows 的升级检查（`windows-upgrade-probe.ps1`）是真实的升级，对话框照常出现；它只读 DOM，不点击，所以不受影响。
 
 测试：
 
 - 规则：`crates/voltip-core/src/prompts/tests.rs`（版本比较、本机午夜与时区、节省时间、成功听写的范围、新安装与升级、降级再升级、静默记为已看、损坏与读不了的文件、写失败、字段名、跨午夜计天、首次成功与过期、每版次数与时机、14 天和 3 天间隔、`TooSoon` 不占名额、打开 Star 页、公众号、一天一个、设置向导与关闭提醒占名额）。
-- 运行时：`crates/voltip-core/tests/prompts.rs@a_new_install_is_introduced_to_nothing_and_its_third_take_invites_a_star`、`@an_upgrade_is_introduced_once_and_a_downgrade_to_nothing`、`@only_successful_takes_count_and_neither_the_history_nor_a_second_recognition_changes_that`、`@the_setup_guide_and_the_closing_dialog_take_the_day_and_the_next_day_is_free`。
+- 运行时：`crates/voltip-core/tests/prompts.rs@a_new_install_is_introduced_to_nothing_and_its_third_take_invites_a_star`、`@an_upgrade_is_introduced_once_and_a_downgrade_to_nothing`、`@only_successful_takes_count_and_neither_the_history_nor_a_second_recognition_changes_that`、`@regression_the_first_success_outlasts_the_day_the_setup_guide_took`、`@the_setup_guide_and_the_closing_dialog_take_the_day_and_the_next_day_is_free`。
 - 命令与地址：`crates/voltip-tauri-bridge/src/lib.rs@a_prompt_shown_names_its_kind_and_only_its_own_details`、`crates/voltip-core/src/ui.rs@project_links_are_pages_of_the_repository`、`apps/mobile-rn/rust/tests/shell.rs@the_prompts_commands_reach_the_core`。
 - 内容与预览：`packages/shared/src/whats-new/whats-new.test.ts`（每种语言都有标题和说明、没有多余的词典键、条数上限、「前往查看」的设置在对应平台存在、最多 5 个版本、注释只在待发布的清单上）、`apps/desktop/src/features/whats-new/content.test.ts`（截图齐全、尺寸和大小上限、没有多余的截图）、`apps/mobile-rn/src/features/whats-new/content.test.ts`、`packages/shared/src/prompts.test.ts`、`packages/shared/src/i18n/copy.test.ts` 的公众号用例（也覆盖介绍公众号的条目）。
 - 发布：`scripts/release/test_check_whats_new.py`（检查脚本）、`scripts/release/test_check_release_delta.py@test_the_lists_match_the_workflow_and_release_please_s_files`、`scripts/release/test_release_workflows.py@test_the_candidate_checks_the_what_s_new_lists_against_the_version_it_builds`、`@test_pull_requests_check_the_what_s_new_lists_against_their_base`。

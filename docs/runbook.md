@@ -167,8 +167,8 @@ Relay 无状态（内存里只有活动会话 / 频道），可水平扩展前�
 - 新功能介绍的清单（`packages/shared/src/whats-new/manifests.ts`，`docs/dictation.md` §40）：
   - 待发布的清单是第一个，版本行带 `// x-release-please-version`；`release-please-config.json` 把这个文件登记为 `generic` 的 extra-file，release-please 开发布 PR 时把这一行改成要发布的版本，候选的 delta 证明把它当作只改版本号的文件（`RELEASE_DELTA_VERSION_ONLY_GLOBS`，`scripts/release/test_check_release_delta.py` 核对它与 release-please 的文件列表一致）。
   - 发布之后，下一个加条目的 PR 在最上面新开一个清单（版本写下一个补丁号即可，release-please 会改成实际的版本），把注释从刚发布的清单移到新清单。已发布的清单从此不再改动；打包只保留 5 个版本，加第 6 个时删掉最旧的清单和它在三份词典里的 `whatsNew.entries.<id>`。
-  - PR 上的检查（`ci.yml` 的 `verify-web`「What's new against the base」，`.github/scripts/check-whats-new.mjs --base <PR 的 base>`）：已发布的清单与 base 不同、新条目写进了已发布的清单，或者已发布清单的条目换了版本号，都会失败，错误信息说明怎样改。注释还留在已发布的清单上而这个 PR 没有加条目时，只给警告。
-  - 发布 PR 和候选：发布 PR 的 `verify-web` 跑同一个脚本，候选 `prepare` 的「Check the what's-new lists against the version being built」跑 `--version <正在构建的版本>`。两者都要求比上一个发布更新的每个清单，版本号都等于正在构建的版本。失败说明 release-please 没有改写那一行（注释丢了，或者没有登记），或者有人改写了已发布的清单：在 `main` 上修好清单，release-please 会重写发布 PR。
+  - PR 上的检查（`ci.yml` 的 `verify-web`「What's new against the base」，`.github/scripts/check-whats-new.mjs --base <PR 的 base>`）：已发布的清单与 base 不同、新条目写进了已发布的清单、已发布清单的条目换了版本号、比上一个发布更新的清单不止一个（或者它不在第一个、版本行没有注释、注释还留在别的行），以及两个清单的版本号相同，都会失败，错误信息说明怎样改。注释还留在已发布的清单上而这个 PR 没有加条目时，只给警告。
+  - 发布 PR 和候选：发布 PR 的 `verify-web` 跑同一个脚本，候选 `prepare` 的「Check the what's-new lists against the version being built」跑 `--version <正在构建的版本>`。两者都要求比上一个发布更新的每个清单，版本号都等于正在构建的版本。补建清单出现之前的旧标签时，源码里没有清单文件，检查视为没有清单并通过。失败说明 release-please 没有改写那一行（注释丢了，或者没有登记），或者有人改写了已发布的清单：在 `main` 上修好清单，release-please 会重写发布 PR。
   - 应用内的内容是精选的新功能和修复，GitHub 发布说明照旧在合并发布 PR 前按 `AGENTS.md`「Commits and releases」手写，两者可以详略不同。
 - 仓库设置：默认分支要有 ruleset（控制器和候选只在受保护的默认分支上运行）；打开「Allow GitHub Actions to create and approve pull requests」让 release-please 能开 PR。release-please 用 `GITHUB_TOKEN` 开的 PR 由 `github-actions[bot]` 提交，GitHub 把它的 CI 停在 `action_required`，要有写权限的人批准才会跑；它只跑 `verify-web`，合并看的是候选写的 `Release candidate`，批准与否不影响合并：
 
