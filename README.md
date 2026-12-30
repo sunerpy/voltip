@@ -33,11 +33,19 @@ planned for a later release.
 
 ## Video
 
-Voltip in 2 minutes 50 seconds: installing it, the first dictation, AI polish, voice edit,
-recognition on this computer, the dictionary and the history. Recorded with 0.1.3. The
-[Chinese version](./docs/readme/README.zh-CN.md#视频) is in the Chinese README.
+In this preview of Voltip 0.4.0, the speaker says “two” and then “three.” Voltip removes
+filler words and keeps “three.”
+This 80-second film also shows how to ask about selected text, edit by voice, translate,
+dictate prompts in Claude Code and Codex, and preview all ten themes.
+[Watch in Chinese](./docs/readme/README.zh-CN.md#视频)
 
-https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
+The built-in Qwen3-ASR-1.7B model transcribed the speech. We configured GPT-OSS 120B on
+Amazon Bedrock separately for polish, Q&A, edits and translation. Charges may apply.
+Some scenes use custom prompts. We re-recorded the Voltip overlay for the coding demo
+and kept earlier footage of both terminals in action. Shortcuts are illustrative.
+Some waits have been shortened.
+
+https://github.com/user-attachments/assets/6c26df8a-e136-42ab-bf9d-44e15b6a777f
 
 ## Features
 
@@ -173,7 +181,7 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
    assistant, and to `--translate-selection` to translate selected text.
 
 <p align="center">
-  <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="A note editor with the cursor in it: holding Ctrl+Alt+Space brings up Voltip's overlay, which listens, transcribes and polishes, and the spoken sentence appears at the cursor" />
+  <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="The speaker corrects “two issues” to “three.” Voltip removes “um” and “uh” and inserts “Testing still has three issues” in the message." />
 </p>
 
 From January 15, 2027 on, AI polish, translation and the assistant need an AI service of your own;

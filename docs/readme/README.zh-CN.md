@@ -28,9 +28,11 @@ Voltip 是 Windows、Linux、macOS 和 Android 上的语音输入工具。在电
 
 ## 视频
 
-2 分 38 秒的使用教程：安装、第一次听写、AI 润色、语音编辑、本地识别、词典与规则，以及历史记录。使用 0.1.3 录制；[英文版](../../README.md#video)见英文 README。
+说到一半把「两个」改成「三个」，Voltip 会去掉口头语，把「三个」写进消息。这段 80 秒的 Voltip 0.4.0 预览片还演示了选中文字提问、语音改写、翻译、向 Claude Code 和 Codex 口述需求，以及十种主题。[观看英文版](../../README.md#video)
 
-https://github.com/user-attachments/assets/e5262be3-e140-43eb-bfc1-edf38dc53fff
+内置的 Qwen3-ASR-1.7B 负责识别。片中另配了 Amazon Bedrock 的 GPT-OSS 120B 用于润色、问答、改写和翻译，可能产生费用。部分场景使用自定义提示词。编程片段重录了 Voltip 悬浮窗，两个终端的执行画面沿用此前的实录。快捷键仅作示意，部分等待已缩短。
+
+https://github.com/user-attachments/assets/9f996ca8-e93f-4a13-ab7c-1b5980cf8e23
 
 ## 功能
 
@@ -99,7 +101,7 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 3. 纯 Wayland 会话里没有全局热键：在合成器里给 `voltip-desktop --toggle` 绑一个快捷键（翻译、AI 助手和翻译选中文字分别用 `--translate-toggle`、`--ask-toggle` 和 `--translate-selection`）。
 
 <p align="center">
-  <img src="./media/voltip-dictation-zh.webp" width="720" alt="光标位于笔记应用中：按住 Ctrl+Alt+Space 后，Voltip 的悬浮窗依次显示录音、识别和润色，说出的句子出现在光标处" />
+  <img src="./media/voltip-dictation-zh.webp" width="720" alt="说话人把「两个问题」改口成「三个问题」。Voltip 去掉「嗯」「那个」，把「测试还有三个问题」写入消息框。" />
 </p>
 
 从 2027 年 1 月 15 日起，AI 润色、翻译和 AI 助手需要你自己的 AI 服务，文字只发送给你选择的服务。推荐使用 Groq：用 GitHub 账号注册，申请一个免费的 API 密钥，填到侧栏「AI 与模型」的「润色与问答模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
