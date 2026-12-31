@@ -177,7 +177,9 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
       expect(backend.peek().settings.recording.ready_sound).toBe("silent");
     });
     expect(silent).toBeChecked();
-    expect(pane).toHaveTextContent("录音期间保持默认输出设备开启，可避免部分蓝牙耳机几秒后断开麦克风");
+    expect(pane).toHaveTextContent(
+      "录音期间保持默认输出设备开启，可避免部分蓝牙耳机几秒后断开麦克风",
+    );
     expect(pane).not.toHaveTextContent("切换到通话模式");
     expect(invoke).toHaveBeenCalledWith("settings_set_recording", expect.anything());
     invoke.mockClear();
