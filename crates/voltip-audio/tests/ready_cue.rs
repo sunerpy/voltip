@@ -104,12 +104,14 @@ fn play(wav: &Path) -> Helper {
     Helper(Command::new("paplay").arg(wav).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("paplay"))
 }
 
-/// Record the default sink's monitor as raw 16 kHz mono 16-bit into `out`.
+/// Record the default sink's monitor as raw 16 kHz mono 16-bit into `out`. A short latency: by
+/// default the server hands a recording client about two seconds at a time, and the helper is
+/// killed, so a take shorter than that could end before the monitor's file holds the cue.
 fn monitor(out: &Path) -> Helper {
     let file = std::fs::File::create(out).unwrap();
     Helper(
         Command::new("parec")
-            .args(["--device=@DEFAULT_MONITOR@", "--rate=16000", "--channels=1", "--format=s16le", "--raw"])
+            .args(["--device=@DEFAULT_MONITOR@", "--rate=16000", "--channels=1", "--format=s16le", "--raw", "--latency-msec=20"])
             .stdout(file)
             .stderr(Stdio::null())
             .spawn()
