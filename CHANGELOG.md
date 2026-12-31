@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/sunerpy/voltip/compare/v0.4.0...v0.4.1) (2026-12-31)
+
+
+### Features
+
+* **desktop:** 「可以说话」提示音新增「静音」选项，录音时保持默认输出开启，避免部分蓝牙耳机断开麦克风 ([#321](https://github.com/sunerpy/voltip/issues/321)) ([4329958](https://github.com/sunerpy/voltip/commit/4329958f23fb80315d00c4d20651fe8a6226280b))
+
 ## [0.4.0](https://github.com/sunerpy/voltip/compare/v0.3.3...v0.4.0) (2026-12-30)
 
 
