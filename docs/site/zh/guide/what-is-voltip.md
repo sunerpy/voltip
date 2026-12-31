@@ -10,7 +10,7 @@ Voltip 是 Windows、macOS、Linux 和 [Android](/zh/phone/) 上的语音输入�
 
 ## 观看介绍片
 
-<VideoFigure src="/media/voltip-film-zh.mp4" poster="/media/voltip-film-zh-poster.webp" width="1920" height="1080" title="Voltip 介绍片" caption="时长 1 分 20 秒，部分等待时间已缩短。英文版见英文页面。" />
+<VideoFigure src="/media/voltip-film-zh.mp4" poster="/media/voltip-film-zh-poster.webp" width="1920" height="1080" title="Voltip 介绍片" caption="时长 1 分 20 秒。英文版见英文页面。" />
 
 | 时间 | 内容 |
 | --- | --- |
@@ -22,7 +22,7 @@ Voltip 是 Windows、macOS、Linux 和 [Android](/zh/phone/) 上的语音输入�
 | 0:51 | 在 Codex 和 Claude Code 中说提示词 |
 | 1:05 | 十种主题 |
 
-片中使用内置的 Qwen3-ASR-1.7B 识别语音，另配了 Amazon Bedrock 的 GPT-OSS 120B 用于 AI 润色、翻译和 AI 助手，可能产生费用。部分场景使用自定义提示词。设置方法见[云端服务](/zh/recognition/cloud)。安装和第一次听写的步骤见[快速开始](/zh/guide/quick-start)。
+安装和第一次听写的步骤见[快速开始](/zh/guide/quick-start)。
 
 ## 一次听写的过程
 

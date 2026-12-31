@@ -67,7 +67,7 @@ home:
       poster: /media/voltip-film-en-portrait-poster.webp
     play: Play the film
     link: Watch the film
-    caption: See how AI polish handles filler words and corrections. Ask about selected text, edit it by voice, translate a sentence, dictate prompts in Claude Code and Codex, and explore all ten themes. Some waits have been shortened.
+    caption: See how AI polish handles filler words and corrections. Ask about selected text, edit it by voice, translate a sentence, dictate prompts in Claude Code and Codex, and explore all ten themes.
     failed: The film could not load. Select Play the film to try again.
 
   scenes:

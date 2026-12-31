@@ -30,8 +30,6 @@ Voltip 是 Windows、Linux、macOS 和 Android 上的语音输入工具。在电
 
 说到一半把「两个」改成「三个」，Voltip 会去掉口头语，把「三个」写进消息。这段 80 秒的 Voltip 0.4.0 介绍片还演示了选中文字提问、语音改写、翻译、向 Claude Code 和 Codex 口述需求，以及十种主题。[观看英文版](../../README.md#video)
 
-内置的 Qwen3-ASR-1.7B 负责识别。片中另配了 Amazon Bedrock 的 GPT-OSS 120B 用于润色、问答、改写和翻译，可能产生费用。部分场景使用自定义提示词。编程片段重录了 Voltip 悬浮窗，两个终端的执行画面沿用此前的实录。快捷键仅作示意，部分等待已缩短。
-
 https://github.com/user-attachments/assets/9f996ca8-e93f-4a13-ab7c-1b5980cf8e23
 
 ## 功能
