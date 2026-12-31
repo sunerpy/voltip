@@ -4,7 +4,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
@@ -25,8 +24,12 @@ internal object VoltipShare {
 
     fun imageWay(sdk: Int): ImageWay = if (sdk >= Build.VERSION_CODES.Q) ImageWay.GALLERY else ImageWay.SHARE
 
-    /** The folder of the gallery the app's images go to. */
-    val GALLERY_FOLDER = "${Environment.DIRECTORY_PICTURES}/Voltip"
+    /**
+     * The folder of the gallery the app's images go to, relative to the shared storage. "Pictures"
+     * is `Environment.DIRECTORY_PICTURES`, written out: that field is not a constant, so a JVM unit
+     * test reads it as null.
+     */
+    const val GALLERY_FOLDER = "Pictures/Voltip"
 
     /**
      * The share sheet for [bytes] as the file [name] of type [mime]. One file at a time: the
