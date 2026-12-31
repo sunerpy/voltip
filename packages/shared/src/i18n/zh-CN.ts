@@ -3808,15 +3808,18 @@ export const zhCN = {
         "系统音频从扬声器播放时，从麦克风的录音中去掉这部分声音，避免同一段声音录入两次。",
       /** docs/dictation.md §30.3: `settings.recording.ready_sound`. */
       readySound: "「可以说话」提示音",
-      readySoundHelp:
-        "开启后，麦克风开始录音时会播放一声短音。提示音不会被识别，响起时说的话也会被静音。「开且静音」可帮助耳机保持连接，不播放提示音，完整保留录音。",
+      readySoundHelp: "开启后，麦克风开始录音时播放一声短音，表示可以说话；提示音不会被识别。",
       readySoundOption: {
         off: "关闭",
         on: "开启",
-        silent: "开且静音",
+        silent: "静音",
       },
       readySoundMicOnly: "只在录音来源为「麦克风」时生效。",
+      /** While the sound is on. */
       readySoundBluetooth: "使用蓝牙耳机时，系统可能因此切换到通话模式。",
+      /** While it is silent: what that is for. */
+      readySoundSilent:
+        "不播放提示音，录音期间保持默认输出设备开启，可避免部分蓝牙耳机几秒后断开麦克风。",
       output: "输出设备",
       outputHelp: "录制这个设备播放的声音。",
       outputDefault: "跟随系统默认（{name}）",
@@ -5864,7 +5867,7 @@ export const zhCN = {
       home_hotkey: "快捷键 热键 智能家居 Home Assistant 开灯",
       extra_recording: "松开后继续录音 尾音 延迟停止 多录 最后几个字 截断",
       hold_threshold: "短按 长按 判定 锁定 毫秒",
-      ready_sound: "就绪音 提示音 开始提示 声音 蜂鸣 蓝牙耳机",
+      ready_sound: "就绪音 提示音 开始提示 声音 蜂鸣 蓝牙耳机 静音 保持连接 断开",
       shortcut_support: "快捷键命令 命令行 Wayland X11 合成器 全局快捷键 快捷键无效 热键",
       language: "语言 听写语言 语种 普通话 中文 英语 粤语 日语 韩语 方言 自动检测",
       chinese_script: "语言 繁体 简体 繁体中文 简体中文 正体 繁简转换 港台 识别设置",

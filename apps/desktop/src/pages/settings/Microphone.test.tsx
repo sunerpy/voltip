@@ -161,11 +161,10 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
     const control = within(pane).getByRole("radiogroup", { name: "「可以说话」提示音" });
     const off = within(control).getByRole("radio", { name: "关闭" });
     const on = within(control).getByRole("radio", { name: "开启" });
-    const silent = within(control).getByRole("radio", { name: "开且静音" });
+    const silent = within(control).getByRole("radio", { name: "静音" });
     expect(off).toBeChecked();
     expect(pane).toHaveTextContent("提示音不会被识别");
     expect(pane).not.toHaveTextContent("蓝牙耳机");
-    expect(pane).toHaveTextContent("开且静音");
     await user.click(on);
     await waitFor(() => {
       expect(backend.peek().settings.recording.ready_sound).toBe("on");
@@ -178,7 +177,8 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
       expect(backend.peek().settings.recording.ready_sound).toBe("silent");
     });
     expect(silent).toBeChecked();
-    expect(pane).toHaveTextContent("使用蓝牙耳机时，系统可能因此切换到通话模式");
+    expect(pane).toHaveTextContent("录音期间保持默认输出设备开启，可避免部分蓝牙耳机几秒后断开麦克风");
+    expect(pane).not.toHaveTextContent("切换到通话模式");
     expect(invoke).toHaveBeenCalledWith("settings_set_recording", expect.anything());
     invoke.mockClear();
     await user.click(silent);
@@ -202,7 +202,7 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
     });
     const mixed = await screen.findByTestId("speak-pane");
     const mixedControl = within(mixed).getByRole("radiogroup", { name: "「可以说话」提示音" });
-    for (const label of ["关闭", "开启", "开且静音"]) {
+    for (const label of ["关闭", "开启", "静音"]) {
       expect(within(mixedControl).getByRole("radio", { name: label })).toBeDisabled();
     }
     expect(mixed).toHaveTextContent("只在录音来源为「麦克风」时生效");

@@ -195,7 +195,8 @@ export function CaptureRows() {
 }
 
 /** 「可以说话」提示音 (docs/dictation.md §30.3), for a take that records the microphone alone: one
- *  that records the computer's sound would record it. */
+ *  that records the computer's sound would record it. 关闭, 开启 or 静音 (no sound, the default
+ *  output held open for the take), with a note on what the chosen one does. */
 export function ReadySoundRow() {
   const { t } = useI18n();
   const source = useRecordingSource(false);
@@ -209,9 +210,11 @@ export function ReadySoundRow() {
       note={
         mixed
           ? t("settings.microphone.readySoundMicOnly")
-          : source.recording.ready_sound !== "off"
+          : source.recording.ready_sound === "on"
             ? t("settings.microphone.readySoundBluetooth")
-            : undefined
+            : source.recording.ready_sound === "silent"
+              ? t("settings.microphone.readySoundSilent")
+              : undefined
       }
       anchor="ready_sound">
       <Segmented

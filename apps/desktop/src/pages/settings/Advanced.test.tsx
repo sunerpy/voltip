@@ -27,9 +27,9 @@ describe("Settings · 更多选项", () => {
     await waitFor(() => {
       expect(summary).toHaveTextContent(/^「可以说话」提示音开启$/);
     });
-    await user.click(within(advanced).getByRole("radio", { name: "开且静音" }));
+    await user.click(within(advanced).getByRole("radio", { name: "静音" }));
     await waitFor(() => {
-      expect(summary).toHaveTextContent(/^「可以说话」提示音开且静音$/);
+      expect(summary).toHaveTextContent(/^「可以说话」提示音静音$/);
     });
     await user.click(summary);
     expect(advanced).not.toHaveAttribute("open");
