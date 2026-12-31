@@ -31,9 +31,15 @@ const QUIET: Duration = Duration::from_millis(400);
 /// A window as the X server has it: left, top, width, height.
 type Geometry = (i32, i32, i32, i32);
 
-/// The pill's page began to load, which makes its window the pill's alone again: until then nothing
-/// may be asked of it. The first web process of a cold machine takes more than a second.
-type Loads = mpsc::Receiver<()>;
+/// The pill's page began or finished loading. Its start makes the window the pill's alone again:
+/// until then nothing may be asked of it. The first web process of a cold machine takes more than a
+/// second.
+type Loads = mpsc::Receiver<PageLoadEvent>;
+
+/// Until the page's next load event is `event`.
+fn until_load(loads: &Loads, event: PageLoadEvent, what: &str) {
+    while loads.recv_timeout(WAIT).expect(what) != event {}
+}
 
 struct Pill {
     app: AppHandle<Wry>,
@@ -49,9 +55,11 @@ struct Pill {
 
 impl Pill {
     /// The prewarmed window, shown for the first time at `place`: until then GTK has no X window.
+    /// The app makes it at startup, so its page has loaded and been laid out, in a hidden view one
+    /// pixel wide, long before the first take shows it.
     fn shown(app: AppHandle<Wry>, place: &PillPlace, loads: Loads) -> Self {
         let window = app.get_webview_window(OVERLAY_LABEL).expect("the prewarmed window");
-        loads.recv_timeout(WAIT).expect("the pill's page");
+        until_load(&loads, PageLoadEvent::Finished, "the pill's page");
         overlay::show_live(&app, place, "listening").unwrap();
         let until = Instant::now() + WAIT;
         let xid = loop {
@@ -329,7 +337,7 @@ fn drag(pill: &Pill, bottom: &PillPlace) {
     pill.take_clicks(Some(vec![ClickArea { x: 136.0, y: 10.0, width: 208.0, height: 44.0 }]));
     // A page that starts over knows nothing of the panel: the pill alone, where it is.
     pill.main(|app| app.get_webview_window(OVERLAY_LABEL).unwrap().reload()).unwrap();
-    pill.loads.recv_timeout(WAIT).expect("the page again");
+    until_load(&pill.loads, PageLoadEvent::Started, "the page again");
     pill.expect((left - 200, 100, 480, 64), "the page loaded again");
     pill.expect_clicks(&[(0, 0, 480, 64)], "and it has not said where the pill is");
 }
@@ -338,13 +346,11 @@ fn drag(pill: &Pill, bottom: &PillPlace) {
 #[ignore = "needs an X server (DISPLAY) and xdotool"]
 fn the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place() {
     assert_eq!(overlay::movable_here(), (true, "x11"), "an X11 session: unset WAYLAND_DISPLAY");
-    let (began, loads) = mpsc::channel();
+    let (load_events, loads) = mpsc::channel();
     let app = tauri::Builder::default()
         .any_thread()
         .on_page_load(move |_, load| {
-            if load.event() == PageLoadEvent::Started {
-                let _ = began.send(());
-            }
+            let _ = load_events.send(load.event());
         })
         .manage(OverlaySlot::default())
         .manage(PillStacking::default())
