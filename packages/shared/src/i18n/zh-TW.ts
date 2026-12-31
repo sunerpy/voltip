@@ -3746,9 +3746,16 @@ export const zhTW: Messages = {
         "系統音訊從揚聲器播放時，從麥克風的錄音中去掉這部分聲音，避免同一段聲音錄入兩次。",
       /** docs/dictation.md §30.3: `settings.recording.ready_sound`. */
       readySound: "「可以說話」提示音",
-      readySoundHelp: "麥克風開始錄音時播放一聲短音，表示可以說話；提示音不會被辨識。",
+      readySoundHelp: "開啟後，麥克風開始錄音時播放一聲短音，表示可以說話；提示音不會被辨識。",
+      readySoundOption: {
+        off: "關閉",
+        on: "開啟",
+        silent: "靜音",
+      },
+      readySoundMicOnly: "只在錄音來源為「麥克風」時生效。",
       readySoundBluetooth: "使用藍牙耳機時，系統可能因此切換到通話模式。",
-      readySoundMicOnly: "只在錄音來源為「麥克風」時播放。",
+      readySoundSilent:
+        "不播放提示音，錄音期間保持預設輸出裝置開啟，可避免部分藍牙耳機幾秒後斷開麥克風。使用藍牙耳機時，系統可能因此切換到通話模式。",
       output: "輸出裝置",
       outputHelp: "錄製這個裝置播放的聲音。",
       outputDefault: "跟隨系統預設（{name}）",
@@ -5789,7 +5796,7 @@ export const zhTW: Messages = {
       home_hotkey: "快速鍵 熱鍵 智慧家居 Home Assistant 開燈",
       extra_recording: "鬆開後繼續錄音 尾音 延遲停止 多錄 最後幾個字 截斷",
       hold_threshold: "短按 長按 判定 鎖定 毫秒",
-      ready_sound: "就緒音 提示音 開始提示 聲音 嗶聲 藍牙耳機",
+      ready_sound: "就緒音 提示音 開始提示 聲音 嗶聲 藍牙耳機 靜音 保持連線 斷開",
       shortcut_support: "快速鍵命令 命令列 Wayland X11 合成器 全域快速鍵 快速鍵無效 熱鍵",
       language: "語言 聽寫語言 語種 國語 中文 英語 粵語 日語 韓語 方言 自動偵測",
       chinese_script: "語言 繁體 簡體 繁體中文 簡體中文 正體 繁簡轉換 港台 辨識設定",

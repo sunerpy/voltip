@@ -389,7 +389,8 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     label: "settings.microphone.readySound",
     platforms: DESKTOP,
     available: (s) => s.settings.recording.source !== "system",
-    value: values.onOff((s) => s.settings.recording.ready_sound),
+    value: (s, { t }) =>
+      t(`settings.microphone.readySoundOption.${s.settings.recording.ready_sound}`),
   },
   // ---- 说话 › 识别语言与文字 ----
   {

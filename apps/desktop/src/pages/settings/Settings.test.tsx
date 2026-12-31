@@ -1155,7 +1155,7 @@ describe("Settings · 录音 · 最长录音时长 (docs/dictation.md section 22
         output_device: null,
         max_minutes: 60,
         echo_cancel: true,
-        ready_sound: false,
+        ready_sound: "off",
       });
     });
     expect(menu).toHaveValue("60");

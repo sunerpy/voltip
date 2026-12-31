@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::AudioError;
 use crate::backend::{AudioDevice, Backend, ChunkTime, CpalBackend, SampleCallback, StreamHandle};
-use crate::cue::{CUE_MAX_INPUT_LATENCY, CueShared, zero_range};
+use crate::cue::{CUE_MAX_INPUT_LATENCY, CueShared, ReadyCue, zero_range};
 use crate::dsp::{FrameAccumulator, SampleChunk};
 use crate::live::{LiveConsumer, LiveProducer, LiveTapConfig, StreamResampler, live_tap};
 use crate::meter::{DEFAULT_FRAMES_PER_SECOND, DEFAULT_PEAK_HOLD_MS, LevelFrame};
@@ -100,11 +100,11 @@ pub struct RecorderConfig {
     /// may run past `max_duration`); `None` = no stream.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pcm_stream: Option<PcmStreamConfig>,
-    /// Play the 「可以说话」 cue on the default output once the microphone delivers its first
-    /// samples, and keep it out of the take (docs/dictation.md §30.3). The microphone source only:
-    /// the computer's sound would record the cue itself.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub ready_cue: bool,
+    /// How to run the 「可以说话」 cue on the default output (docs/dictation.md §30.3): off,
+    /// audible tone kept out of the take, or a silent keep-alive output stream. The microphone
+    /// source only: the computer's sound would record the cue itself.
+    #[serde(default, skip_serializing_if = "ReadyCue::is_off")]
+    pub ready_cue: ReadyCue,
 }
 
 impl Default for RecorderConfig {
@@ -117,7 +117,7 @@ impl Default for RecorderConfig {
             live_tap: None,
             source: CaptureSource::Microphone,
             pcm_stream: None,
-            ready_cue: false,
+            ready_cue: ReadyCue::Off,
         }
     }
 }
@@ -467,7 +467,11 @@ impl Recorder {
             None => (None, None),
         };
         // docs/dictation.md §30.3: the microphone alone; the computer's sound would record the cue.
-        let cue = (config.ready_cue && config.source == CaptureSource::Microphone).then(|| Arc::new(CueShared::new()));
+        let cue = match (config.ready_cue, &config.source) {
+            (ReadyCue::On, CaptureSource::Microphone) => Some(Arc::new(CueShared::new())),
+            (ReadyCue::Silent, CaptureSource::Microphone) => Some(Arc::new(CueShared::silent())),
+            _ => None,
+        };
         let mut sink = Sink {
             on_level: Box::new(on_level),
             on_ready: Some(Box::new(on_ready)),
@@ -528,7 +532,7 @@ impl Recorder {
                 streams.push(backend.open_input(config.device_id.as_deref(), on_microphone)?);
             }
             (Some(_), None) => match &cue {
-                Some(shared) => {
+                Some(shared) if !shared.is_silent() => {
                     streams.push(backend.open_input_timed(
                         config.device_id.as_deref(),
                         Box::new(move |chunk, rate, channels, time| sink.process_timed(chunk, rate, channels, time)),
@@ -539,6 +543,16 @@ impl Recorder {
                     match backend.open_cue_output(Arc::clone(shared)) {
                         Ok(output) => streams.push(output),
                         Err(e) => tracing::warn!(kind = e.kind(), "the ready cue has no output device; recording without it"),
+                    }
+                }
+                Some(shared) => {
+                    streams.push(backend.open_input(config.device_id.as_deref(), Box::new(move |chunk, rate, channels| sink.process(chunk, rate, channels)))?);
+                    // Silent keep-alive: holds the default output open writing zeros only, with no
+                    // audible tone and no input-muting window.
+                    match backend.open_cue_output(Arc::clone(shared)) {
+                        Ok(output) => streams.push(output),
+                        // The kind alone: the error's words name the device.
+                        Err(e) => tracing::warn!(kind = e.kind(), "the silent ready cue has no output device; recording without it"),
                     }
                 }
                 None => {
@@ -560,7 +574,7 @@ impl Recorder {
             live = config.live_tap.is_some(),
             stream = config.pcm_stream.is_some(),
             echo_cancel,
-            ready_cue = cue.is_some(),
+            ready_cue = ?config.ready_cue,
             "recorder started"
         );
         Ok(Self { device, output, streams, capture, target_rate_hz: config.target_rate_hz, live: Mutex::new(live), pcm: Mutex::new(pcm_out), mixing, cue })
@@ -709,12 +723,14 @@ mod tests {
                 live_tap: None,
                 source: CaptureSource::Microphone,
                 pcm_stream: None,
-                ready_cue: false,
+                ready_cue: ReadyCue::Off,
             }
         );
         assert!(!serde_json::to_string(&config).unwrap().contains("ready_cue"), "off is omitted");
         let cue: RecorderConfig = serde_json::from_str(r#"{"ready_cue":true}"#).unwrap();
-        assert!(cue.ready_cue);
+        assert_eq!(cue.ready_cue, ReadyCue::On);
+        let silent: RecorderConfig = serde_json::from_str(r#"{"ready_cue":"silent"}"#).unwrap();
+        assert_eq!(silent.ready_cue, ReadyCue::Silent);
         assert!(!serde_json::to_string(&config).unwrap().contains("pcm_stream"), "None is omitted");
         let mixed: RecorderConfig = serde_json::from_str(r#"{"source":{"kind":"mixed","output_id":"fake:speakers"},"pcm_stream":{}}"#).unwrap();
         assert_eq!(
@@ -987,7 +1003,12 @@ mod tests {
     }
 
     fn cue_config() -> RecorderConfig {
-        RecorderConfig { ready_cue: true, live_tap: Some(LiveTapConfig::default()), pcm_stream: Some(PcmStreamConfig::default()), ..RecorderConfig::default() }
+        RecorderConfig {
+            ready_cue: ReadyCue::On,
+            live_tap: Some(LiveTapConfig::default()),
+            pcm_stream: Some(PcmStreamConfig::default()),
+            ..RecorderConfig::default()
+        }
     }
 
     /// The non-zero stretch of what the cue output played: where the tone is.
@@ -1090,6 +1111,77 @@ mod tests {
         assert!(!backend.is_running());
         let written = backend.cue_played().iter().filter(|v| **v != 0.0).count();
         assert!(written < crate::cue::cue_tone(backend.cue_rate()).len() / 2, "{written}");
+    }
+
+    /// The report that came with PR #321: some Bluetooth headsets in their call (HFP/SCO) mode
+    /// drop the microphone a few seconds after a take starts when only the input stream is open
+    /// and nothing plays to them; with the audible cue on they kept recording, because its output
+    /// stays open writing silence after the tone. The fake stands in for such a headset: its
+    /// input stops after 30 chunks of 100 ms (3 s on the device clock) without a fresh output
+    /// write. The 3 s is the fake's choice for "a few seconds", not a measured time.
+    #[test]
+    fn regression_silent_output_keeps_a_bluetooth_sco_input_alive() {
+        let backend = FakeBackend::new().with_rate(16_000, 1).with_chunk_frames(1_600).with_signal(Signal::Constant(0.5)).with_sco_dropout_after(30);
+        let config = RecorderConfig { ready_cue: ReadyCue::Off, ..RecorderConfig::default() };
+        let off = Recorder::start_with(&backend, config.clone(), |_| {}).unwrap();
+        wait_until(|| off.elapsed() == Duration::from_secs(3));
+        backend.check_sco_link();
+        wait_until(|| !backend.is_running());
+        assert!(backend.cue_outputs_opened().is_empty());
+        assert_eq!(off.stop().unwrap().samples.len(), 3 * 16_000);
+
+        let silent = Recorder::start_with(&backend, RecorderConfig { ready_cue: ReadyCue::Silent, ..config }, |_| {}).unwrap();
+        assert_eq!(backend.cue_outputs_opened(), vec![false]);
+        wait_until(|| silent.elapsed() == Duration::from_secs(3));
+        for seconds in [3, 6] {
+            // Require new writes at each boundary. An open handle or one initial buffer is not enough.
+            let written = backend.cue_played().len();
+            wait_until(|| backend.cue_played().len() > written);
+            backend.check_sco_link();
+            wait_until(|| silent.elapsed() == Duration::from_secs(seconds + 3));
+        }
+        assert_eq!(silent.ready_cue_window(), None);
+        let take = silent.stop().unwrap();
+        assert!(!backend.is_running());
+        assert_eq!(backend.cue_window(), None);
+        let played = backend.cue_played();
+        assert!(!played.is_empty() && played.iter().all(|&sample| sample == 0.0));
+        assert_eq!(take.samples.len(), 9 * 16_000);
+        assert!(take.samples.iter().all(|&sample| sample == f32_to_i16(0.5)), "no muted samples, including the first");
+    }
+
+    /// docs/dictation.md §30.3: silent mode keeps the cue output stream open writing zeros only,
+    /// publishes no muting window, leaves the captured microphone audio untouched from the first
+    /// sample, and closes both streams on stop; without a speaker or on non-microphone sources it
+    /// behaves like the audible cue.
+    #[test]
+    fn the_silent_ready_cue_keeps_an_output_open_without_a_tone_or_zeroing() {
+        let backend = FakeBackend::new().with_signal(Signal::Constant(0.5));
+        let silent_config = RecorderConfig { ready_cue: ReadyCue::Silent, ..cue_config() };
+        let recorder = Recorder::start_with(&backend, silent_config.clone(), |_| {}).unwrap();
+        assert_eq!(backend.cue_outputs_opened(), vec![false], "one silent output, opened outside input callbacks");
+        wait_until(|| backend.cue_played().len() > 10_000 && recorder.elapsed() >= Duration::from_millis(500));
+        let played = backend.cue_played();
+        assert!(played.iter().all(|v| *v == 0.0), "silent mode writes zeros only");
+        assert_eq!(backend.cue_window(), None, "no muting window published");
+        assert_eq!(recorder.ready_cue_window(), None);
+        let recording = recorder.stop().unwrap();
+        assert!(!recording.is_silent(), "captured audio is not muted");
+        assert!(recording.samples.iter().skip(16).take(1600).all(|s| *s > 1000), "no samples zeroed at the start");
+        assert!(!backend.is_running(), "stop closes both the input and the silent output");
+        // Without a speaker: records normally.
+        let no_speaker = FakeBackend::new().without_cue_output();
+        let recorder = Recorder::start_with(&no_speaker, silent_config.clone(), |_| {}).unwrap();
+        wait_until(|| recorder.elapsed() >= Duration::from_millis(500));
+        assert!(!recorder.stop().unwrap().is_silent());
+        // Non-microphone sources never open the silent output.
+        for source in [CaptureSource::System { output_id: None }, CaptureSource::Mixed { output_id: None, echo_cancel: false }] {
+            let backend = FakeBackend::new();
+            let recorder = Recorder::start_with(&backend, RecorderConfig { source: source.clone(), ..silent_config.clone() }, |_| {}).unwrap();
+            wait_until(|| recorder.elapsed() >= Duration::from_millis(100));
+            recorder.stop().unwrap();
+            assert!(backend.cue_outputs_opened().is_empty(), "no silent cue output for {source:?}");
+        }
     }
 
     /// No speaker: the take records without the cue. The computer's sound (and the mix) never

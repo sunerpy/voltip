@@ -112,6 +112,7 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
     expect(within(pane).queryByRole("combobox", { name: "麦克风" })).toBeNull();
     expect(within(pane).queryByRole("switch", { name: "消除扬声器回声" })).toBeNull();
     expect(within(pane).queryByTestId("microphone-test")).toBeNull();
+    expect(within(pane).queryByTestId("recording-advanced")).toBeNull();
     expect(
       within(output)
         .getAllByRole("option")
@@ -151,22 +152,40 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
     });
   });
 
-  it("docs/dictation.md section 30.3: the ready sound is off by default, turns on for a microphone take, and says it needs the microphone source", async () => {
+  it("docs/dictation.md section 30.3: the ready sound is off by default, switches between on and silent for a microphone take, and says it needs the microphone source", async () => {
     const user = userEvent.setup();
     const first = renderApp({ path: "/settings/microphone" });
     const backend = first.backend;
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     const pane = await within(dialog).findByTestId("speak-pane");
-    const toggle = within(pane).getByRole("switch", { name: "「可以说话」提示音" });
-    expect(toggle).toHaveAttribute("aria-checked", "false");
+    const control = within(pane).getByRole("radiogroup", { name: "「可以说话」提示音" });
+    const off = within(control).getByRole("radio", { name: "关闭" });
+    const on = within(control).getByRole("radio", { name: "开启" });
+    const silent = within(control).getByRole("radio", { name: "静音" });
+    expect(off).toBeChecked();
     expect(pane).toHaveTextContent("提示音不会被识别");
     expect(pane).not.toHaveTextContent("蓝牙耳机");
-    await user.click(toggle);
+    await user.click(on);
     await waitFor(() => {
-      expect(backend.peek().settings.recording.ready_sound).toBe(true);
+      expect(backend.peek().settings.recording.ready_sound).toBe("on");
     });
-    // What it does to Bluetooth headphones matters once it is on.
+    expect(on).toBeChecked();
     expect(pane).toHaveTextContent("使用蓝牙耳机时，系统可能因此切换到通话模式");
+    const invoke = vi.spyOn(backend, "invoke");
+    await user.click(silent);
+    await waitFor(() => {
+      expect(backend.peek().settings.recording.ready_sound).toBe("silent");
+    });
+    expect(silent).toBeChecked();
+    expect(pane).toHaveTextContent(
+      "录音期间保持默认输出设备开启，可避免部分蓝牙耳机几秒后断开麦克风",
+    );
+    // It opens the same output on the default device as 开启, so the note on call mode holds too.
+    expect(pane).toHaveTextContent("使用蓝牙耳机时，系统可能因此切换到通话模式");
+    expect(invoke).toHaveBeenCalledWith("settings_set_recording", expect.anything());
+    invoke.mockClear();
+    await user.click(silent);
+    expect(invoke).not.toHaveBeenCalledWith("settings_set_recording", expect.anything());
     // The rest of the recording settings stay as they were.
     expect(backend.peek().settings.recording.source).toBe("microphone");
     first.unmount();
@@ -179,14 +198,17 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
             output_device: null,
             max_minutes: 10,
             echo_cancel: true,
-            ready_sound: true,
+            ready_sound: "silent",
           },
         },
       },
     });
     const mixed = await screen.findByTestId("speak-pane");
-    expect(within(mixed).getByRole("switch", { name: "「可以说话」提示音" })).toBeDisabled();
-    expect(mixed).toHaveTextContent("只在录音来源为「麦克风」时播放");
+    const mixedControl = within(mixed).getByRole("radiogroup", { name: "「可以说话」提示音" });
+    for (const label of ["关闭", "开启", "静音"]) {
+      expect(within(mixedControl).getByRole("radio", { name: label })).toBeDisabled();
+    }
+    expect(mixed).toHaveTextContent("只在录音来源为「麦克风」时生效");
   });
 
   it("an unplugged output stays chosen and is named as such; where the computer's sound cannot be recorded the pane says why", async () => {
@@ -199,7 +221,7 @@ describe("Settings · 麦克风与录音 (was 录音, 录音来源, 麦克风)",
             output_device: "HDMI",
             max_minutes: 10,
             echo_cancel: true,
-            ready_sound: false,
+            ready_sound: "off",
           },
         },
       },
