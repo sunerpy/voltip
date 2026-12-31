@@ -28,7 +28,7 @@ voltip-platform = { path = "../voltip-platform" }
 # the keyring still pull zbus 5.
 [target.'cfg(target_os = "linux")'.dependencies]
 serde.workspace = true
-zbus = { version = "=6.2.1", default-features = false, features = ["default-rt", "ibus", "tracing", "unixexec"] }
+zbus = { version = "=6.3.0", default-features = false, features = ["default-rt", "ibus", "tracing", "unixexec"] }
 
 # Windows UI Automation, COM and OLE for the focused control.
 [target.'cfg(target_os = "windows")'.dependencies]
