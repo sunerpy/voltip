@@ -3817,9 +3817,10 @@ export const zhCN = {
       readySoundMicOnly: "只在录音来源为「麦克风」时生效。",
       /** While the sound is on. */
       readySoundBluetooth: "使用蓝牙耳机时，系统可能因此切换到通话模式。",
-      /** While it is silent: what that is for. */
+      /** While it is silent: what that is for, and the call mode it may switch to: it opens the
+       *  same output as 开启. */
       readySoundSilent:
-        "不播放提示音，录音期间保持默认输出设备开启，可避免部分蓝牙耳机几秒后断开麦克风。",
+        "不播放提示音，录音期间保持默认输出设备开启，可避免部分蓝牙耳机几秒后断开麦克风。使用蓝牙耳机时，系统可能因此切换到通话模式。",
       output: "输出设备",
       outputHelp: "录制这个设备播放的声音。",
       outputDefault: "跟随系统默认（{name}）",

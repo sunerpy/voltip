@@ -3755,7 +3755,7 @@ export const zhTW: Messages = {
       readySoundMicOnly: "只在錄音來源為「麥克風」時生效。",
       readySoundBluetooth: "使用藍牙耳機時，系統可能因此切換到通話模式。",
       readySoundSilent:
-        "不播放提示音，錄音期間保持預設輸出裝置開啟，可避免部分藍牙耳機幾秒後斷開麥克風。",
+        "不播放提示音，錄音期間保持預設輸出裝置開啟，可避免部分藍牙耳機幾秒後斷開麥克風。使用藍牙耳機時，系統可能因此切換到通話模式。",
       output: "輸出裝置",
       outputHelp: "錄製這個裝置播放的聲音。",
       outputDefault: "跟隨系統預設（{name}）",

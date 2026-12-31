@@ -3770,7 +3770,7 @@ export const en: Messages = {
       readySoundMicOnly: "Applies only when the recording source is the microphone.",
       readySoundBluetooth: "With Bluetooth headphones the system may switch to call mode.",
       readySoundSilent:
-        "Plays no sound but keeps the default output device open while recording, so some Bluetooth headsets do not cut off the microphone after a few seconds.",
+        "Plays no sound but keeps the default output device open while recording, so some Bluetooth headsets do not cut off the microphone after a few seconds. With Bluetooth headphones the system may switch to call mode.",
       output: "Output device",
       outputHelp: "The sound this device plays is recorded.",
       outputDefault: "System default ({name})",
