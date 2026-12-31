@@ -5048,27 +5048,11 @@ export const en: Messages = {
     entries: {
       whatsNew: {
         title: "What's new",
-        body: "The first time you open the main window after an update, Voltip goes through what the new version adds and fixes, and Open takes you to each new feature.",
-      },
-      wechatAccount: {
-        title: "Official Account FirLab",
-        body: "Settings › About and updates can show the QR code of FirLab, the WeChat Official Account that posts new versions of Voltip and how to use them.",
-      },
-      supportVoltip: {
-        title: "Support Voltip",
-        body: "Settings › About and updates opens Voltip's page on GitHub, where you can give it a star so that more people can find it.",
+        body: "After an update, Voltip introduces what the new version adds and fixes, and you can see it again in Settings › About and updates.",
       },
       phoneWhatsNew: {
         title: "What's new",
-        body: "The first time you open Voltip after an update, it goes through what the new version adds and fixes. Swipe to turn the pages.",
-      },
-      phoneWechatAccount: {
-        title: "Official Account FirLab",
-        body: "Settings › About and updates can copy the name of FirLab, the WeChat Official Account that posts new versions of Voltip, or save its QR code.",
-      },
-      phoneSupportVoltip: {
-        title: "Support Voltip",
-        body: "Settings › About and updates opens Voltip's page on GitHub, where you can give it a star so that more people can find it.",
+        body: "After an update, Voltip introduces what the new version adds and fixes, and you can see it again in Settings › About and updates.",
       },
     },
   },

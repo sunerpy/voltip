@@ -28,7 +28,7 @@ This feature comes with the next version of Voltip.
 The first time you open the main window after an update, Voltip goes through what the new version adds: the new features are listed by version on the left, and the right shows a screenshot and a sentence on each, with **Open** to go to its page or setting; the last page lists the fixes. Use **Previous** and **Next**, or the ← and → keys, to turn the pages. If you skipped several versions, the dialog covers the latest 3; **Full release notes** in its footer opens the version's release page on GitHub, which lists every change.
 
 <ScreenFigure src="/screens/whats-new-en-light.webp" width="1440" height="900"
-  alt="The What's new in Voltip 0.4.1 dialog after an update: What's new, Official Account FirLab and Support Voltip on the left, the first item's screenshot and sentence on the right."
+  alt="The What's new in Voltip 0.4.1 dialog after an update: What's new on the left, its screenshot and sentence on the right."
   caption="The new features by version on the left; a screenshot, a sentence and Open on the right." />
 
 - It appears only while you use the main window: while the window is hidden or minimised, a dictation is running or another dialog is open, it waits for later.

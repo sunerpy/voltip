@@ -178,9 +178,9 @@ describe("关于 · 新功能介绍, 支持 Voltip, 公众号 FirLab", () => {
     await about();
     await fireEvent.press(screen.getByTestId("about-whats-new"));
     const dialog = within(await screen.findByTestId("whats-new"));
-    expect(dialog.getByTestId("whats-new-page")).toHaveTextContent("1 / 3");
+    expect(dialog.getByTestId("whats-new-page")).toHaveTextContent("1 / 1");
     expect(dialog.getByTestId("whats-new-item-phoneWhatsNew")).toBeOnTheScreen();
-    expect(dialog.getByText(/左右滑动即可翻页/)).toBeOnTheScreen();
+    expect(dialog.getByText(/也可以在「设置 › 关于与更新」里再看/)).toBeOnTheScreen();
     expect(dialog.queryByTestId("whats-new-item-whatsNew")).toBeNull();
   });
 

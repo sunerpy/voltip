@@ -4967,27 +4967,11 @@ export const zhTW: Messages = {
     entries: {
       whatsNew: {
         title: "新功能介紹",
-        body: "更新後第一次開啟主視窗時，Voltip 會逐項介紹新版本的新功能和問題修正。點選「前往查看」可以直接開啟對應的頁面或設定。",
-      },
-      wechatAccount: {
-        title: "公眾號 FirLab",
-        body: "「設定 › 關於與更新」中可以顯示公眾號 FirLab 的 QR 碼。公眾號介紹 Voltip 的新版本和使用方法。",
-      },
-      supportVoltip: {
-        title: "支持 Voltip",
-        body: "「設定 › 關於與更新」中可以開啟 Voltip 的 GitHub 頁面，為它點 Star，讓更多人看到它。",
+        body: "更新後會介紹新版本的新功能和修正，也可以在「設定 › 關於與更新」裡再看。",
       },
       phoneWhatsNew: {
         title: "新功能介紹",
-        body: "更新後第一次開啟 Voltip 時，會逐項介紹新版本的新功能和問題修正。左右滑動即可翻頁。",
-      },
-      phoneWechatAccount: {
-        title: "公眾號 FirLab",
-        body: "「設定 › 關於與更新」中可以複製公眾號 FirLab 的名稱，或儲存它的 QR 碼。公眾號介紹 Voltip 的新版本和使用方法。",
-      },
-      phoneSupportVoltip: {
-        title: "支持 Voltip",
-        body: "「設定 › 關於與更新」中可以開啟 Voltip 的 GitHub 頁面，為它點 Star，讓更多人看到它。",
+        body: "更新後會介紹新版本的新功能和修正，也可以在「設定 › 關於與更新」裡再看。",
       },
     },
   },

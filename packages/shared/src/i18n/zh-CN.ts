@@ -5042,27 +5042,11 @@ export const zhCN = {
     entries: {
       whatsNew: {
         title: "新功能介绍",
-        body: "更新后第一次打开主窗口时，Voltip 会逐项介绍新版本的新功能和问题修复。点击「前往查看」可以直接打开对应的页面或设置。",
-      },
-      wechatAccount: {
-        title: "公众号 FirLab",
-        body: "「设置 › 关于与更新」中可以显示公众号 FirLab 的二维码。公众号介绍 Voltip 的新版本和使用方法。",
-      },
-      supportVoltip: {
-        title: "支持 Voltip",
-        body: "「设置 › 关于与更新」中可以打开 Voltip 的 GitHub 页面，为它点 Star，让更多人看到它。",
+        body: "更新后会介绍新版本的新功能和修复，也可以在「设置 › 关于与更新」里再看。",
       },
       phoneWhatsNew: {
         title: "新功能介绍",
-        body: "更新后第一次打开 Voltip 时，会逐项介绍新版本的新功能和问题修复。左右滑动即可翻页。",
-      },
-      phoneWechatAccount: {
-        title: "公众号 FirLab",
-        body: "「设置 › 关于与更新」中可以复制公众号 FirLab 的名称，或保存它的二维码。公众号介绍 Voltip 的新版本和使用方法。",
-      },
-      phoneSupportVoltip: {
-        title: "支持 Voltip",
-        body: "「设置 › 关于与更新」中可以打开 Voltip 的 GitHub 页面，为它点 Star，让更多人看到它。",
+        body: "更新后会介绍新版本的新功能和修复，也可以在「设置 › 关于与更新」里再看。",
       },
     },
   },
