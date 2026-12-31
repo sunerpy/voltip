@@ -872,6 +872,21 @@
     "name": "setup_guide_close"
   },
   {
+    "args": {
+      "kind": "star",
+      "moment": "long_use"
+    },
+    "name": "prompt_shown"
+  },
+  {
+    "args": null,
+    "name": "star_opened"
+  },
+  {
+    "args": null,
+    "name": "wechat_followed"
+  },
+  {
     "args": null,
     "name": "keys_notice_dismiss"
   },

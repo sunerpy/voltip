@@ -26,6 +26,7 @@ import {
 import { BackendProvider, useBackend, useUiState } from "./backend/BackendProvider";
 import { type BubbleControl, BubbleProvider, useBubbleSync } from "./backend/bubble";
 import { I18nProvider, useT } from "./backend/i18n";
+import { QrCodeProvider, type SaveQrCode } from "./backend/qr-code";
 import { DOCK_GAP, RootNavigator, aboveDock } from "./navigation";
 import { type RootParams, backToTalk } from "./routes";
 import { ShellProvider, useShell } from "./shell";
@@ -189,6 +190,7 @@ export function App({
   accent = null,
   bubble,
   navigationBar,
+  saveQrCode,
 }: {
   backend: Backend;
   /** What `settings.locale = "system"` follows (tests pass one; the app reads the phone's). */
@@ -203,6 +205,8 @@ export function App({
   /** Sets the navigation bar's buttons dark (`true`, for a light theme) or light: the native
    *  module's (Root.tsx); tests watch a fake. */
   navigationBar?: ((lightButtons: boolean) => void) | undefined;
+  /** Saves the official account's QR code: the native module's (Root.tsx); tests a fake. */
+  saveQrCode?: SaveQrCode | undefined;
 }) {
   const handler = useRef<((e: UiEvent) => void) | undefined>(undefined);
   const onEvent = useCallback((e: UiEvent) => {
@@ -215,11 +219,13 @@ export function App({
     <SafeAreaProvider initialMetrics={metrics}>
       <BackendProvider backend={backend} onEvent={onEvent}>
         <BubbleProvider control={bubble}>
-          <Localized language={language}>
-            <Themed accent={accent} navigationBar={navigationBar}>
-              {(theme) => <Shell register={register} theme={theme} />}
-            </Themed>
-          </Localized>
+          <QrCodeProvider save={saveQrCode}>
+            <Localized language={language}>
+              <Themed accent={accent} navigationBar={navigationBar}>
+                {(theme) => <Shell register={register} theme={theme} />}
+              </Themed>
+            </Localized>
+          </QrCodeProvider>
         </BubbleProvider>
       </BackendProvider>
     </SafeAreaProvider>

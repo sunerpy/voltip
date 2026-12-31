@@ -26,7 +26,10 @@
   history.json that is already there is set aside first and put back at the end, and what the run
   wrote is removed. So are the settings: a run before this one may have left a profile whose setup
   guide is still to open (docs/dictation.md section 15.1), and the button is on the home page, which
-  a profile with a history and no settings opens. Each step has a timeout and the first
+  a profile with a history and no settings opens. The record of the automatic prompts goes aside
+  too, and the run's own says this build's version was seen: a profile with a history is an
+  upgrade's, whose first start opens the new features' dialog over the home page (docs/dictation.md
+  section 40). Each step has a timeout and the first
   failure stops the run. <OutDir> receives summary.txt and app.log, and uia-tree.txt (the main
   window's accessibility tree) when the text does not arrive.
   The result is opened once, and the button is pressed once, each only when the accessibility tree
@@ -265,7 +268,8 @@ $database = Join-Path $dataDir 'history.sqlite3'
 # The history's files: the database with its WAL files, and the file of before it.
 $historyFiles = @($database, "$database-wal", "$database-shm", $history)
 # Set aside with them, and put back: the settings (the description says why).
-$profileFiles = $historyFiles + (Join-Path $dataDir 'settings.json') + (Join-Path $dataDir 'settings-window.json')
+$prompts = Join-Path $dataDir 'prompts.json'
+$profileFiles = $historyFiles + (Join-Path $dataDir 'settings.json') + (Join-Path $dataDir 'settings-window.json') + $prompts
 # The import renames the file history.json.imported-<seconds>: only the ones this run adds go.
 function Imported { @(Get-ChildItem -LiteralPath $dataDir -Filter 'history.json.imported-*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) }
 $importedBefore = @()
@@ -298,6 +302,13 @@ try {
   $json = ConvertTo-Json -InputObject ([ordered]@{ schema = 1; entries = @($entry) }) -Depth 5
   [System.IO.File]::WriteAllText($history, $json, (New-Object System.Text.UTF8Encoding $false))
   Note "history seeded at $history"
+  # A profile with a history is an upgrade's, and an upgrade's first start opens the new features'
+  # dialog over the home page (docs/dictation.md section 40): the record of the automatic prompts
+  # says this build's version was seen.
+  $version = [regex]::Match([string](Get-Item -LiteralPath $Binary).VersionInfo.ProductVersion, '^\d+\.\d+\.\d+').Value
+  if (-not $version) { throw "smoke-windows-paste: $Binary names no version" }
+  [System.IO.File]::WriteAllText($prompts, "{`n  ""install"": ""upgrade"",`n  ""last_seen_version"": ""$version""`n}`n", (New-Object System.Text.UTF8Encoding $false))
+  Note "prompts record: version $version seen"
 
   # 2. Notepad first, Voltip on top of it.
   $notepad = Start-Process -FilePath 'notepad.exe' -PassThru

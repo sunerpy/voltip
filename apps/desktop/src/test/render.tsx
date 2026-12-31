@@ -9,6 +9,7 @@ import type { ComponentType, ReactNode } from "react";
 import { App } from "../App";
 import type { SettingsWindowHost } from "../app/settings-window";
 import type { TrayRequestSource } from "../app/tray-requests";
+import type { SeenWindow } from "../app/window-seen";
 
 export interface RenderAppOptions {
   path?: string;
@@ -21,6 +22,8 @@ export interface RenderAppOptions {
   traySource?: TrayRequestSource;
   /** Stands in for the window 设置's own window runs in (`/settings-window/:section`). */
   settingsWindowHost?: SettingsWindowHost | null;
+  /** Stands in for the main window as the system sees it (shown, minimized, focused). */
+  windowSeen?: () => SeenWindow | null;
   /** What stands around the app, as `main.tsx`'s `StrictMode` does. */
   wrapper?: ComponentType<{ children: ReactNode }>;
 }
@@ -33,6 +36,7 @@ export function renderApp({
   systemLanguage = "zh-CN",
   traySource,
   settingsWindowHost,
+  windowSeen,
   wrapper,
 }: RenderAppOptions = {}) {
   const core =
@@ -49,6 +53,7 @@ export function renderApp({
       systemLanguage={systemLanguage}
       traySource={traySource}
       settingsWindowHost={settingsWindowHost}
+      windowSeen={windowSeen}
     />,
     wrapper === undefined ? {} : { wrapper },
   );

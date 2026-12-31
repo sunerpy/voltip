@@ -8,7 +8,9 @@ import {
   MOCK_UPDATE_NOTES,
 } from "@voltip/shared/mock";
 
+import type { SaveQrCode } from "../backend/qr-code";
 import { openTab, renderApp } from "../test/render";
+import { sampleContent, withWhatsNew } from "../test/whats-new";
 import { appTheme } from "../theme/themes";
 import { toneColor } from "../ui/kit";
 
@@ -138,5 +140,104 @@ describe("关于", () => {
     jest.spyOn(backend, method).mockRejectedValueOnce(error);
     await fireEvent.press(within(screen.getByTestId("phone-about")).getByText(button));
     expect(await screen.findByText(shown)).toBeOnTheScreen();
+  });
+});
+
+// docs/dictation.md §40: what the app shows by itself now and then, here whenever the user wants it.
+// Nothing opened from here counts as an automatic prompt.
+describe("关于 · 新功能介绍, 支持 Voltip, 公众号 FirLab", () => {
+  const about = async () => {
+    await openTab("settings");
+    await fireEvent.press(await screen.findByTestId("settings-group-about"));
+    return screen.findByTestId("phone-about");
+  };
+
+  it("新功能介绍 lists the phone's last versions, goes where an item leads and writes nothing", async () => {
+    const { backend } = await renderApp({ wrapper: withWhatsNew() });
+    const invoke = jest.spyOn(backend, "invoke");
+    await about();
+    await fireEvent.press(screen.getByTestId("about-whats-new"));
+    const dialog = within(await screen.findByTestId("whats-new"));
+    expect(dialog.getByText("新功能介绍")).toBeOnTheScreen();
+    expect(dialog.getByTestId("whats-new-page")).toHaveTextContent("1 / 4");
+    expect(dialog.queryByTestId("whats-new-later")).toBeNull();
+    await fireEvent.press(dialog.getByRole("button", { name: "关闭" }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("whats-new")).toBeNull();
+    });
+    await fireEvent.press(screen.getByTestId("about-whats-new"));
+    await fireEvent.press(await screen.findByTestId("whats-new-notes"));
+    expect(backend.releasePagesOpened).toEqual(["0.4.3"]);
+    await fireEvent.press(screen.getByTestId("whats-new-go"));
+    expect(await screen.findByTestId("phone-history")).toBeOnTheScreen();
+    expect(invoke.mock.calls.filter(([name]) => name === "prompt_shown")).toEqual([]);
+  });
+
+  it("新功能介绍 shows the phone's items of the bundled lists", async () => {
+    await renderApp();
+    await about();
+    await fireEvent.press(screen.getByTestId("about-whats-new"));
+    const dialog = within(await screen.findByTestId("whats-new"));
+    expect(dialog.getByTestId("whats-new-page")).toHaveTextContent("1 / 1");
+    expect(dialog.getByTestId("whats-new-item-phoneWhatsNew")).toBeOnTheScreen();
+    expect(dialog.getByText(/也可以在「设置 › 关于与更新」里再看/)).toBeOnTheScreen();
+    expect(dialog.queryByTestId("whats-new-item-whatsNew")).toBeNull();
+  });
+
+  it("新功能介绍 says when the last versions have nothing to introduce, and opens the notes of a page", async () => {
+    // Lists of their own: the bundle has items to introduce.
+    const { backend } = await renderApp({ wrapper: withWhatsNew(sampleContent([])) });
+    await about();
+    await fireEvent.press(screen.getByTestId("about-whats-new"));
+    const sheet = within(await screen.findByTestId("whats-new-compact-sheet"));
+    expect(sheet.getByTestId("whats-new-empty")).toHaveTextContent(
+      "最近的版本没有需要介绍的新功能。",
+    );
+    expect(sheet.queryByTestId("whats-new-notes")).toBeNull();
+    await fireEvent.press(sheet.getByTestId("whats-new-done"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("whats-new-compact-sheet")).toBeNull();
+    });
+    expect(backend.releasePagesOpened).toEqual([]);
+  });
+
+  it("支持 Voltip opens the project's page, and thanks once it did", async () => {
+    const { backend } = await renderApp();
+    const page = within(await about());
+    expect(page.getByText("支持 Voltip")).toBeOnTheScreen();
+    expect(page.getByText("在 GitHub 上为 Voltip 点 Star，让更多人看到它。")).toBeOnTheScreen();
+    expect(page.queryByTestId("about-star-thanks")).toBeNull();
+    await fireEvent.press(page.getByTestId("about-star"));
+    expect(await page.findByTestId("about-star-thanks")).toHaveTextContent("感谢你的支持");
+    expect(backend.linksOpened).toEqual(["source"]);
+    expect(backend.peek().prompts?.star_opened).toBe(true);
+  });
+
+  it("公众号 FirLab copies the name and saves the code, each saying how it went", async () => {
+    const save = jest.fn<ReturnType<SaveQrCode>, []>(() => Promise.resolve("saved"));
+    const { backend } = await renderApp({ saveQrCode: save });
+    const page = within(await about());
+    expect(page.getByText("公众号 FirLab")).toBeOnTheScreen();
+    expect(page.getByTestId("about-wechat-copy")).toHaveTextContent(/复制名称$/);
+    await fireEvent.press(page.getByTestId("about-wechat-copy"));
+    expect(await screen.findByText("已复制“FirLab”，请在微信中搜索")).toBeOnTheScreen();
+    expect(backend.phoneClipboard).toBe("FirLab");
+    expect(page.getByTestId("about-wechat-save")).toHaveTextContent(/保存二维码$/);
+    await fireEvent.press(page.getByTestId("about-wechat-save"));
+    expect(await screen.findByText("二维码已保存到相册")).toBeOnTheScreen();
+    save.mockRejectedValueOnce(new Error("no gallery"));
+    await fireEvent.press(page.getByTestId("about-wechat-save"));
+    expect(await screen.findByText("无法保存二维码")).toBeOnTheScreen();
+    expect(backend.peek().prompts?.wechat_followed).toBe(false);
+  });
+
+  it("公众号 FirLab has no 保存二维码 without a way to save it, in English too", async () => {
+    await renderApp({ language: "en-US" });
+    await openTab("settings");
+    await fireEvent.press(await screen.findByTestId("settings-group-about"));
+    const page = within(await screen.findByTestId("phone-about"));
+    expect(page.getByText("Official Account FirLab")).toBeOnTheScreen();
+    expect(page.getByTestId("about-wechat-copy")).toHaveTextContent(/Copy name$/);
+    expect(page.queryByTestId("about-wechat-save")).toBeNull();
   });
 });

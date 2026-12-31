@@ -4764,3 +4764,77 @@ Word 里写入确认读到的光标前文字与粘贴的文字对不上，结论
 - 方向：`crates/voltip-core/src/translation.rs@a_text_in_the_language_in_use_goes_into_the_next_one`、`@the_characters_tell_the_direction_where_they_can`、`@the_language_of_a_translation_is_the_named_one_or_what_its_characters_say`。
 - 请求：`crates/voltip-refine/src/client.rs@translate_sends_the_text_in_its_block_and_reads_the_language`、`@a_cut_off_translation_is_marked_and_an_empty_one_refused`、`@an_echoed_block_is_not_part_of_the_translation`、`@a_metered_translation_is_counted_as_a_clean_up`，以及 `translate.rs`。
 - 界面：桌面 `Overlay.test.tsx` 的「the translation of the selected text」、`HistoryKinds.test.tsx`、`GuideCard.test.tsx`、`Settings.test.tsx` 与 `Onboarding.test.tsx`；两个手机应用的 `Mirror.test.tsx`；`packages/shared/src/ipc-contract.test.ts` 的 §39.11 用例。
+
+## 40. 新功能介绍、GitHub Star 邀请与公众号提示（2026-12-31）
+
+应用自己弹出的提示有三种：升级后的新功能介绍、邀请在 GitHub 上为项目点 Star、公众号 FirLab 的卡片。规则写在 `voltip-core` 里（`prompts.rs` 是纯函数和记录文件，`runtime/prompts.rs` 接进运行时），电脑和手机共用；界面只判断此刻适不适合弹出。
+
+**记录**：`<数据目录>/prompts.json`（`PromptRecord`），与 `builtin-refine-closed.json` 同目录。不是设置，不进备份，不同步到其他设备，不联网，也不上报；是否点了 Star、是否关注，都不离开这台设备。日志只记代码。
+
+- 写入方式：先写 `prompts.json.tmp`，再改名。写失败只记日志，改动留在内存里，这次运行照常。
+- 解析不了：改名为 `prompts.json.invalid`，记录按「升级」重新开始。读不了（文件被占用、没有权限）：不覆盖，这次运行只在内存里记，并把当前版本记为已看。文件里记的是什么无从得知，按基线算的话，每次启动都会再介绍一遍同样的版本。
+- 字段：`install`（`fresh` 或 `upgrade`）、`last_seen_version`、`takes`、`spoken_ms`、`days`、`last_day`、`day_slot`、`star { asked[{moment, at_ms, version}], opened, first_success_due_at }`、`wechat { asked[{version, at_ms}], followed }`。`star.asked` 保留最近 4 条，`wechat.asked` 保留最近 2 条。较新版本多出的字段读时忽略。
+
+**新安装与升级**：核心构造 `Runtime` 时打开记录，与 `start_new_install` 是同一步。
+
+- 没有记录、并且是新安装（没有保存过设置、没有用量记录、历史为空，同 §3.19 的判断）：`install: fresh`，当前版本记为已看，立即写入。新安装不介绍任何版本。
+- 没有记录、不是新安装：从没有这份记录的版本升级上来，`install: upgrade`，已看版本按基线 `WHATS_NEW_BASELINE`（0.4.0）算。
+
+**一天一个**：每个本机日期最多自动出现一个提示（`day_slot`）。名额在提示「算作已看」时记下，也就是关闭时或在屏幕上满 3 秒时。设置向导（待打开时离开，`SetupGuideClose`）和内置润色关闭提醒的对话框（`refine_reminder` 前进到 `reminded`）也占当天的名额。本机日期按系统时区计算；时钟和时区偏移由 `PromptClock` 提供，测试用 `TestHooks.prompts_clock` 和 `TestHooks.prompts_offset` 替换，与内置润色关闭日期用的时钟分开。核心每次 tick 重新计算，跨过本机午夜、间隔到期或「首次成功」过期时，界面随之更新。
+
+**成功听写和使用天数**：`Runtime::apply_dictation` 收到 `Effect::Record` 时计数（`counts_as_success`）。
+
+- 计入的范围与首页统计相同（`counts_for_stats`）：听写和说话翻译算，手机发到电脑的听写记在电脑上；语音编辑、AI 助手、翻译选中文字、家居指令、导入的文件、手机输入或剪贴板发来的文字不算。
+- 结果必须是写入了文字（`inserted`），或者写不进去而留在剪贴板（`clipboard`）。重新识别（§26）不算：处理这批效果前读的 `DictationStatus.retake` 为真时跳过。
+- 每次成功听写：`takes` 加 1，`spoken_ms` 加上录音时长；本机日期与 `last_day` 不同时 `days` 加 1。节省时间 = `spoken_ms` × 1.9，四舍五入（`saved_ms`，与首页相同，§4.5）。
+- 计数存在这份记录里，不受「关闭历史」或「清空历史」影响，所以可能比首页的数字大。手机自己记下的「发到电脑」那条记录不走 `Effect`，同一次听写不会在两台设备上各算一次。
+
+**新功能介绍**：版本号按 major.minor.patch 的数字比较，开头的 `v` 和 `-`、`+` 之后的部分不计，测试版就是它所构建的版本。
+
+- 到期：当前版本比已看版本新（`whats_new_due`），给出 `{ since, running }`。已看版本读不成版本时按基线算。降级不到期，已看版本也不往回改；再升级到已看过的版本不到期，比它新才到期。
+- 显示什么由界面决定：`packages/shared/src/whats-new/` 的 `dueBlocks` 取 `(since, running]` 之间、有本平台条目的清单，最新的在前，最多 3 个；更早还有的，给出「完整更新说明」。一个都没有时，界面发 `prompt_shown { kind: "whats_new", silent: true }`：记为已看，不占当天的名额。
+- 正常显示后发 `prompt_shown { kind: "whats_new" }`：记为已看，并占当天的名额。不到期时这条命令什么也不改。
+- 内容随安装包打包：每个版本一个清单（条目 id、新功能或修复、适用平台、截图 id、「前往查看」的目标），文字在词典的 `whatsNew.entries.<id>` 下。平台取 `windows`、`macos`、`linux`、`android`，另有 `desktop`（所有电脑）和 `all`（所有平台）。安装包里最多保留 5 个版本。待发布的清单的版本号所在行带 `// x-release-please-version` 注释。
+- 设置 › 关于与更新 › 新功能介绍列出最近 5 个有本平台条目的版本（`recentBlocks`），从这里打开不写任何记录。
+- 「完整更新说明」用 `release_page_open { version }` 打开：壳层拼出 `{repository}/releases/tag/v{version}`，版本号必须是不带前导零的 major.minor.patch（`voltip_core::ui::release_page_url`），其他一律拒绝。
+
+**Star 邀请**（`StarMoment`）：
+
+| 时机 | 条件 | 形式 |
+| --- | --- | --- |
+| `first_success` | 新安装的第 3 次成功听写记下到期时间；3 天（72 小时）内没有出现就作废（`Expired`），一生只有一次。新安装的第一天通常已被设置向导占用，主窗口之后也可能一两天都留在托盘里 | 提示条 |
+| `long_use` | 有听写的天数满 7 天，并且累计 30 次成功听写 | 小对话框，附天数、次数和节省时间 |
+| `saved_hour` | 节省时间满 60 分钟 | 提示条 |
+
+- 几个时机同时到期时按上表顺序给出一个。
+- 每个版本最多 2 次（测试版算作它的版本），每个时机每个版本最多 1 次；升级后重新计算。
+- 任意两次 Star 邀请至少隔 14 天，跨版本也算；与公众号卡片前后至少隔 3 天。间隔不够时等待（`TooSoon`），不占名额，间隔到了照常出现。间隔按时间差的绝对值计算，时钟曾经不准时不会一直不出现。
+- 没有「不再提示」：「以后再说」、✕ 和 Esc 只关掉这一次。点「去 GitHub Star」并且浏览器确实打开了，界面发 `star_opened`，从此不再邀请；在 设置 › 关于与更新 › 支持 Voltip 里打开过一次也一样。
+- 显示后发 `prompt_shown { kind: "star", moment }`。只有这个时机此刻到期、当天名额也空着时才计入，并占当天的名额。
+
+**公众号 FirLab 的卡片**：
+
+- 到期：有听写的天数满 3 天；每个版本最多 1 次；两次卡片至少隔 14 天，与 Star 邀请前后至少隔 3 天；用户说过「已关注」（`wechat_followed`）后永久不再出现。「以后再说」只关掉这一次。
+- 核心只给出「到期」。只在界面语言是简体或繁体中文时自动出现，由界面判断；英文界面不弹，关于页里仍有入口。
+- 卡片的文字不出现奖励、解锁、激活、获取、必须、才能这类说法：写「建议用微信扫码关注」「也可以在微信里搜索「FirLab」」「关注与否不影响 Voltip 的任何功能」（`copy.test.ts` 核对）。
+- 显示后发 `prompt_shown { kind: "wechat" }`，计入规则与 Star 相同。
+
+**界面状态与命令**：`UiState.prompts: Option<PromptsView>`（核心说过之前没有，没有时不上 wire），事件 `prompts { prompts }`，`Ready` 之后和每次变化时发出。`PromptsView` 是 `{ whats_new?: { since, running }, star?: StarMoment, wechat, stats: { days, takes, saved_ms }, star_opened, wechat_followed }`；当天名额已用时，`whats_new`、`star` 和 `wechat` 都没有。命令：`prompt_shown { kind, moment?, silent? }`（`moment` 只跟 `star`，`silent` 只跟 `whats_new`，其他组合在 bridge 拒绝）、`star_opened`、`wechat_followed`、`release_page_open { version }`（壳层自己处理）。
+
+**内容与发布**：
+
+- 写内容：用户能看到的改动在同一个 PR 里把条目加进待发布的清单（`packages/shared/src/whats-new/manifests.ts` 的第一个，版本行带 `// x-release-please-version`），三种语言的 `whatsNew.entries.<id>` 各写一个标题和一句说明。界面上看不到的改动不写；Star 邀请和公众号卡片本身不作为新功能介绍。每个版本每个平台最多 6 条新功能、8 条修复。
+- 截图：电脑端是 `apps/desktop/src/features/whats-new/images/<截图 id>-<zh|en>.webp`，中文界面（简体和繁体）用 `zh`，其他用 `en`；1104×622（对话框里显示宽度的两倍），单张不超过 60 KB，每个版本每种语言合计不超过 300 KB。取自 dev mock（`docs/site/README.md`「Screenshots」），以设备像素比 2 截取界面里一块 16:9 的区域再缩到 1104×622。手机端的截图放在 `apps/mobile-rn/src/features/whats-new/images/` 并在 `images.ts` 登记，可以只有文字。
+- 版本号：`release-please-config.json` 把清单文件登记为 `generic` 的 extra-file，release-please 开发布 PR 时把带注释那一行改成要发布的版本；候选的 delta 证明把它算作只改版本号的文件（`RELEASE_DELTA_VERSION_ONLY_GLOBS`）。
+- 检查（`.github/scripts/check-whats-new.mjs`）：PR 上（`ci.yml` 的 `verify-web`，发布 PR 也跑）以 PR 的 base 为准，版本不大于 base 的 `.release-please-manifest.json` 的清单已经发布，必须与 base 完全相同（打包只保留 5 个版本，删掉最旧的可以）；新条目只能写进比上一个发布更新的清单；已发布清单的条目换到别的版本号，说明 release-please 改写了一个已经发布的清单（发布后没有人把注释移到新清单），报错并说明怎样改。比上一个发布更新的清单最多一个，它必须排在第一个，版本行带注释，注释也只能在这一行。任何两个清单的版本号都不能相同（按数字比较，测试版后缀不计），每种模式都检查。没有清单文件的源码（清单出现之前的标签，例如补建旧版本的候选）视为没有清单，检查通过。发布 PR 和候选（`release-candidate.yml` 的 prepare，`--version` 是正在构建的版本）上，比上一个发布更新的清单，版本号都必须等于正在构建的版本。
+- 发布后：下一个加条目的 PR 在最上面新开一个清单，把注释移过去，旧清单的版本号从此不再变（`docs/runbook.md`「发布」）。
+- 冒烟：预写 `settings.json` 的冒烟（`smoke-desktop-linux.sh`、`smoke-wayland-linux.sh`、`smoke-streaming-linux.sh`、`smoke-tray-macos.sh` 的界面检查、`smoke-windows-paste.ps1`、`smoke-tray-windows.ps1`、`scripts/measure/tail-loss.py`）同时预写 `prompts.json`：`install: upgrade`，`last_seen_version` 为被测构建的版本（Linux 读根 `package.json`，macOS 读包的 `CFBundleShortVersionString`，Windows 读 exe 的 `ProductVersion`），这样新功能介绍不会盖住它们要点的窗口，冒烟里的听写也不会带来「首次成功」。Windows 的升级检查（`windows-upgrade-probe.ps1`）是真实的升级，对话框照常出现；它只读 DOM，不点击，所以不受影响。
+
+测试：
+
+- 规则：`crates/voltip-core/src/prompts/tests.rs`（版本比较、本机午夜与时区、节省时间、成功听写的范围、新安装与升级、降级再升级、静默记为已看、损坏与读不了的文件、写失败、字段名、跨午夜计天、首次成功与过期、每版次数与时机、14 天和 3 天间隔、`TooSoon` 不占名额、打开 Star 页、公众号、一天一个、设置向导与关闭提醒占名额）。
+- 运行时：`crates/voltip-core/tests/prompts.rs@a_new_install_is_introduced_to_nothing_and_its_third_take_invites_a_star`、`@an_upgrade_is_introduced_once_and_a_downgrade_to_nothing`、`@only_successful_takes_count_and_neither_the_history_nor_a_second_recognition_changes_that`、`@regression_the_first_success_outlasts_the_day_the_setup_guide_took`、`@the_setup_guide_and_the_closing_dialog_take_the_day_and_the_next_day_is_free`。
+- 命令与地址：`crates/voltip-tauri-bridge/src/lib.rs@a_prompt_shown_names_its_kind_and_only_its_own_details`、`crates/voltip-core/src/ui.rs@project_links_are_pages_of_the_repository`、`apps/mobile-rn/rust/tests/shell.rs@the_prompts_commands_reach_the_core`。
+- 内容与预览：`packages/shared/src/whats-new/whats-new.test.ts`（每种语言都有标题和说明、没有多余的词典键、条数上限、「前往查看」的设置在对应平台存在、最多 5 个版本、注释只在待发布的清单上）、`apps/desktop/src/features/whats-new/content.test.ts`（截图齐全、尺寸和大小上限、没有多余的截图）、`apps/mobile-rn/src/features/whats-new/content.test.ts`、`packages/shared/src/prompts.test.ts`、`packages/shared/src/i18n/copy.test.ts` 的公众号用例（也覆盖介绍公众号的条目）。
+- 发布：`scripts/release/test_check_whats_new.py`（检查脚本）、`scripts/release/test_check_release_delta.py@test_the_lists_match_the_workflow_and_release_please_s_files`、`scripts/release/test_release_workflows.py@test_the_candidate_checks_the_what_s_new_lists_against_the_version_it_builds`、`@test_pull_requests_check_the_what_s_new_lists_against_their_base`。
+- 冒烟预写的记录：`crates/voltip-core/src/prompts/tests.rs@the_record_the_smokes_write_has_nothing_due_for_the_build`。

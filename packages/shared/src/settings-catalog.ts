@@ -1142,6 +1142,14 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     platforms: BOTH,
     names: ["mobile.about.update.title"],
   },
+  // docs/dictation.md §40: the new features of the last versions, whenever the user wants them.
+  {
+    id: "whats_new",
+    part: "about",
+    anchor: "whats_new",
+    label: "prompts.about.whatsNew",
+    platforms: BOTH,
+  },
   {
     id: "feedback",
     part: "about",
@@ -1161,6 +1169,22 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     part: "about",
     anchor: "source_code",
     label: "settings.brief.about.source",
+    platforms: BOTH,
+  },
+  // docs/dictation.md §40: what the prompts offer now and then, here whenever the user wants it.
+  {
+    id: "support_star",
+    part: "about",
+    anchor: "support_star",
+    label: "prompts.about.star",
+    platforms: BOTH,
+    names: ["prompts.about.starOpen"],
+  },
+  {
+    id: "wechat_account",
+    part: "about",
+    anchor: "wechat_account",
+    label: "prompts.about.wechat",
     platforms: BOTH,
   },
   {

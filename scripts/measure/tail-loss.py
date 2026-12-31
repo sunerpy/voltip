@@ -52,6 +52,11 @@ LEAD_MS = 50
 SPEECH_ABOVE_FLOOR_DB = 20.0
 MODEL = "paraformer-zh"
 MODEL_DIR = Path(os.environ.get("VOLTIP_MEASURE_MODEL", "/tmp/voltip-measure/models/paraformer-zh"))
+# The automatic prompts' record of an install that has seen this build's new features.
+PROMPTS = {
+    "install": "upgrade",
+    "last_seen_version": json.loads((Path(__file__).resolve().parents[2] / "package.json").read_text(encoding="utf-8"))["version"],
+}
 
 
 def frames_dbfs(samples: list[int], rate: int) -> list[float]:
@@ -161,6 +166,9 @@ class App:
         (data / "config").mkdir(parents=True, exist_ok=True)
         stage_model(voltip / "models")
         (voltip / "settings.json").write_text(json.dumps(settings(extra_ms)), encoding="utf-8")
+        # Settings written before the first start make it an upgrade's, whose first start opens the
+        # new features' dialog (docs/dictation.md §40): the record says the tree's version was seen.
+        (voltip / "prompts.json").write_text(json.dumps(PROMPTS), encoding="utf-8")
         self.history = voltip / "history.sqlite3"
         self.log = data / f"app-extra{extra_ms}.log"
         env = dict(os.environ)

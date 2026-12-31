@@ -21,6 +21,10 @@
           "type": "json",
           "path": "apps/mobile/package.json",
           "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "packages/shared/src/whats-new/manifests.ts"
         }
       ]
     }

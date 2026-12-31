@@ -35,7 +35,9 @@ import {
 } from "./app/settings-window";
 import { ShellProvider, useShell } from "./app/shell-context";
 import type { TrayRequestSource } from "./app/tray-requests";
+import type { SeenWindow } from "./app/window-seen";
 import { AppIconsProvider } from "./features/apps/app-icons";
+import { WhatsNewRoute } from "./features/whats-new/WhatsNewRoute";
 import { Devices } from "./pages/Devices";
 import { Dictionary } from "./pages/Dictionary";
 import { FeedbackDialog } from "./pages/Feedback";
@@ -90,9 +92,12 @@ export interface AppProps {
   /** The window 设置's own window runs in (docs/frontend.md §4); defaults to the Tauri window,
    *  `null` outside one. Tests hand in a fake. */
   settingsWindowHost?: SettingsWindowHost | null;
+  /** What the main window asks to know whether the user has it in front (`useWindowSeen`);
+   *  defaults to the Tauri window, `null` outside one. Tests hand in a fake. */
+  windowSeen?: () => SeenWindow | null;
 }
 
-/** `/settings/<place>` and `/feedback` are modals over the last page that was not a dialog
+/** `/settings/<place>`, `/feedback` and `/whats-new` are modals over the last page that was not a dialog
  *  (`background`), so the page beneath stays mounted; it is inert and hidden from assistive tech
  *  while the dialog is open, and laid out as it is without one. Where the shell can (Windows,
  *  Linux), `/settings/<place>` opens 设置 in a window of its own instead and the main window stays
@@ -140,14 +145,23 @@ function Routes() {
       {covered && (
         // While the page is hidden from assistive technology, the dialog is the main content.
         <div role="main" className="contents">
-          {route.name === "settings" ? <SettingsDialog place={route} /> : <FeedbackDialog />}
+          {route.name === "settings" ? (
+            <SettingsDialog place={route} />
+          ) : route.name === "whats_new" ? (
+            <WhatsNewRoute />
+          ) : (
+            <FeedbackDialog />
+          )}
         </div>
       )}
     </>
   );
 }
 
-type PageRoute = Exclude<Route, { name: "settings" | "settings_window" | "feedback" }>;
+type PageRoute = Exclude<
+  Route,
+  { name: "settings" | "settings_window" | "feedback" | "whats_new" }
+>;
 
 /** One page. An error in it stays in its place: the dialogs over it and the sidebar go on. */
 function Page({ route }: { route: PageRoute }) {
@@ -287,6 +301,7 @@ export function App({
   systemLanguage,
   traySource,
   settingsWindowHost,
+  windowSeen,
 }: AppProps) {
   const handler = useRef<((e: UiEvent) => void) | undefined>(undefined);
   const onEvent = useCallback((event: UiEvent) => {
@@ -303,7 +318,11 @@ export function App({
             <FeatureShellBridge>
               <AppearanceProvider>
                 <EventToasts onEvent={register} />
-                <Frame traySource={traySource} settingsWindowHost={settingsWindowHost} />
+                <Frame
+                  traySource={traySource}
+                  settingsWindowHost={settingsWindowHost}
+                  windowSeen={windowSeen}
+                />
               </AppearanceProvider>
             </FeatureShellBridge>
           </ShellProvider>
@@ -340,9 +359,11 @@ function FeatureShellBridge({ children }: { children: ReactNode }) {
 function Frame({
   traySource,
   settingsWindowHost,
+  windowSeen,
 }: {
   traySource?: TrayRequestSource;
   settingsWindowHost?: SettingsWindowHost | null;
+  windowSeen?: () => SeenWindow | null;
 }) {
   const { route } = useRouter();
   useScrollGutter();
@@ -382,7 +403,7 @@ function Frame({
     <PageBoundary at="the window">
       <FeedbackDraftProvider>
         <AppIconsProvider>
-          <Shell traySource={traySource}>
+          <Shell traySource={traySource} windowSeen={windowSeen}>
             {/* A dialog that fails; a page has its own boundary. */}
             <PageBoundary at={routePath(route)}>
               <Routes />

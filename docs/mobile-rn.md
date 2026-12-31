@@ -54,7 +54,8 @@ JS ◀──sendEvent("voltip://event")── Kotlin VoltipHost（PlatformHost�
   每个变体成立）；其余的查询和外壳命令逐个实现，行为照搬 Tauri 手机端（见 §4）。
 - **原生优先不变**（`docs/architecture.md` §1.1）：音频、识别、剪贴板、密钥、网络、配对都在 Rust；
   Kotlin 只做必须调用 Android API 的部分（剪贴板、分享面板、打开网址、系统强调色、网络变化与回到前台时通知
-  外壳检查中继连接）；JS 只
+  外壳检查中继连接，以及保存公众号二维码：Android 10 及以上经 MediaStore 存入相册，不需要存储权限，
+  Android 8–9 经分享面板发送，`VoltipShare`，docs/dictation.md §40）；JS 只
   渲染 `UiState`、发命令。两项只涉及交互、不经手数据的能力放在 JS：扫码时的相机取景（扫到的字符串原样交给
   Rust 的 `pairing_join_ticket`）和触感反馈。麦克风的运行时权限由 JS 在开始录音前申请（系统对话框），
   录音本身仍是 Rust 的 cpal/AAudio。

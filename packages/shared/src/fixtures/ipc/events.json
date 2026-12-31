@@ -362,6 +362,33 @@
     "closing": null
   },
   {
+    "type": "prompts",
+    "prompts": {
+      "wechat": false,
+      "stats": {
+        "days": 0,
+        "takes": 0,
+        "saved_ms": 0
+      },
+      "star_opened": false,
+      "wechat_followed": false
+    }
+  },
+  {
+    "type": "prompts",
+    "prompts": {
+      "star": "long_use",
+      "wechat": true,
+      "stats": {
+        "days": 7,
+        "takes": 30,
+        "saved_ms": 1368000
+      },
+      "star_opened": false,
+      "wechat_followed": false
+    }
+  },
+  {
     "type": "recommended_keys",
     "in_force": true
   },

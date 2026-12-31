@@ -53,6 +53,7 @@ pub mod ui_guard;
 pub mod update;
 
 use tauri::{Emitter as _, Manager as _, Runtime};
+use voltip_core::prompts::{PromptKind, StarMoment};
 use voltip_core::ui::{GuidePage, ProjectLink, UI_EVENT_NAME, UiEvent, UiState, UpdateStatus};
 use voltip_core::{
     Activation, AppRef, ConsolePage, CoreConfig, DictionaryDraft, EdgeSource, EngineSettings, EngineSettingsPatch, ImportMode, Locale, OverlayPlacement,
@@ -72,7 +73,7 @@ pub const DEV_DATA_DIR_ENV: &str = "VOLTIP_DEV_DATA_DIR";
 /// (`packages/shared/src/schema.ts` `CommandArgs`) and the IPC fixtures
 /// (`packages/shared/src/fixtures/ipc/commands.json`) must name exactly this set; `tests/ipc.rs`
 /// checks all three against each other.
-pub const COMMANDS: [&str; 208] = [
+pub const COMMANDS: [&str; 212] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -138,6 +139,7 @@ pub const COMMANDS: [&str; 208] = [
     "chat_thinking_options",
     "provider_console_open",
     "project_link_open",
+    "release_page_open",
     "guide_open",
     "feedback_diagnostics",
     "feedback_log",
@@ -245,6 +247,9 @@ pub const COMMANDS: [&str; 208] = [
     "refine_retired_close",
     "refine_reminder",
     "setup_guide_close",
+    "prompt_shown",
+    "star_opened",
+    "wechat_followed",
     "keys_notice_dismiss",
     "usage_refresh",
     "usage_notice_dismiss",
@@ -788,6 +793,13 @@ pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 #[tauri::command]
 fn project_link_open(link: ProjectLink) -> Result<(), String> {
     tauri_plugin_opener::open_url(link.url(REPOSITORY), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Open a version's release page in the browser (docs/dictation.md §40, 完整更新说明): the webview
+/// names the version, which must read as one, and the shell builds the URL.
+#[tauri::command]
+fn release_page_open(version: String) -> Result<(), String> {
+    tauri_plugin_opener::open_url(voltip_core::ui::release_page_url(REPOSITORY, &version)?, None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Open a page of the user guide in the browser, in the language the webview resolved, at the
@@ -1671,6 +1683,25 @@ fn setup_guide_close(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
     Ok(bridge.dispatch(UiCommand::SetupGuideClose)?)
 }
 
+/// An automatic prompt was closed, or was on screen for three seconds (docs/dictation.md §40); the
+/// core answers with a `prompts` event.
+#[tauri::command]
+fn prompt_shown(bridge: tauri::State<'_, Bridge>, kind: PromptKind, moment: Option<StarMoment>, silent: Option<bool>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::PromptShown { kind, moment, silent: silent.unwrap_or(false) })?)
+}
+
+/// The browser opened the project's page for a Star (docs/dictation.md §40).
+#[tauri::command]
+fn star_opened(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::StarOpened)?)
+}
+
+/// The user says they follow the official account (docs/dictation.md §40).
+#[tauri::command]
+fn wechat_followed(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
+    Ok(bridge.dispatch(UiCommand::WechatFollowed)?)
+}
+
 /// Close the notice of the keys an update gave (docs/dictation.md §39.5) for good.
 #[tauri::command]
 fn keys_notice_dismiss(bridge: tauri::State<'_, Bridge>) -> Result<(), String> {
@@ -2404,6 +2435,7 @@ pub fn build_app<R: Runtime>(
             chat_thinking_options,
             provider_console_open,
             project_link_open,
+            release_page_open,
             guide_open,
             feedback_diagnostics,
             feedback_log,
@@ -2511,6 +2543,9 @@ pub fn build_app<R: Runtime>(
             refine_retired_close,
             refine_reminder,
             setup_guide_close,
+            prompt_shown,
+            star_opened,
+            wechat_followed,
             keys_notice_dismiss,
             usage_refresh,
             usage_notice_dismiss,

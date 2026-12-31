@@ -75,7 +75,7 @@ env:
   # The files release-please rewrites on a release PR (release-please-config.json): free content,
   # then manifests whose changed lines may only swap a version.
   RELEASE_DELTA_GLOBS: "CHANGELOG.md .release-please-manifest.json"
-  RELEASE_DELTA_VERSION_ONLY_GLOBS: "package.json apps/desktop/package.json apps/mobile/package.json"
+  RELEASE_DELTA_VERSION_ONLY_GLOBS: "package.json apps/desktop/package.json apps/mobile/package.json packages/shared/src/whats-new/manifests.ts"
   GATE_CONTEXT: Release candidate
 
 jobs:
@@ -187,6 +187,25 @@ jobs:
             echo "version=${version}"
           } >>"$GITHUB_OUTPUT"
           echo "candidate: mode=${MODE} head=${EXPECTED_HEAD_SHA} tree=${source_tree} v${version} gate=${gate_sha}"
+
+      # The lists of new features the packages carry (docs/dictation.md §40): every list after the
+      # last release carries the version being built, which release-please writes on the marked
+      # line, and no shipped list changed. A backfilled tag is the squash merge: its parent is main
+      # before the release. A tag from before the lists has none, and passes.
+      - name: Node.js (the what's-new check)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_MAJOR }}
+
+      - name: Check the what's-new lists against the version being built
+        env:
+          EXPECTED_BASE_SHA: ${{ inputs.expected_base_sha }}
+          EXPECTED_HEAD_SHA: ${{ inputs.expected_head_sha }}
+          VERSION: ${{ steps.identity.outputs.version }}
+        run: |
+          set -euo pipefail
+          base=${EXPECTED_BASE_SHA:-$(git -C source rev-parse "${EXPECTED_HEAD_SHA}^")}
+          node .release-tooling/.github/scripts/check-whats-new.mjs --repo source --base "$base" --version "$VERSION"
 
       # tauri.conf.json version == package.json version == the release version; productName;
       # bundle.active; no createUpdaterArtifacts in the file. The updater exists exactly when

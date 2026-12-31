@@ -416,6 +416,10 @@ export class TauriBackend implements Backend {
     await this.transport.invoke("project_link_open", { link });
   }
 
+  async releasePageOpen(version: string): Promise<void> {
+    await this.transport.invoke("release_page_open", { version });
+  }
+
   async modelFolderOpen(id: string): Promise<void> {
     await this.transport.invoke("model_folder_open", { id });
   }

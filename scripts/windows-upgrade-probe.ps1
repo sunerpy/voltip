@@ -36,6 +36,12 @@
   a window running another build, or an interface check that ends anywhere but stated in step 6
   fails the run; every observation goes to <OutDir>/summary.txt and <OutDir>/rounds.json.
 
+  An update from 0.2.1 is the first start of a version with new features to introduce: once this
+  build carries a list for its own version (docs/dictation.md section 40), its main window opens
+  the new features' dialog by itself after the update. The probe leaves it open, as a user sees
+  it: every read of step 4 and step 6 is of the DOM (scripts/webview-probe.mjs), which the dialog
+  covers but does not change, and the dictionary page is reached by its address, not by a click.
+
   Nothing reaches a server: Voltip's outbound connections anywhere but this machine are blocked by
   a firewall rule on the installed exe, the settings written before the first start point the
   relay at this machine and leave automatic updates off. The machine is left as it was found: the

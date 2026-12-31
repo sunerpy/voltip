@@ -35,8 +35,9 @@
 # before its check is read. `--edit-toggle` starts a voice edit take, which a build without an AI
 # polish service (CI's) refuses at once, before the microphone opens; the pill shows the refusal.
 # The take needs a recogniser to start at all, so for the run the profile's settings name a custom
-# one at a loopback port nothing listens on (it is never asked); the profile's own settings are put
-# back when the script ends.
+# one at a loopback port nothing listens on (it is never asked), and its record of the automatic
+# prompts says the bundle's version was seen (no 新功能介绍 over the window); the profile's own
+# settings and record are put back when the script ends.
 #
 # Usage: scripts/smoke-tray-macos.sh [app bundle (default /Applications/Voltip.app)] [out dir]
 #        VOLTIP_NO_UPDATER=1 for a build without an update source; VOLTIP_CHECK_CHROME=1 to fail
@@ -115,20 +116,34 @@ if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
     had_settings=1
     cp -p "$profile/settings.json" "$kept/settings.json"
   fi
+  # The record of the automatic prompts (docs/dictation.md §40) goes with the settings: settings
+  # written before the start make it an upgrade's, whose first start opens 新功能介绍 over the
+  # window measured below, so the run's record says the bundle's version was seen.
+  had_prompts=0
+  if [ -f "$profile/prompts.json" ]; then
+    had_prompts=1
+    cp -p "$profile/prompts.json" "$kept/prompts.json"
+  fi
   # The app saves its settings when they change: it is stopped before the profile's come back.
   # Once only: a signal while it runs does not start it again.
   restore_profile() {
     trap - EXIT INT TERM
     [ -z "$second" ] || stop "$second"
     [ -z "$pid" ] || stop "$pid"
+    local restored=1
+    if [ "$had_prompts" = 0 ]; then
+      rm -f "$profile/prompts.json"
+    elif ! cp -p "$kept/prompts.json" "$profile/prompts.json"; then
+      restored=0
+      note "FAIL: could not put back $profile/prompts.json; the profile's own copy is in $kept"
+    fi
     if [ "$had_settings" = 0 ]; then
       rm -f "$profile/settings.json"
-      rm -rf "$kept"
-    elif cp -p "$kept/settings.json" "$profile/settings.json"; then
-      rm -rf "$kept"
-    else
+    elif ! cp -p "$kept/settings.json" "$profile/settings.json"; then
+      restored=0
       note "FAIL: could not put back $profile/settings.json; the profile's own copy is in $kept"
     fi
+    [ "$restored" = 0 ] || rm -rf "$kept"
   }
   trap restore_profile EXIT
   trap 'exit 1' INT TERM
@@ -138,6 +153,8 @@ if [ "${VOLTIP_CHECK_UI_GUARD:-0}" = 1 ]; then
   # title bar is measured below.
   jq 'del(.setup_guide_pending) | .engines.asr_provider = "custom" | .engines.providers.custom.asr_url = "http://127.0.0.1:9" | .engines.providers.custom.asr_model = "voltip-smoke"' \
     <<<"$base" >"$profile/settings.json"
+  version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Contents/Info.plist")
+  printf '{\n  "install": "upgrade",\n  "last_seen_version": "%s"\n}\n' "$version" >"$profile/prompts.json"
   note "settings for the pill step: a custom recogniser at http://127.0.0.1:9 on top of $([ "$had_settings" = 1 ] && echo "the profile's settings" || echo 'the defaults (the profile had none)')"
 fi
 RUST_LOG=voltip=info NO_COLOR=1 "$bundle/Contents/MacOS/voltip-desktop" 2>"$log" >"$out/app.out" &

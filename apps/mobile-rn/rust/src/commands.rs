@@ -17,7 +17,7 @@ use crate::shell::Shell;
 
 /// Every command the app may invoke: the Tauri phone shell's `COMMANDS`, in its order (a test reads
 /// that list and compares).
-pub const COMMANDS: [&str; 137] = [
+pub const COMMANDS: [&str; 141] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -69,6 +69,7 @@ pub const COMMANDS: [&str; 137] = [
     "chat_thinking_options",
     "provider_console_open",
     "project_link_open",
+    "release_page_open",
     "guide_open",
     "feedback_diagnostics",
     "feedback_log",
@@ -138,6 +139,9 @@ pub const COMMANDS: [&str; 137] = [
     "refine_notice_close",
     "refine_retired_close",
     "refine_reminder",
+    "prompt_shown",
+    "star_opened",
+    "wechat_followed",
     "usage_refresh",
     "usage_notice_dismiss",
     "recent_apps",
@@ -229,6 +233,11 @@ pub async fn run(shell: &Shell, command: &str, args: Value) -> Result<Value, Str
         "project_link_open" => {
             let link: ProjectLink = arg(command, &args, "link")?;
             open(shell, link.url(REPOSITORY)).await
+        }
+        // docs/dictation.md §40: 完整更新说明 of a version the app names.
+        "release_page_open" => {
+            let version: String = arg(command, &args, "version")?;
+            open(shell, voltip_core::ui::release_page_url(REPOSITORY, &version)?).await
         }
         "guide_open" => {
             let page: GuidePage = arg(command, &args, "page")?;

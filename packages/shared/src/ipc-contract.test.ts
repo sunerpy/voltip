@@ -69,6 +69,7 @@ import {
   uiStateSchema,
   vocabularyBacktestSchema,
   refineReminderSchema,
+  starMomentSchema,
   usageNoticeSchema,
   acceptOutcomeSchema,
   batchAcceptOutcomeSchema,
@@ -107,6 +108,7 @@ const EVENT_TYPE_SET: Record<UiEventType, null> = {
   refine_notice: null,
   refine_retired: null,
   refine_closing: null,
+  prompts: null,
   usage: null,
   identity: null,
   settings: null,
@@ -274,6 +276,9 @@ const MUTATION_COMMAND_SET: Record<MutationCommand, null> = {
   refine_retired_close: null,
   refine_reminder: null,
   setup_guide_close: null,
+  prompt_shown: null,
+  star_opened: null,
+  wechat_followed: null,
   keys_notice_dismiss: null,
   core_commit: null,
   usage_refresh: null,
@@ -526,6 +531,11 @@ const argSchemas = {
   mcp_undo: z.object({ id: z.string() }).strict(),
   usage_notice_dismiss: z.object({ notice: usageNoticeSchema }).strict(),
   refine_reminder: z.object({ reminder: refineReminderSchema }).strict(),
+  prompt_shown: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("whats_new"), silent: z.boolean().optional() }).strict(),
+    z.object({ kind: z.literal("star"), moment: starMomentSchema }).strict(),
+    z.object({ kind: z.literal("wechat") }).strict(),
+  ]),
   dictation_dismiss: z.object({ session: z.number().int().nonnegative() }).strict(),
   learn_notice_accept: z.object({ id: z.number().int().nonnegative() }).strict(),
   learn_notice_undo: z.object({ id: z.number().int().nonnegative() }).strict(),
@@ -566,6 +576,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
     case "refine_notice_close":
     case "refine_retired_close":
     case "setup_guide_close":
+    case "star_opened":
+    case "wechat_followed":
     case "keys_notice_dismiss":
     case "usage_refresh":
     case "settings_apply_recommended_keys":
@@ -763,6 +775,8 @@ function replay(backend: TauriBackend, name: MutationCommand, args: unknown): Pr
       return backend.invoke(name, argSchemas.mcp_undo.parse(args));
     case "refine_reminder":
       return backend.invoke(name, argSchemas.refine_reminder.parse(args));
+    case "prompt_shown":
+      return backend.invoke(name, argSchemas.prompt_shown.parse(args));
     case "usage_notice_dismiss":
       return backend.invoke(name, argSchemas.usage_notice_dismiss.parse(args));
     case "core_commit":
@@ -1612,6 +1626,36 @@ describe("IPC contract fixtures (written by the Rust side)", () => {
     expect(failures).toContain("closed");
     const reminder = commands.find((c) => c.name === "refine_reminder");
     expect(argSchemas.refine_reminder.parse(reminder?.args)).toEqual({ reminder: "dismissed" });
+    // docs/dictation.md §40: what's new due since the baseline, the Star's page opened; the events'
+    // views, from nothing due to a Star invitation after a while of use; each prompt as shown.
+    expect(uiStateSchema.parse(state).prompts).toEqual({
+      whats_new: { since: "0.4.0", running: "0.4.2" },
+      wechat: false,
+      stats: { days: 3, takes: 12, saved_ms: 91_200 },
+      star_opened: true,
+      wechat_followed: false,
+    });
+    const views = parsed.flatMap((e) => (e.type === "prompts" ? [e.prompts] : []));
+    expect(views.map((v) => [v.whats_new, v.star, v.wechat])).toEqual([
+      [undefined, undefined, false],
+      [undefined, "long_use", true],
+    ]);
+    const first = parsed.find((e) => e.type === "prompts") ?? parsed[0];
+    expect(first?.type).toBe("prompts");
+    expect(first && applyEvent(uiStateSchema.parse(state), first).prompts).toEqual(views[0]);
+    const shown = commands.find((c) => c.name === "prompt_shown");
+    expect(argSchemas.prompt_shown.parse(shown?.args)).toEqual({
+      kind: "star",
+      moment: "long_use",
+    });
+    expect(argSchemas.prompt_shown.parse({ kind: "whats_new", silent: true })).toEqual({
+      kind: "whats_new",
+      silent: true,
+    });
+    expect(argSchemas.prompt_shown.safeParse({ kind: "star" }).success).toBe(false);
+    expect(argSchemas.prompt_shown.safeParse({ kind: "wechat", moment: "long_use" }).success).toBe(
+      false,
+    );
     // docs/dictation.md §15.1: a new install's setup guide, still to open; not written otherwise.
     const guide = parsed.flatMap((e) => (e.type === "settings" ? [e.setup_guide_pending] : []));
     expect(guide.slice(0, 2)).toEqual([undefined, true]);

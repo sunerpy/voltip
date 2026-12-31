@@ -8,7 +8,10 @@ const core = await import("@tauri-apps/api/core");
 const tauriWindow = await import("@tauri-apps/api/window");
 
 /** A window as the system knows it; `changed` is the event it sends. */
-function harness(shown: { visible: boolean; minimized: boolean }, overrides?: Partial<SeenWindow>) {
+function harness(
+  shown: { visible: boolean; minimized: boolean; focused?: boolean },
+  overrides?: Partial<SeenWindow>,
+) {
   const handlers: (() => void)[] = [];
   const unlisten = vi.fn();
   const listen = vi.fn((handler: () => void) => {
@@ -18,6 +21,7 @@ function harness(shown: { visible: boolean; minimized: boolean }, overrides?: Pa
   const seen: SeenWindow = {
     isVisible: vi.fn(() => Promise.resolve(shown.visible)),
     isMinimized: vi.fn(() => Promise.resolve(shown.minimized)),
+    isFocused: vi.fn(() => Promise.resolve(shown.focused ?? true)),
     onChanged: listen,
     ...overrides,
   };
@@ -120,11 +124,57 @@ describe("useWindowSeen", () => {
   });
 
   it("does nothing in a browser", () => {
-    const { unmount } = renderHook(() => {
-      useWindowSeen();
-    });
+    const { result, unmount } = renderHook(() => useWindowSeen());
     expect(unseen()).toBe(false);
+    expect(result.current).toBe(true);
     unmount();
+  });
+
+  // docs/dictation.md §40: what comes unasked waits for a window the user has in front of them.
+  it("says whether the window is in front: shown, not minimized and focused", async () => {
+    const shown = { visible: false, minimized: false, focused: true };
+    const win = harness(shown);
+    const { result } = renderHook(() => useWindowSeen(win.factory));
+    // The attribute is set at once, the answer once React has drawn it: both are waited for.
+    await waitFor(() => {
+      expect(unseen()).toBe(true);
+      expect(result.current).toBe(false);
+    });
+    shown.visible = true;
+    win.changed();
+    await waitFor(() => {
+      expect(result.current).toBe(true);
+    });
+    shown.focused = false;
+    win.changed();
+    await waitFor(() => {
+      expect(result.current).toBe(false);
+    });
+    // Another window in front is no reason to stop drawing this one.
+    expect(unseen()).toBe(false);
+    shown.focused = true;
+    shown.minimized = true;
+    win.changed();
+    await waitFor(() => {
+      expect(unseen()).toBe(true);
+      expect(result.current).toBe(false);
+    });
+  });
+
+  it("a window that cannot say whether it has the focus counts as in front", async () => {
+    const shown = { visible: false, minimized: false };
+    const win = harness(shown, {
+      isFocused: () => Promise.reject(new Error("no permission")),
+    });
+    const { result } = renderHook(() => useWindowSeen(win.factory));
+    await waitFor(() => {
+      expect(result.current).toBe(false);
+    });
+    shown.visible = true;
+    win.changed();
+    await waitFor(() => {
+      expect(result.current).toBe(true);
+    });
   });
 });
 
@@ -138,6 +188,7 @@ describe("currentSeenWindow", () => {
     vi.mocked(tauriWindow.getCurrentWindow).mockReturnValue({
       isVisible: () => Promise.resolve(true),
       isMinimized: () => Promise.resolve(false),
+      isFocused: () => Promise.resolve(false),
       onFocusChanged: (handler: () => void) => {
         on["focus"] = handler;
         return Promise.resolve(off[0]);
@@ -155,6 +206,7 @@ describe("currentSeenWindow", () => {
     if (seen === null) throw new Error("expected a window");
     await expect(seen.isVisible()).resolves.toBe(true);
     await expect(seen.isMinimized()).resolves.toBe(false);
+    await expect(seen.isFocused()).resolves.toBe(false);
     const changed = vi.fn();
     const unlisten = await seen.onChanged(changed);
     on["focus"]?.();

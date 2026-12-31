@@ -308,6 +308,19 @@ jobs:
           VERIFY_GATES: web
         run: ./scripts/verify-all.sh verify-web.log
 
+      # The lists of new features the apps carry (docs/dictation.md §40) against the pull request's
+      # base: a shipped list stays as it is, new items go into a list newer than the last release,
+      # and on release-please's pull request that list carries the version being released
+      # (.github/scripts/check-whats-new.mjs).
+      - name: What's new against the base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          node .github/scripts/check-whats-new.mjs --base "$BASE_SHA"
+
       # The same guard the web gates run, with the word list they cannot see there. Pull requests
       # from forks and from Dependabot get no repository secrets and skip it (a Dependabot update
       # only touches manifests and lockfiles; `main` runs the guard again once it is merged);

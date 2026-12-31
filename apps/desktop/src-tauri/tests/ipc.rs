@@ -2746,6 +2746,7 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "chat_thinking_options",
             "provider_console_open",
             "project_link_open",
+            "release_page_open",
             "guide_open",
             "model_folder_open",
             "model_link_open",

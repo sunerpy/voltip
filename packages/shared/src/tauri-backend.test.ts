@@ -74,6 +74,18 @@ describe("TauriBackend", () => {
     expect(t.calls[2]?.args).toEqual({ code: "483 921" });
   });
 
+  // docs/dictation.md §40: the webview names the version; the shell builds the address.
+  it("opens a version's release page by its version alone", async () => {
+    const t = fakeTransport();
+    const backend = new TauriBackend(t.transport);
+    await backend.releasePageOpen("0.4.1");
+    await backend.invoke("prompt_shown", { kind: "star", moment: "long_use" });
+    expect(t.calls).toEqual([
+      { command: "release_page_open", args: { version: "0.4.1" } },
+      { command: "prompt_shown", args: { kind: "star", moment: "long_use" } },
+    ]);
+  });
+
   it("delivers validated events, drops invalid ones with a warning, and unlistens", async () => {
     const t = fakeTransport();
     const backend = new TauriBackend(t.transport);

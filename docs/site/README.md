@@ -138,6 +138,13 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    Keep the README screenshots and the theme previews on this same setup.
 2. Page captures are viewport screenshots at device pixel ratio 1, saved as WebP at
    quality 85.
+   The updates page's What's new dialog, `whats-new-<lang>-light.webp`, opens by itself at
+   `/?refine=retired&keys=groq&llm=groq&prompt=whats_new&since=0.4.0` with the lists the app
+   carries. Once closed it takes the day and does not come back. For English, open
+   `/?refine=retired&keys=groq&llm=groq` instead, switch the language in the app, go back home,
+   and call `setPrompts({ whats_new: { since: "0.4.0", running: "<newest list>" } })` on the mock
+   backend (found as in step 3). The dialog's own screenshots are the app's, not the
+   site's: `docs/frontend.md` §7.3 says how they are taken.
 3. The overlay pills, `overlay-<state>-<lang>-<theme>.webp`, come from `/overlay` at device
    pixel ratio 2. The result card of
    the output page, `overlay-card-<lang>-<theme>.webp`, is the sheet's result-card tile. For

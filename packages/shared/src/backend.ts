@@ -293,6 +293,10 @@ export interface Backend {
   /** Open a project page in the browser (`project_link_open`): the repository or its new-issue
    *  page; the shell builds the URL from its own repository. */
   projectLinkOpen(link: ProjectLink): Promise<void>;
+  /** Open the release page of `version` (`major.minor.patch`) in the browser (`release_page_open`,
+   *  docs/dictation.md §40): the shell builds the URL from its own repository and refuses anything
+   *  that is not a version. */
+  releasePageOpen(version: string): Promise<void>;
   /** Open a page of the user guide in the browser (`guide_open`), in `locale`'s language, at
    *  `provider`'s section of the providers page (docs/dictation.md §3.16); the shell builds the
    *  URL. */

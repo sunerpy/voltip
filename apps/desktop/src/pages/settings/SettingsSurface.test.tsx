@@ -220,7 +220,10 @@ describe("desktop settings surfaces", () => {
     expect(panel).toHaveClass("overflow-clip");
     const form = within(panel).getByTestId("settings-content");
     expect(form).toHaveClass("relative", "overflow-auto");
-    expect(form.contains(document.activeElement)).toBe(true);
+    // The anchor focuses its row once the core's state is there, which may be after the dialog.
+    await waitFor(() => {
+      expect(form.contains(document.activeElement)).toBe(true);
+    });
     expect(form).not.toContainElement(panel.querySelector(".settings-light"));
     expect(form).not.toContainElement(
       within(panel).getByTestId("settings-heading").closest("header"),

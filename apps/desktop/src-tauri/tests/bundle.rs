@@ -364,12 +364,17 @@ fn regression_the_app_version_is_package_json_s_and_the_cargo_version_is_static(
     assert_eq!(voltip_desktop_lib::APP_VERSION, version);
     assert_eq!(env!("CARGO_PKG_VERSION"), "0.0.0", "the Cargo version is not the app version");
     // release-please: the node strategy owns package.json; the extra files are the app package.json
-    // files only — never a tauri.conf.json (it would be reformatted) or a Cargo.toml (lock drift).
+    // files and the what's-new lists, whose pending version line carries the generic annotation —
+    // never a tauri.conf.json (it would be reformatted) or a Cargo.toml (lock drift).
     let config = json(root.join("release-please-config.json"));
     let package = &config["packages"]["."];
     assert_eq!(package["release-type"], "node");
-    let extra: Vec<&str> = package["extra-files"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap()).collect();
-    assert_eq!(extra, ["apps/desktop/package.json", "apps/mobile/package.json"]);
+    let extra: Vec<(&str, &str)> =
+        package["extra-files"].as_array().unwrap().iter().map(|e| (e["type"].as_str().unwrap(), e["path"].as_str().unwrap())).collect();
+    assert_eq!(extra, [("json", "apps/desktop/package.json"), ("json", "apps/mobile/package.json"), ("generic", "packages/shared/src/whats-new/manifests.ts")]);
+    for entry in package["extra-files"].as_array().unwrap().iter().filter(|e| e["type"] == "json") {
+        assert_eq!(entry["jsonpath"], "$.version", "{entry}");
+    }
 }
 
 /// The pill window is transparent (src/overlay.rs). On macOS `WebviewWindowBuilder::transparent`

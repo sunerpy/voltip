@@ -24,7 +24,11 @@
        the main window (user request 2026-09-30); Quit ends the process with exit code 0.
   Mouse input is real (SetCursorPos + mouse_event). The popup menu is read through Win32
   (MN_GETHMENU, GetMenuStringW, GetMenuItemRect): UI Automation does not list the entries of the
-  app's menu, which the screen shows. Each step has a timeout and the first failure stops the run.
+  app's menu, which the screen shows. The profile's record of the automatic prompts is set aside
+  and put back at the end; the run's own says this build's version was seen, so that no new
+  features' dialog (docs/dictation.md section 40), which an earlier run's profile can make due,
+  covers the window or stands in for the dialogs looked for. Each step has a timeout and the first
+  failure stops the run.
   <OutDir> receives summary.txt, app.log and the screenshots.
 
 .PARAMETER Binary
@@ -326,8 +330,16 @@ function Count-Near($bitmap, [int[]] $rgb, [int] $tolerance) {
 $env:RUST_LOG = 'voltip=info'
 $env:NO_COLOR = '1'
 $app = $null
+$prompts = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'voltip\Voltip\data\prompts.json'
+$promptsAside = $false
 try {
   Get-Process -Name 'voltip-desktop' -ErrorAction SilentlyContinue | Stop-Process -Force
+  $version = [regex]::Match([string](Get-Item -LiteralPath $Binary).VersionInfo.ProductVersion, '^\d+\.\d+\.\d+').Value
+  if (-not $version) { throw "smoke-tray-windows: $Binary names no version" }
+  if (Test-Path -LiteralPath $prompts) { Move-Item -LiteralPath $prompts -Destination "$prompts.smoke-backup" -Force; $promptsAside = $true }
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $prompts) | Out-Null
+  [System.IO.File]::WriteAllText($prompts, "{`n  ""install"": ""upgrade"",`n  ""last_seen_version"": ""$version""`n}`n", (New-Object System.Text.UTF8Encoding $false))
+  Note "prompts record: version $version seen$(if ($promptsAside) { ' (the profile''s own set aside)' })"
   Note "binary $Binary ($((Get-FileHash -LiteralPath $Binary -Algorithm SHA256).Hash.ToLowerInvariant()))"
   $app = Start-Process -FilePath $Binary -PassThru -RedirectStandardError $log -RedirectStandardOutput (Join-Path $OutDir 'app.out')
   $null = $app.Handle
@@ -563,6 +575,13 @@ try {
   try { (Save-Shot $A::RootElement 'failure-screen.png').Dispose() } catch { Note "no failure screenshot: $($_.Exception.Message)" }
   throw
 } finally {
-  if ($null -ne $app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
+  if ($null -ne $app -and -not $app.HasExited) {
+    Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+    if (-not $app.WaitForExit($StepTimeoutSec * 1000)) { Note 'cleanup: the instance did not exit' }
+  }
+  try {
+    if (Test-Path -LiteralPath $prompts) { Remove-Item -LiteralPath $prompts -Force }
+    if ($promptsAside) { Move-Item -LiteralPath "$prompts.smoke-backup" -Destination $prompts -Force }
+  } catch { Note "cleanup: $($_.Exception.Message)" }
   $summary | Set-Content -LiteralPath (Join-Path $OutDir 'summary.txt') -Encoding utf8
 }

@@ -209,6 +209,7 @@ export function pageMeta(
         readouts: aiReadouts(state, i18n),
       };
     case "feedback":
+    case "whats_new":
     case "settings":
       return pageMeta(background, state, extras, HOME_ROUTE, i18n);
     // 设置's own window has no title bar of the shell; its header names the group.

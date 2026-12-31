@@ -2193,6 +2193,20 @@
     "due": false,
     "reminder": "dialog"
   },
+  "prompts": {
+    "whats_new": {
+      "since": "0.4.0",
+      "running": "0.4.2"
+    },
+    "wechat": false,
+    "stats": {
+      "days": 3,
+      "takes": 12,
+      "saved_ms": 91200
+    },
+    "star_opened": true,
+    "wechat_followed": false
+  },
   "recommended_keys": false,
   "usage": {
     "builtin": true,

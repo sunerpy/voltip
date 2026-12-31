@@ -132,7 +132,12 @@ const ABOUT_HOLDING: readonly string[] = [
   "mobile.feedback.pasteReady",
 ];
 /** Where the English "release" is a version. */
-const EN_RELEASES: readonly string[] = ["settings.brief.about.", "update.", "mobile.about."];
+const EN_RELEASES: readonly string[] = [
+  "settings.brief.about.",
+  "update.",
+  "mobile.about.",
+  "whatsNew.",
+];
 
 /** The help under each row of 设置 › 说话. */
 const SPEAK_HELP: readonly string[] = [
@@ -314,6 +319,36 @@ describe("interface copy", () => {
       expect(update).not.toMatch(/联网|連網|online|10 |4 /);
       expect(guide).not.toMatch(/首次|不再|first launch|no longer/);
     }
+  });
+
+  it("regression: the official account's texts promise nothing and ask for nothing", () => {
+    // WeChat's rules for official accounts (运营规范 3.3.2): no reward, unlock or condition for
+    // following; the card says that following changes nothing in the app.
+    const zh = /奖励|獎勵|解锁|解鎖|激活|啟用|获取|獲取|必须|必須|才能|福利/;
+    const en = /\b(?:rewards?|unlock|activate|must|only if|required|bonus)\b/i;
+    for (const locale of LOCALES) {
+      const tree: MessageTree = MESSAGES[locale];
+      const paths = leafPaths(tree).filter(
+        (path) =>
+          path.startsWith("prompts.wechat.") ||
+          path.startsWith("prompts.about.wechat") ||
+          path.startsWith("mobile.prompts.wechat.") ||
+          // A new feature that introduces the account is held to the same words.
+          /^whatsNew\.entries\.\w*[Ww]echat/.test(path),
+      );
+      expect(paths.length).toBeGreaterThan(5);
+      const offenders = paths.filter((path) =>
+        (locale === "en" ? en : zh).test(leafText(tree, path)),
+      );
+      expect(offenders).toEqual([]);
+    }
+    expect(leafText(MESSAGES["zh-CN"], "prompts.wechat.scan")).toBe("建议用微信扫码关注");
+    expect(leafText(MESSAGES["zh-CN"], "prompts.wechat.search")).toBe(
+      "也可以在微信里搜索「FirLab」",
+    );
+    expect(leafText(MESSAGES["zh-CN"], "prompts.wechat.free")).toBe(
+      "关注与否不影响 Voltip 的任何功能",
+    );
   });
 
   it("the technical-details lines say so", () => {
