@@ -102,8 +102,9 @@ thread_local! {
 
 /// The fake ready-cue output: what it was asked for, what it played, and how it plays.
 struct CueOutput {
-    /// There is no output device to play the cue on.
-    missing: bool,
+    /// What opening the cue's output answers instead of a stream ([`FakeBackend::without_cue_output`],
+    /// [`FakeBackend::failing_cue_output`]).
+    error: Option<AudioError>,
     /// The latency each output callback reports.
     latency: Option<Duration>,
     /// Frames per output callback, and the pause after each (the pace of the playback).
@@ -122,7 +123,7 @@ struct CueOutput {
 impl Default for CueOutput {
     fn default() -> Self {
         Self {
-            missing: false,
+            error: None,
             latency: Some(Duration::from_millis(20)),
             frames: 480,
             pace: Duration::from_millis(1),
@@ -212,8 +213,13 @@ impl FakeBackend {
     }
 
     /// No output device for the ready cue.
-    pub fn without_cue_output(mut self) -> Self {
-        self.cue.missing = true;
+    pub fn without_cue_output(self) -> Self {
+        self.failing_cue_output(AudioError::NoDevice)
+    }
+
+    /// Opening the ready cue's output fails with `error` (a real host's error may name the device).
+    pub fn failing_cue_output(mut self, error: AudioError) -> Self {
+        self.cue.error = Some(error);
         self
     }
 
@@ -413,8 +419,8 @@ impl Backend for FakeBackend {
 
     fn open_cue_output(&self, shared: Arc<CueShared>) -> Result<Box<dyn StreamHandle>, AudioError> {
         self.cue.opened.lock().unwrap_or_else(PoisonError::into_inner).push(IN_INPUT_CALLBACK.get());
-        if self.cue.missing {
-            return Err(AudioError::NoDevice);
+        if let Some(error) = &self.cue.error {
+            return Err(error.clone());
         }
         *self.cue.shared.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&shared));
         let stop = Arc::new(AtomicBool::new(false));

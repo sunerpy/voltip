@@ -551,7 +551,8 @@ impl Recorder {
                     // audible tone and no input-muting window.
                     match backend.open_cue_output(Arc::clone(shared)) {
                         Ok(output) => streams.push(output),
-                        Err(e) => tracing::warn!(error = %e, "the silent ready cue has no output device; recording without it"),
+                        // The kind alone: the error's words name the device.
+                        Err(e) => tracing::warn!(kind = e.kind(), "the silent ready cue has no output device; recording without it"),
                     }
                 }
                 None => {
