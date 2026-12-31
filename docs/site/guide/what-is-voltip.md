@@ -10,7 +10,7 @@ Voltip is a dictation app for Windows, macOS, Linux and [Android](/phone/). On a
 
 ## Watch the film
 
-<VideoFigure src="/media/voltip-film-en.mp4" poster="/media/voltip-film-en-poster.webp" width="1920" height="1080" title="Voltip in 80 seconds" caption="1 min 20 s. Some waits have been shortened. The Chinese version is on the Chinese page." />
+<VideoFigure src="/media/voltip-film-en.mp4" poster="/media/voltip-film-en-poster.webp" width="1920" height="1080" title="Voltip in 80 seconds" caption="1 min 20 s. The Chinese version is on the Chinese page." />
 
 | Time | What it shows |
 | --- | --- |
@@ -22,7 +22,7 @@ Voltip is a dictation app for Windows, macOS, Linux and [Android](/phone/). On a
 | 0:51 | Prompts for Codex and Claude Code |
 | 1:05 | Ten themes |
 
-The film uses the built-in Qwen3-ASR-1.7B for recognition. We set up GPT-OSS 120B on Amazon Bedrock separately for AI polish, translation and the assistant. Charges may apply. Some scenes use custom prompts. See [Cloud services](/recognition/cloud) for setup. [Quick start](/guide/quick-start) covers installing Voltip and the first dictation.
+[Quick start](/guide/quick-start) covers installing Voltip and the first dictation.
 
 ## How a dictation works
 

@@ -39,12 +39,6 @@ This 80-second film also shows how to ask about selected text, edit by voice, tr
 dictate prompts in Claude Code and Codex, and preview all ten themes.
 [Watch in Chinese](./docs/readme/README.zh-CN.md#视频)
 
-The built-in Qwen3-ASR-1.7B model transcribed the speech. We configured GPT-OSS 120B on
-Amazon Bedrock separately for polish, Q&A, edits and translation. Charges may apply.
-Some scenes use custom prompts. We re-recorded the Voltip overlay for the coding demo
-and kept earlier footage of both terminals in action. Shortcuts are illustrative.
-Some waits have been shortened.
-
 https://github.com/user-attachments/assets/6c26df8a-e136-42ab-bf9d-44e15b6a777f
 
 ## Features

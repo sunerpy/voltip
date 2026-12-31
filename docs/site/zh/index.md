@@ -67,7 +67,7 @@ home:
       poster: /media/voltip-film-zh-portrait-poster.webp
     play: 播放介绍片
     link: 观看介绍片
-    caption: 听写时说了「嗯」或中途改口，AI 润色会怎样处理？片中还演示了提问、语音编辑、翻译、在 Claude Code 和 Codex 里口述提示词，以及十种主题。部分等待时间已缩短。
+    caption: 听写时说了「嗯」或中途改口，AI 润色会怎样处理？片中还演示了提问、语音编辑、翻译、在 Claude Code 和 Codex 里口述提示词，以及十种主题。
     failed: 介绍片加载失败。点「播放介绍片」重试。
 
   scenes:
