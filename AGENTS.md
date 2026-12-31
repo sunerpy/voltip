@@ -143,8 +143,9 @@ runs landed in a row on 2026-09-30, and one of them stalled a release for an hou
   red and no release candidate passes its source gate.
 - A CI job that runs twice its usual time is a hung test. The coverage gate runs the tests with
   cargo-nextest (`.config/nextest.toml`), which names a test as `SLOW` after 60 seconds and stops
-  it as `TIMEOUT` after ten minutes; the Rust gates step stops at 25 minutes by itself. Cancel the
-  run to learn sooner. Either way the gate logs still upload and name the hung test.
+  it as `TIMEOUT` after ten minutes; the Rust gates step stops at 35 minutes by itself (8–14
+  minutes with a warm cache, up to 26 when everything compiles again). Cancel the run to learn
+  sooner. Either way the gate logs still upload and name the hung test.
 - Ubuntu packages in `ci.yml`, `release-candidate.yml` and `release.yml` go through
   `.github/scripts/apt-install.sh`, never a bare `apt-get`: each download attempt has a deadline,
   and a later attempt fetches from archive.ubuntu.com instead of the Azure mirror (2026-10-01: that

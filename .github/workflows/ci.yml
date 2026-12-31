@@ -234,12 +234,15 @@ jobs:
       - name: Install web dependencies (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
-      # 2–6 minutes on main (2026-09-30). A test that hangs fails the step here instead of holding
-      # the job to its hour (and a release candidate's source gate to its 45 minutes). nextest
-      # names it as SLOW after 60 seconds and stops it as TIMEOUT after ten minutes
-      # (.config/nextest.toml); the log below still uploads.
+      # 91 runs from 2026-12-13 to 2026-12-31: 8 to 14 minutes with the target/ of an earlier
+      # build (63 runs), 12 to 26 minutes when everything compiles again (28 runs: no cache, or
+      # the cache of another Cargo.lock). Two of those passed every gate and were stopped at the
+      # former 25 minutes (runs 52453933431 and 52933326087). A test that hangs fails the step
+      # here instead of holding the job to its hour (and a release candidate's source gate to its
+      # 45 minutes); nextest names it as SLOW after 60 seconds and stops it as TIMEOUT after ten
+      # minutes (.config/nextest.toml), and the log below still uploads.
       - name: Rust gates (VERIFY_GATES=rust scripts/verify-all.sh)
-        timeout-minutes: 25
+        timeout-minutes: 35
         env:
           VERIFY_GATES: rust
         run: ./scripts/verify-all.sh verify-rust.log
