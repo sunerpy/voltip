@@ -248,7 +248,7 @@ function RecordingPart() {
       {recording.source !== "system" && (
         <SettingsAdvanced
           label={t("settings.microphone.readySound")}
-          summary={t(recording.ready_sound ? "common.on" : "common.off")}
+          summary={t(`settings.microphone.readySoundOption.${recording.ready_sound}`)}
           data-testid="recording-advanced">
           <SettingsRows>
             <ReadySoundRow />

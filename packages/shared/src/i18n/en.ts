@@ -3768,9 +3768,16 @@ export const en: Messages = {
         "When the computer's sound plays through the speakers, it is removed from what the microphone records, so it is not recorded twice.",
       readySound: "“Ready to speak” sound",
       readySoundHelp:
-        "Plays a short sound when the microphone starts recording, so you know you can speak; the sound is not transcribed.",
+        "When on, a short sound plays when the microphone starts recording, so you know you can speak; the sound is not transcribed.",
+      readySoundOption: {
+        off: "Off",
+        on: "On",
+        silent: "Silent",
+      },
+      readySoundMicOnly: "Applies only when the recording source is the microphone.",
       readySoundBluetooth: "With Bluetooth headphones the system may switch to call mode.",
-      readySoundMicOnly: "Plays only when the recording source is the microphone.",
+      readySoundSilent:
+        "Plays no sound but keeps the default output device open while recording, so some Bluetooth headsets do not cut off the microphone after a few seconds. With Bluetooth headphones the system may switch to call mode.",
       output: "Output device",
       outputHelp: "The sound this device plays is recorded.",
       outputDefault: "System default ({name})",
@@ -5983,7 +5990,7 @@ export const en: Messages = {
       home_hotkey: "shortcut hotkey smart home assistant lights",
       extra_recording: "keep recording after release tail delay stop last words cut off",
       hold_threshold: "short press long press lock milliseconds",
-      ready_sound: "ready tone beep start sound cue bluetooth headset",
+      ready_sound: "ready tone beep start sound cue bluetooth headset silent keep connected drops",
       shortcut_support:
         "shortcut command command line wayland x11 compositor global shortcut hotkey not working",
       language:

@@ -32,16 +32,16 @@ arboard = { workspace = true, features = ["image-data"] }
 # D-Bus calls through zbus 6 (the same runtime as voltip-focus), the EIS keyboard
 # through reis (MIT, pure Rust, no unsafe code), its keymap through xkbcommon (the version enigo
 # already links), poll and the monotonic clock through rustix.
-async-io = "=2.6.0"
+async-io = "=2.7.0"
 futures-util.workspace = true
 reis = { version = "=0.7.1", default-features = false }
 rustix = { version = "=1.1.6", default-features = false, features = ["event", "std", "time"] }
 xkbcommon = { version = "=0.9.0", default-features = false }
-zbus = { version = "=6.2.1", default-features = false, features = ["default-rt", "ibus", "proxy", "tracing", "unixexec"] }
+zbus = { version = "=6.3.0", default-features = false, features = ["default-rt", "ibus", "proxy", "tracing", "unixexec"] }
 
 # Only the test double exports D-Bus interfaces.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-zbus = { version = "=6.2.1", default-features = false, features = ["service"] }
+zbus = { version = "=6.3.0", default-features = false, features = ["service"] }
 
 # macOS: the current keyboard layout's input source id, read per keystroke from the HIToolbox
 # preference domain (`mac_layout_id`). NSUserDefaults is thread-safe, unlike the TIS calls behind

@@ -781,7 +781,7 @@ describe("Home page", () => {
       output_device: "Sony WH-1000XM5",
       max_minutes: 60,
       echo_cancel: false,
-      ready_sound: true,
+      ready_sound: "on" as const,
     };
     const { backend } = renderApp({ mock: { settings: { recording } } });
     const control = await openSource(user);

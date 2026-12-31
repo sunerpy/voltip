@@ -1,13 +1,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Recording leaves no name of a microphone or a speaker in the log: a headset's is often its
 //! owner's, and the id some systems give a device has it in it. That holds for a take, for the level
-//! meter, and for the error of a device that does not open, whose own words name it. Every line of
-//! the process is captured. Its own test binary: the subscriber is the process's.
+//! meter, and for the error of a device that does not open, whose own words name it, the ready
+//! cue's speaker included. Every line of the process is captured. Its own test binary: the
+//! subscriber is the process's.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use voltip_audio::{AudioDevice, AudioError, FakeBackend, Meter, MeterConfig, Signal};
+use voltip_core::ReadySound;
 use voltip_core::dictation::{AudioSource, CaptureOptions};
 use voltip_desktop_lib::audio::AudioHub;
 use voltip_desktop_lib::dictation::RecorderAudioSource;
@@ -66,11 +68,12 @@ fn without_the_owner(lines: &str, facts: &[&str]) {
 fn no_line_names_the_device() {
     let log = Captured::default();
     tracing_subscriber::fmt().with_max_level(tracing::Level::TRACE).with_ansi(false).with_writer(log.clone()).init();
-    let start = |backend: FakeBackend, device: Option<&str>| {
+    let start_with = |backend: FakeBackend, device: Option<&str>, options: CaptureOptions| {
         let hub = Arc::new(AudioHub::with_opener(Box::new(|_, _| Err("no meter".into()))));
         let source = RecorderAudioSource::with_backend(Arc::new(backend), hub);
-        source.start(device, Box::new(|_| {}), Box::new(|| {}), CaptureOptions::default())
+        source.start(device, Box::new(|_| {}), Box::new(|| {}), options)
     };
+    let start = |backend: FakeBackend, device: Option<&str>| start_with(backend, device, CaptureOptions::default());
 
     let capture = start(backend(), None).unwrap();
     std::thread::sleep(Duration::from_millis(100));
@@ -87,6 +90,16 @@ fn no_line_names_the_device() {
     let said = start(backend().failing_open(busy), None).err().unwrap().to_string();
     assert!(said.contains(OWNER), "the message on the screen names the device: {said}");
     without_the_owner(&log.take(), &["the recording did not start", "kind=\"backend\""]);
+
+    // docs/dictation.md §30.3: the ready cue's speaker does not open, in both modes that open one.
+    for (ready_cue, line) in [
+        (ReadySound::On, "the ready cue has no output device; recording without it"),
+        (ReadySound::Silent, "the silent ready cue has no output device; recording without it"),
+    ] {
+        let speaker = backend().failing_cue_output(AudioError::DeviceNotFound(format!("bluetooth:{OWNER}")));
+        drop(start_with(speaker, None, CaptureOptions { ready_cue, ..CaptureOptions::default() }).unwrap());
+        without_the_owner(&log.take(), &[line, "kind=\"device_not_found\""]);
+    }
 
     drop(Meter::start_with(&backend(), MeterConfig::default(), |_| {}).unwrap());
     without_the_owner(&log.take(), &["level meter started", "level meter stopped"]);
