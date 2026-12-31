@@ -1113,8 +1113,12 @@ mod tests {
         assert!(written < crate::cue::cue_tone(backend.cue_rate()).len() / 2, "{written}");
     }
 
-    /// Reported on Bluetooth HFP/SCO headsets: after a few seconds with no downlink the
-    /// microphone stops sending. Each interval here is 30 chunks of 100 ms on the device clock.
+    /// The report that came with PR #321: some Bluetooth headsets in their call (HFP/SCO) mode
+    /// drop the microphone a few seconds after a take starts when only the input stream is open
+    /// and nothing plays to them; with the audible cue on they kept recording, because its output
+    /// stays open writing silence after the tone. The fake stands in for such a headset: its
+    /// input stops after 30 chunks of 100 ms (3 s on the device clock) without a fresh output
+    /// write. The 3 s is the fake's choice for "a few seconds", not a measured time.
     #[test]
     fn regression_silent_output_keeps_a_bluetooth_sco_input_alive() {
         let backend = FakeBackend::new().with_rate(16_000, 1).with_chunk_frames(1_600).with_signal(Signal::Constant(0.5)).with_sco_dropout_after(30);

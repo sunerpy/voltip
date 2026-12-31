@@ -721,11 +721,23 @@ mod tests {
         assert_eq!(connected_or_default(&backend, Some("fake:unplugged")), None);
     }
 
+    /// Poll `done` until it holds; fail after ten seconds (the fake backend runs faster than real
+    /// time, so this is a bounded wait for a state, not a fixed sleep).
+    fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+        let start = std::time::Instant::now();
+        while !done() {
+            assert!(start.elapsed() < Duration::from_secs(10), "{what}: not within 10 s");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     /// docs/dictation.md §30.3: the core's `ready_cue` reaches the recorder: a microphone take
-    /// with `on` or `silent` opens the cue's output once (`silent` writes zeros only and publishes
-    /// no window), and one with `off` opens none.
+    /// with `on` or `silent` opens the cue's output once, and one with `off` opens none. `silent`
+    /// reaches it as itself: after the microphone's first samples, which start the tone of `on`,
+    /// its output plays half a second of zeros and publishes no window.
     #[test]
     fn the_ready_cue_option_opens_the_cue_output() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
         let backend = Arc::new(voltip_audio::FakeBackend::new());
         let source = RecorderAudioSource::with_backend(backend.clone(), Arc::new(AudioHub::default()));
         let options = |ready_cue| CaptureOptions { ready_cue, ..CaptureOptions::default() };
@@ -738,14 +750,20 @@ mod tests {
         assert!(!backend.is_running(), "the cue's output closes with the capture");
         let silent_backend = Arc::new(voltip_audio::FakeBackend::new());
         let silent_source = RecorderAudioSource::with_backend(silent_backend.clone(), Arc::new(AudioHub::default()));
-        let capture = silent_source.start(None, Box::new(|_| {}), Box::new(|| {}), options(ReadySound::Silent)).unwrap();
-        assert_eq!(silent_backend.cue_outputs_opened(), vec![false]);
-        let started = std::time::Instant::now();
-        while silent_backend.cue_played().len() < 1000 && started.elapsed() < Duration::from_secs(5) {
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        assert!(silent_backend.cue_played().iter().all(|v| *v == 0.0), "silent mode writes zeros only");
-        assert_eq!(silent_backend.cue_window(), None);
+        // The recorder starts the cue's output on the first samples before it reports their level.
+        let levels = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&levels);
+        let on_level: Box<dyn Fn(LevelFrame) + Send> = Box::new(move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        let capture = silent_source.start(None, on_level, Box::new(|| {}), options(ReadySound::Silent)).unwrap();
+        assert_eq!(silent_backend.cue_outputs_opened(), vec![false], "the silent cue opens the output too");
+        wait_until("the microphone's first samples", || levels.load(Ordering::SeqCst) > 0);
+        // `on` would play its 120 ms tone within the next half second of output.
+        let (from, half_second) = (silent_backend.cue_played().len(), silent_backend.cue_rate() as usize / 2);
+        wait_until("half a second of output", || silent_backend.cue_played().len() >= from + half_second);
+        assert!(silent_backend.cue_played().iter().all(|v| *v == 0.0), "the silent cue writes zeros only");
+        assert_eq!(silent_backend.cue_window(), None, "and publishes no window that silences the microphone");
         drop(capture);
         assert!(!silent_backend.is_running(), "the silent cue's output closes with the capture");
     }
