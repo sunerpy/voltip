@@ -85,6 +85,9 @@ pub struct FakeBackend {
     opened_outputs: Mutex<Vec<Option<String>>>,
     /// The microphone never delivers a sample ([`FakeBackend::without_samples`]).
     no_samples: bool,
+    /// An input-only SCO link drops after this many chunks without a fresh output write.
+    sco_timeout: Option<usize>,
+    sco_check: Arc<AtomicBool>,
     /// What the timed input reports as its latency ([`FakeBackend::with_input_latency`]).
     input_latency: Option<Duration>,
     /// The ready cue's output (docs/dictation.md §30.3).
@@ -99,8 +102,9 @@ thread_local! {
 
 /// The fake ready-cue output: what it was asked for, what it played, and how it plays.
 struct CueOutput {
-    /// There is no output device to play the cue on.
-    missing: bool,
+    /// What opening the cue's output answers instead of a stream ([`FakeBackend::without_cue_output`],
+    /// [`FakeBackend::failing_cue_output`]).
+    error: Option<AudioError>,
     /// The latency each output callback reports.
     latency: Option<Duration>,
     /// Frames per output callback, and the pause after each (the pace of the playback).
@@ -119,7 +123,7 @@ struct CueOutput {
 impl Default for CueOutput {
     fn default() -> Self {
         Self {
-            missing: false,
+            error: None,
             latency: Some(Duration::from_millis(20)),
             frames: 480,
             pace: Duration::from_millis(1),
@@ -176,6 +180,8 @@ impl FakeBackend {
             output_channels: 2,
             opened_outputs: Mutex::new(Vec::new()),
             no_samples: false,
+            sco_timeout: None,
+            sco_check: Arc::default(),
             input_latency: Some(Duration::from_millis(5)),
             cue: CueOutput::default(),
         }
@@ -187,6 +193,19 @@ impl FakeBackend {
         self
     }
 
+    /// Simulate a Bluetooth headset that stops sending after `chunks` microphone callbacks
+    /// without downlink traffic. At each interval the input waits for [`Self::check_sco_link`].
+    pub fn with_sco_dropout_after(mut self, chunks: usize) -> Self {
+        self.sco_timeout = Some(chunks.max(1));
+        self
+    }
+
+    /// End the current interval after the test has observed both streams' progress. This
+    /// keeps a late output thread from looking like a missing downlink on a busy machine.
+    pub fn check_sco_link(&self) {
+        self.sco_check.store(true, Ordering::SeqCst);
+    }
+
     /// The latency the timed input reports with every chunk (`None`: the host does not say).
     pub fn with_input_latency(mut self, latency: Option<Duration>) -> Self {
         self.input_latency = latency;
@@ -194,8 +213,13 @@ impl FakeBackend {
     }
 
     /// No output device for the ready cue.
-    pub fn without_cue_output(mut self) -> Self {
-        self.cue.missing = true;
+    pub fn without_cue_output(self) -> Self {
+        self.failing_cue_output(AudioError::NoDevice)
+    }
+
+    /// Opening the ready cue's output fails with `error` (a real host's error may name the device).
+    pub fn failing_cue_output(mut self, error: AudioError) -> Self {
+        self.cue.error = Some(error);
         self
     }
 
@@ -355,7 +379,12 @@ impl Backend for FakeBackend {
             _ => {}
         }
         self.opened.lock().unwrap_or_else(PoisonError::into_inner).push(id.map(str::to_string));
-        Ok(Box::new(self.play((self.sample_rate_hz, self.channels), self.signal, on_samples)))
+        let sco = self.sco_timeout.map(|chunks| {
+            self.sco_check.store(false, Ordering::SeqCst);
+            let played = self.cue.played.lock().unwrap_or_else(PoisonError::into_inner).len();
+            ScoLink { chunks, remaining: chunks, check: Arc::clone(&self.sco_check), played: Arc::clone(&self.cue.played), last: played }
+        });
+        Ok(Box::new(self.play((self.sample_rate_hz, self.channels), self.signal, on_samples, sco)))
     }
 
     fn output_devices(&self) -> Result<Vec<AudioDevice>, AudioError> {
@@ -380,7 +409,7 @@ impl Backend for FakeBackend {
             _ => {}
         }
         self.opened_outputs.lock().unwrap_or_else(PoisonError::into_inner).push(id.map(str::to_string));
-        Ok(Box::new(self.play((self.output_rate_hz, self.output_channels), self.output_signal, on_samples)))
+        Ok(Box::new(self.play((self.output_rate_hz, self.output_channels), self.output_signal, on_samples, None)))
     }
 
     fn open_input_timed(&self, id: Option<&str>, mut on_samples: TimedSampleCallback) -> Result<Box<dyn StreamHandle>, AudioError> {
@@ -390,8 +419,8 @@ impl Backend for FakeBackend {
 
     fn open_cue_output(&self, shared: Arc<CueShared>) -> Result<Box<dyn StreamHandle>, AudioError> {
         self.cue.opened.lock().unwrap_or_else(PoisonError::into_inner).push(IN_INPUT_CALLBACK.get());
-        if self.cue.missing {
-            return Err(AudioError::NoDevice);
+        if let Some(error) = &self.cue.error {
+            return Err(error.clone());
         }
         *self.cue.shared.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&shared));
         let stop = Arc::new(AtomicBool::new(false));
@@ -422,9 +451,17 @@ impl Backend for FakeBackend {
     }
 }
 
+struct ScoLink {
+    chunks: usize,
+    remaining: usize,
+    check: Arc<AtomicBool>,
+    played: Arc<Mutex<Vec<f32>>>,
+    last: usize,
+}
+
 impl FakeBackend {
     /// A thread delivering `signal` at `(rate, channels)` in the configured format and chunk size.
-    fn play(&self, (rate, channels): (u32, u16), signal: Signal, mut on_samples: SampleCallback) -> FakeStream {
+    fn play(&self, (rate, channels): (u32, u16), signal: Signal, mut on_samples: SampleCallback, mut sco: Option<ScoLink>) -> FakeStream {
         let stop = Arc::new(AtomicBool::new(false));
         let active = Arc::clone(&self.active);
         active.fetch_add(1, Ordering::SeqCst);
@@ -445,6 +482,21 @@ impl FakeBackend {
                 if no_samples {
                     std::thread::sleep(pace);
                     continue;
+                }
+                if let Some(link) = &mut sco {
+                    if link.remaining == 0 {
+                        if !link.check.swap(false, Ordering::SeqCst) {
+                            std::thread::sleep(pace);
+                            continue;
+                        }
+                        let played = link.played.lock().unwrap_or_else(PoisonError::into_inner).len();
+                        if played == link.last {
+                            break;
+                        }
+                        link.last = played;
+                        link.remaining = link.chunks;
+                    }
+                    link.remaining -= 1;
                 }
                 for frame in f32_buf.chunks_mut(usize::from(channels.max(1))) {
                     let v = signal.sample(index, rate);

@@ -20,12 +20,16 @@ describe("Settings · 更多选项", () => {
     const advanced = screen.getByTestId("recording-advanced");
     expect(advanced).not.toHaveAttribute("open");
     const summary = advanced.querySelector("summary") as HTMLElement;
-    expect(summary).toHaveTextContent(/^「可以说话」提示音关$/);
+    expect(summary).toHaveTextContent(/^「可以说话」提示音关闭$/);
     await user.click(summary);
     expect(advanced).toHaveAttribute("open");
-    await user.click(within(advanced).getByRole("switch", { name: "「可以说话」提示音" }));
+    await user.click(within(advanced).getByRole("radio", { name: "开启" }));
     await waitFor(() => {
-      expect(summary).toHaveTextContent(/^「可以说话」提示音开$/);
+      expect(summary).toHaveTextContent(/^「可以说话」提示音开启$/);
+    });
+    await user.click(within(advanced).getByRole("radio", { name: "静音" }));
+    await waitFor(() => {
+      expect(summary).toHaveTextContent(/^「可以说话」提示音静音$/);
     });
     await user.click(summary);
     expect(advanced).not.toHaveAttribute("open");

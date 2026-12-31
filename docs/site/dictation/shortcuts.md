@@ -175,6 +175,10 @@ Recording system audio needs macOS 14.6 or later on a Mac, and a PulseAudio or P
 
 **“Ready to speak” sound**, under **Settings → Speaking → Microphone and recording**, is off by default. When it is on, a short sound of about 0.1 seconds plays when the microphone starts recording, so you know you can speak. The sound is not transcribed: Voltip silences the short stretch of the recording while it plays, which silences anything said during it too, so start speaking after the sound. It plays only when the recording source is **Microphone**, since a recording of the computer's sound would contain it. With Bluetooth headphones, the system may switch to its call mode when the sound plays.
 
+### Silent ready sound <StatusTag status="building" />
+
+Some Bluetooth headsets cut off their microphone after a few seconds when nothing plays on them. For these, **“Ready to speak” sound** has a third choice besides **Off** and **On**: **Silent**. No sound plays and nothing in the recording is silenced, but Voltip plays silence on the system's default output device for as long as you record, so it helps only when the headset is the default output device. On Windows, one Bluetooth headset may appear as two output devices, one with Stereo in its name and one with Hands-Free; the silence goes only to the one set as default. Like **On**, it works only when the recording source is **Microphone**, and with Bluetooth headphones it may switch the system to its call mode.
+
 ### Switch the recording source on the home page
 
 Below the dictation key on the home page, open the menu beside **Source** and choose **Mic**, **System audio** or **Mic + system audio**. Voltip saves the choice immediately and uses it for the next dictation. This menu is available even when **Quick switches in the title bar** is off.
