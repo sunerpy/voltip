@@ -1461,6 +1461,14 @@ mod tests {
         assert_eq!(pill_for(&pasted(false)), Some("inserted"));
         assert_eq!(shown_at(&pasted(false), TakeKind::Dictation, &place), Some(place.in_force()));
         assert_eq!(pill_for(&DictationPhase::Idle), None);
+        // §28.5, §35.6: until the core is idle, 1.5 s on (`CLOSED_DONE_DWELL`), 复制上一条结果
+        // copies without its flash and a learn notice waits, as they did behind the 已写入 of the
+        // default 1.5 s before.
+        let notice = voltip_core::LearnNotice { id: 1, outcome: voltip_core::LearnOutcome::NoSelection, shown: true, accepted: None, undone: None };
+        for closes in [true, false] {
+            assert!(!copied_flash_wanted(&pasted(closes), OverlayPlacement::Bottom), "closes: {closes}");
+            assert!(!learned_wanted(&pasted(closes), Some(&notice), OverlayPlacement::Bottom), "closes: {closes}");
+        }
     }
 
     /// docs/dictation.md §28: 复制上一条结果 flashes the pill only between takes, never over a take

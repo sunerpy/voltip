@@ -3340,7 +3340,7 @@ Rust：`presets` 单测（wire 名与旧值、校验、存储往返与隔离、�
 
 - runtime 在内存里记最近一次有文字的结果（`Done.text`，或 `Failed.text`；含语音编辑、重新识别和手机当麦克风的听写，不含手机发来的文字），不看历史设置，退出即丢（`voltip_core::last_result`）。`Bridge::copy_last(within)` 经核心的 `CopyLastResult` 在阻塞线程里写剪贴板，回答 `copied | nothing | failed`。
 - **入口**：托盘菜单「复制上一条结果」（Windows、macOS；在「打开 Voltip」之后，还没有结果时置灰，不打开主窗口）；可选的全局快捷键 `Settings.copy_last_hotkey`（默认没有；与听写、语音编辑的快捷键三方互斥，`Hotkey::same_chord`；只响应按下；`HotkeyStatus.copy_last_registered` / `copy_last_error`；设置 › 说话里一行录制器）；命令行 `voltip --copy-last`（纯 Wayland 绑定系统快捷键；没有运行中的 Voltip 时直接退出，新进程没有结果）。
-- 复制成功、此刻没有听写进行、悬浮窗没有关闭时，悬浮窗闪一下「已复制上一条结果」（固定状态 `copied`，`DWELL` 后变回空白）。没有结果或写不了剪贴板时什么都不显示，日志写明原因。
+- 复制成功、此刻没有听写进行、悬浮窗没有关闭时，悬浮窗闪一下「已复制上一条结果」（固定状态 `copied`，`DWELL` 后变回空白）。没有结果或写不了剪贴板时什么都不显示，日志写明原因。上一次听写的终态还在停留时（核心还没回到 `Idle`）照样复制，只是不闪；悬浮窗已立即收起的 `Done`（`closes`，§2）也一样，它停留 1.5 s（`CLOSED_DONE_DWELL`），与早先版本完成提示的默认停留相同。
 
 ### 28.6 设置
 
@@ -4031,7 +4031,7 @@ AppImage 目录在 C locale 下运行应用，并对截图做 OCR（`code/check-
 - 悬浮窗关闭（`Settings.overlay = off`）时不创建通知：结果只写日志，改动照样保存，照样进学习建议。
 - 排队与计时由核心负责：
   - 学习完成时听写空闲：通知立即显示（`shown`），开始计时 `LEARN_NOTICE_DWELL` = 8 秒（`CoreConfig.learn_notice_dwell`，测试里改短）。
-  - 上一次听写的终态还在悬浮窗上（常驻的结果卡片 §28，或还在停留时间内的完成提示）：通知排队，不计时；听写回到空闲时才显示，从那时开始计时。
+  - 上一次听写的终态还在悬浮窗上（常驻的结果卡片 §28，或还在停留时间内的完成提示）：通知排队，不计时；听写回到空闲时才显示，从那时开始计时。悬浮窗已立即收起的 `Done`（`closes`，§2）也排到它的 1.5 s（`CLOSED_DONE_DWELL`）结束。
   - 按钮操作后重新计时；时间到了由核心清掉；新的一次听写开始时，清掉排队中和显示中的通知；再学一次时，新通知替换旧的；× 立即清掉。
 - 桌面壳（`apps/desktop/src-tauri/src/overlay.rs`）：听写空闲、通知已显示时，悬浮窗切到固定状态 `learned`（与 `copied` 共用 `show_fixed`），通知清掉后隐藏。结果卡片在屏幕上时通知不会处于已显示状态，所以不会盖住卡片。
 - 卡片（`apps/desktop/src/pages/Overlay.tsx` 的 `learnCard`）：学到、加入、撤销成功时用结果卡片「已写入」的样子，其余用「失败」的样子。
