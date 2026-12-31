@@ -9,7 +9,7 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
+use windows_sys::Win32::Foundation::{GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, S_OK, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CLR_INVALID, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DIB_RGB_COLORS,
@@ -230,11 +230,28 @@ impl TestWindow {
         assert!(wait_until(WAIT, || is_topmost(self.hwnd)), "the window could not be pinned on top");
     }
 
-    /// Take it out of the topmost windows again, without activating it, and wait until it is.
+    /// Take it out of the topmost windows again, without activating it, and wait until it is. The
+    /// call is made again while the window is still topmost: twice on CI's windows-2025 (runs
+    /// 42558369646 and 52892275371), right after a click had brought this topmost window to the
+    /// front, one call left it topmost for the whole wait. CI's logs list each unpin that took more
+    /// than one call.
     pub fn unpin(&self) {
-        // SAFETY: a live window handle of this test.
-        unsafe { SetWindowPos(self.hwnd as HWND, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
-        assert!(wait_until(WAIT, || !is_topmost(self.hwnd)), "the window could not be unpinned");
+        let (mut calls, mut refused) = (0u32, None);
+        let unpinned = wait_until(WAIT, || {
+            calls += 1;
+            // SAFETY: a live window handle of this test; GetLastError right after the call it is about.
+            unsafe {
+                if SetWindowPos(self.hwnd as HWND, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) == 0 {
+                    refused = Some(GetLastError());
+                }
+            }
+            !is_topmost(self.hwnd)
+        });
+        let refused = refused.map_or_else(|| "none".to_owned(), |error| format!("error {error}"));
+        assert!(unpinned, "the window could not be unpinned ({calls} calls; the last refusal: {refused})");
+        if calls > 1 {
+            println!("unpinned after {calls} calls (the last refusal: {refused})");
+        }
     }
 
     pub fn rect(&self) -> RECT {
