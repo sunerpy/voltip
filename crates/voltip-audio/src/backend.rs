@@ -373,17 +373,14 @@ fn build_timed_input(
 const CUE_BUFFER: Duration = Duration::from_millis(10);
 
 /// The ready cue's stream on `output` (docs/dictation.md §30.3), started: each callback hands the
-/// writer its time and latency (`playback − callback`), then the tone or silence. It asks for a
-/// [`CUE_BUFFER`] of audio per callback and takes the host's default where that is refused.
+/// writer its time and latency (`playback − callback`), then the tone or silence. The audible cue
+/// asks for a [`CUE_BUFFER`] of audio per callback and takes the host's default where that is
+/// refused; the silent one takes the default ([`cue_buffer_frames`]).
 fn cue_output(output: &cpal::Device, label: &str, shared: Arc<CueShared>) -> Result<cpal::Stream, AudioError> {
     let supported = output.default_output_config().map_err(|e| map_cpal(&e, label))?;
     let format = supported.sample_format();
     let config: StreamConfig = supported.config();
-    let short = u32::try_from(CUE_BUFFER.as_millis() * u128::from(config.sample_rate) / 1000).unwrap_or(u32::MAX);
-    let fixed = match supported.buffer_size() {
-        cpal::SupportedBufferSize::Range { min, max } => Some(short.clamp(*min, (*max).max(*min))),
-        cpal::SupportedBufferSize::Unknown => Some(short),
-    };
+    let fixed = cue_buffer_frames(supported.buffer_size(), config.sample_rate, shared.is_silent());
     let built = match fixed {
         Some(frames) => {
             let mut short_config = config;
@@ -397,6 +394,21 @@ fn cue_output(output: &cpal::Device, label: &str, shared: Arc<CueShared>) -> Res
     }?;
     built.play().map_err(|e| map_cpal(&e, label))?;
     Ok(built)
+}
+
+/// The buffer the ready cue's stream asks for, in frames within what the host allows: a
+/// [`CUE_BUFFER`] for the audible cue; `None`, the host's default, for the silent one, which
+/// plays nothing that could be late, like `silent_output` on Windows (a short buffer would only wake the
+/// output a hundred times a second for the whole take).
+fn cue_buffer_frames(buffer: &cpal::SupportedBufferSize, sample_rate: u32, silent: bool) -> Option<u32> {
+    if silent {
+        return None;
+    }
+    let short = u32::try_from(CUE_BUFFER.as_millis() * u128::from(sample_rate) / 1000).unwrap_or(u32::MAX);
+    Some(match buffer {
+        cpal::SupportedBufferSize::Range { min, max } => short.clamp(*min, (*max).max(*min)),
+        cpal::SupportedBufferSize::Unknown => short,
+    })
 }
 
 /// Build (not start) the ready cue's stream in `config`.
@@ -582,6 +594,22 @@ mod tests {
         assert!(matches!(map_cpal(&op, "m"), AudioError::UnsupportedFormat(_)));
         let busy = cpal::Error::with_message(ErrorKind::DeviceBusy, "in use");
         assert_eq!(map_cpal(&busy, "mic-1"), AudioError::Backend("in use on mic-1".into()));
+    }
+
+    /// docs/dictation.md §30.3: the audible cue asks for a 10 ms buffer within what the host
+    /// allows, so the tone sounds right after the first samples. The silent one keeps the host's
+    /// default, as the silent output of the computer's sound does: it plays nothing that could be
+    /// late, and a 10 ms buffer would wake the output a hundred times a second for the whole take.
+    #[test]
+    fn only_the_audible_cue_asks_for_a_short_buffer() {
+        use cpal::SupportedBufferSize::{Range, Unknown};
+        assert_eq!(cue_buffer_frames(&Unknown, 48_000, false), Some(480));
+        assert_eq!(cue_buffer_frames(&Range { min: 64, max: 4_096 }, 44_100, false), Some(441));
+        assert_eq!(cue_buffer_frames(&Range { min: 1_024, max: 4_096 }, 48_000, false), Some(1_024), "no shorter than the host allows");
+        assert_eq!(cue_buffer_frames(&Range { min: 64, max: 256 }, 48_000, false), Some(256), "no longer either");
+        for buffer in [Unknown, Range { min: 64, max: 4_096 }] {
+            assert_eq!(cue_buffer_frames(&buffer, 48_000, true), None, "the host's default: {buffer:?}");
+        }
     }
 
     #[test]
