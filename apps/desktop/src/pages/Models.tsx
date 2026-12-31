@@ -1,9 +1,9 @@
-import { Tabs, useT } from "@voltip/ui";
+import { Icon, Tabs, useT } from "@voltip/ui";
 import { useCallback, useEffect, useState } from "react";
 import { AI_ROUTE, type Route, SPEECH_ROUTE, useRouter } from "../app/router";
 import { useSettingAnchor } from "../app/setting-anchor";
 import { AiModelsPane, SpeechModelsPane } from "./settings/engines/EnginesPane";
-import { PAGE_MARGINS } from "../shell/page-margins";
+import { DESKTOP_PAGE } from "../shell/page-margins";
 
 export type ModelsRoute = Extract<Route, { name: "speech" | "ai" }>;
 
@@ -11,8 +11,8 @@ const PANEL_ID = "vt-models-panel";
 const tabId = (name: ModelsRoute["name"]) => `vt-models-tab-${name}`;
 
 /** AI 与模型, a page of the main layout (docs/frontend.md §4): 语音模型 (`/speech`) and
- *  润色与问答模型 (`/ai`) as two views of one page, each with a route of its own. A form-like page, so it keeps a
- *  readable measure instead of the table pages' 1440 px. */
+ *  润色与问答模型 (`/ai`) as two views of one page, each with a route of its own. The list and the title share
+ *  the same margins as all other destinations. */
 export function Models({ route }: { route: ModelsRoute }) {
   const { navigate } = useRouter();
   const t = useT();
@@ -26,26 +26,30 @@ export function Models({ route }: { route: ModelsRoute }) {
     shown,
   );
   return (
-    <div
-      className={`mx-auto flex w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
-      data-testid="page-models">
-      <Tabs<ModelsRoute["name"]>
-        label={t("page.title.models")}
-        value={name}
-        onChange={(next) => {
-          navigate({ name: next });
-        }}
-        items={[
-          {
-            value: "speech",
-            label: t("page.title.speech"),
-            id: tabId("speech"),
-            panelId: PANEL_ID,
-          },
-          { value: "ai", label: t("page.title.ai"), id: tabId("ai"), panelId: PANEL_ID },
-        ]}
-        className="self-start"
-      />
+    <div className={`models-page flex flex-col gap-4 ${DESKTOP_PAGE}`} data-testid="page-models">
+      <div className="desktop-section-heading models-tabs">
+        <Tabs<ModelsRoute["name"]>
+          label={t("page.title.models")}
+          value={name}
+          onChange={(next) => {
+            navigate({ name: next });
+          }}
+          items={[
+            {
+              value: "speech",
+              label: t("page.title.speech"),
+              id: tabId("speech"),
+              panelId: PANEL_ID,
+            },
+            { value: "ai", label: t("page.title.ai"), id: tabId("ai"), panelId: PANEL_ID },
+          ]}
+          className="self-start"
+        />
+        <span className="flex items-center gap-2 text-aux text-fg-muted">
+          <Icon name="lock" size={14} />
+          {t("engines.keyStorage")}
+        </span>
+      </div>
       <div
         key={name}
         role="tabpanel"

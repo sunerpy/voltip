@@ -67,6 +67,11 @@ rm -rf "$bindings/dev/voltip/rn/uniffi"
 cargo run -q -p voltip-uniffi-bindgen --bin uniffi-bindgen -- \
   generate --library "$lib" --language kotlin --out-dir "$bindings" --no-format
 [ -s "$bindings/dev/voltip/rn/uniffi/voltip_rn.kt" ] || { echo "build-android-rn: UniFFI wrote no Kotlin bindings" >&2; exit 1; }
+# A newer API here crashes Android 8 on the first shell call, even before dictation.
+if grep -Fq 'java.lang.ref.Reference.reachabilityFence(' "$bindings/dev/voltip/rn/uniffi/voltip_rn.kt"; then
+  echo "build-android-rn: UniFFI generated an API 28 reachability fence for an API 26 app" >&2
+  exit 1
+fi
 "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-all "$lib"
 voltip_scan_provider_keys "$lib" build-android-rn
 voltip_scan_build_key "$lib" build-android-rn

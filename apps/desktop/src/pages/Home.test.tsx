@@ -35,7 +35,7 @@ import { appHue } from "../features/apps/AppTile";
 
 /** Fixed pixel panel sizes and two-fixed-column grids are what broke the 1440 / 1920 px windows
  *  (Windows test 2026-09-24). `max-w-[…]` / `min-w-[…]` caps stay allowed: the page root itself is
- *  `max-w-[1600px]`. */
+ *  `max-w-(--desktop-page-width)`. */
 const FIXED_SIZE = /(?:^|\s)w-\[\d+px\]|(?:^|\s)h-\[604px\]|grid-cols-\[[^\]]*\d+px_\d+px[^\]]*\]/;
 
 function fixedSizeOffenders(root: HTMLElement): string[] {
@@ -44,16 +44,15 @@ function fixedSizeOffenders(root: HTMLElement): string[] {
     .filter((cls) => FIXED_SIZE.test(cls));
 }
 
-/** The recent results' layout, which jsdom does not do: one row 60 px, a day heading 28 px, the
- *  rest of the page 500 px: 440 above the list and 60 under it. */
+/** The recent results' layout, which jsdom does not do: one row 60 px, a day heading 28 px, all
+ *  other page content 500 px. */
 const RECENT_ROW = 60;
 const RECENT_HEADING = 28;
 const RECENT_REST = 500;
-const RECENT_TOP = 440;
 
-/** Stubs the scroll area's height and the page's boxes; `resize` sets the area and measures.
+/** Stubs the list viewport CSS assigns at each window size.
  *  `aside` is the height of the column of the statistics and the services, beside the list or,
- *  `stacked`, under it; `gained` is what stretching it to the list's height added. */
+ *  `stacked`, under it; `gained` is additional scrollable detail inside the list. */
 function recentLayout({
   aside = 0,
   stacked = false,
@@ -74,37 +73,23 @@ function recentLayout({
       }
     },
   );
-  const list = () => {
-    const box = document.querySelector('[data-testid="home-recent-list"]');
-    if (box === null) return 0;
-    return (
-      box.querySelectorAll("[data-recent-row]").length * RECENT_ROW +
-      box.querySelectorAll("[data-recent-day]").length * RECENT_HEADING
-    );
-  };
+  const viewport = () =>
+    Math.max(stacked ? 0 : aside - 40, area - RECENT_REST - (stacked ? aside : 0));
   const clientHeight = vi
     .spyOn(Element.prototype, "clientHeight", "get")
     .mockImplementation(function (this: Element) {
-      return this.querySelector(':scope > [data-testid="page-home"]') === null ? 0 : area;
+      return this.matches('[data-testid="home-recent-list"]') ? viewport() : 0;
+    });
+  const scrollHeight = vi
+    .spyOn(Element.prototype, "scrollHeight", "get")
+    .mockImplementation(function (this: Element) {
+      return this.matches('[data-testid="home-recent-list"]') ? viewport() + gained : 0;
     });
   const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
     this: Element,
   ) {
-    const el = this as HTMLElement;
-    const under = stacked ? aside : 0;
-    const box = (top: number, height: number) => new DOMRect(0, top, 1000, height);
-    // The page ends 60 px under the longer of the two columns.
-    const beside = stacked ? 0 : RECENT_TOP - 40 + aside + gained;
-    if (el.dataset.testid === "page-home")
-      return box(0, Math.max(RECENT_REST + under + list(), beside + RECENT_REST - RECENT_TOP));
-    if (el.dataset.testid === "home-recent") return box(RECENT_TOP - 40, 40 + list());
-    if (el.dataset.testid === "home-recent-list") return box(RECENT_TOP, list());
-    if (el.dataset.testid === "home-aside")
-      return stacked ? box(RECENT_TOP + list(), aside) : box(RECENT_TOP - 40, aside + gained);
-    if (el.hasAttribute("data-grow"))
-      return box(0, el === document.querySelector("[data-grow]") ? gained : 0);
-    if (el.hasAttribute("data-recent-row")) return box(0, RECENT_ROW);
-    return box(0, el.hasAttribute("data-recent-day") ? RECENT_HEADING : 0);
+    if (this.hasAttribute("data-recent-row")) return new DOMRect(0, 0, 1000, RECENT_ROW);
+    return new DOMRect(0, 0, 1000, this.hasAttribute("data-recent-day") ? RECENT_HEADING : 0);
   });
   return {
     resize(height: number) {
@@ -115,6 +100,7 @@ function recentLayout({
     },
     restore() {
       clientHeight.mockRestore();
+      scrollHeight.mockRestore();
       rect.mockRestore();
       vi.unstubAllGlobals();
     },
@@ -164,6 +150,12 @@ async function openService(user: UserEvent, id: "speech" | "polish" | "microphon
   return screen.getByTestId(`home-${id}-open-panel`);
 }
 
+/** Each choice closes the source menu. Read the next set of options when it opens again. */
+async function openSource(user: UserEvent) {
+  await user.click(await screen.findByTestId("home-recording-source"));
+  return within(await screen.findByTestId("home-recording-source-menu"));
+}
+
 /** The menu a row keeps its less frequent actions in. */
 async function rowMenu(user: UserEvent, row: HTMLElement) {
   await user.click(within(row).getByTestId("home-row-more"));
@@ -191,7 +183,88 @@ function firstRow(rows: readonly HTMLElement[]): HTMLElement {
 }
 
 describe("Home page", () => {
-  it("regression: a recent row copies and pastes without opening it, by mouse and by keyboard; a press on the row opens it in place", async () => {
+  // R3 review: the source and active dictionary belong with the microphone even with the
+  // title bar shortcuts turned off. Starting a take must close an open source menu.
+  it("regression: the recording card owns the source menu and dictionary choice", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("voltip.appearance", JSON.stringify({ titleBarSwitches: false }));
+    onTestFinished(() => localStorage.removeItem("voltip.appearance"));
+    const backend = new MockBackend();
+    await backend.dictionaryManage(null, { kind: "create", name: "采访" });
+    renderApp({ backend });
+    await untilReady();
+    const hero = within(screen.getByTestId("home-hero"));
+    expect(screen.queryByTestId("title-bar-mic")).toBeNull();
+    const books = hero.getByTestId("home-profiles");
+    expect(books).toHaveTextContent("采访");
+    await user.click(within(books).getByRole("button", { name: "切换词典" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: /个人词典/ }),
+    );
+    await waitFor(() => expect(books).toHaveTextContent("个人词典"));
+    const source = hero.getByTestId("home-recording-source");
+    expect(source).toHaveAccessibleName(/录音来源.*麦克风/);
+    await user.click(source);
+    expect(hero.getByRole("menuitemradio", { name: "麦克风" })).toBeChecked();
+    await act(async () => {
+      await backend.invoke("dictation_start");
+    });
+    expect(hero.queryByRole("menu", { hidden: true })).toBeNull();
+    expect(hero.getByTestId("home-recording-source")).toBeDisabled();
+    expect(hero.getByTestId("home-live-source")).toHaveTextContent("麦克风");
+    await act(async () => {
+      await backend.invoke("dictation_cancel");
+    });
+    expect(hero.getByTestId("home-recording-source")).toBeEnabled();
+  });
+
+  // R3 review: the user can reach the model list without opening one of the inline panels first.
+  it("regression: the current services heading leads to the model settings", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await untilReady();
+    await user.click(
+      within(screen.getByTestId("home-engine")).getByRole("button", { name: "管理" }),
+    );
+    expect(await screen.findByTestId("page-speech")).toBeInTheDocument();
+  });
+
+  // With both choices in the guide, starting a take left the open dictionary dialog
+  // under the inert instructions. Its Escape handler still consumed the first Escape.
+  it("regression: a take keeps its own dictionary while the next one is chosen on Home", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    await backend.dictionaryManage(null, { kind: "create", name: "采访" });
+    renderApp({ backend });
+    await untilReady();
+    await user.click(screen.getByRole("button", { name: "切换词典" }));
+    const dialog = await screen.findByRole("dialog", { name: "切换词典" });
+    await act(async () => {
+      await backend.invoke("dictation_start");
+    });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog.closest("[inert]")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: /个人词典/ }));
+    expect(await screen.findByText(/本次仍用「采访」/)).toBeVisible();
+    expect(screen.getByTestId("home-profiles").closest("[inert]")).toBeNull();
+    expect(screen.getByTestId("home-recording-source")).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("home-live")).toBeNull();
+    expect(screen.queryByText(/本次仍用/)).toBeNull();
+    expect(screen.getByTestId("home-profiles")).toHaveTextContent("个人词典");
+  });
+
+  it("opens the dictionary page when the current book is the only one", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await untilReady();
+    const book = screen.getByTestId("home-dictionary");
+    expect(book).toHaveTextContent("个人词典");
+    await user.click(book);
+    expect(await screen.findByTestId("page-dictionary")).toBeInTheDocument();
+  });
+
+  it("regression: a recent row copies and pastes without opening it, and a click on the row opens it in place", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -220,8 +293,9 @@ describe("Home page", () => {
     expect(await screen.findByText("前台窗口已变化 · 仅复制到剪贴板")).toBeInTheDocument();
     expect(backend.pastes).toHaveLength(2);
     expect(screen.queryByTestId("home-row-detail")).toBeNull();
-    // The row itself opens the entry, where it stands; from there it leads to the history.
-    await user.click(within(row).getByTestId("home-row-open"));
+    // The user wants a click on the entry to keep Home open. Its arrow follows the same state.
+    await user.click(within(row).getByTestId("home-entry"));
+    expect(within(row).getByTestId("home-entry")).toHaveAttribute("aria-expanded", "true");
     expect(within(row).getByTestId("home-row-open")).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByTestId("home-row-detail")).toBeInTheDocument();
     expect(screen.getByTestId("page-home")).toBeInTheDocument();
@@ -299,8 +373,8 @@ describe("Home page", () => {
     }
   });
 
-  // Opening a long entry stretched the statistics beside it to the same height, and their chart
-  // with it.
+  // At 2000 × 1203 a 277 px translation grew main by 266 px and left the
+  // entire right column behind. A held pixel height also survived a resize.
   it("regression: the column beside the list keeps its height while an entry is open", async () => {
     const user = userEvent.setup();
     const layout = recentLayout({ aside: 640 });
@@ -309,22 +383,85 @@ describe("Home page", () => {
       renderApp({ mock: { now: () => now, history: takes(now, 30) } });
       await populatedRecentCard();
       const aside = screen.getByTestId("home-aside");
-      const held = () => aside.style.getPropertyValue("--held-h");
-      expect(held()).toBe("");
+      const list = screen.getByTestId("home-recent-list");
+      const area = screen.getByRole("main");
       const [first, second] = await recentRows();
-      if (first === undefined || second === undefined) throw new Error("rows");
+      if (!first || !second) throw new Error("rows");
+      expect(list).toHaveClass("home-recent-list", "min-h-0");
+      const stayBeside = () => {
+        expect(aside.style.getPropertyValue("--held-h")).toBe("");
+        expect(aside).not.toHaveClass("@min-[48rem]:self-start");
+        expect(aside).toHaveClass("home-aside");
+        expect(area.scrollTop).toBe(0);
+      };
       await user.click(within(first).getByTestId("home-row-open"));
-      expect(held()).toBe("640px");
-      expect(aside).toHaveClass("@min-[60rem]:self-start");
-      // Another one in its place: still the height from before the first.
+      expect(list).toContainElement(screen.getByTestId("home-row-detail"));
+      stayBeside();
+      await user.click(within(second).getByTestId("home-entry"));
+      expect(second.closest("li")).toContainElement(screen.getByTestId("home-row-detail"));
+      layout.resize(1520);
+      expect((await recentRows()).length).toBeGreaterThan(9);
+      stayBeside();
+      layout.resize(600);
+      expect(await recentRows()).toHaveLength(9);
       await user.click(within(second).getByTestId("home-row-open"));
-      expect(held()).toBe("640px");
-      await user.click(within(second).getByTestId("home-row-open"));
-      expect(held()).toBe("");
-      expect(aside).not.toHaveClass("@min-[60rem]:self-start");
+      expect(screen.queryByTestId("home-row-detail")).toBeNull();
+      stayBeside();
     } finally {
       layout.restore();
     }
+  });
+
+  // At the maximum text size an expanded transcript added over 6,000 px
+  // to a stacked page. A resize may now put the open entry outside the list.
+  it("regression: a detail that leaves the list on resize stays closed on return", async () => {
+    const layout = recentLayout({ stacked: true, aside: 420, gained: 6200 });
+    const user = userEvent.setup();
+    try {
+      const now = new Date(2026, 9, 11, 12).getTime();
+      renderApp({ mock: { now: () => now, history: takes(now, 30) } });
+      await populatedRecentCard();
+      layout.resize(1441);
+      expect(await recentRows()).toHaveLength(8);
+      const last = screen.getAllByTestId("home-entry")[7];
+      if (!last) throw new Error("row");
+      await user.click(last);
+      expect(last).toHaveAttribute("aria-expanded", "true");
+      layout.resize(600);
+      expect(await recentRows()).toHaveLength(4);
+      expect(screen.queryByTestId("home-row-detail")).toBeNull();
+      layout.resize(1441);
+      expect(await recentRows()).toHaveLength(8);
+      expect(screen.queryByTestId("home-row-detail")).toBeNull();
+    } finally {
+      layout.restore();
+    }
+  });
+
+  it("regression: the last disclosure reveals its detail by scrolling only recent records", async () => {
+    // The last row used to open with its text entirely below the viewport.
+    const user = userEvent.setup();
+    const now = Date.now();
+    renderApp({ mock: { history: takes(now, 4) } });
+    await populatedRecentCard();
+    const list = screen.getByTestId("home-recent-list");
+    const main = screen.getByRole("main");
+    const row = (await recentRows()).at(-1);
+    if (!row) throw new Error("row");
+    const item = row.closest("li");
+    if (!item) throw new Error("item");
+    Object.defineProperties(list, {
+      clientHeight: { value: 400 },
+      scrollHeight: { value: 820 },
+    });
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 300, 800, 400));
+    vi.spyOn(item, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 620, 800, 500));
+    const target = within(row).getByTestId("home-entry");
+    await user.click(target);
+    expect(target).toHaveAttribute("aria-expanded", "true");
+    expect(list.scrollTop).toBe(320);
+    expect(main.scrollTop).toBe(0);
+    expect(target).toHaveFocus();
   });
 
   it("in a low window the recent results reach down to the end of the column beside them, and only count the window when it moves under them", async () => {
@@ -332,8 +469,7 @@ describe("Home page", () => {
     for (const [stacked, gained, count] of [
       // 640 px beside a list that begins 40 px lower: the heading and nine rows end above it.
       [false, 0, 9],
-      // The columns end on one line. What the other one gained by that is not its own height, or
-      // each row more would make room for the next.
+      // Opening a long result changes scrollHeight, leaving the viewport and the count alone.
       [false, 600, 9],
       // Under the list it takes room away instead: the fewest rows.
       [true, 0, 4],
@@ -554,8 +690,9 @@ describe("Home page", () => {
     expect(tile).toHaveTextContent("V");
     for (const cls of appHue("com.microsoft.VSCode").split(" ")) expect(tile).toHaveClass(cls);
     expect(appHue("com.microsoft.VSCode")).toBe(appHue("com.microsoft.VSCode"));
-    // A text that got there needs no word in the row; opened, everything about the take is there.
-    expect(within(row).queryByTestId("home-outcome")).toBeNull();
+    // R3 confirms a successful write next to the time, with the method only in the details.
+    expect(within(row).getByTestId("home-outcome")).toHaveTextContent(/^已写入$/);
+    expect(within(row).queryByTestId("home-paste-again")).toBeNull();
     await user.click(within(row).getByTestId("home-row-open"));
     const meta = screen.getByTestId("home-row-meta");
     expect(
@@ -647,14 +784,13 @@ describe("Home page", () => {
       ready_sound: "on" as const,
     };
     const { backend } = renderApp({ mock: { settings: { recording } } });
-    const control = within(await screen.findByTestId("home-recording-source"));
-    const mic = control.getByRole("radio", { name: "麦克风" });
-    const system = control.getByRole("radio", { name: "系统音频" });
-    const mixed = control.getByRole("radio", { name: "麦克风 + 系统音频" });
+    const control = await openSource(user);
+    const mic = control.getByRole("menuitemradio", { name: "麦克风" });
+    const system = control.getByRole("menuitemradio", { name: "系统音频" });
     expect(mic).toBeChecked();
     await waitFor(() => expect(system).toBeEnabled());
     await user.click(system);
-    expect(system).toBeChecked();
+    expect(screen.getByTestId("home-recording-source")).toHaveTextContent(/^系统音频$/);
     expect(backend.peek().settings.recording).toEqual({ ...recording, source: "system" });
     expect(screen.getByTestId("home-output-device")).toHaveTextContent("Sony WH-1000XM5");
     // Nothing to test without a microphone, and the ready line names what is recorded.
@@ -663,23 +799,29 @@ describe("Home page", () => {
     expect(within(panel).getByTestId("home-output")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.getByTestId("home-readiness")).toHaveTextContent("系统音频");
-    await user.click(mixed);
-    expect(mixed).toBeChecked();
+    const switching = await openSource(user);
+    expect(switching.getByRole("menuitemradio", { name: "系统音频" })).toBeChecked();
+    await user.click(switching.getByRole("menuitemradio", { name: "麦克风 + 系统音频" }));
+    expect(screen.getByTestId("home-recording-source")).toHaveTextContent("麦克风 + 系统音频");
     expect(backend.peek().settings.recording).toEqual({ ...recording, source: "mixed" });
     expect(screen.getByTestId("home-mic-device")).toBeInTheDocument();
     await user.click(screen.getByTestId("home-start"));
     expect(backend.peek().dictation.source).toBe("mixed");
-    for (const option of [mic, system, mixed]) expect(option).toBeDisabled();
+    expect(screen.getByTestId("home-recording-source")).toBeDisabled();
+    expect(screen.queryByTestId("home-recording-source-menu")).toBeNull();
     // The take shows what it records, and nothing to switch it with.
     expect(screen.getByTestId("home-guide")).toHaveAttribute("inert");
     expect(screen.getByTestId("home-live-source")).toHaveTextContent("麦克风 + 系统音频");
     await act(async () => {
       await backend.invoke("dictation_cancel");
     });
-    await user.click(mic);
+    const returning = await openSource(user);
+    expect(returning.getByRole("menuitemradio", { name: "麦克风 + 系统音频" })).toBeChecked();
+    expect(returning.getByRole("menuitemradio", { name: "系统音频" })).toBeEnabled();
+    await user.click(returning.getByRole("menuitemradio", { name: "麦克风" }));
     expect(backend.peek().settings.recording).toEqual(recording);
     expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull();
-    expect(system).toBeEnabled();
+    expect(screen.getByTestId("home-recording-source")).toBeEnabled();
   });
 
   it("regression: recording only system audio needs no microphone or microphone permission", async () => {
@@ -693,8 +835,7 @@ describe("Home page", () => {
     const refused = { level: 2, name: "需要麦克风权限" };
     expect(await screen.findByRole("heading", refused)).toBeInTheDocument();
     expect(screen.getByTestId("home-start")).toBeDisabled();
-    const control = within(await screen.findByTestId("home-recording-source"));
-    await user.click(control.getByRole("radio", { name: "系统音频" }));
+    await user.click((await openSource(user)).getByRole("menuitemradio", { name: "系统音频" }));
     expect(screen.queryByRole("heading", refused)).toBeNull();
     expect(screen.getByTestId("home-start")).toBeEnabled();
     await user.click(screen.getByTestId("home-start"));
@@ -703,7 +844,9 @@ describe("Home page", () => {
     await act(async () => {
       await backend.invoke("dictation_cancel");
     });
-    await user.click(control.getByRole("radio", { name: "麦克风 + 系统音频" }));
+    await user.click(
+      (await openSource(user)).getByRole("menuitemradio", { name: "麦克风 + 系统音频" }),
+    );
     expect(screen.getByTestId("home-start")).toBeDisabled();
     expect(await screen.findByRole("heading", refused)).toBeInTheDocument();
   });
@@ -716,14 +859,14 @@ describe("Home page", () => {
         settings: { recording: { ...defaultRecordingSettings(), source: "system" } },
       },
     });
-    const control = within(await screen.findByTestId("home-recording-source"));
-    const system = control.getByRole("radio", { name: "系统音频" });
+    const control = await openSource(user);
+    const system = control.getByRole("menuitemradio", { name: "系统音频" });
     await waitFor(() => expect(system.getAttribute("title")).toMatch(/PulseAudio/));
     expect(system).toBeChecked();
     expect(system).toBeDisabled();
-    expect(control.getByRole("radio", { name: "麦克风 + 系统音频" })).toBeDisabled();
+    expect(control.getByRole("menuitemradio", { name: "麦克风 + 系统音频" })).toBeDisabled();
     expect(screen.getByTestId("home-start")).toBeDisabled();
-    await user.click(control.getByRole("radio", { name: "麦克风" }));
+    await user.click(control.getByRole("menuitemradio", { name: "麦克风" }));
     expect(backend.peek().settings.recording.source).toBe("microphone");
     expect(screen.getByTestId("home-start")).toBeEnabled();
   });
@@ -1363,7 +1506,7 @@ describe("Home page", () => {
   it("regression: home is fluid (no fixed-width panels)", async () => {
     renderApp();
     const page = await screen.findByTestId("page-home");
-    expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1600px]", "p-6");
+    expect(page).toHaveClass("mx-auto", "w-full", "max-w-(--desktop-page-width)", "p-6");
     // With few entries the two columns still end where the window does.
     expect(page).toHaveClass("min-h-full");
     expect(fixedSizeOffenders(page)).toEqual([]);

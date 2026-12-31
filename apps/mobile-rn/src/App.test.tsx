@@ -864,6 +864,24 @@ describe("说话 (Penpot 「澄空 Glass · Voltip」 boards 03/04)", () => {
     expect(screen.getAllByTestId("phone-mic-halo")).toHaveLength(2);
   });
 
+  it("regression: a recent result never copies the original while its edit is loading", async () => {
+    // The list can mount before the phone has read the saved versions from SQLite.
+    const recording = result(2, "A301");
+    const backend = new MockBackend({ role: "phone", history: [recording] });
+    await backend.historyEdit({
+      id: recording.id,
+      expected: null,
+      change: { kind: "save", text: "A310", source: "result" },
+    });
+    const pending = jest.spyOn(backend, "historyEdits").mockRejectedValueOnce(new Error("busy"));
+    await renderApp({ backend });
+    const row = (await screen.findAllByTestId("phone-recent-row"))[0];
+    if (!row) throw new Error("missing recent result");
+    await fireEvent.press(within(row).getByTestId("phone-recent-copy"));
+    await waitFor(() => expect(backend.phoneClipboard).toBe("A310"));
+    pending.mockRestore();
+  });
+
   it("lists the three newest results on cards with where each went; copying one says so on its card", async () => {
     const { backend } = await renderApp({
       mock: {

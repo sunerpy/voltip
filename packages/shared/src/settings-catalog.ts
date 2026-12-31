@@ -42,6 +42,7 @@ export const SETTINGS_PARTS = {
   interface: { section: "general", label: "settings.part.interface" },
   display: { section: "general", label: "settings.part.display" },
   overlay: { section: "general", label: "settings.part.overlay" },
+  startup: { section: "general", label: "settings.part.startup" },
   start: { section: "general", label: "settings.part.start" },
   history: { section: "data", label: "settings.part.history" },
   recordings: { section: "data", label: "settings.part.recordings" },
@@ -810,7 +811,27 @@ export const SETTINGS_CATALOG: readonly SettingEntry[] = [
     available: values.overlayUses("text"),
     value: values.overlayStyle("text"),
   },
-  // ---- 通用与外观 › 启动与引导 ----
+  // ---- 通用与外观 › 启动与关闭，向导与还原 ----
+  {
+    id: "login_start",
+    part: "startup",
+    anchor: "login_start",
+    label: "settings.startup.login",
+    names: ["settings.startup.hidden"],
+    platforms: DESKTOP,
+    available: (state) =>
+      state.identity?.platform === "linux" || state.identity?.platform === "windows",
+  },
+  {
+    id: "close_window",
+    part: "startup",
+    anchor: "close_window",
+    label: "settings.startup.close",
+    names: ["settings.startup.background", "settings.startup.exit", "settings.startup.quit"],
+    platforms: DESKTOP,
+    available: (state) =>
+      state.identity?.platform === "linux" || state.identity?.platform === "windows",
+  },
   {
     id: "guide",
     part: "start",

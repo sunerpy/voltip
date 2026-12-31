@@ -18,15 +18,15 @@ Voltip 的程序 `voltip-desktop`（Windows 上为 `voltip-desktop.exe`）接受
 | `--ask-toggle` | 开始使用 [AI 助手](/zh/dictation/voice-edit)提问或修改选中的文字，或结束录音 |
 | `--edit-toggle` | 开始或结束一次[语音编辑](/zh/dictation/voice-edit#单独的语音编辑快捷键)，只修改选中的文字 |
 | `--cancel` | 取消当前的录音或结果 |
-| `--start-hidden` | 启动时不显示主窗口，只保留托盘和快捷键 |
+| `--start-hidden` | 本次启动不显示主窗口。再次打开 Voltip 可恢复窗口。要随系统登录启动，见[启动与关闭](/zh/guide/updates#启动与关闭) |
 | `--quit` | 退出正在运行的 Voltip，与托盘菜单中的「退出 Voltip」相同 |
 | `--copy-last` | 把最近一次结果放到剪贴板，与托盘菜单中的「复制上一条结果」相同 |
 | `--learn-selection` | 从当前应用中选中的文字学习，见[从选中文字学习](/zh/recognition/dictionary#从选中文字学习) |
-| `--home-toggle` | 开始一条[智能家居指令](/zh/dictation/smart-home)，或结束录音并把指令交给 Home Assistant <StatusTag status="building" /> |
+| `--home-toggle` | 开始一条[智能家居指令](/zh/dictation/smart-home)，或结束录音并把指令交给 Home Assistant |
 
 在 Linux 的 Wayland 会话中，请为 `--toggle`、`--translate-toggle`、`--translate-selection`、`--ask-toggle`、`--edit-toggle`、`--cancel`、`--copy-last`、`--learn-selection` 和 `--home-toggle` 绑定系统快捷键，见[快捷键与录音方式](/zh/dictation/shortcuts#linux-与-wayland)。
 
-## 在 Mac 上安装签名更新包 <StatusTag status="building" />
+## 在 Mac 上安装签名更新包
 
 先打开已安装的 Voltip，结束录音和文件导入。下载与你的 Mac 匹配的更新包和同名的 `.sig` 文件，放在同一目录。Apple 芯片选 `_aarch64.app.tar.gz`，Intel 芯片选 `_x64.app.tar.gz`。保留原文件名。
 

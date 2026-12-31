@@ -41,6 +41,7 @@ toml.workspace = true
 tracing.workspace = true
 url.workspace = true
 uuid.workspace = true
+tempfile.workspace = true
 voltip-crypto.workspace = true
 voltip-identity.workspace = true
 voltip-pairing.workspace = true
@@ -61,7 +62,6 @@ voltip-platform = { path = "../voltip-platform" }
 futures-util.workspace = true
 # The system's proxy settings a test hands its network (`tests/network.rs`).
 hyper-util.workspace = true
-tempfile.workspace = true
 tokio-tungstenite.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 voltip-relay = { workspace = true, features = ["server"] }

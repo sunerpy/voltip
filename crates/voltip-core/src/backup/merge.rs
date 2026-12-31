@@ -77,6 +77,74 @@ pub(crate) fn dictionary(current: &[DictionaryEntry], incoming: &[DictionaryEntr
     merged
 }
 
+/// Merge books by id. Equal labels on unrelated books get a suffix; a conflicting word
+/// never spills into another book. The current selection stays put when merging.
+pub(crate) fn profiles(
+    current: &crate::vocabulary::DictionaryLibrary,
+    incoming: &crate::vocabulary::DictionaryLibrary,
+    mode: ImportMode,
+) -> (crate::vocabulary::DictionaryLibrary, PartReport) {
+    use crate::vocabulary::{MAX_DICTIONARIES, MAX_PROFILE_NAME, PERSONAL_NAMES};
+    let mut report = PartReport::new(BackupPart::Dictionary, incoming.profiles.iter().map(|p| p.entries.len()).sum());
+    if mode == ImportMode::Replace {
+        report.restored = report.in_file;
+        return (incoming.clone(), report);
+    }
+    let mut library = current.clone();
+    let mut names: std::collections::HashSet<_> = current.profiles.iter().filter_map(|p| p.name.as_ref().map(|n| n.to_lowercase())).collect();
+    if current.profiles.iter().any(|p| p.name.is_none()) {
+        names.extend(PERSONAL_NAMES.map(str::to_owned));
+    }
+    // Incoming ids are unique across books by validation, so only the pre-existing ids
+    // can conflict. Avoid scanning another 16,000 words for each imported word.
+    let owners: HashMap<_, _> = current.profiles.iter().flat_map(|book| book.entries.iter().map(|e| (e.id, book.id))).collect();
+    for book in &incoming.profiles {
+        let mut terms = book.entries.clone();
+        terms.retain(|entry| {
+            let conflict = owners.get(&entry.id).is_some_and(|&owner| owner != book.id);
+            if conflict {
+                report.skip(Skip::Conflict);
+            }
+            !conflict
+        });
+        if let Some(found) = library.profiles.iter_mut().find(|p| p.id == book.id) {
+            let merged = dictionary(&found.entries, &terms, mode);
+            found.entries = merged.list;
+            report.restored += merged.report.restored;
+            report.skipped.duplicate += merged.report.skipped.duplicate;
+            report.skipped.limit += merged.report.skipped.limit;
+            report.skipped.conflict += merged.report.skipped.conflict;
+            report.skipped.invalid += merged.report.skipped.invalid;
+        } else if library.profiles.len() >= MAX_DICTIONARIES {
+            for _ in terms {
+                report.skip(Skip::Limit);
+            }
+        } else {
+            let mut added = book.clone();
+            // When a local book has taken a translated default name, preserve that choice.
+            // Use its spelling plus the usual suffix for the incoming personal book.
+            let existing_label = || library.profiles.iter().filter_map(|p| p.name.as_ref()).find(|n| PERSONAL_NAMES.contains(&n.to_lowercase().as_str()));
+            if let Some(name) = book.name.as_ref().or_else(existing_label) {
+                let mut candidate = name.clone();
+                let mut n = 2;
+                while names.contains(&candidate.to_lowercase()) {
+                    let suffix = format!(" ({n})");
+                    candidate = name.chars().take(MAX_PROFILE_NAME - suffix.len()).collect::<String>() + &suffix;
+                    n += 1;
+                }
+                names.insert(candidate.to_lowercase());
+                added.name = Some(candidate);
+            } else {
+                names.extend(PERSONAL_NAMES.map(str::to_owned));
+            }
+            added.entries = terms;
+            report.restored += super::count(added.entries.len());
+            library.profiles.push(added);
+        }
+    }
+    (library, report)
+}
+
 /// The form `dictionary.json` keeps an entry in: its draft validates to itself.
 fn normalised_entry(entry: &DictionaryEntry) -> bool {
     let draft = DictionaryDraft { term: entry.term.clone(), heard_as: entry.heard_as.clone(), enabled: entry.enabled };

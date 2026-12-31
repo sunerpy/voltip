@@ -71,6 +71,8 @@ export interface FallbackSectionProps {
   /** 服务出错时也改用备用模型 and the models of this computer in the recognition chain
    *  (docs/dictation.md §3.14): the desktop's pages; the phone offers neither. */
   outage?: boolean;
+  /** The desktop groups both switches above an editor opened on demand. */
+  grouped?: boolean;
 }
 
 /** 额度用完后改用备用模型 (docs/dictation.md §3.5) for one service: the switch, the chain — the
@@ -82,7 +84,12 @@ export interface FallbackSectionProps {
  *  computer for the recognition: added from the library, the only ones a selected model of this
  *  computer moves on to. Every change goes through `settings_patch_engines`; the desktop's two
  *  engines pages and the phone's use it. */
-export function FallbackSection({ kind, toggleClassName, outage = false }: FallbackSectionProps) {
+export function FallbackSection({
+  kind,
+  toggleClassName,
+  outage = false,
+  grouped = false,
+}: FallbackSectionProps) {
   const { backend } = useBackend();
   const { notify } = useFeatureShell();
   const { t, locale } = useI18n();
@@ -144,14 +151,52 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
   const failed = rows.some((r) => r.state === "cooling");
   const studio = rows.some((r) => r.provider === "aliyun");
 
+  const [adding, setAdding] = useState(false);
+  const editorOpen = !grouped || adding;
+  const description = onOutage
+    ? t(`fallbackOutage.description.${kind}`)
+    : t(`engines.fallback.description.${kind}`);
+  const toggle = (
+    <Toggle
+      checked={config.enabled}
+      ariaLabel={t("engines.fallback.toggle")}
+      label={config.enabled ? t("engines.fallback.on") : t("engines.fallback.off")}
+      className={toggleClassName}
+      onChange={(enabled) => {
+        save({ ...config, enabled });
+      }}
+    />
+  );
+  const outageRow = outage && (
+    // docs/dictation.md §3.14: off by default; it only matters while the list is on.
+    <StatusRow
+      label={t("fallbackOutage.toggle")}
+      {...(grouped ? { icon: "refresh" as const } : {})}
+      help={
+        grouped ? (
+          <details className="fallback-help">
+            <summary>{t("engines.fallbackSummary")}</summary>
+            <p>{t("fallbackOutage.help")}</p>
+          </details>
+        ) : (
+          t("fallbackOutage.help")
+        )
+      }
+      data-testid={`fallback-${kind}-outage`}>
+      <Toggle
+        checked={config.on_outage === true}
+        disabled={!config.enabled}
+        ariaLabel={t("fallbackOutage.toggle")}
+        onChange={(on_outage) => {
+          save({ ...config, on_outage });
+        }}
+      />
+    </StatusRow>
+  );
   return (
     <SettingsSection
-      title={t("engines.fallback.title")}
-      description={
-        onOutage
-          ? t(`fallbackOutage.description.${kind}`)
-          : t(`engines.fallback.description.${kind}`)
-      }
+      title={t(grouped ? "engines.fallbackGroup" : "engines.fallback.title")}
+      description={grouped ? undefined : description}
       anchor="fallback"
       data-testid={`fallback-${kind}`}
       data={{
@@ -160,31 +205,42 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
         "data-on-outage": String(onOutage),
       }}
       aside={
-        <Toggle
-          checked={config.enabled}
-          ariaLabel={t("engines.fallback.toggle")}
-          label={config.enabled ? t("engines.fallback.on") : t("engines.fallback.off")}
-          className={toggleClassName}
-          onChange={(enabled) => {
-            save({ ...config, enabled });
-          }}
-        />
+        grouped ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={adding ? "chevronUp" : "plus"}
+            aria-expanded={adding}
+            onClick={() => setAdding((value) => !value)}>
+            {adding ? t("common.collapse") : t("engines.addFallback")}
+          </Button>
+        ) : (
+          toggle
+        )
       }>
-      {outage && (
-        // docs/dictation.md §3.14: off by default; it only matters while the list is on.
-        <StatusRow
-          label={t("fallbackOutage.toggle")}
-          help={t("fallbackOutage.help")}
-          data-testid={`fallback-${kind}-outage`}>
-          <Toggle
-            checked={config.on_outage === true}
-            disabled={!config.enabled}
-            ariaLabel={t("fallbackOutage.toggle")}
-            onChange={(on_outage) => {
-              save({ ...config, on_outage });
-            }}
-          />
-        </StatusRow>
+      {grouped ? (
+        <div className="fallback-switches desktop-card">
+          <StatusRow
+            label={t("engines.fallback.title")}
+            icon="gauge"
+            help={
+              config.models.length === 0 ? (
+                <details className="fallback-help">
+                  <summary data-testid={`fallback-${kind}-empty`}>
+                    {t("engines.fallback.empty")}
+                  </summary>
+                  <p>{description}</p>
+                </details>
+              ) : (
+                description
+              )
+            }>
+            {toggle}
+          </StatusRow>
+          {outageRow}
+        </div>
+      ) : (
+        outageRow
       )}
       {notInUse !== undefined && (
         <p
@@ -193,98 +249,103 @@ export function FallbackSection({ kind, toggleClassName, outage = false }: Fallb
           {notInUse}
         </p>
       )}
-      <ol
-        className="flex flex-col divide-y divide-border rounded-md border border-border"
-        aria-label={t("engines.fallback.listLabel")}
-        data-testid={`fallback-${kind}-list`}>
-        {selected !== undefined && (
-          <Row
-            n={1}
-            provider={name(selected.provider)}
-            model={
-              selected.provider === "local" && typeof state.engines.local_model === "string"
-                ? localName(state.engines.local_model)
-                : shown(selected.model)
-            }
-            badge={t("engines.fallback.selected")}
-            closing={kind === "llm" && <ClosingTag provider={selected.provider} />}
-            tone={TONE[selected.state]}
-            status={label(selected)}
-            state={selected.state}
-          />
-        )}
-        {config.models.map((entry, i) => {
-          const row = resolved(i);
-          const model = modelOf(entry.provider, row?.model ?? entry.model);
-          return (
+      {(!grouped || config.models.length > 0 || adding) && (
+        <ol
+          className="flex flex-col divide-y divide-border rounded-md border border-border"
+          aria-label={t("engines.fallback.listLabel")}
+          data-testid={`fallback-${kind}-list`}>
+          {selected !== undefined && (
             <Row
-              key={`${entry.provider}:${entry.model}:${String(i)}`}
-              n={i + (selected === undefined ? 1 : 2)}
-              provider={name(entry.provider)}
-              model={model}
-              closing={kind === "llm" && <ClosingTag provider={entry.provider} />}
-              tone={row === undefined ? "idle" : TONE[row.state]}
-              status={row === undefined ? undefined : label(row)}
-              state={row?.state}
-              actions={
-                <>
-                  <IconButton
-                    icon="chevronUp"
-                    label={t("engines.fallback.moveUp", { model })}
-                    disabled={i === 0}
-                    onClick={() => {
-                      save({
-                        ...config,
-                        models: moveEntry(config.models, i, -1),
-                      });
-                    }}
-                  />
-                  <IconButton
-                    icon="chevronDown"
-                    label={t("engines.fallback.moveDown", { model })}
-                    disabled={i === config.models.length - 1}
-                    onClick={() => {
-                      save({
-                        ...config,
-                        models: moveEntry(config.models, i, 1),
-                      });
-                    }}
-                  />
-                  {/* Its own word in red, not a grey icon (user request 2026-10-26). */}
-                  <Button
-                    size="sm"
-                    variant="text-danger"
-                    icon="trash"
-                    className="ml-1"
-                    aria-label={t("engines.fallback.remove", { model })}
-                    data-testid={`fallback-${kind}-remove`}
-                    onClick={() => {
-                      save({
-                        ...config,
-                        models: config.models.filter((_, j) => j !== i),
-                      });
-                    }}>
-                    {t("engines.fallback.removeShort")}
-                  </Button>
-                </>
+              n={1}
+              provider={name(selected.provider)}
+              model={
+                selected.provider === "local" && typeof state.engines.local_model === "string"
+                  ? localName(state.engines.local_model)
+                  : shown(selected.model)
               }
+              badge={t("engines.fallback.selected")}
+              closing={kind === "llm" && <ClosingTag provider={selected.provider} />}
+              tone={TONE[selected.state]}
+              status={label(selected)}
+              state={selected.state}
             />
-          );
-        })}
-      </ol>
-      {config.models.length === 0 && (
+          )}
+          {config.models.map((entry, i) => {
+            const row = resolved(i);
+            const model = modelOf(entry.provider, row?.model ?? entry.model);
+            return (
+              <Row
+                key={`${entry.provider}:${entry.model}:${String(i)}`}
+                n={i + (selected === undefined ? 1 : 2)}
+                provider={name(entry.provider)}
+                model={model}
+                closing={kind === "llm" && <ClosingTag provider={entry.provider} />}
+                tone={row === undefined ? "idle" : TONE[row.state]}
+                status={row === undefined ? undefined : label(row)}
+                state={row?.state}
+                actions={
+                  <>
+                    <IconButton
+                      icon="chevronUp"
+                      label={t("engines.fallback.moveUp", { model })}
+                      disabled={i === 0}
+                      onClick={() => {
+                        save({
+                          ...config,
+                          models: moveEntry(config.models, i, -1),
+                        });
+                      }}
+                    />
+                    <IconButton
+                      icon="chevronDown"
+                      label={t("engines.fallback.moveDown", { model })}
+                      disabled={i === config.models.length - 1}
+                      onClick={() => {
+                        save({
+                          ...config,
+                          models: moveEntry(config.models, i, 1),
+                        });
+                      }}
+                    />
+                    {/* Its own word in red, not a grey icon (user request 2026-10-26). */}
+                    <Button
+                      size="sm"
+                      variant="text-danger"
+                      icon="trash"
+                      className="ml-1"
+                      aria-label={t("engines.fallback.remove", { model })}
+                      data-testid={`fallback-${kind}-remove`}
+                      onClick={() => {
+                        save({
+                          ...config,
+                          models: config.models.filter((_, j) => j !== i),
+                        });
+                      }}>
+                      {t("engines.fallback.removeShort")}
+                    </Button>
+                  </>
+                }
+              />
+            );
+          })}
+        </ol>
+      )}
+      {!grouped && config.models.length === 0 && (
         <p className="text-aux text-fg-muted" data-testid={`fallback-${kind}-empty`}>
           {t("engines.fallback.empty")}
         </p>
       )}
-      <AddFallback
-        kind={kind}
-        list={config.models}
-        local={outage && kind === "asr"}
-        onAdd={(entry) => {
-          save({ ...config, models: [...config.models, entry] });
-        }}
-      />
+      <div hidden={!editorOpen} className={grouped ? "fallback-editor" : "contents"}>
+        <AddFallback
+          active={editorOpen}
+          kind={kind}
+          list={config.models}
+          local={outage && kind === "asr"}
+          onAdd={(entry) => {
+            save({ ...config, models: [...config.models, entry] });
+          }}
+        />
+      </div>
       {(skipped || studio) && (
         <div className="flex flex-col items-start gap-2">
           {skipped && (
@@ -374,11 +435,13 @@ function Row({
  *  the list cannot take it. The models of this computer are offered with `local` once the library
  *  has one downloaded (docs/dictation.md §3.14), by name. A narrow pane wraps it. */
 function AddFallback({
+  active,
   kind,
   list,
   local,
   onAdd,
 }: {
+  active: boolean;
   kind: ServiceKind;
   list: readonly FallbackModel[];
   local: boolean;
@@ -412,8 +475,8 @@ function AddFallback({
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState<string | undefined>(undefined);
-  // docs/dictation.md §3.3: the chosen provider's latest models, and again as the list opens.
-  const refreshModels = useModelRefresh(provider?.id, kind);
+  // Keep the draft mounted while collapsed, but ask for models only with the editor open.
+  const refreshModels = useModelRefresh(active ? provider?.id : undefined, kind);
   useEffect(() => {
     refreshModels();
   }, [refreshModels]);

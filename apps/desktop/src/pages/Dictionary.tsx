@@ -1,50 +1,49 @@
 import {
+  enabledDictionaryIds,
+  profileChoices,
+  dictionaryNames,
+  sceneLabel,
   type DictionaryEntry,
+  type DictionaryTarget,
+  PERSONAL_DICTIONARY,
+  profileProblem,
   MAX_DICTIONARY_ENTRIES,
-  MAX_HEARD_AS,
   type VocabularyHit,
 } from "@voltip/shared";
 import {
-  Badge,
   Button,
-  Card,
   Chip,
   EmptyState,
   IconButton,
-  Input,
-  Lamp,
+  Icon,
+  Keycaps,
   LampText,
-  Panel,
-  Segmented,
-  Table,
-  type TableColumn,
+  Select,
   Tabs,
   Textarea,
   useBackend,
   useI18n,
   useUiState,
 } from "@voltip/ui";
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePageShortcuts, withCommand } from "../app/page-shortcuts";
 import { useRouter } from "../app/router";
 import { copyWithToast, useShell } from "../app/shell-context";
-import { Advanced } from "../features/vocabulary/Advanced";
+import { Changes, Corrections, Search, Trial } from "../features/vocabulary/Workspace";
 import { GlossaryNote } from "../features/vocabulary/GlossaryNote";
 import { useHitTotals } from "../features/vocabulary/useHitTotals";
 import { useVocabularyPreview } from "../features/vocabulary/usePreview";
-import {
-  HEARD_AS_JOINER,
-  dictionaryDraftProblem,
-  errorText,
-  movedBy,
-  splitHeardAs,
-} from "../features/vocabulary/vocabulary";
-import { SuggestionsPanel } from "./dictionary/Suggestions";
+import { EntryTable, useEntryUndo } from "./dictionary/EntryTable";
+import { EntryEditor } from "./dictionary/EntryEditor";
+import { MatchingHelp } from "./dictionary/MatchingHelp";
+import "./dictionary/dictionary.css";
+import { ProfilePicker } from "./dictionary/ProfilePicker";
+import { SuggestionsPanel, SuggestionTools } from "./dictionary/Suggestions";
 import { useSuggestions } from "./dictionary/useSuggestions";
-import { PAGE_MARGINS } from "../shell/page-margins";
+import { DESKTOP_PAGE } from "../shell/page-margins";
 
 /** `mcp`: the entries an AI tool wrote (docs/dictation.md §25), offered while there are any. */
-type Filter = "all" | "enabled" | "disabled" | "mcp";
+type Filter = "all" | "enabled" | "disabled" | "mcp" | "history" | "manual";
 
 /** The page's views: the entries, and the learning suggestions (docs/dictation.md §16.10). */
 type View = "entries" | "suggestions";
@@ -61,11 +60,9 @@ const PANEL_ID: Record<View, string> = {
 /** The right spelling of the empty list's example. */
 const EXAMPLE_TERM = "Coze";
 
-/** The row being edited; `id` is absent for a new entry (shown above the table). */
 interface Editing {
-  id: string | undefined;
-  term: string;
-  heard: string;
+  target: DictionaryTarget | undefined;
+  entry?: DictionaryEntry;
 }
 
 /** The personal dictionary (docs/dictation.md §16): the core's `state.dictionary`, in matching
@@ -78,21 +75,77 @@ export interface DictionaryProps {
   openSuggestions?: boolean;
 }
 
-export function Dictionary({ openSuggestions = false }: DictionaryProps) {
+export function Dictionary(props: DictionaryProps) {
+  const { dictionary_profiles: catalog } = useUiState();
+  const [sample, setSample] = useState("");
+  const [pending, jump] = useState<{ book: string; entry: string }>();
+  const current = catalog?.target.id ?? PERSONAL_DICTIONARY;
+  // Clear stale editor and learning UI when changing books, but keep the test sentence
+  // so switching between two profiles immediately compares their actual corrections.
+  return (
+    <ActiveDictionary
+      {...props}
+      sample={sample}
+      setSample={setSample}
+      key={current}
+      reveal={current === pending?.book ? pending.entry : undefined}
+      jump={jump}
+    />
+  );
+}
+
+function ActiveDictionary({
+  openSuggestions = false,
+  sample,
+  setSample,
+  reveal,
+  jump,
+}: DictionaryProps & {
+  sample: string;
+  setSample: (text: string) => void;
+  reveal?: string;
+  jump: (next?: { book: string; entry: string }) => void;
+}) {
   const shell = useShell();
   const { navigate } = useRouter();
   const { backend } = useBackend();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const state = useUiState();
+  const [testScene, setTestScene] = useState("");
+  const scopedScenes = state.scenes.filter((s) => s.enabled && s.overrides.dictionary_ids?.length);
+  const selectedScene = scopedScenes.find((s) => s.id === testScene);
+  const dictionaryIds = selectedScene?.overrides.dictionary_ids;
   const entries = state.dictionary;
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
-  const [highlight, setHighlight] = useState<string | undefined>(undefined);
+  const [highlight, setHighlight] = useState<string | undefined>(reveal);
   const [editing, setEditing] = useState<Editing | undefined>(undefined);
-  const [saveError, setSaveError] = useState<string | undefined>(undefined);
-  const [deleting, setDeleting] = useState<string | undefined>(undefined);
-  const [sample, setSample] = useState("");
-  const preview = useVocabularyPreview(sample);
+  const onRemove = useEntryUndo(setHighlight);
+  const [expanded, expand] = useState<boolean>();
+  useEffect(() => {
+    if (reveal) jump();
+  }, [jump, reveal]);
+  const scope = state.dictionary_profiles?.target;
+  const trial = useRef<HTMLDivElement>(null);
+  const filtered = filter !== "all" || query.trim() !== "";
+  const locked = editing !== undefined;
+  const clear = () => {
+    setQuery("");
+    setFilter("all");
+  };
+  const populate = (text: string) => {
+    setSample(text);
+    expand(true);
+    const input = trial.current?.querySelector("textarea");
+    if (input && !input.closest("[hidden]")) input.focus({ preventScroll: true });
+    else
+      requestAnimationFrame(() =>
+        trial.current?.querySelector("textarea")?.focus({ preventScroll: true }),
+      );
+  };
+  const clipboardFailed = () => {
+    shell.toast({ message: t("dictionary.test.clipboardFailed"), duration: 2000, tone: "danger" });
+  };
   const [view, setView] = useState<View>(openSuggestions ? "suggestions" : "entries");
   // `/dictionary/suggestions` shows the suggestions: adjusted during render when the flag appears
   // (React's pattern for state that follows a prop), then the effect drops the flag from the URL so
@@ -109,6 +162,24 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
   const suggestions = useSuggestions();
 
   const hits = useHitTotals("corrections");
+  const tools = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const tabs = tools.current?.querySelector<HTMLElement>('[role="tablist"]');
+    if (!tabs) return;
+    const position = () => {
+      const selected = tabs.querySelector<HTMLElement>("#" + TAB_ID[view]);
+      if (!selected) return;
+      tabs.style.setProperty("--dict-tab-left", String(selected.offsetLeft) + "px");
+      tabs.style.setProperty("--dict-tab-width", String(selected.offsetWidth) + "px");
+    };
+    position();
+    if (typeof ResizeObserver === "undefined") return;
+    const resize = new ResizeObserver(position);
+    resize.observe(tabs);
+    for (const item of tabs.children) resize.observe(item);
+    return () => resize.disconnect();
+  }, [view]);
+
   const enabled = entries.filter((e) => e.enabled).length;
   const fromTools = entries.some((e) => e.source.kind === "mcp");
   // 外部工具 goes with the last such entry (an undo); the whole list shows then, and stays.
@@ -124,7 +195,8 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
     return entries.filter((e) => {
       if (shownFilter === "enabled" && !e.enabled) return false;
       if (shownFilter === "disabled" && e.enabled) return false;
-      if (shownFilter === "mcp" && e.source.kind !== "mcp") return false;
+      if (["mcp", "history", "manual"].includes(shownFilter) && e.source.kind !== shownFilter)
+        return false;
       return (
         q.length === 0 ||
         e.term.toLowerCase().includes(q) ||
@@ -132,625 +204,408 @@ export function Dictionary({ openSuggestions = false }: DictionaryProps) {
       );
     });
   }, [entries, shownFilter, query]);
-
   const startNew = useCallback(() => {
+    if (editing || (entries.length >= MAX_DICTIONARY_ENTRIES && profileChoices(state).length === 1))
+      return;
     setView("entries");
-    setEditing({ id: undefined, term: "", heard: "" });
-    setSaveError(undefined);
-    setDeleting(undefined);
-  }, []);
-  /** 查看词条 on a suggestion's refusal: the entry, picked out in the whole list. */
-  const showEntry = (id: string) => {
+    setEditing({ target: scope });
+  }, [scope, editing, entries.length, state]);
+  /** Changing the primary dictionary is a separate, explicit action in the target viewer. */
+  const showEntry = (id: string, destination?: DictionaryTarget) => {
+    if (destination && destination.id !== (scope?.id ?? PERSONAL_DICTIONARY)) {
+      if (!scope || scope.revision !== destination.revision) {
+        shell.toast({ message: t("dictionary.profiles.stale"), tone: "danger" });
+        return;
+      }
+      jump({ book: destination.id, entry: id });
+      void backend
+        .dictionaryManage(scope, { kind: "select", id: destination.id })
+        .catch((error: unknown) => {
+          jump();
+          shell.toast({ message: profileProblem(error, t), tone: "danger" });
+        });
+      return;
+    }
     setView("entries");
     setHighlight(id);
-    setQuery("");
-    setFilter("all");
+    clear();
   };
-  // Ctrl N: a new entry (not while a modal is over the page).
   usePageShortcuts((e) => {
-    if (!withCommand(e) || e.key.toLowerCase() !== "n") return false;
+    if (e.isComposing || !withCommand(e) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "n")
+      return false;
     startNew();
     return true;
   });
 
-  const heardAs = editing ? splitHeardAs(editing.heard) : [];
-  const problem = editing
-    ? dictionaryDraftProblem(
-        editing.term,
-        heardAs,
-        entries.filter((e) => e.id !== editing.id),
-        t,
-      )
-    : undefined;
-
-  const save = async () => {
-    if (!editing || problem) return;
-    const current = entries.find((e) => e.id === editing.id);
-    const entry = {
-      term: editing.term.trim(),
-      heard_as: heardAs,
-      enabled: current?.enabled ?? true,
-    };
-    try {
-      if (editing.id === undefined) await backend.invoke("dictionary_add", { entry });
-      else await backend.invoke("dictionary_update", { id: editing.id, entry });
-      setEditing(undefined);
-      setSaveError(undefined);
-    } catch (e) {
-      setSaveError(errorText(e));
-    }
-  };
-  const editorKeys = (e: KeyboardEvent) => {
-    // The row's own Enter / Space selection must not see the keys typed into its editor.
-    e.stopPropagation();
-    if (e.key === "Enter") {
-      e.preventDefault();
-      void save();
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      setEditing(undefined);
-    }
-  };
-  /** Escape anywhere in the editor (its buttons included) cancels it. */
-  const cancelOnEscape = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") return;
-    e.stopPropagation();
-    setEditing(undefined);
-  };
-  const run = (action: Promise<void>) => {
-    action.catch((e: unknown) => {
-      shell.toast({
-        message: t("app.error", { message: errorText(e) }),
-        duration: 5000,
-        tone: "danger",
-      });
-    });
-  };
-  const toggle = (entry: DictionaryEntry, next: boolean) => {
-    run(
-      backend.invoke("dictionary_update", {
-        id: entry.id,
-        entry: { term: entry.term, heard_as: entry.heard_as, enabled: next },
-      }),
-    );
-  };
-  const move = (entry: DictionaryEntry, delta: -1 | 1) => {
-    const ids = entries.map((e) => e.id);
-    run(backend.invoke("dictionary_reorder", { ids: movedBy(ids, ids.indexOf(entry.id), delta) }));
-  };
-
-  const termInput = (value: Editing) => (
-    <Input
-      aria-label={t("dictionary.column.term")}
-      mono
-      size="sm"
-      value={value.term}
-      error={problem?.term ?? saveError}
-      autoFocus
-      onKeyDown={editorKeys}
-      onChange={(e) => {
-        setEditing({ ...value, term: e.target.value });
-        setSaveError(undefined);
-      }}
-    />
-  );
-  const heardInput = (value: Editing) => (
-    <Input
-      aria-label={t("dictionary.column.heard")}
-      mono
-      size="sm"
-      value={value.heard}
-      error={problem?.heard}
-      help={t("dictionary.column.heardHelp")}
-      onKeyDown={editorKeys}
-      onChange={(e) => {
-        setEditing({ ...value, heard: e.target.value });
-        setSaveError(undefined);
-      }}
-    />
-  );
-  const editorButtons = (
-    <span className="inline-flex gap-1" onKeyDown={cancelOnEscape}>
-      <Button
-        size="sm"
-        variant="primary"
-        onClick={() => {
-          void save();
-        }}
-        disabled={problem !== undefined}>
-        {t("common.save")}
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => {
-          setEditing(undefined);
-        }}>
-        {t("common.cancel")}
-      </Button>
-    </span>
-  );
-
-  const columns: TableColumn<DictionaryEntry>[] = [
-    {
-      id: "lamp",
-      header: "",
-      width: "2rem",
-      align: "center",
-      cell: (e) => (
-        <Lamp
-          tone={e.enabled ? "ok" : "idle"}
-          label={e.enabled ? t("dictionary.filter.enabled") : t("dictionary.filter.disabled")}
-        />
-      ),
-    },
-    {
-      id: "term",
-      header: t("dictionary.column.term"),
-      cell: (e) =>
-        editing?.id === e.id ? (
-          termInput(editing)
-        ) : (
-          <span
-            data-user-text
-            title={e.term}
-            className={`font-medium ${e.enabled ? "text-fg" : "text-fg-subtle"}`}>
-            {e.term}
-          </span>
-        ),
-    },
-    {
-      id: "heard",
-      header: t("dictionary.column.heard"),
-      cell: (e) =>
-        editing?.id === e.id ? (
-          heardInput(editing)
-        ) : (
-          <span
-            data-user-text
-            className={e.enabled ? "text-fg-muted" : "text-fg-subtle"}
-            title={e.heard_as.join(HEARD_AS_JOINER)}>
-            {e.heard_as.length > 0 ? e.heard_as.join(HEARD_AS_JOINER) : "—"}
-          </span>
-        ),
-    },
-    {
-      id: "source",
-      header: t("dictionary.column.source"),
-      // As wide as 手动 or 来自历史; 「外部工具 · Claude Code」 is cut at a readable width.
-      ...(fromTools ? { width: "12rem" } : { fit: true }),
-      cell: (e) => {
-        if (e.source.kind !== "mcp")
-          return { type: "badge", text: t(`dictionary.source.${e.source.kind}`), tone: "neutral" };
-        const text = t("dictionary.source.mcp", { client: e.source.client });
-        return (
-          <Badge title={text} className="max-w-full">
-            <span data-user-text className="min-w-0 truncate">
-              {text}
-            </span>
-          </Badge>
-        );
-      },
-    },
-    {
-      id: "hits",
-      header: t("dictionary.column.hits"),
-      fit: true,
-      align: "right",
-      cell: (e) => {
-        const n = hits.get(e.id) ?? 0;
-        return { type: "text", text: n > 0 ? String(n) : "—", muted: n === 0 };
-      },
-    },
-    {
-      id: "enabled",
-      header: t("dictionary.column.enabled"),
-      fit: true,
-      align: "center",
-      cell: (e) => ({
-        type: "toggle",
-        checked: e.enabled,
-        label: t("dictionary.row.enable", { term: e.term }),
-        onChange: (next) => {
-          toggle(e, next);
-        },
-      }),
-    },
-    {
-      id: "actions",
-      header: "",
-      fit: true,
-      align: "right",
-      cell: (e) =>
-        editing?.id === e.id ? (
-          editorButtons
-        ) : deleting === e.id ? (
-          <span className="inline-flex items-center gap-1 text-aux">
-            <span className="text-fg-muted">{t("dictionary.row.deleteAsk", { term: e.term })}</span>
-            <Button
-              size="sm"
-              variant="text-danger"
-              onClick={() => {
-                setDeleting(undefined);
-                run(backend.invoke("dictionary_remove", { id: e.id }));
-              }}>
-              {t("common.delete")}
-            </Button>
-            <Button
-              size="sm"
-              variant="text"
-              onClick={() => {
-                setDeleting(undefined);
-              }}>
-              {t("common.cancel")}
-            </Button>
-          </span>
-        ) : (
-          <span className="inline-flex gap-0.5">
-            <IconButton
-              icon="chevronUp"
-              label={t("dictionary.row.up", { term: e.term })}
-              disabled={entries[0]?.id === e.id}
-              onClick={() => {
-                move(e, -1);
-              }}
-            />
-            <IconButton
-              icon="chevronDown"
-              label={t("dictionary.row.down", { term: e.term })}
-              disabled={entries.at(-1)?.id === e.id}
-              onClick={() => {
-                move(e, 1);
-              }}
-            />
-            <IconButton
-              icon="edit"
-              label={t("dictionary.row.edit", { term: e.term })}
-              onClick={() => {
-                setEditing({ id: e.id, term: e.term, heard: e.heard_as.join(HEARD_AS_JOINER) });
-                setSaveError(undefined);
-              }}
-            />
-            <IconButton
-              icon="trash"
-              label={t("dictionary.row.delete", { term: e.term })}
-              tone="danger"
-              onClick={() => {
-                setDeleting(e.id);
-              }}
-            />
-          </span>
-        ),
-    },
-  ];
-
   const lastRaw = state.history_recent[0]?.raw_text;
-  const termOf = (hit: VocabularyHit) => entries.find((e) => e.id === hit.id)?.term ?? hit.id;
-
+  const showTerms = view === "entries";
+  const bodyId = PANEL_ID[view];
   return (
     <div
-      className={`mx-auto flex min-h-full w-full max-w-[1440px] flex-col gap-4 ${PAGE_MARGINS}`}
+      className={["vocab-page vocab-dictionary", DESKTOP_PAGE].join(" ")}
       data-testid="page-dictionary">
-      <div data-testid="dictionary-explain" className="text-body leading-normal text-fg-muted">
-        <p>{t("dictionary.explain")}</p>
-        <GlossaryNote className="text-aux leading-normal" />
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Tabs
-          size="sm"
-          label={t("dictionary.tabs.label")}
-          value={view}
-          onChange={setView}
-          items={[
-            {
-              value: "entries",
-              label: t("dictionary.tabs.entries"),
-              id: TAB_ID.entries,
-              panelId: PANEL_ID.entries,
-            },
-            {
-              value: "suggestions",
-              label:
-                suggestions.count === undefined || suggestions.count === 0
-                  ? t("dictionary.tabs.suggestions")
-                  : t("dictionary.tabs.suggestionsCount", { n: suggestions.count }),
-              id: TAB_ID.suggestions,
-              panelId: PANEL_ID.suggestions,
-            },
-          ]}
-        />
-        {entries.length > 0 && (
-          <>
-            <Badge>{t("dictionary.countBadge", { n: entries.length })}</Badge>
-            {enabled > 0 && <Badge tone="ok">{t("dictionary.enabledBadge", { n: enabled })}</Badge>}
-          </>
-        )}
-        {/* Not beside the empty list's own button, and not the main one next to an open editor's. */}
-        {!(view === "entries" && entries.length === 0) && (
+      <ProfilePicker
+        locked={locked}
+        advanced={
+          <MatchingHelp
+            hits={hits}
+            tryWord={(text) => {
+              setTestScene("");
+              populate(text);
+            }}
+          />
+        }
+      />
+      <div className="desktop-card vocab-list">
+        <div ref={tools} className="vocab-tools">
+          <Tabs
+            label={t("dictionary.tabs.label")}
+            value={view}
+            onChange={setView}
+            className="vocab-tabs"
+            items={[
+              {
+                value: "entries",
+                label: (
+                  <>
+                    {t("dictionary.tabs.entries")}
+                    <span className="vocab-count" aria-hidden>
+                      {entries.length}
+                    </span>
+                  </>
+                ),
+                id: TAB_ID.entries,
+                panelId: PANEL_ID.entries,
+              },
+              {
+                value: "suggestions",
+                label: (
+                  <>
+                    <span className="sr-only">
+                      {suggestions.count
+                        ? t("dictionary.tabs.suggestionsCount", { n: suggestions.count })
+                        : t("dictionary.tabs.suggestions")}
+                    </span>
+                    <span aria-hidden>{t("dictionary.tabs.suggestions")}</span>
+                    {suggestions.count !== undefined && (
+                      <span className="vocab-count" aria-hidden>
+                        {suggestions.count}
+                      </span>
+                    )}
+                  </>
+                ),
+                id: TAB_ID.suggestions,
+                panelId: PANEL_ID.suggestions,
+              },
+            ]}
+          />
+          {showTerms && entries.length > 0 && (
+            <>
+              <Search
+                label={t("dictionary.searchLabel")}
+                placeholder={t("dictionary.searchPlaceholder")}
+                query={query}
+                onChange={setQuery}
+              />
+              <Select<Filter>
+                aria-label={t("dictionary.filterLabel")}
+                className="vocab-filter"
+                value={shownFilter}
+                onChange={setFilter}
+                options={[
+                  { value: "all", label: t("dictionary.filter.all") },
+                  { value: "enabled", label: t("dictionary.filter.enabled") },
+                  { value: "disabled", label: t("dictionary.filter.disabled") },
+                  { value: "manual", label: t("dictionary.books.manual") },
+                  { value: "history", label: t("dictionary.books.fromHistory") },
+                  ...(fromTools
+                    ? [{ value: "mcp" as const, label: t("dictionary.filter.mcp") }]
+                    : []),
+                ]}
+              />
+            </>
+          )}
+          {!showTerms && <SuggestionTools view={suggestions} />}
           <Button
-            size="sm"
-            className="ml-auto"
-            variant={view === "entries" && editing === undefined ? "primary" : "soft"}
+            className="vocab-new"
+            variant={editing ? "outline" : "primary"}
             icon="plus"
-            keys="Ctrl N"
-            disabled={entries.length >= MAX_DICTIONARY_ENTRIES}
+            disabled={
+              (entries.length >= MAX_DICTIONARY_ENTRIES && profileChoices(state).length === 1) ||
+              locked
+            }
             onClick={startNew}>
             {t("dictionary.newEntry")}
           </Button>
-        )}
-      </div>
-
-      {/* The list on the left, the test panel on the right. The test column follows the window
-          between 280 and 360 px; where the list would be cut short, the panel drops under it. 学习建议
-          takes the whole width. Both reach the foot of the window. */}
-      <div className="@container flex flex-1 flex-col">
+        </div>
         <div
+          key={bodyId}
+          id={bodyId}
+          role="tabpanel"
+          aria-labelledby={TAB_ID[view]}
           className={
-            view === "entries"
-              ? "grid flex-1 grid-cols-1 grid-rows-[1fr_auto] gap-4 @min-[66rem]:grid-cols-[minmax(0,1fr)_minmax(280px,360px)] @min-[66rem]:grid-rows-1"
-              : "grid grid-cols-1 gap-4"
-          }>
-          <div className="flex min-w-0 flex-col gap-4">
-            {view === "suggestions" ? (
-              <div
-                role="tabpanel"
-                id={PANEL_ID.suggestions}
-                aria-labelledby={TAB_ID.suggestions}
-                className="flex min-w-0 flex-col gap-4">
-                <SuggestionsPanel view={suggestions} onShowEntry={showEntry} />
-              </div>
-            ) : (
-              <div
-                role="tabpanel"
-                id={PANEL_ID.entries}
-                aria-labelledby={TAB_ID.entries}
-                className="flex min-w-0 flex-1 flex-col gap-4">
-                {top.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2" data-testid="dictionary-hits">
-                    <span className="eyebrow mr-1">{t("dictionary.hitsTitle")}</span>
-                    {top.map((e) => (
-                      <Chip
-                        key={e.id}
-                        count={`×${hits.get(e.id) ?? 0}`}
-                        active={highlight === e.id}
-                        onClick={() => {
-                          setHighlight(e.id);
-                          setQuery("");
-                          setFilter("all");
-                        }}>
-                        <span data-user-text>{e.term}</span>
-                      </Chip>
-                    ))}
-                  </div>
-                )}
-
-                <Card className="flex flex-1 flex-col gap-3">
-                  {entries.length > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Input
-                        icon="search"
-                        placeholder={t("dictionary.searchPlaceholder")}
-                        size="sm"
-                        value={query}
-                        onChange={(e) => {
-                          setQuery(e.target.value);
-                        }}
-                        className="max-w-96 min-w-48 flex-1"
-                        aria-label={t("dictionary.searchLabel")}
-                      />
-                      <Segmented
-                        label={t("dictionary.filterLabel")}
-                        variant="ink"
-                        size="sm"
-                        value={shownFilter}
-                        onChange={setFilter}
-                        options={[
-                          { value: "all", label: t("dictionary.filter.all") },
-                          { value: "enabled", label: t("dictionary.filter.enabled") },
-                          { value: "disabled", label: t("dictionary.filter.disabled") },
-                          ...(fromTools
-                            ? [{ value: "mcp" as const, label: t("dictionary.filter.mcp") }]
-                            : []),
-                        ]}
-                      />
-                    </div>
-                  )}
-                  {editing?.id === undefined && editing && (
-                    <div
-                      className="mb-2 flex items-start gap-2 rounded-inner bg-inset p-2"
-                      data-testid="add-row"
-                      onKeyDown={cancelOnEscape}>
-                      <div className="flex-1">{termInput(editing)}</div>
-                      <div className="flex-1">{heardInput(editing)}</div>
-                      {editorButtons}
-                    </div>
-                  )}
-                  {entries.length > 0 ? (
-                    <Table
-                      bleed
-                      label={t("dictionary.table")}
-                      columns={columns}
-                      rows={visible}
-                      rowKey={(e) => e.id}
-                      selectedKey={highlight}
-                      onSelect={(e) => {
-                        setHighlight(e.id);
-                      }}
-                      empty={<EmptyState compact icon="search" title={t("dictionary.noMatch")} />}
-                    />
-                  ) : (
-                    editing === undefined && (
-                      <EmptyState
-                        className="flex-1"
-                        icon="book"
-                        title={t("dictionary.empty.title")}
-                        actions={
-                          <Button variant="primary" icon="plus" onClick={startNew}>
-                            {t("dictionary.newEntry")}
-                          </Button>
-                        }>
-                        <p className="text-fg">
-                          {t("dictionary.empty.example", {
-                            heard: t("dictionary.empty.exampleHeard"),
-                            term: EXAMPLE_TERM,
-                          })}
-                        </p>
-                        <p className="mt-1 text-aux">{t("dictionary.empty.body")}</p>
-                      </EmptyState>
-                    )
-                  )}
-                  <div className="mt-auto pt-1">
-                    <Advanced
-                      data-testid="dictionary-advanced"
-                      lines={[
-                        t("dictionary.legend"),
-                        t("dictionary.facts", {
-                          limit: MAX_DICTIONARY_ENTRIES,
-                          heard: MAX_HEARD_AS,
-                        }),
-                      ]}
-                    />
-                  </div>
-                </Card>
-              </div>
-            )}
-          </div>
-
-          {view === "entries" && (
-            <Panel
-              eyebrow={t("dictionary.test.title")}
-              className="min-w-0"
-              bodyClassName="flex flex-col gap-3">
-              <Textarea
-                aria-label={t("dictionary.test.inputLabel")}
-                rows={6}
-                value={sample}
-                placeholder={t("dictionary.test.placeholder")}
-                onChange={(e) => {
-                  setSample(e.target.value);
-                }}
-              />
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  disabled={lastRaw === undefined}
-                  onClick={() => {
-                    setSample(lastRaw ?? "");
-                  }}>
-                  {t("dictionary.test.useLast")}
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    void navigator.clipboard
-                      ?.readText()
-                      .then((clip) => {
-                        setSample(clip);
-                      })
-                      .catch(() => {
-                        shell.toast({
-                          message: t("dictionary.test.clipboardFailed"),
-                          duration: 2000,
-                          tone: "danger",
-                        });
-                      });
-                  }}>
-                  {t("dictionary.test.useClipboard")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="text"
-                  onClick={() => {
-                    setSample("");
-                  }}>
-                  {t("dictionary.test.clear")}
-                </Button>
-              </div>
-              <TestResult
-                preview={preview}
-                empty={sample.length === 0}
-                termOf={termOf}
-                onCopy={(text) => {
-                  void copyWithToast(shell, text, t("dictionary.test.copiedCorrected"));
-                }}
-              />
-            </Panel>
+            showTerms ? "vocab-scroll dict-entries-host" : "vocab-scroll dict-suggestions-host"
+          }
+          data-filled={showTerms && visible.length >= 7}>
+          {!showTerms ? (
+            <SuggestionsPanel view={suggestions} onShowEntry={showEntry} />
+          ) : (
+            <>
+              {entries.length > 0 ? (
+                <EntryTable
+                  visible={visible}
+                  filtered={filtered}
+                  query={query}
+                  locked={locked}
+                  hits={hits}
+                  highlight={highlight}
+                  onHighlight={setHighlight}
+                  onRemove={onRemove}
+                  onEdit={(entry) => setEditing({ target: scope, entry })}
+                  onTrial={populate}
+                  onClear={clear}
+                />
+              ) : (
+                !editing && (
+                  <EmptyState
+                    className="vocab-empty"
+                    icon="book"
+                    title={t("dictionary.empty.title")}>
+                    <p>
+                      {t("dictionary.empty.example", {
+                        heard: t("dictionary.empty.exampleHeard"),
+                        term: EXAMPLE_TERM,
+                      })}
+                    </p>
+                    <p className="mt-1 text-aux">{t("dictionary.empty.body")}</p>
+                  </EmptyState>
+                )
+              )}
+            </>
           )}
         </div>
+        {showTerms && (
+          <div className="vocab-footer">
+            {entries.length > 0 && (
+              <span className="sr-only">{t("dictionary.countBadge", { n: entries.length })}</span>
+            )}
+            {enabled > 0 && <span>{t("dictionary.enabledBadge", { n: enabled })}</span>}
+            {filtered ? (
+              <span>{t("dictionary.reorderHint")}</span>
+            ) : (
+              <span className="vocab-glossary">
+                <Icon name="cloud" size={16} />
+                <GlossaryNote className="min-w-0" />
+              </span>
+            )}
+            {top.length > 0 && (
+              <details
+                className="vocab-hits"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector("summary")?.focus();
+                  }
+                }}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget))
+                    event.currentTarget.open = false;
+                }}>
+                <summary>
+                  {t("dictionary.hitsTitle")} <Icon name="chevronDown" size={14} />
+                </summary>
+                <div data-testid="dictionary-hits">
+                  <span className="sr-only">{t("dictionary.hitsTitle")}</span>
+                  {top.map((e) => (
+                    <Chip
+                      key={e.id}
+                      count={"×" + String(hits.get(e.id) ?? 0)}
+                      active={highlight === e.id}
+                      onClick={() => showEntry(e.id)}>
+                      <span data-user-text>{e.term}</span>
+                    </Chip>
+                  ))}
+                </div>
+              </details>
+            )}
+            <span className="vocab-new-key">
+              {t("dictionary.newEntry")} <Keycaps keys="Ctrl N" size="sm" />
+            </span>
+          </div>
+        )}
+      </div>
+      {editing && (
+        <EntryEditor
+          entry={editing.entry}
+          target={editing.target}
+          close={() => setEditing(undefined)}
+          onSaved={(id) => {
+            setEditing(undefined);
+            clear();
+            setHighlight(id);
+          }}
+        />
+      )}
+      <div ref={trial} className="vocab-trial-wrap">
+        <Trial
+          expanded={expanded ?? showTerms}
+          onExpand={expand}
+          tools={
+            <>
+              {scopedScenes.length > 0 && (
+                <Select
+                  size="sm"
+                  className="dict-test-scene"
+                  data-user-text=""
+                  aria-label={t("dictionary.books.trialScene")}
+                  value={selectedScene?.id ?? ""}
+                  onChange={(id) => {
+                    setTestScene(id);
+                    expand(true);
+                  }}
+                  options={[
+                    { value: "", label: t("dictionary.books.trialDefault") },
+                    ...scopedScenes.map((s) => ({ value: s.id, label: sceneLabel(s, locale) })),
+                  ]}
+                />
+              )}
+              <Button
+                variant="text"
+                size="sm"
+                icon="history"
+                disabled={lastRaw === undefined}
+                onClick={() => populate(lastRaw ?? "")}>
+                {t("dictionary.test.useLast")}
+              </Button>
+              <Button
+                variant="text"
+                size="sm"
+                icon="paste"
+                onClick={() => {
+                  if (!navigator.clipboard?.readText) clipboardFailed();
+                  else void navigator.clipboard.readText().then(populate, clipboardFailed);
+                }}>
+                {t("dictionary.test.useClipboard")}
+              </Button>
+              <Button variant="text" size="sm" disabled={!sample} onClick={() => populate("")}>
+                {t("dictionary.test.clear")}
+              </Button>
+            </>
+          }>
+          <div className="vocab-stage">
+            <div className="vocab-stage-title">
+              {t("dictionary.heardLabel")}
+              <span>{t("dictionary.automatic")}</span>
+            </div>
+            <Textarea
+              aria-label={t("dictionary.test.inputLabel")}
+              rows={2}
+              value={sample}
+              placeholder={t("dictionary.test.placeholder")}
+              onChange={(e) => setSample(e.target.value)}
+            />
+          </div>
+          <Icon name="arrowRight" size={18} />
+          <TestResult
+            key={JSON.stringify([sample, scope?.revision, dictionaryIds])}
+            dictionaryIds={dictionaryIds}
+            sample={sample}
+            onCopy={(text) => {
+              void copyWithToast(shell, text, t("dictionary.test.copiedCorrected"));
+            }}
+          />
+        </Trial>
       </div>
     </div>
   );
 }
 
 function TestResult({
-  preview,
-  empty,
-  termOf,
+  sample,
   onCopy,
+  dictionaryIds,
 }: {
-  preview: ReturnType<typeof useVocabularyPreview>;
-  empty: boolean;
-  termOf: (hit: VocabularyHit) => string;
+  sample: string;
+  dictionaryIds?: string[];
   onCopy: (text: string) => void;
 }) {
   const { t } = useI18n();
-  if (empty || preview.kind === "idle")
-    return <div className="tabular-nums text-aux text-fg-muted">{t("dictionary.test.prompt")}</div>;
-  if (preview.kind === "error")
-    return (
-      <div className="text-aux text-danger" role="status" data-testid="dictionary-test-error">
-        {t("dictionary.test.failed", { message: preview.message })}
-      </div>
-    );
-  const { corrected, output, corrections, error } = preview.preview;
-  const total = corrections.reduce((sum, hit) => sum + hit.count, 0);
+  const state = useUiState();
+  const preview = useVocabularyPreview(
+    sample.trim() ? sample : "",
+    undefined,
+    false,
+    dictionaryIds,
+  );
+  const books = dictionaryNames(state, dictionaryIds ?? enabledDictionaryIds(state), t);
+  const ready = preview.kind === "ok" ? preview.preview : undefined;
+  const total = ready?.corrections.reduce((sum, hit) => sum + hit.count, 0) ?? 0;
+  const termOf = (hit: VocabularyHit) =>
+    ready?.correction_terms?.[hit.id] ?? state.dictionary.find((e) => e.id === hit.id)?.term;
   return (
-    <>
-      <div className="tabular-nums text-aux text-fg-muted" data-testid="dictionary-test-summary">
-        {total === 0 ? t("dictionary.test.noHit") : t("dictionary.test.hits", { n: total })}
-      </div>
-      {corrections.length > 0 && (
-        <ul
-          className="flex flex-col divide-y divide-border"
-          aria-label={t("dictionary.test.hitList")}>
-          {corrections.map((hit) => (
-            <li key={hit.id} className="flex items-center justify-between py-2 text-aux">
-              <span className="text-fg" data-user-text>
-                {termOf(hit)}
-              </span>
-              <LampText tone="ok" size="sm">
-                ×{hit.count}
-              </LampText>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="rounded-inner bg-inset p-3">
-        <div className="eyebrow mb-1 flex items-center justify-between">
-          {t("dictionary.test.after")}
+    <div className="vocab-stage">
+      <div className="vocab-stage-title">
+        {t("dictionary.test.after")}
+        {ready && (
+          <span data-user-text className="dict-preview-books" title={books}>
+            {books}
+          </span>
+        )}
+        {ready && (
+          <span data-testid="dictionary-test-summary">
+            {total === 0 ? t("dictionary.test.noHit") : t("dictionary.test.hits", { n: total })}
+          </span>
+        )}
+        {ready && (
           <IconButton
             icon="copy"
             label={t("dictionary.test.copyCorrected")}
-            onClick={() => {
-              onCopy(corrected);
-            }}
+            onClick={() => onCopy(ready.corrected)}
           />
-        </div>
-        <div className="text-body leading-normal text-fg" data-testid="corrected" data-user-text>
-          {corrected}
-        </div>
-        {output !== corrected && (
-          <div className="mt-2 text-aux text-fg-muted" data-testid="corrected-rules">
-            <span className="eyebrow block">{t("dictionary.test.afterRules")}</span>
-            <span data-user-text>{output}</span>
-          </div>
         )}
       </div>
-      {error !== undefined && (
-        <p className="border-l-2 border-warning pl-2 text-caption text-fg-muted">
-          {t("dictionary.test.fallback", { reason: error })}
-        </p>
-      )}
-    </>
+      <div className="vocab-output" role="status">
+        {ready ? (
+          <>
+            <div data-testid="corrected" data-user-text>
+              {ready.correction_terms ? (
+                <Changes before={sample} after={ready.corrected} />
+              ) : (
+                <Corrections before={sample} after={ready.corrected} />
+              )}
+            </div>
+            {ready.output !== ready.corrected && (
+              <div className="vocab-follow" data-testid="corrected-rules">
+                <span>{t("dictionary.test.afterRules")}</span>
+                <span data-user-text>{ready.output}</span>
+              </div>
+            )}
+            {ready.error !== undefined && (
+              <p className="text-warning text-aux">
+                {t("dictionary.test.fallback", { reason: ready.error })}
+              </p>
+            )}
+            {total > 0 && (
+              <ul className="vocab-hit-list" aria-label={t("dictionary.test.hitList")}>
+                {ready.corrections.filter(termOf).map((hit) => (
+                  <li key={hit.id}>
+                    <span data-user-text>{termOf(hit)}</span>
+                    <LampText tone="ok" size="sm">
+                      ×{hit.count}
+                    </LampText>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : preview.kind === "error" ? (
+          <span className="text-aux text-danger" data-testid="dictionary-test-error">
+            {t("dictionary.test.failed", { message: preview.message })}
+          </span>
+        ) : (
+          <span className="text-aux text-fg-muted">{t("dictionary.test.prompt")}</span>
+        )}
+      </div>
+    </div>
   );
 }

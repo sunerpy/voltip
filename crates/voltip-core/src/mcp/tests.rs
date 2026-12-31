@@ -588,7 +588,8 @@ fn reads_say_plainly_when_the_history_cannot_be_read() {
     let path = dir.path().join("history.sqlite3");
     std::fs::write(&path, "this is no database, only text long enough to be read as a header of one".repeat(4)).unwrap();
     let reader = crate::history::HistoryReader::at(&path);
-    let lists = reads::Lists { dictionary: vec![entry("Voltip", &["沃提普"])], rules: vec![rule("飞书", EntrySource::Manual, false)] };
+    let lists =
+        reads::Lists { dictionary_id: None, dictionary: vec![entry("Voltip", &["沃提普"])], rules: vec![rule("飞书", EntrySource::Manual, false)] };
     let full = settings(McpRead::Full, McpWrite::Dictionary);
     let draft = crate::vocabulary::BacktestDraft::Dictionary {
         id: None,

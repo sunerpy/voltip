@@ -23,14 +23,14 @@ Voltip 是 Windows、Linux、macOS 和 Android 上的语音输入工具。在电
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../site/public/screens/home-zh-dark.webp">
-  <img src="../site/public/screens/home-zh-light.webp" alt="Voltip 首页：开始说话的按键，麦克风、系统音频或两者同时的录音来源，以及「说话」「翻译」「AI 助手」；下面是最近记录、每月节省的时间和正在使用的服务。侧栏显示手机的连接状态和内置服务的今日用量。">
+  <img src="../site/public/screens/home-zh-light.webp" alt="Voltip 首页显示听写键为右 Alt，按一下开始说话，再按一下结束。下方列出当前麦克风和词典、最近记录、本机统计和正在使用的服务。">
 </picture>
 
 ## 视频
 
-2 分 38 秒的使用教程：安装、第一次听写、AI 润色、语音编辑、本地识别、词典与规则，以及历史记录。使用 0.1.3 录制；[英文版](../../README.md#video)见英文 README。
+说到一半把「两个」改成「三个」，Voltip 会去掉口头语，把「三个」写进消息。这段 80 秒的 Voltip 0.4.0 介绍片还演示了选中文字提问、语音改写、翻译、向 Claude Code 和 Codex 口述需求，以及十种主题。[观看英文版](../../README.md#video)
 
-https://github.com/user-attachments/assets/e5262be3-e140-43eb-bfc1-edf38dc53fff
+https://github.com/user-attachments/assets/9f996ca8-e93f-4a13-ab7c-1b5980cf8e23
 
 ## 功能
 
@@ -38,8 +38,9 @@ https://github.com/user-attachments/assets/e5262be3-e140-43eb-bfc1-edf38dc53fff
 - 翻译与 AI 助手：按住听写按键再按右 Shift，说的话译成另一种语言，只写入译文；再按 `/`（听写按键是右 Ctrl 时按空格）则使用 AI 助手，回答显示在悬浮窗中（Linux 上用 `Ctrl+Alt+Y` 和 `Ctrl+Alt+Q`）。先选中一段文字，对 AI 助手说「改得正式一点」，改写结果直接替换选区；也可以就这段文字提问。选中的文字不说话也能翻译：按住听写按键再按句号（Linux 上用 `Ctrl+Alt+U`），译文显示在悬浮窗中，再按一次替换原文。详见[三种说话方式](https://voltip.firlab.app/zh/dictation/shortcuts#三种说话方式)。
 - 识别可以走云端服务商，也可以在本机跑。云端：OpenAI、Groq、xAI Grok、Mistral AI、硅基流动、阿里云百炼、火山引擎豆包语音、腾讯云、讯飞、百度智能云、阶跃星辰、智谱 GLM、小米 MiMo，或任意 OpenAI 兼容接口，其中阿里云百炼、豆包语音、腾讯云、讯飞、百度和阶跃星辰还能边说边识别。本机：Qwen3-ASR 0.6B / 1.7B 和 Google 用于英文医学口述的 MedASR（transcribe.cpp），SenseVoice、Paraformer（sherpa-onnx）。Qwen3-ASR 有 GPU 时在 GPU 上跑（Windows 和 Linux 用 Vulkan，在 NVIDIA 显卡上实测过；macOS 用 Metal），没有 GPU 时用 CPU。MedASR 要先同意 Google 的 HAI-DEF 使用条款才能下载，只用于你自己的听写。
 - 边说边出字的实时预览（流式 Zipformer 模型）；输出方式可以是整段输出、流式定稿或逐句实时插入。
-- 可选的 LLM 润色（2027 年 1 月 15 日之前可用内置服务，也可以用你自己的 AI 服务：OpenAI、Groq、Google AI Studio、xAI Grok、Mistral AI、硅基流动、阿里云百炼、DeepSeek、Kimi、智谱 GLM、火山方舟、腾讯混元、小米 MiMo、OpenRouter、本机的 Ollama，或任意 OpenAI 兼容接口）；个人词典专门纠正识别器总听错的词；字面和正则两种替换规则；中文统一成简体或繁体。
-- 场景：开始录音时哪个应用在前台，就按它决定这一次的润色风格、输出方式、语言和给 AI 的补充要求。
+- 可选的 LLM 润色（2027 年 1 月 15 日之前可用内置服务，也可以用你自己的 AI 服务：OpenAI、Groq、Google AI Studio、xAI Grok、Mistral AI、硅基流动、阿里云百炼、DeepSeek、Kimi、智谱 GLM、火山方舟、腾讯混元、小米 MiMo、OpenRouter、本机的 Ollama，或任意 OpenAI 兼容接口）。支持字面和正则两种替换规则，中文可以统一为简体或繁体。
+- 在电脑上可以勾选一本或多本[词典](https://voltip.firlab.app/zh/recognition/dictionary)，调整纠正顺序。采纳学习建议时，可以选择存入哪本词典。
+- 设置[场景](https://voltip.firlab.app/zh/recognition/scenes)后，开始录音时会根据当前应用自动切换词典、润色风格、输出方式、语言和给 AI 的补充要求。
 - 长录音：可以录麦克风、电脑播放的声音，或两者混合，单次最长 2 小时。录音时就分段识别，停止后很快出全文。在历史记录里可以用 AI 预设分段处理长文（例如用「要点整理」得到要点），也可以导出 SRT 字幕素材或纯文本。
 - 手机当麦克风和键盘：Android 手机扫二维码或输入 6 位码完成配对。之后在手机上按住说话（音频经端到端加密、用 Opus 压缩传输），或输入文字、发送剪贴板，文字出现在电脑的光标处。电脑可以一直开着配对，等下一部手机。
 - 手机单独使用：没有电脑在线时，手机自己识别，用手机上选择的 AI 服务润色，并把文字复制到剪贴板。手机有自己的语音和 AI 服务商、预设、词典、规则、场景和历史记录，除本地模型外功能齐全。已配对电脑的历史记录和设置会同步到手机供查看，手机单独识别的记录会把副本上传到电脑。
@@ -99,7 +100,7 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
 3. 纯 Wayland 会话里没有全局热键：在合成器里给 `voltip-desktop --toggle` 绑一个快捷键（翻译、AI 助手和翻译选中文字分别用 `--translate-toggle`、`--ask-toggle` 和 `--translate-selection`）。
 
 <p align="center">
-  <img src="./media/voltip-dictation-zh.webp" width="720" alt="光标位于笔记应用中：按住 Ctrl+Alt+Space 后，Voltip 的悬浮窗依次显示录音、识别和润色，说出的句子出现在光标处" />
+  <img src="./media/voltip-dictation-zh.webp" width="720" alt="说话人把「两个问题」改口成「三个问题」。Voltip 去掉「嗯」「那个」，把「测试还有三个问题」写入消息框。" />
 </p>
 
 从 2027 年 1 月 15 日起，AI 润色、翻译和 AI 助手需要你自己的 AI 服务，文字只发送给你选择的服务。推荐使用 Groq：用 GitHub 账号注册，申请一个免费的 API 密钥，填到侧栏「AI 与模型」的「润色与问答模型」页的 Groq 中，约 3 分钟完成，图文步骤见[免费使用 Groq 进行 AI 润色](https://voltip.firlab.app/zh/recognition/groq)。
@@ -164,11 +165,11 @@ VOLTIP_ALLOW_NO_BUILTIN_ENGINES=1 make windows-x64   # 在 Linux 上交叉构建
 ## 交流与反馈
 
 - Telegram：[Voltip 交流群](https://t.me/+gUetkPz35KgwNDg1)
-- 微信：Voltip 交流群和公众号「六月水蓝」。交流群的二维码有效期为 7 天，每周更换一次；如果微信提示二维码已过期，请关注公众号或加入 Telegram 群。
+- 微信：Voltip 交流群和公众号「FirLab」。交流群的二维码有效期为 7 天，每周更换一次；如果微信提示二维码已过期，请关注公众号或加入 Telegram 群。
 
-| Telegram 交流群 | 微信交流群 | 公众号「六月水蓝」 |
+| Telegram 交流群 | 微信交流群 | 公众号「FirLab」 |
 | :---: | :---: | :---: |
-| <img src="../site/public/community/telegram-group.png" width="180" alt="Voltip Telegram 交流群的二维码" /> | <img src="../site/public/community/wechat-group.png" width="180" alt="Voltip 微信交流群的二维码" /> | <img src="../site/public/community/wechat-official-account.jpg" width="180" alt="微信公众号「六月水蓝」的二维码" /> |
+| <img src="../site/public/community/telegram-group.png" width="180" alt="Voltip Telegram 交流群的二维码" /> | <img src="../site/public/community/wechat-group.png" width="180" alt="Voltip 微信交流群的二维码" /> | <img src="../site/public/community/wechat-official-account.jpg" width="180" alt="微信公众号「FirLab」的二维码" /> |
 
 报告问题或提出功能建议，请在 [GitHub Issues](https://github.com/sunerpy/voltip/issues) 中提交，或使用应用侧栏底部的「反馈」。
 

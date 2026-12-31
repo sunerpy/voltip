@@ -4,9 +4,7 @@ description: Control your smart home by voice through your own Home Assistant wi
 
 # Smart home
 
-<StatusTag status="building" />
-
-This page explains how to control your smart home by voice through your own Home Assistant: what it needs, how to set it up, what happens to a command, and what is sent where. The feature is in development and is not in a released version yet.
+This page explains how to control your smart home by voice through your own Home Assistant: what it needs, how to set it up, what happens to a command, and what is sent where.
 
 Press the smart home shortcut, say a command such as “Turn on the living room light” or “What's the temperature in the living room?”, and press it again. Voltip recognises what you said and hands the text to your Home Assistant, which carries it out, and the overlay shows its answer. Nothing is typed into the app in front, and the command is not kept in the history.
 

@@ -77,53 +77,40 @@ Pages may use these components and no others:
 | `<QrCode src alt caption? size? />` | a QR code on a white plate in both themes |
 | `<Badge>` | VitePress's own badge |
 | `<TryVoltip />` | the online try page (`guide/try.md`) only, a `layout: page` with `pageClass: vt-try-page` and `sidebar: false`, so no sidebar or outline competes with it; its API is firlab's `voltip/functions/`, and its own words (buttons, the line on what is kept, the link to the app) are firlab's `try/strings.ts` |
-| `HomeFlow`, `HomePairs`, `HomePresets`, `HomeModes`, `HomeMore`, `HomePhone`, `HomePlatforms`, `HomeFaq`, `HomeCloser` | the home pages only, in this order; each renders its part of the `home:` frontmatter. `HomePlatforms` wraps the install commands' code group, which stays Markdown |
+| `<HomePage>` | Home pages only. Keep the Markdown code group with the two install commands inside this component. |
 
 ## The home pages
 
-The words of both home pages live in their frontmatter: VitePress's `hero:` (text, tagline,
-buttons; no `name`) and a `home:` block that the components render. The pages set
-`markdownStyles: false`, because the bands below the hero are not prose. The build checks
-`home:` against `voltip/src/.vitepress/theme/data/home-schema.ts` in firlab and fails on a
-missing field or an unknown one, and on a dead link anywhere in `hero:` or `home:`.
+Edit `index.md` and `zh/index.md` together. Both set `layout: home` and `markdownStyles: false`.
+`hero` holds the heading, introduction and links to Install and Try. `home` follows `HomeV3` in
+FirLab's `voltip/src/.vitepress/theme/data/home-schema.ts`. The build checks the fields and links.
+Deploy support for new components and assets in FirLab before merging the pages that use them.
 
-| Key | Holds |
+| Key in `home` | Shown on the page |
 | --- | --- |
-| `checks` | the short facts under the buttons, at least two |
-| `scene` | the hero's picture, one real dictation: `steps` (what the reader does), `live` (the overlay while speaking), `label` and `result` (the text inserted at the cursor), `inserted` (the overlay after inserting), `caption` |
-| `try` | the band under the hero that leads to the try page: `title`, `body`, a `heard` → `polished` sample, `action` (`text`, `link`) |
-| `flow` | how one dictation is processed, optional: `title`, `intro`, `steps[]` (`icon`, `name`, `text`, `tag`; at least three), `note` |
-| `pairs` | `title`, `intro`, `labels`, `items[]`: `kind` (`dictation`, or `edit` with a `selection`), `source` (`actual` or `example`), `said`, `result`; `note` |
-| `presets` | `title`, `intro`, `points`, `saidLabel`, `said`, `outputs[]` (`name`, `desc`, `text`; at least two), `note`, `scenes` (`title`, `note`, `labels` (`preset`, `instruction`), `items[]`: `name`, `preset`, `apps[]` (`name`, with an app `mark` or an `icon`), `more`, the apps without a mark in words, `tools` (`label`, `apps[]` as above and `more`, the tools without a mark in words: tools that run inside the scene's apps, such as coding agents in a terminal, so the scene applies through the app around them), `instruction`, the scene's extra instructions word for word as the app has them, and `body`; at least one of `apps`, `instruction` and `body`) |
-| `modes` | `title`, `intro`, `scope`, `items[]`: `icon`, `label`, `badge`, `title`, `flow` (`from`, `to`, `icon`, `local`), `assure`, `specs[]` (`term`, `text`), `chipsLabel`, `chips[]` (`name`, with a `mark` or an `icon`); `polish` (`title`, `body`, `marks[]`); `note` |
-| `more` | more features, optional: `title`, `intro`, `items[]` (`title`, `body`, `wide` for a cell two columns wide, at most one of `keys[]`, `chips[]`, `chain[]`, `code` and `swap` (`from`, `to`), and `guide`, a link to the guide page); `note` |
-| `phone` | `title`, `intro`, `items[]` (`icon`, `title`, `body`), `figure` (`back`, `front`, `caption`), `links` |
-| `platforms` | `title`, `intro`, `cards[]`: `name`, `status`, `specs[]`; `install`, the line under the commands; `note` |
-| `faq` | `title`, `intro`, `items[]`: `q`, `a` |
-| `closer` | `title`, `body`, `actions[]`: `text`, `link`, `theme` (`brand` or `alt`), `icon`; `keys[]`, the shortcut as key caps |
+| `take` | The black key's dictation example, with a still, timed frames, hints and caption |
+| `film` | An optional inline player in the first screen, with wide and portrait files, posters, play label, caption and error text |
+| `polish` | What was said, what was written, and examples of corrections |
+| `scenes` | Questions and edits, translation, coding prompts and the ten theme images |
+| `prompts` | Spoken requests, the resulting prompts and links to guides |
+| `ways` | Key combinations and results for dictation, translation and the assistant |
+| `presets` | One utterance with several outputs and the apps that use them |
+| `modes` | A comparison of recognition options and their providers |
+| `phone` | A pairing screenshot (`image`), an optional crop for small displays (`narrow`), a caption and features |
+| `more` | Links to additional features |
+| `install` | Platform cards and links below the install commands |
+| `faq`, `closer` | Questions, answers and the closing actions |
 
-An image is `src`, `dark` (the same screen in the dark theme, optional), `width`, `height` and
-`alt`. `icon` and `mark` take the names listed in `home-schema.ts` (`ICONS`, `MARKS` for the
-providers, `APP_MARKS` for the scenes' apps). A mark is the vendor's or the app's logo in its own
-colours, from Lobe Icons or Simple Icons, or the owner's own icon file shown as it is (`vscode`,
-which links to the VS Code website as its terms ask, and `libreoffice-writer`); an app no open
-icon set carries a mark for, or whose owner's terms forbid it (Apple's apps, Microsoft's other
-products, for example), is named in `more`, never drawn. Status is one of `available`, `building` or
-`planned`.
+Images carry `src`, `width`, `height` and `alt`, with an optional `dark` source. The first two
+images in `scenes.themes.items` are the light and dark desktop previews in the film cover.
+Keep them in that order. Use the app and vendor marks listed in `home-schema.ts`. Where an
+official mark is unavailable or its terms rule out this use, write the name in the text.
 
-A few fields take marks; every other character is shown as written:
-
-- `\n` in a quoted string breaks the line: in the band titles, `said`, `selection`, `result`
-  and `outputs[].text`.
-- `~~words~~` strikes out what polish removes: in `said`, `selection` and `try.heard`.
-- `[text](/path)` is a link to a site path, an `#anchor` or an `https://` address: in `said`,
-  `selection`, `modes.note`, `phone.links`, `platforms.install`, `faq.intro`,
-  `faq.items[].a`, `flow.note`, `more.items[].body`, `more.items[].guide` and `more.note`.
-
-A result marked `actual` is what Voltip inserted in a screen recording, word for word. The
-`scene` comes from such a recording too: its `result` is the text it inserted, and its overlays
-show the words of that recording (Screenshots, step 5). Anything written for the page is an `example` and says so. The home
-pages carry no version number: the install line links to the releases page.
+In a title, `|` marks a possible line break. A quoted `\n` forces one. Fields marked `inline` in
+the schema support `~~removed words~~` and `[links](/path)`, including fragments and HTTPS links.
+Use the recording's exact words and results in demonstrations. Label examples as such and
+name the model used for real results. Keep version numbers off the home pages and link to
+the releases page from the install section.
 
 ## Screenshots
 
@@ -146,11 +133,13 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    then has older polished takes, so some pairs are seen twice or more, and takes the user
    corrected, two with Learn from selection and one tracked in the input field, so all three
    sources show. The home page's captures show a longer history, with several kinds of takes
-   and applications: hand it to the mock backend's `setHistory` first.
+   and applications. Use `setHistory` on the mock backend, apply the recommended keys with
+   `settings_apply_recommended_keys` and check that Home shows Right Alt and press to start.
+   Keep the README screenshots and the theme previews on this same setup.
 2. Page captures are viewport screenshots at device pixel ratio 1, saved as WebP at
    quality 85.
 3. The overlay pills, `overlay-<state>-<lang>-<theme>.webp`, come from `/overlay` at device
-   pixel ratio 2; firlab's `og.svg` uses `overlay-inserted-en-light.webp`. The result card of
+   pixel ratio 2. The result card of
    the output page, `overlay-card-<lang>-<theme>.webp`, is the sheet's result-card tile. For
    each language and theme, save a viewport screenshot as `<dir>/overlay-<lang>-<theme>.png`
    (scroll the card into view first if the viewport ends above it), and the pills' surfaces as
@@ -211,30 +200,37 @@ pnpm -C apps/desktop dev --host 127.0.0.1 --port 1430
    ```
 
 4. The home pages' phone panels, `phone-pair-<lang>-<theme>.webp` and
-   `phone-mic-<lang>-<theme>.webp`, are the pairing card and the phone microphone card of
-   the 手机 page, where the mock has a paired phone online. Capture the page at device pixel
+   `phone-mic-<lang>-<theme>.webp`, show the open pairing card (`.pairing-open`) and the
+   connection panel (`.device-connection`) on the 手机 page. Use a paired mock phone online. Capture the page at device pixel
    ratio 2 as `<dir>/phone-<lang>-<theme>.png`, read each card's `getBoundingClientRect()`,
-   double it, and cut the card with its corners, whose radius (12 px in these two themes) is
-   doubled as well:
+   double it, and crop with twice the computed corner radius. Both the light and dark
+   themes use a 14 px radius for these cards.
 
    ```bash
-   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --radius 24 \
+   python3 docs/site/tools/crop-card.py --rect <x,y,width,height> --radius 28 \
        <dir>/phone-zh-light.png docs/site/public/screens/phone-pair-zh-light.webp
    ```
 
-   Update `width` and `height` under `phone.figure` in that language's home page when a
-   card changes size.
-5. The hero's overlays, `hero-live-<lang>.webp` and `hero-inserted-<lang>.webp`, show the words
-   of a real dictation from a screen recording, the kind the tutorial videos are made from: the
-   overlay while they are being said, and after the text was inserted. Take them like the live
-   pill of step 3, in the light theme, with the recording's own words as the caption; for the
-   second one send a `done` phase with the inserted text and `via: "paste"`. Cut both without
-   `--width` and `--pad` into a directory of their own (`--out <dir>`), because the tool names
-   them like the pictures of step 3, and copy them to `public/screens/` under the names above.
+   Use the pairing card for `phone.image`. For `phone.narrow`, crop the first row from the
+   top left of `phone-mic-<lang>-<theme>.webp` at 760 px wide, twice the row's CSS height and
+   a 28 px corner radius. Save it as `phone-live-<lang>-<theme>.webp`. Update the dimensions
+   and alt text of both images in the matching home page.
+5. For the keyboard demonstration and result examples, use the actual recording's words and
+   the live overlay from step 3 at 1002 CSS pixels wide and device pixel ratio 3. Export both
+   themes as `take-<example>-<lang>-<theme>.webp`. For a live frame set `live.current`
+   on the `listening` phase. For a final frame use `done` with `via: "paste"` or `replied`
+   for an answer. Hide the waveform canvas where `wave` is set. The page draws it in the
+   colour of `talk`, `translate` or `ask`.
 
-   Then update `scene.live` and `scene.inserted` (size and `alt`) in that language's home
-   page, and make `scene.result` and the first `actual` pair the text that recording
-   inserted.
+   For `take.frames` use the same canvas as `take.still`, 1100 × 371 px. Align the frames
+   along the bottom and stack them with 12 px of padding after each, including the last.
+   `take.frames.at` gives each live frame's start time in seconds. Match the timer in the
+   image to the elapsed whole seconds in both themes. The final frame shows the inserted
+   text and has no timestamp.
+
+   For `scenes.themes.items`, capture the same Home view at 1440 × 900 and device pixel
+   ratio 2 in each theme. Resize the 2880 × 1800 images to 960 × 600 with Lanczos, then
+   encode `theme-<theme>-<lang>.webp` at quality 91. Check both languages.
 6. Look at every image before committing it. The host guard does not read images.
 
 Capture again when the interface's text or layout changes. The READMEs show
@@ -243,11 +239,14 @@ is dark: a new capture updates them as well, and a rename has to change both REA
 
 ## Videos and QR codes
 
-The tutorial videos are too large for this repository: the files live in firlab under
-`voltip/src/public/media/` (`voltip-tutorial-<lang>.mp4` and its `.webp` poster), and the
-pages only give the path. Keep each file under Cloudflare Pages' 25 MiB limit and encode it
-with `-movflags +faststart`, so it starts playing before it has finished downloading. The
-captions are part of the picture.
+FirLab serves the films from `voltip/src/public/media/`. For each of `en` and `zh`, the wide
+file is `voltip-film-<lang>.mp4` and the phone cut is `voltip-film-<lang>-portrait.mp4`.
+Replace `.mp4` with `-poster.webp` for each poster. Keep each MP4 under 25 MiB for Cloudflare
+Pages and encode H.264 with `-movflags +faststart`. Captions are part of the picture.
+Update `home.film` in both home pages and the wide video and chapter times in both
+`guide/what-is-voltip.md` pages. Keep the previous tutorial anchors for existing links.
+Check that a click starts playback in place, a portrait phone gets the upright cut and
+the keyboard example remains available when the film is missing.
 
 The READMEs embed 720p copies uploaded as GitHub attachments (GitHub plays only those, up to
 10 MB). Upload a new copy by dropping it into a comment box of this repository and posting the

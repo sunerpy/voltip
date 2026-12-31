@@ -17,7 +17,7 @@ use crate::shell::Shell;
 
 /// Every command the app may invoke: the Tauri phone shell's `COMMANDS`, in its order (a test reads
 /// that list and compares).
-pub const COMMANDS: [&str; 134] = [
+pub const COMMANDS: [&str; 137] = [
     "core_state",
     "pairing_start",
     "pairing_join_code",
@@ -110,6 +110,7 @@ pub const COMMANDS: [&str; 134] = [
     "dictionary_update",
     "dictionary_remove",
     "dictionary_reorder",
+    "dictionary_manage",
     "rules_add",
     "rules_update",
     "rules_remove",
@@ -142,6 +143,8 @@ pub const COMMANDS: [&str; 134] = [
     "recent_apps",
     "history_query",
     "history_entry",
+    "history_edits",
+    "history_edit",
     "history_stats",
     "history_hits",
     "mirror_history_query",
@@ -303,7 +306,8 @@ pub async fn run(shell: &Shell, command: &str, args: Value) -> Result<Value, Str
         "vocabulary_preview" => {
             let text: String = arg(command, &args, "text")?;
             let draft: Option<voltip_core::PreviewDraft> = arg(command, &args, "draft")?;
-            to_json(&bridge.vocabulary_preview(&text, draft.as_ref()).map_err(String::from)?)
+            let ids: Option<Vec<uuid::Uuid>> = arg(command, &args, "dictionaryIds")?;
+            to_json(&bridge.vocabulary_preview(text, draft, ids.unwrap_or_default()).await.map_err(String::from)?)
         }
         // docs/dictation.md §16.9: the correction sheet's effect on the phone's own recent takes.
         "vocabulary_backtest" => {
@@ -326,11 +330,27 @@ pub async fn run(shell: &Shell, command: &str, args: Value) -> Result<Value, Str
         "recent_apps" => read(shell, Bridge::recent_apps).await,
         "history_query" => {
             let query = history_query(command, &args)?;
-            read(shell, move |b| b.history_query(&query)).await
+            read(shell, move |b| b.local_history_query(&query)).await
         }
         "history_entry" => {
             let id: uuid::Uuid = arg(command, &args, "id")?;
             read(shell, move |b| b.history_entry(id)).await
+        }
+        "dictionary_manage" => {
+            let target = arg(command, &args, "target")?;
+            let action = arg(command, &args, "action")?;
+            bridge.dictionary_manage(target, action).await.map_err(String::from)?;
+            Ok(Value::Null)
+        }
+        "history_edits" => {
+            let ids: Vec<uuid::Uuid> = arg(command, &args, "ids")?;
+            read(shell, move |b| b.history_edits(&ids)).await
+        }
+        "history_edit" => {
+            let id = arg(command, &args, "id")?;
+            let expected = arg(command, &args, "expected")?;
+            let change = arg(command, &args, "change")?;
+            to_json(&bridge.history_edit(id, expected, change).await.map_err(String::from)?)
         }
         "history_stats" => {
             let boundaries: Vec<u64> = arg(command, &args, "boundaries")?;
@@ -479,10 +499,14 @@ async fn history_export(shell: &Shell, command: &str, args: &Args) -> Result<Val
     let format: export::ExportFormat = arg(command, args, "format")?;
     let file_name: String = arg(command, args, "fileName")?;
     let bridge = shell.inner.bridge.clone();
-    let entry = shell.inner.runtime.spawn_blocking(move || bridge.history_entry(id)).await.map_err(|e| e.to_string())?.map_err(String::from)?;
+    let view: Option<export::TextVersion> = arg(command, args, "textVersion")?;
+    let export = shell.inner.runtime.spawn_blocking(move || bridge.phone_export(id, format, view)).await.map_err(|e| e.to_string())?.map_err(String::from)?;
     let failed = |code: &str, detail: &str| json!({ "kind": "failed", "code": code, "detail": detail });
-    let Some(entry) = entry else { return Ok(failed("gone", "the entry is not in the history")) };
-    let Some(content) = export::render(&entry, format, export::SegmentText::default()) else { return Ok(failed("empty", "the entry has no segments")) };
+    let content = match export {
+        export::PhoneExport::Gone => return Ok(failed("gone", "the entry is not in the history")),
+        export::PhoneExport::Empty => return Ok(failed("empty", "the requested version is empty")),
+        export::PhoneExport::File(content) => content,
+    };
     let mime = match format {
         export::ExportFormat::Srt => "application/x-subrip",
         export::ExportFormat::Txt => "text/plain",

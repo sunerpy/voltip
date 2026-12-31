@@ -29,7 +29,7 @@ Right after recognition, every heard-as spelling in the text is replaced with th
 | iFlytek Dictation, iFlytek Realtime Transcription, Baidu AI Cloud Speech, Xiaomi MiMo's mimo-v2.5-asr | Not sent; iFlytek's hot words can be uploaded for the app in the iFlytek console |
 | Local models | Not sent |
 
-With a recognition service that takes no glossary, the dictionary works through the corrections alone. An enabled built-in scene also adds its terms to the glossary in its apps, so a dictation there can send a glossary even when no dictionary entry is enabled. While a fallback model recognises in place of the selected one (its quota ran out, or it failed with **Also switch when a service fails** on), what happens to the glossary depends on the fallback model. The top of the Dictionary page, and the Speech models page under the recognition services, say whether the service in use receives the glossary; in the history, an entry's **Glossary** line says whether it went to recognition that time.
+With a recognition service that takes no glossary, the dictionary works through the corrections alone. An enabled built-in scene also adds its terms to the glossary in its apps, so a dictation there can send a glossary even when no dictionary entry is enabled. While a fallback model recognises in place of the selected one (its quota ran out, or it failed with **Also switch when a service fails** on), what happens to the glossary depends on the fallback model. Clear the search and filters on the **Dictionary** page to see whether your recognition service receives the glossary. The note appears below the entries and also under the recognition services on the **Speech models** page. To check a particular dictation, see **Glossary** in its **History** details.
 
 Matching works like this:
 
@@ -38,13 +38,38 @@ Matching works like this:
 - Chinese, Japanese and Korean text is matched anywhere in the text.
 - The longest match wins, and a replaced word is not matched again.
 
-**Test run** on the page shows what the dictionary changes in a sample text; **Use the last dictation** fills it with your latest recording. You can also correct a misheard word right in the history, see [Correct from the history](#correct-from-the-history).
+Select **Add an entry** or press Ctrl N. Enter the right spelling and any spellings it may be heard as, separated by commas or `·`. Select **Save**. Press Ctrl F to search for either spelling. The switch on the right lets you turn an entry off and keep it for later.
+
+Type a sentence in **Test run** below the table, or select **Use the last dictation** to fill in the recognised text. The corrected text and number of corrections appear on the right as you type. If a rule changes the text again, its result appears underneath. You can also [correct a misheard word from the history](#correct-from-the-history).
 
 <ScreenFigure src="/screens/dictionary-en-light.webp" width="1440" height="900"
-  alt="The Dictionary page with seven entries, and Test run with a sample sentence, the three entries it hits and the corrected text."
-  caption="The entries, and their corrections in the test run." />
+  alt="The dictionaries for dictation appear above the entries. Each entry shows the right spelling, heard-as forms, source, hits and a switch. Test run compares the input and corrected text below."
+  caption="Type a sentence below the entries to see which words the dictionary corrects." />
 
-The dictionary holds up to 500 entries. Their order is their priority when the glossary has to be shortened.
+Each dictionary holds up to 500 entries. Their order is their priority when the glossary has to be shortened. Clear the search and select **All** to change the order.
+
+## Dictionary profiles
+
+Suppose one client spells her name “Clare” and another “Klair”. Save each name in a separate dictionary with “Claire” as a mishearing. You can then choose which spelling takes priority for each project.
+
+1. Open **Dictionary**. Your existing words are in **Personal dictionary**. Choose **New dictionary**, enter a name and select **Create and use**. Each device can hold up to 32 dictionaries.
+2. On the computer, open **Enabled dictionaries**. Check one or more dictionaries to use by default and use the arrows to change their order. The first is the primary dictionary. The table shows its entries. When several are enabled, the button shows the count, for example **Using 2 dictionaries**.
+3. Enter “Claire will join the meeting” in **Test run**. With both dictionaries enabled, the first one decides how to spell “Claire”. Swap their order to see the other result for the same sentence. Corrections from one dictionary are never corrected again by another.
+4. Select a name at the top to change the primary dictionary. Selecting a checked dictionary moves it to the front. Selecting an unchecked one replaces the primary dictionary. Other checked dictionaries stay selected. You can also switch on **Home** or beside **After the dictionary** on **Rules**.
+
+Use **Manage dictionaries** to rename, duplicate or delete a dictionary. The copy keeps the order and enabled entries. You can edit the two lists independently. Choose a replacement before deleting the primary dictionary. You always keep at least one.
+
+Changes during a recording take effect on the next dictation. For automatic switching, open **Manage dictionaries → Choose by app**, then [choose dictionaries for that app](/recognition/scenes#choose-dictionaries-for-an-app). You can also open **Choose by app** from **Choose dictionaries for dictation**. Save any changes to your selection or order first.
+
+The **Test scene** menu appears next to **Test run** once you enable a scene with its own dictionaries. It starts on **Default dictionaries**. Keep the same sentence and choose a scene to see how its dictionaries correct the text in their saved order. The test runs on your computer without using AI or changing your dictation settings.
+
+### Edit and test entries
+
+When editing an entry on the computer, press Enter to confirm each heard-as form. Click a form to edit it, or the cross beside it to remove it. When adding an entry, **Save to** lets you choose another dictionary.
+
+Drag the handle on the left to move an entry. Click a heard-as form to try it, or open **How matching works** and select **Try this example**. When deleting an entry, check the dictionary and spellings beside the row. Press Esc to cancel. If you delete an entry by mistake, **Undo** restores it to its original position.
+
+When the phone recognises speech on its own, it uses its own dictionary. The computer's dictionary on the phone is read-only. [Backups](/dictation/history#backing-up-dictionaries-and-edits) can carry all your dictionaries.
 
 ## Replacement rules
 
@@ -57,7 +82,9 @@ The **Rules** page rewrites the final text, after AI polish, in the order of the
 
 Regular expressions use Rust syntax: groups can be referred to as `$1`, but look-around and back-references are not available. A rule that fails to compile is rejected when you save it.
 
-**Import rules** and **Export rules** use a TOML file, for example:
+Select **New rule** or press Ctrl N. Enter a name, the text to match and its replacement. Press Ctrl S to save or Esc to cancel. Ctrl F searches the names, patterns and replacements. Clear the search and select **All** to change the order with the arrows on the left.
+
+Open **More rule actions** at the top right of the table to import or export rules. The files use TOML. The first rule below matches plain text and the second captures a number.
 
 ```toml
 version = 1
@@ -76,7 +103,9 @@ replacement = "PR #$1"
 case_sensitive = false
 ```
 
-Importing either replaces the list or merges into it, matching rules by name. The rules list holds up to 200 rules. **Test run** passes a sample text through the dictionary and every enabled rule, without inserting anything.
+Importing either replaces the list or merges into it, matching rules by name. The rules list holds up to 200 rules.
+
+Enter the recognised text in **Test run** below the table and select **Run** or press Ctrl Enter. Compare **After the dictionary** in the middle with **After the rules** on the right. To see what an unsaved change does, switch **Include the rule being edited** off and run the same text again. Run again whenever you change the text, dictionary or rules. The microphone stays off and nothing is inserted into another window.
 
 The rules list points out three problems under the rule concerned: another rule finds the same text, so only the one higher in the list gets hits; two rules make opposite replacements, so text can be changed back; a rule turns the right spelling of a dictionary entry back into one of its heard-as forms, undoing the correction.
 
@@ -118,19 +147,29 @@ To let AI tools such as Claude Code or Codex analyse the history with your proje
 Spellings the dictionary already corrects and pairs you ignored are left out. Voltip compares the recognised text, the polished text and your corrected text character by character; no AI is used and nothing is sent anywhere.
 
 <ScreenFigure src="/screens/dictionary-suggestions-en-light.webp" width="1440" height="900"
-  alt="Suggestions on the Dictionary page, showing the six Suggested pairs, each marked with its source, Polish, Your correction or Tracked: 维他命 → Voltip has both of the first two, Quinn for → Qwen 4 was seen once, from your correction, and 千问四 → Qwen 4 once, tracked. The first two were added to the dictionary together: the line above the list says “Added 2 pairs to the dictionary.” and has Undo. The pairs for 瑞迪斯 and 泰普斯克瑞普特 are checked, and the bar above the list adds or ignores them at once. Under the explanation, a line says to leave the cursor in the change or select the corrected text and press the Learn from selection shortcut, and offers to set it. The line under the list says 3 entries have your corrections, 6 pairs are shown and 4 pairs seen once are hidden."
-  caption="Each pair names its source; check several rows to add them to the dictionary or ignore them at once, and Undo takes back the whole batch." />
+  alt="Suggestions lists recognised and correct spellings, sources and counts. Select a suggestion to see its original sentence and choose which dictionary to save it in."
+  caption="Compare the original sentence with the preview, then check the dictionary under Add to." />
+
+Use **Search suggestions** to find a recognised or corrected spelling within the current filter. Changing the search or filter clears the selection for rows that disappear. **Select all** and **Ignore all** apply only to pairs still awaiting a decision in the current list.
 
 - By default the list shows the **Suggested** pairs: those seen twice or more, and those you corrected (from **Your correction** or **Tracked**, even once). Choose **All** above the list to include the other pairs seen once. The number after **Suggestions** counts the pairs left to decide in the current view, and the line under the list says how many pairs are shown, how many entries carry your corrections, and how many pairs seen once are hidden.
 - **Add to dictionary** adds the recognised spelling as a heard-as form: to the entry that already has the right spelling, or to a new entry. When a replacement rule would change the right spelling, or the spelling belongs to another entry, Voltip says why and saves nothing.
 - **Ignore** keeps the pair off the list and moves it to **Ignored** below.
-- Check several rows, or **Select all** in the header, to add them all to the dictionary or ignore them at once. Pairs with the same right spelling go into one entry; when a pair cannot be added, the reason is under its row and the others are added.
-- **Ignore all** ignores every pair the list shows, and the button says how many.
-- After adding or ignoring, the row stays where it was, and **Undo** takes it back; when several pairs were handled at once, the result is shown above the list and its **Undo** takes back the whole batch. Once you leave the dictionary page, adding can no longer be undone; an ignored pair can be brought back from **Ignored**.
-- Expand a row to see the recognised text it appeared in, and how many of your recent entries adding it would change. Voltip warns when the spelling is a single character, which can change other words by mistake.
+- Check several rows or **Select all** in the header to add or ignore several pairs at once. Pairs with the same right spelling go into one entry. Voltip explains why a pair cannot be added and lets you add the others.
+- Select **Ignore all**, check the count and confirm to ignore the remaining pairs in the current list.
+- After adding or ignoring, the row stays in place. Choose **Undo** to reverse the action. For a batch, **Undo** above the list reverses the whole batch. To undo an addition, do so before switching the primary dictionary or leaving the page. You can restore ignored pairs at any time from **Ignored**.
+- Select a suggestion to see where the spelling occurred. Before you add it to the current dictionary, you can also check how many recent entries it would affect. Voltip warns when a single character could change other words by mistake.
 - **Ignored (n)** lists the pairs you ignored, the most recent first, with when you ignored each. **Stop ignoring** puts a pair back among the suggestions. The list stays after you leave the page or restart Voltip.
 
 Suggestions come from the history: while history is off, the view only says that history needs to be on; imported audio or video files are not compared, and a dictation with neither AI polish nor a correction of yours has nothing to compare. Chinese is compared character by character; when only one character changed, the pair listed takes the character next to it as well: when 非书 was corrected to 飞书, the pair listed is 非书 → 飞书. Suggestions are available on the computer only.
+
+### Choose where to save suggestions
+
+**Suggestions** groups dictations by the primary dictionary in use when recording started. Select a suggestion or check several, then choose one dictionary under **Add to**. You can also select **New destination dictionary**. This only changes where you save these spellings. Your dictation settings and past entries stay the same.
+
+Check the original sentence and the preview for that dictionary. For a batch, conflicts appear first and the button shows how many pairs can be added. For example, if one of four pairs conflicts, **Add 3 selected** saves the other three. You can choose another dictionary for the remaining pair. When viewing an entry in another dictionary, choose **Back to suggestions** to continue with the current list.
+
+Saving to another dictionary leaves the original dictionary and its ignored pairs unchanged. The suggestion may appear again when you reopen the original dictionary. Choose **Ignore** there to stop seeing it.
 
 ## Learn from selection
 
@@ -149,6 +188,14 @@ After you correct a dictation in another app, you can give Voltip the corrected 
 - The overlay stays for 8 seconds, counted again after each button, and goes when the next dictation starts. While a dictation's result card is on screen, it appears after the card is closed.
 - In a pure Wayland session, bind a shortcut to the command `voltip-desktop --learn-selection` in the system settings.
 - Learn from selection is available on the computer only.
+
+### Learn in the current app
+
+Press the shortcut in the window where you corrected the text. Voltip matches the app and window title to a [scene](/recognition/scenes#choose-dictionaries-for-an-app) as it does for dictation. If that scene specifies several dictionaries, Voltip uses the first one still available. If the scene has no dictionary selection or no scene matches, Voltip uses the default primary dictionary.
+
+Voltip looks for the original sentence in the last 50 dictations for that dictionary and checks its entries and ignored pairs. **Add to dictionary** in the overlay and **Undo** both apply to that dictionary. To choose another destination, use **Suggestions**.
+
+If all linked dictionaries have been deleted, Voltip stops before reading the selection and reports that it cannot find the dictation. Choose dictionaries for the scene again. If you change a dictionary or scene while Voltip is checking the correction, return to the original window and press the shortcut again.
 
 ## Track your edits in the input field
 

@@ -33,7 +33,8 @@ pub(super) const IMPORTING_FILE_NAME: &str = "history.sqlite3.importing";
 pub(super) const IMPORTED_DIGEST_KEY: &str = "imported_json_sha256";
 /// `PRAGMA user_version` of the tables below: 2 added `sync_revs`, `phone_received` and
 /// `uploaded` (docs/dictation.md §20.8). Tables are only ever added, never changed.
-pub(super) const SCHEMA_VERSION: i32 = 2;
+/// Version 3 adds local edits. It leaves the entry JSON and upload protocol unchanged.
+pub(super) const SCHEMA_VERSION: i32 = 3;
 /// How long a statement waits for another connection's lock before it fails.
 pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// Newest first: the order of every list.
@@ -62,6 +63,11 @@ CREATE TABLE IF NOT EXISTS entries (
     json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS entries_at ON entries (at_ms);
+CREATE TABLE IF NOT EXISTS history_edits (
+    entry_id TEXT PRIMARY KEY NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
+    search TEXT NOT NULL,
+    json TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS entries_starred ON entries (starred, at_ms);
 CREATE INDEX IF NOT EXISTS entries_stats ON entries (counts_for_stats, at_ms);
 CREATE TABLE IF NOT EXISTS hits (
@@ -338,7 +344,7 @@ impl HistoryStore {
         Ok(true)
     }
 
-    fn conn_mut(&mut self) -> Result<&mut Connection, CoreError> {
+    pub(super) fn conn_mut(&mut self) -> Result<&mut Connection, CoreError> {
         let path = &self.path;
         self.conn.as_mut().map(Mutex::get_mut).ok_or_else(|| CoreError::History(format!("{} cannot be opened", path.display())))
     }
@@ -356,6 +362,17 @@ impl HistoryStore {
     /// past `keep` go. Each entry's statistics columns are computed as it is written, so the
     /// statistics follow from the entries.
     pub fn restore(&mut self, entries: &[HistoryEntry], replace: bool, keep: usize) -> Result<Restored, CoreError> {
+        self.restore_with_edits(entries, &std::collections::BTreeMap::new(), replace, keep)
+    }
+
+    /// Save edits in the same transaction as the entries that actually survived merge and trimming.
+    pub(crate) fn restore_with_edits(
+        &mut self,
+        entries: &[HistoryEntry],
+        edits: &std::collections::BTreeMap<Uuid, super::EditedText>,
+        replace: bool,
+        keep: usize,
+    ) -> Result<Restored, CoreError> {
         let keep = keep.min(MAX_ENTRIES);
         let previous = self.len;
         let tx = self.conn_mut()?.transaction().map_err(err)?;
@@ -404,6 +421,12 @@ impl HistoryStore {
         // Oldest first, so the entries of one millisecond keep the backup's order.
         for entry in kept.iter().rev() {
             insert(&tx, entry, false).map_err(err)?;
+            if let Some(saved) = edits.get(&entry.id) {
+                if !saved.valid(false) {
+                    return Err(CoreError::Invalid("history_edit_invalid".into()));
+                }
+                super::edits::write(&tx, entry.id, &super::EntryEdits { saved: Some(saved.clone()), draft: None, revision: Some(Uuid::new_v4()) })?;
+            }
             revs::record(&tx, &entry.id.to_string(), false).map_err(err)?;
         }
         // Exactly the entries here past the newest `keep` of both.

@@ -8,6 +8,7 @@
 //! stored changes. They cannot be deleted or renamed, and [`SceneStore::restore`] puts their
 //! defaults back.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,10 @@ pub const SCENES_SCHEMA: u16 = 1;
 struct ScenesFile {
     schema: u16,
     scenes: Vec<Scene>,
+    // A sibling field keeps this document readable by older installations: SceneOverrides
+    // rejects unknown keys. A downgrade can lose only these links when it edits the file.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    dictionary_links: DictionaryLinks,
 }
 
 fn unknown_scene(id: Uuid) -> SceneError {
@@ -37,8 +42,38 @@ fn scene_from(draft: SceneDraft, id: Uuid, created_at_ms: u64, now_ms: u64, buil
     Scene { id, name: draft.name, enabled: draft.enabled, matching: draft.matching, overrides: draft.overrides, created_at_ms, updated_at_ms: now_ms, builtin }
 }
 
-fn scenes_of(file: ScenesFile) -> Option<Vec<Scene>> {
-    (file.schema == SCENES_SCHEMA).then_some(file.scenes)
+/// Desktop installations that do not yet support linked dictionaries reject unknown
+/// scene overrides. Both the settings file and version 1 backups extend the parent object.
+pub(crate) type DictionaryLinks = BTreeMap<Uuid, Vec<Uuid>>;
+
+pub(crate) fn split_dictionary_links(scenes: &[Scene]) -> (Vec<Scene>, DictionaryLinks) {
+    let mut scenes = scenes.to_vec();
+    let mut links = DictionaryLinks::new();
+    for scene in &mut scenes {
+        if !scene.overrides.dictionary_ids.is_empty() {
+            links.insert(scene.id, std::mem::take(&mut scene.overrides.dictionary_ids));
+        }
+    }
+    (scenes, links)
+}
+
+pub(crate) fn join_dictionary_links(scenes: &mut [Scene], mut links: DictionaryLinks) -> bool {
+    for scene in scenes {
+        if let Some(ids) = links.remove(&scene.id) {
+            if !scene.overrides.dictionary_ids.is_empty() || ids.is_empty() {
+                return false;
+            }
+            scene.overrides.dictionary_ids = ids;
+        }
+        if !crate::vocabulary::valid_selection(&scene.overrides.dictionary_ids) {
+            return false;
+        }
+    }
+    links.is_empty()
+}
+
+fn scenes_of(mut file: ScenesFile) -> Option<Vec<Scene>> {
+    (file.schema == SCENES_SCHEMA && join_dictionary_links(&mut file.scenes, file.dictionary_links)).then_some(file.scenes)
 }
 
 /// A stored list is usable when every scene is in its normalised form for `platform` and the list
@@ -133,7 +168,9 @@ impl SceneStore {
 
     fn commit(&mut self, scenes: Vec<Scene>) -> Result<(), SceneError> {
         check_scenes(&scenes)?;
-        self.file.save(&ScenesFile { schema: SCENES_SCHEMA, scenes: scenes.clone() }).map_err(SceneError::Store)?;
+        let (plain, dictionary_links) = split_dictionary_links(&scenes);
+        let file = ScenesFile { schema: SCENES_SCHEMA, scenes: plain, dictionary_links };
+        self.file.save(&file).map_err(SceneError::Store)?;
         self.scenes = scenes;
         Ok(())
     }

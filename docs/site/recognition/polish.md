@@ -8,13 +8,17 @@ AI polish tidies the recognised text before it is inserted. What it does depends
 
 AI polish is optional. Until January 15, 2027 it works with the built-in service, with nothing to set up; from then on it needs an AI service of your own, for example with a [free Groq key](/recognition/groq). Without one, dictation works as usual and inserts the recognised text. See [Built-in AI polish closes on January 15, 2027](/recognition/cloud#built-in-ai-polish-closes-on-january-15-2027).
 
-Turn it on or off with the **AI Polish** switch at the top right of the window. The menu next to it chooses the preset. The model that polishes the text is chosen from a second menu there on the other pages, and under **AI polish** in the **In use** card on the home page. While AI polish is on and no AI service can run it, the switch is amber and says **Needs setup**: click that to set up a service. A [scene](/recognition/scenes) can turn it on or off, and choose a preset, for a particular app.
+Use the **AI Polish** switch at the top right of the window to turn polish on or off. Choose a preset in the menu beside it. On the home page, open the **AI Polish** row under **In use** to change models. Other pages show a model menu in the title bar when the window is wide enough. If AI polish is on and no AI service can run it, the switch turns amber and says **Needs setup**. Click it to set up a service. A [scene](/recognition/scenes) can turn polish on or off and choose a preset for a particular app.
 
 ## Services
 
 If you have no AI service of your own yet, Groq is recommended: a free API key takes about 3 minutes to set up, and the free plan is usually enough for everyday use; see [Free AI polish with Groq](/recognition/groq). The recognised text goes only to the service you choose. Speech recognition is set separately.
 
-AI polish uses the service and model chosen on the **Polish and answer models** page under **AI and models**, in the **In use** card on the home page, or from the model menu next to the **AI Polish** switch: the built-in service (until January 15, 2027), OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local Ollama, or any OpenAI-compatible endpoint. See [Cloud services](/recognition/cloud) and [Provider setup](/recognition/providers) for setting one up. In the provider's settings, **Save and set as current** switches to it; while AI polish is off, **Set as current and turn on polish** also turns AI polish on. **Try the polish** runs a sample text on the service in use and shows the text before and after. [Translate](/dictation/shortcuts#three-ways-to-speak), the [assistant](/dictation/voice-edit) and voice edit use the same service, even while AI polish is off.
+Open **AI and models** in the sidebar and select **Polish and answer models**. Click the provider's name to choose a model and enter your key. To see the full list, click **Show all** beside **More providers**. Choose **Save and set as current** when you're ready. If AI polish is off, **Set as current and turn on polish** also turns it on.
+
+Once the provider is marked **In use**, click **Try the polish** below the list to compare a sample text before and after polishing. Select **Polish and scenes** to open the settings for AI polish, output language, presets and scenes. [Translate](/dictation/shortcuts#three-ways-to-speak), the [assistant](/dictation/voice-edit) and voice edit use the same service even when AI polish is off.
+
+The available services include the built-in service (until January 15, 2027), OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio, DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local Ollama and OpenAI-compatible endpoints. For setup instructions, see [Cloud services](/recognition/cloud) and [Provider setup](/recognition/providers).
 
 If the service does not answer, is busy, or its answer is cut off at the length limit, the recognised text is inserted without polish, and the dictation is not lost; once it is in, the overlay says it was not polished and why, for example **service busy**. The history's details say why too, including what the service answered, and let you [polish it again](/dictation/history#recognise-or-polish-again). When the selected model's quota is used up, AI polish can move on to other models in order: see **When a model's quota runs out** in [Cloud services](/recognition/cloud).
 
@@ -31,6 +35,8 @@ For texts or selections over 2,000 characters, Voltip allows more time based on 
 ## Presets
 
 A preset tells AI polish what to do with the recognised text. Choose the one in use under **AI polish** in the **In use** card on the home page, from the menu next to the **AI Polish** switch, from **AI Polish** in the tray menu, or in **Settings → AI and models**. Click **Change** beside **Polish presets** to see all the choices. While AI polish runs, the overlay shows the name of the preset, and each history entry records it.
+
+After restarting Voltip, open **AI Polish** in the Windows system tray or the macOS menu bar to check whether polish is on and which preset you last selected.
 
 | Preset | What it does |
 | --- | --- |

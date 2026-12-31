@@ -1,5 +1,11 @@
 @import "./settings-material.css";
 
+/* A separate Linux settings document. Avoid the desktop-wide list of platform
+   aliases during the first layout. Both shipped variable fonts keep priority. */
+:root[data-settings-platform="linux"] {
+  --font-ui: "Instrument Sans Variable", "Noto Sans SC Variable", system-ui, sans-serif;
+}
+
 /* The modal and the standalone window share a single surface. Keep these tokens
    local: neither a theme swatch nor a preview of the pill should repaint the shell. */
 .settings-panel {

@@ -28,16 +28,18 @@ planned for a later release.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/site/public/screens/home-en-dark.webp">
-  <img src="./docs/site/public/screens/home-en-light.webp" alt="Voltip's home page: the key that starts a dictation, the choice of microphone, system audio or both, and Talk, Translate and Assistant; below them the recent results, the time saved per month and the services in use. The sidebar shows the paired phone's connection and today's use of the built-in service.">
+  <img src="./docs/site/public/screens/home-en-light.webp" alt="Voltip Home shows Right Alt for dictation. Press once to start and again to finish. The selected microphone and dictionary appear above recent results, usage statistics and active services.">
 </picture>
 
 ## Video
 
-Voltip in 2 minutes 50 seconds: installing it, the first dictation, AI polish, voice edit,
-recognition on this computer, the dictionary and the history. Recorded with 0.1.3. The
-[Chinese version](./docs/readme/README.zh-CN.md#视频) is in the Chinese README.
+In this demo of Voltip 0.4.0, the speaker says “two” and then “three.” Voltip removes
+filler words and keeps “three.”
+This 80-second film also shows how to ask about selected text, edit by voice, translate,
+dictate prompts in Claude Code and Codex, and preview all ten themes.
+[Watch in Chinese](./docs/readme/README.zh-CN.md#视频)
 
-https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
+https://github.com/user-attachments/assets/6c26df8a-e136-42ab-bf9d-44e15b6a777f
 
 ## Features
 
@@ -66,11 +68,12 @@ https://github.com/user-attachments/assets/858ba275-ef2b-4864-ad8c-f189f354d6a9
 - Optional clean-up by an LLM (the built-in service until January 15, 2027, or one of your own:
   OpenAI, Groq, Google AI Studio, xAI Grok, Mistral AI, SiliconFlow, Alibaba Cloud Model Studio,
   DeepSeek, Kimi, Zhipu GLM, Volcengine Ark, Tencent Hunyuan, Xiaomi MiMo, OpenRouter, a local
-  Ollama or any OpenAI-compatible endpoint), a personal dictionary that fixes words the recogniser
-  keeps getting wrong, literal and regex replacement rules, and Simplified / Traditional Chinese
-  normalisation.
-- Scenes: the app in focus when you start picks the polish style, output mode, language and extra
-  instructions for that take.
+  Ollama or any OpenAI-compatible endpoint), literal and regex replacement rules, and Simplified
+  and Traditional Chinese normalisation.
+- On desktop, enable one or more [dictionaries](https://voltip.firlab.app/recognition/dictionary)
+  and put them in priority order. Choose where to save each suggestion.
+- [Scenes](https://voltip.firlab.app/recognition/scenes) can switch dictionaries, polish style,
+  output mode, language and extra instructions based on the app in focus when you start speaking.
 - Long recordings: record the microphone, the sound your computer plays, or both mixed, for up to
   two hours in one take. A take is transcribed in segments while you speak, so the text is ready
   soon after you stop. In the history, an AI preset processes a long text in parts (Key
@@ -173,7 +176,7 @@ gh attestation verify Voltip_0.0.4_amd64.deb --repo sunerpy/voltip \
    assistant, and to `--translate-selection` to translate selected text.
 
 <p align="center">
-  <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="A note editor with the cursor in it: holding Ctrl+Alt+Space brings up Voltip's overlay, which listens, transcribes and polishes, and the spoken sentence appears at the cursor" />
+  <img src="./docs/readme/media/voltip-dictation-en.webp" width="720" alt="The speaker corrects “two issues” to “three.” Voltip removes “um” and “uh” and inserts “Testing still has three issues” in the message." />
 </p>
 
 From January 15, 2027 on, AI polish, translation and the assistant need an AI service of your own;
@@ -268,13 +271,13 @@ The design documents are in Chinese:
 ## Community
 
 - Telegram: [the Voltip group](https://t.me/+gUetkPz35KgwNDg1)
-- WeChat: the Voltip group and the Official Account 六月水蓝. The group's code is valid for seven
+- WeChat: the Voltip group and the Official Account FirLab. The group's code is valid for seven
   days and is replaced every week; if WeChat reports that it has expired, follow the Official
   Account or join the Telegram group.
 
-| Telegram group | WeChat group | Official Account 六月水蓝 |
+| Telegram group | WeChat group | Official Account FirLab |
 | :---: | :---: | :---: |
-| <img src="./docs/site/public/community/telegram-group.png" width="180" alt="QR code of the Voltip Telegram group" /> | <img src="./docs/site/public/community/wechat-group.png" width="180" alt="QR code of the Voltip WeChat group" /> | <img src="./docs/site/public/community/wechat-official-account.jpg" width="180" alt="QR code of the WeChat Official Account 六月水蓝" /> |
+| <img src="./docs/site/public/community/telegram-group.png" width="180" alt="QR code of the Voltip Telegram group" /> | <img src="./docs/site/public/community/wechat-group.png" width="180" alt="QR code of the Voltip WeChat group" /> | <img src="./docs/site/public/community/wechat-official-account.jpg" width="180" alt="QR code of the WeChat Official Account FirLab" /> |
 
 Report a problem or suggest a feature in [GitHub issues](https://github.com/sunerpy/voltip/issues),
 or with Feedback at the bottom of the app's sidebar.

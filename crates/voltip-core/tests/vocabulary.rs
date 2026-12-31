@@ -28,6 +28,10 @@ struct Node {
 }
 
 fn start(dir: &std::path::Path, injector: Arc<FakeInjector>) -> Node {
+    start_with_asr(dir, injector, Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)))
+}
+
+fn start_with_asr(dir: &std::path::Path, injector: Arc<FakeInjector>, recogniser: Arc<FakeTranscriber>) -> Node {
     SettingsStore::new(dir).save(&Settings { relay_enabled: false, engines: voltip_core::dictation::fakes::fake_engines(), ..Settings::default() }).unwrap();
     let mut cfg = CoreConfig::new(dir.to_path_buf());
     cfg.default_device_name = "Vocabulary Test".into();
@@ -35,7 +39,7 @@ fn start(dir: &std::path::Path, injector: Arc<FakeInjector>) -> Node {
         audio: Arc::new(FakeAudio::speech()),
         injector,
         // `你好，世界` is what the fake recogniser always says.
-        factory: Arc::new(|_| (Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)) as Arc<dyn Transcriber>, None)),
+        factory: Arc::new(move |_| (recogniser.clone() as Arc<dyn Transcriber>, None)),
         models: None,
         streaming: None,
         probe: None,
@@ -249,7 +253,7 @@ async fn learning_suggestions_through_the_core() {
     let history_id = uuid::Uuid::new_v4();
 
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionAccept { heard: "维他命".into(), polished: "Voltip".into(), history_id, reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionAccept { destination: None, heard: "维他命".into(), polished: "Voltip".into(), history_id, reply }).await.unwrap();
     let AcceptOutcome::Accepted { undo } = answer(rx).await else { panic!("accepted") };
     let list = dictionary(&mut node).await;
     assert_eq!(list.len(), 1);
@@ -271,14 +275,14 @@ async fn learning_suggestions_through_the_core() {
     node.handle.send(CoreCommand::RuleAdd(rule("改回去", RuleKind::Literal, "Voltip", "维他命"))).await.unwrap();
     let back = rules(&mut node).await;
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionAccept { heard: "维他命".into(), polished: "Voltip".into(), history_id, reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionAccept { destination: None, heard: "维他命".into(), polished: "Voltip".into(), history_id, reply }).await.unwrap();
     assert_eq!(answer(rx).await, AcceptOutcome::Refused { refusal: Refusal::Rule { rule_id: back[0].id, name: "改回去".into(), becomes: "维他命".into() } });
     assert!(dictionary_file(dir.path()).is_empty(), "nothing changed");
 
-    node.handle.send(CoreCommand::SuggestionIgnore { heard: "非".into(), polished: "飞".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionIgnore { target: None, heard: "非".into(), polished: "飞".into() }).await.unwrap();
     let list = ignored(&mut node).await;
     assert_eq!(list.iter().map(|p| (p.heard.as_str(), p.polished.as_str())).collect::<Vec<_>>(), [("非", "飞")]);
-    node.handle.send(CoreCommand::SuggestionIgnore { heard: "同".into(), polished: "同".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionIgnore { target: None, heard: "同".into(), polished: "同".into() }).await.unwrap();
     assert!(error(&mut node).await.contains("前后相同"), "refused, the list unchanged");
     assert!(dir.path().join(IGNORED_FILE_NAME).exists());
 
@@ -286,7 +290,7 @@ async fn learning_suggestions_through_the_core() {
     drop(node);
     let mut node = start(dir.path(), Arc::new(FakeInjector::paste()));
     assert_eq!(ignored(&mut node).await, list, "read back after a restart");
-    node.handle.send(CoreCommand::SuggestionUnignore { heard: "非".into(), polished: "飞".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionUnignore { target: None, heard: "非".into(), polished: "飞".into() }).await.unwrap();
     assert!(ignored(&mut node).await.is_empty());
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
@@ -302,7 +306,7 @@ async fn the_ignored_list_holds_each_pair_with_when_it_was_ignored() {
     let before = voltip_core::now_ms();
     let mut lists = Vec::new();
     for (heard, polished) in [("非", "飞"), ("集成", "继承"), ("非", "飞")] {
-        node.handle.send(CoreCommand::SuggestionIgnore { heard: heard.into(), polished: polished.into() }).await.unwrap();
+        node.handle.send(CoreCommand::SuggestionIgnore { target: None, heard: heard.into(), polished: polished.into() }).await.unwrap();
         lists.push(ignored(&mut node).await);
     }
     let after = voltip_core::now_ms();
@@ -313,7 +317,7 @@ async fn the_ignored_list_holds_each_pair_with_when_it_was_ignored() {
     assert!(last.iter().all(|p| (before..=after).contains(&p.at_ms)), "{last:?}");
     assert!(last[1].at_ms >= lists[0][0].at_ms, "with the new time");
 
-    node.handle.send(CoreCommand::SuggestionUnignore { heard: "集成".into(), polished: "继承".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionUnignore { target: None, heard: "集成".into(), polished: "继承".into() }).await.unwrap();
     assert_eq!(ignored(&mut node).await, [last[1].clone()], "the other pair stays");
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
@@ -332,7 +336,7 @@ async fn regression_undo_of_a_batch_ignore_on_a_full_list_puts_back_the_pairs_it
     assert_eq!(before.len(), MAX_IGNORED);
 
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionsIgnore { pairs: vec![pair("非", "飞"), pair("维他命", "Voltip")], reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs: vec![pair("非", "飞"), pair("维他命", "Voltip")], reply }).await.unwrap();
     let BatchIgnoreOutcome::Ignored { undo } = answer(rx).await else { panic!("ignored") };
     let during = ignored(&mut node).await;
     assert_eq!(during.len(), MAX_IGNORED, "the cap holds");
@@ -361,7 +365,7 @@ async fn regression_batches_ignored_on_a_full_list_and_taken_back_out_of_order_k
     let mut undos = Vec::new();
     for heard in ["新A", "新B"] {
         let (reply, rx) = Reply::channel();
-        node.handle.send(CoreCommand::SuggestionsIgnore { pairs: vec![pair(heard, "正确")], reply }).await.unwrap();
+        node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs: vec![pair(heard, "正确")], reply }).await.unwrap();
         let BatchIgnoreOutcome::Ignored { undo } = answer(rx).await else { panic!("ignored") };
         undos.push(undo);
         ignored(&mut node).await;
@@ -372,7 +376,7 @@ async fn regression_batches_ignored_on_a_full_list_and_taken_back_out_of_order_k
         assert_eq!(answer(rx).await, BatchUndoOutcome::Undone);
         ignored(&mut node).await;
     }
-    node.handle.send(CoreCommand::SuggestionIgnore { heard: "再忽略".into(), polished: "正确".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionIgnore { target: None, heard: "再忽略".into(), polished: "正确".into() }).await.unwrap();
     let after = ignored(&mut node).await;
     assert_eq!(after[..MAX_IGNORED - 1], before[1..], "the oldest went, the rest in their order");
     assert_eq!(after[MAX_IGNORED - 1].heard, "再忽略");
@@ -393,7 +397,7 @@ async fn regression_eleven_full_batches_taken_back_out_of_order_leave_the_list_a
     for b in 0..11 {
         let pairs = (0..200).map(|i| pair(&format!("批{b}-{i}"), "正确")).collect();
         let (reply, rx) = Reply::channel();
-        node.handle.send(CoreCommand::SuggestionsIgnore { pairs, reply }).await.unwrap();
+        node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs, reply }).await.unwrap();
         let BatchIgnoreOutcome::Ignored { undo } = answer(rx).await else { panic!("ignored") };
         undos.push(undo);
         ignored(&mut node).await;
@@ -405,7 +409,7 @@ async fn regression_eleven_full_batches_taken_back_out_of_order_leave_the_list_a
     }
     // The first 撤销 changes nothing (the eleventh batch pushed its pairs out already), so the
     // list's announcements are read after the last one, through a sentinel change.
-    node.handle.send(CoreCommand::SuggestionIgnore { heard: "收尾".into(), polished: "正确".into() }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionIgnore { target: None, heard: "收尾".into(), polished: "正确".into() }).await.unwrap();
     let after = wait(&mut node, |e| match e {
         CoreEvent::VocabularyIgnored(p) if p.last().is_some_and(|l| l.heard == "收尾") => Some(p.clone()),
         _ => None,
@@ -438,7 +442,7 @@ async fn batches_of_suggestions_through_the_core() {
 
     let picks = vec![pick("非书", "飞书"), pick("飞输", "飞书"), pick("维他命", "Voltip"), pick("非书", "飞书")];
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionsAccept { picks: picks.clone(), reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionsAccept { destination: None, picks: picks.clone(), reply }).await.unwrap();
     let accepted = answer(rx).await;
     let undo = accepted.undo.expect("something went in");
     let kinds: Vec<&str> = accepted.items.iter().map(|i| if matches!(i, BatchItem::Accepted { .. }) { "accepted" } else { "refused" }).collect();
@@ -446,7 +450,7 @@ async fn batches_of_suggestions_through_the_core() {
 
     // The next batch, 忽略, and every event up to its ignored list: one dictionary, the first batch's.
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionsIgnore { pairs: vec![pair("提成", "集成"), pair("非", "飞")], reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs: vec![pair("提成", "集成"), pair("非", "飞")], reply }).await.unwrap();
     let BatchIgnoreOutcome::Ignored { undo: ignore_undo } = answer(rx).await else { panic!("ignored") };
     let mut lists = Vec::new();
     let ignored_now = wait(&mut node, |e| match e {
@@ -483,7 +487,7 @@ async fn batches_of_suggestions_through_the_core() {
     assert!(ignored(&mut node).await.is_empty(), "the batch is off the list");
 
     let (reply, rx) = Reply::channel();
-    node.handle.send(CoreCommand::SuggestionsAccept { picks: vec![pick("库伯内特斯", "Kubernetes")], reply }).await.unwrap();
+    node.handle.send(CoreCommand::SuggestionsAccept { destination: None, picks: vec![pick("库伯内特斯", "Kubernetes")], reply }).await.unwrap();
     let kept = answer(rx).await.undo.expect("accepted");
     assert_eq!(dictionary(&mut node).await.len(), 1);
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
@@ -494,4 +498,215 @@ async fn batches_of_suggestions_through_the_core() {
     node.handle.send(CoreCommand::SuggestionsUndo { id: kept, reply }).await.unwrap();
     assert_eq!(answer(rx).await, BatchUndoOutcome::Expired, "the undo records do not outlive the app");
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// A real take keeps the vocabulary Arc it started with, even when its final transcription
+/// arrives after a profile switch. The next take and its learning examples use the new one.
+#[tokio::test]
+async fn regression_dictionary_switch_during_capture_is_for_the_next_take() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, DictionaryTarget, ProfileAction};
+    async fn manage(node: &mut Node, target: Option<DictionaryTarget>, action: ProfileAction) -> voltip_core::vocabulary::DictionaryCatalog {
+        let (reply, rx) = Reply::channel();
+        node.handle.send(CoreCommand::DictionaryManage { target, action, reply }).await.unwrap();
+        answer(rx).await.unwrap();
+        wait(node, |event| match event {
+            CoreEvent::DictionaryProfiled(_, catalog) => Some(catalog.clone()),
+            _ => None,
+        })
+        .await
+    }
+    async fn start_take(node: &mut Node) {
+        node.handle.send(CoreCommand::DictationStart).await.unwrap();
+        wait(node, |event| {
+            matches!(event, CoreEvent::Dictation(status) if matches!(status.phase, DictationPhase::Listening { ready: true, .. })).then_some(())
+        })
+        .await;
+    }
+    async fn stop_take(node: &mut Node, text: &str) -> voltip_core::HistoryEntry {
+        node.handle.send(CoreCommand::DictationStop).await.unwrap();
+        wait(node, |event| match event {
+            CoreEvent::History { recent, .. } => recent.first().filter(|e| e.text == text).cloned(),
+            CoreEvent::Error(m) => panic!("unexpected refusal {m}"),
+            _ => None,
+        })
+        .await
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (mut initial, _) = DictionaryStore::open(dir.path());
+    initial.add(&draft("World", &["世界"]), EntrySource::Manual, 1).unwrap();
+    let injector = Arc::new(FakeInjector::paste());
+    let recogniser = Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT));
+    let mut node = start_with_asr(dir.path(), injector, recogniser.clone());
+    assert_eq!(dictionary(&mut node).await[0].term, "World");
+    let other = manage(&mut node, None, ProfileAction::Create { name: "会议".into() }).await;
+    let filled = manage(&mut node, Some(other.target), ProfileAction::Add { entry: draft("Earth", &["世界"]), history_id: None }).await;
+    let personal = manage(&mut node, Some(filled.target), ProfileAction::Select { id: Uuid::nil() }).await;
+    start_take(&mut node).await;
+    let switched = manage(&mut node, Some(personal.target), ProfileAction::Select { id: other.target.id }).await;
+    assert_eq!(switched.recording.unwrap().id, Uuid::nil());
+    let first = stop_take(&mut node, "你好，World").await;
+    assert_eq!(first.dictionary_id, Some(Uuid::nil()));
+    start_take(&mut node).await;
+    let second = stop_take(&mut node, "你好，Earth").await;
+    assert_eq!(second.dictionary_id, Some(other.target.id));
+    // Check the two requests, not only the corrections applied to the responses.
+    assert_eq!(recogniser.glossaries(), [vec!["World"], vec!["Earth"]]);
+    let reader = voltip_core::HistoryReader::new(dir.path());
+    assert_eq!(reader.recent_for_profile(5, Some(other.target.id)).unwrap().len(), 1);
+    assert_eq!(reader.recent_for_profile(5, Some(Uuid::nil())).unwrap().len(), 1);
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// A click sent by a legacy or lagging suggestion list must never suppress a word in
+/// the book selected after it was drawn. The core, not just the page, checks the target.
+#[tokio::test]
+async fn regression_a_late_ignore_cannot_write_to_another_dictionary() {
+    use voltip_core::vocabulary::ProfileAction;
+    let dir = tempfile::tempdir().unwrap();
+    let mut node = start(dir.path(), Arc::new(FakeInjector::paste()));
+    dictionary(&mut node).await;
+    let (reply, rx) = Reply::channel();
+    node.handle.send(CoreCommand::DictionaryManage { target: None, action: ProfileAction::Create { name: "Work".into() }, reply }).await.unwrap();
+    rx.await.unwrap().unwrap();
+    let (reply, rx) = Reply::channel();
+    node.handle.send(CoreCommand::SuggestionsIgnore { target: None, pairs: vec![pair("维他命", "Voltip")], reply }).await.unwrap();
+    assert!(matches!(rx.await.unwrap(), BatchIgnoreOutcome::Failed { .. }));
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// The desktop reported that a new destination could only be made by switching away
+/// from the suggestions. A legacy personal dictionary must keep its identity and words.
+#[test]
+fn regression_a_destination_can_be_created_without_changing_dictation() {
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    store.add(&draft("Voltip", &["沃尔提普"]), EntrySource::Manual, 1).unwrap();
+    let action: ProfileAction = serde_json::from_str(r#"{"kind":"create_inactive","name":"Work"}"#).unwrap();
+    store.manage(None, action, 2).unwrap();
+    let catalog = store.catalog().unwrap();
+    assert_eq!(catalog.target.id, uuid::Uuid::nil());
+    assert_eq!(catalog.profiles[0].count, 1);
+    assert_eq!(catalog.profiles[1].count, 0);
+}
+
+/// The delete confirmation on the bottom row had no undo. Keep the original id,
+/// timestamps, provenance and position, even after an unrelated edit.
+#[test]
+fn regression_removing_a_term_can_be_reversed_in_place_in_the_same_book() {
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    store.add(&draft("first", &[]), EntrySource::Manual, 1).unwrap();
+    let id = store.add(&draft("Voltip", &["沃尔提普"]), EntrySource::History { history_id: uuid::Uuid::new_v4() }, 2).unwrap();
+    let after = store.add(&draft("last", &[]), EntrySource::Manual, 3).unwrap();
+    let before = store.entries()[1].clone();
+    let restore = || serde_json::from_value(serde_json::json!({"kind":"restore","id":id})).unwrap();
+    store.manage(None, ProfileAction::Remove { id }, 4).unwrap();
+    store.manage(None, ProfileAction::Update { id: after, entry: draft("edited", &[]) }, 5).unwrap();
+    store.manage(None, restore(), 6).unwrap();
+    assert_eq!(store.entries()[1], before);
+    assert_eq!(store.entries()[2].term, "edited");
+    assert!(store.manage(None, restore(), 7).is_err());
+    assert!(store.catalog().is_none());
+    assert_eq!(DictionaryStore::read(dir.path()).unwrap(), store.entries());
+    store.manage(None, ProfileAction::Remove { id }, 8).unwrap();
+    store.manage(None, ProfileAction::Create { name: "Other".into() }, 9).unwrap();
+    assert!(store.manage(Some(store.catalog().unwrap().target), restore(), 10).is_err());
+    assert!(store.entries().is_empty());
+}
+
+/// Selecting a different primary used to leave no way to keep other dictionaries enabled.
+/// The order the user picked must survive saving and reopening the library.
+#[test]
+fn regression_the_ordered_enabled_set_survives_reopening_the_library() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    store.manage(None, ProfileAction::Create { name: "Work".into() }, 1).unwrap();
+    let work = store.catalog().unwrap().target;
+    let action: ProfileAction = serde_json::from_value(serde_json::json!({"kind":"set_enabled","ids":[Uuid::nil(),work.id]})).unwrap();
+    store.manage(Some(work), action, 2).unwrap();
+    let again = DictionaryStore::open(dir.path()).0.catalog().unwrap();
+    assert!(again.target.id.is_nil());
+    assert_eq!(serde_json::to_value(&again).unwrap()["additional_ids"], serde_json::json!([work.id]));
+    for ids in [vec![], vec![work.id, work.id], vec![Uuid::new_v4()]] {
+        assert!(store.manage(Some(again.target), ProfileAction::SetEnabled { ids }, 3).is_err());
+        assert_eq!(store.catalog().as_ref(), Some(&again));
+    }
+    assert!(store.manage(Some(work), ProfileAction::SetEnabled { ids: vec![work.id] }, 4).is_err());
+    store.manage(Some(again.target), ProfileAction::Delete { id: work.id, replacement: None }, 5).unwrap();
+    assert!(store.catalog().unwrap().additional_ids.is_empty());
+}
+
+/// The desktop's selection was saved but only the primary dictionary was compiled.
+/// Verify both the glossary (before recognition) and the single leftmost-longest pass.
+#[test]
+fn regression_default_dictionaries_are_applied_in_priority_order() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    let first = store.add(&draft("星禾", &["星河", "你好"]), EntrySource::Manual, 1).unwrap();
+    store.manage(None, ProfileAction::Create { name: "工作".into() }, 2).unwrap();
+    let second = store.add(&draft("星合", &["星河", "星和", "星禾", "你好世界"]), EntrySource::Manual, 3).unwrap();
+
+    let target = store.catalog().unwrap().target;
+    store.manage(Some(target), ProfileAction::SetEnabled { ids: vec![Uuid::nil(), target.id] }, 4).unwrap();
+    let vocab = store.compile(&[]);
+    assert_eq!(vocab.glossary(), ["星禾", "星合"]);
+    let corrected = vocab.correct("星河和星和，你好世界");
+    assert_eq!(corrected.text, "星禾和星合，星合");
+    assert_eq!(corrected.hits, [VocabularyHit { id: first, count: 1 }, VocabularyHit { id: second, count: 2 }]);
+    store.manage(Some(store.catalog().unwrap().target), ProfileAction::Select { id: target.id }, 5).unwrap();
+    assert_eq!(store.compile(&[]).correct("星河").text, "星合");
+    assert_eq!(vocab.correct("星河").text, "星禾");
+}
+
+/// A discarded overlapping candidate in the second book must not hide the next valid
+/// match. Empty, disabled and duplicate terms must not crowd out useful glossary hints.
+#[test]
+fn overlapping_matches_keep_the_longest_across_all_dictionaries() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    store.add(&draft("Voltip", &["甲乙"]), EntrySource::Manual, 1).unwrap();
+    store.manage(None, ProfileAction::Create { name: "Work".into() }, 2).unwrap();
+    store.add(&draft("voltip", &["乙丙"]), EntrySource::Manual, 3).unwrap();
+    store.add(&draft("Last", &["丙"]), EntrySource::Manual, 4).unwrap();
+    store.add(&DictionaryDraft { enabled: false, ..draft("Secret", &["甲乙丙"]) }, EntrySource::Manual, 5).unwrap();
+    let target = store.catalog().unwrap().target;
+    store.manage(Some(target), ProfileAction::SetEnabled { ids: vec![Uuid::nil(), target.id] }, 6).unwrap();
+    let vocab = store.compile(&[]);
+    assert_eq!(vocab.glossary(), ["Voltip", "Last"]);
+    assert_eq!(vocab.correct("甲乙丙").text, "VoltipLast");
+    assert!(vocab.preview_for(&[target.id, target.id], &[], "甲乙丙", None).is_err());
+}
+
+/// An inactive dictionary was missing from the webview, so it could not name a correction
+/// from that book in a preview. Return the terms of actual hits only, never the whole book.
+#[test]
+fn regression_a_preview_names_only_hits_outside_the_primary_dictionary_view() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    let primary = store.add(&draft("Hello", &["你好"]), EntrySource::Manual, 1).unwrap();
+    let preview =
+        |store: &DictionaryStore, ids: &[Uuid], text: &str| serde_json::to_value(store.compile(&[]).preview_for(ids, &[], text, None).unwrap()).unwrap();
+    assert!(preview(&store, &[], "你好").get("correction_terms").is_none());
+    store.manage(None, ProfileAction::Create { name: "Work".into() }, 2).unwrap();
+    let hit = store.add(&draft("Team", &["世界"]), EntrySource::Manual, 3).unwrap();
+    store.add(&draft("Secret", &["保密"]), EntrySource::Manual, 4).unwrap();
+    let work = store.catalog().unwrap().target;
+    store.manage(Some(work), ProfileAction::SetEnabled { ids: vec![Uuid::nil(), work.id] }, 5).unwrap();
+    let single = preview(&store, &[work.id], "你好，世界");
+    assert_eq!(single["correction_terms"], serde_json::json!({(hit.to_string()):"Team"}));
+    let multi = preview(&store, &[], "你好，世界");
+    assert_eq!(multi["correction_terms"], serde_json::json!({(primary.to_string()):"Hello", (hit.to_string()):"Team"}));
+    assert!(preview(&store, &[Uuid::nil()], "你好").get("correction_terms").is_none());
+    assert!(preview(&store, &[], "无命中").get("correction_terms").is_none());
 }

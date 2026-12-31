@@ -29,6 +29,7 @@ use crate::engines::{ChineseScript, OutputMode};
 use crate::presets::PresetId;
 
 pub use builtin::{BuiltinScene, has_builtin_scenes, scenes_need_apps};
+pub(crate) use store::{DictionaryLinks, join_dictionary_links, split_dictionary_links};
 pub use store::{SCENES_FILE_NAME, SCENES_SCHEMA, SceneStore};
 
 /// Most scenes the user makes (the built-in ones come on top).
@@ -76,6 +77,10 @@ pub struct SceneMatch {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SceneOverrides {
+    /// In priority order. An omitted/empty list follows the default selection. An explicitly
+    /// linked list never gains the defaults just because a linked dictionary was removed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dictionary_ids: Vec<Uuid>,
     /// Run the LLM clean-up (or not).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refine_enabled: Option<bool>,
@@ -325,6 +330,10 @@ pub fn validate_scene_draft(draft: &SceneDraft) -> Result<SceneDraft, SceneError
 /// application (the store decides which rule a scene gets; the bridge checks an update without it).
 pub fn validate_scene_draft_with(draft: &SceneDraft, require_apps: bool) -> Result<SceneDraft, SceneError> {
     let name = clean_line(&draft.name, "场景名称", MAX_SCENE_NAME_CHARS)?;
+    let ids = &draft.overrides.dictionary_ids;
+    if !crate::vocabulary::valid_selection(ids) {
+        return Err(invalid(format!("每个场景最多选择 {} 本词典，不能重复", crate::vocabulary::MAX_DICTIONARIES)));
+    }
     let mut apps: Vec<String> = Vec::new();
     for raw in &draft.matching.apps {
         if raw.trim().is_empty() {

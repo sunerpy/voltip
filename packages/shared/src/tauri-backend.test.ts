@@ -1,5 +1,5 @@
 import { type ChannelLike, TauriBackend } from "./tauri-backend";
-import { defaultSettings, idleSnapshot } from "./schema";
+import { QUERY_COMMANDS, defaultSettings, idleSnapshot } from "./schema";
 import { desktopIdentity } from "./mock-backend";
 
 function fakeTransport() {
@@ -623,6 +623,31 @@ describe("TauriBackend", () => {
     await expect(broken.openSettingsWindow("general", "x")).rejects.toThrow(/invalid|expected/i);
   });
 
+  // Windows, 2026-12-28: opening 设置 took 661–677 ms. A preloaded window has no
+  // destination until the shell answers its ticket, possibly with a row on a subpage.
+  it("regression: a preloaded settings window gets the exact place for its ticket", async () => {
+    const place = "connect/service?focus=service_port";
+    const invoke = vi.fn().mockResolvedValueOnce(place);
+    const backend = new TauriBackend({ invoke });
+    await expect(backend.settingsWindowStart(17)).resolves.toBe(place);
+    expect(invoke.mock.calls).toEqual([["settings_window_start", { ticket: 17 }]]);
+    expect(QUERY_COMMANDS).toContain("settings_window_start");
+  });
+
+  it("regression: a preloaded settings window cannot guess a missing destination", async () => {
+    const invoke = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("")
+      .mockResolvedValueOnce(42)
+      .mockRejectedValueOnce(new Error("expired ticket"));
+    const backend = new TauriBackend({ invoke });
+    await expect(backend.settingsWindowStart(1)).rejects.toThrow(/invalid_type/);
+    await expect(backend.settingsWindowStart(2)).rejects.toThrow(/too_small/);
+    await expect(backend.settingsWindowStart(3)).rejects.toThrow(/invalid_type/);
+    await expect(backend.settingsWindowStart(4)).rejects.toThrow("expired ticket");
+  });
+
   it("scenesBuiltin queries scenes_builtin without arguments and validates the packs", async () => {
     const calls: { command: string; args: unknown }[] = [];
     const packs = [{ id: "coding", terms: ["API"] }];
@@ -732,4 +757,111 @@ describe("TauriBackend", () => {
     });
     expect(t.warn).toHaveBeenCalledWith("audio_meter_stop failed", expect.any(Error));
   });
+});
+
+it("validates desktop startup state and sends only the requested device change", async () => {
+  const calls: unknown[] = [];
+  const state = { background: true, recovery: "tray", launcher_confirmed: false, login: "hidden" };
+  const backend = new TauriBackend({
+    ...fakeTransport().transport,
+    invoke: (command, args) => {
+      calls.push([command, args]);
+      return Promise.resolve(calls.length === 1 ? state : null);
+    },
+  });
+  expect(await backend.desktopStartup()).toEqual(state);
+  expect(await backend.desktopStartup({ kind: "quit" })).toBeNull();
+  expect(calls).toEqual([
+    ["desktop_startup", {}],
+    ["desktop_startup", { change: { kind: "quit" } }],
+  ]);
+  const broken = new TauriBackend({
+    ...fakeTransport().transport,
+    invoke: () => Promise.resolve({ ...state, login: "nope" }),
+  });
+  await expect(broken.desktopStartup()).rejects.toThrow(/invalid|expected/i);
+});
+
+it("keeps the input recording and the expected local revision separate on the phone wire", async () => {
+  const calls: unknown[] = [];
+  const edits = {
+    revision: "r1",
+    draft: null,
+    saved: { source: "result", text: "Room 310", at_ms: 20 },
+  };
+  const change = { kind: "save", text: "Room 310", source: "result" } as const;
+  const action = { kind: "create", name: "Room notes" } as const;
+  const backend = new TauriBackend({
+    ...fakeTransport().transport,
+    invoke: (command, args) => {
+      calls.push([command, args]);
+      if (command === "history_edits") return Promise.resolve({ take: edits });
+      if (command === "history_edit") return Promise.resolve(edits);
+      if (command === "history_export") return Promise.resolve({ kind: "shared" });
+      return Promise.resolve(null);
+    },
+  });
+  await backend.dictionaryManage(null, action);
+  expect(await backend.historyEdit({ id: "take", expected: null, change })).toEqual(edits);
+  expect(await backend.historyEdits(["take"])).toEqual({ take: edits });
+  expect(await backend.historyExport("take", "txt", "notes.txt", undefined, "edited")).toEqual({
+    kind: "shared",
+  });
+  expect(calls).toEqual([
+    ["dictionary_manage", { target: null, action }],
+    ["history_edit", { id: "take", expected: null, change }],
+    ["history_edits", { ids: ["take"] }],
+    ["history_export", { id: "take", format: "txt", fileName: "notes.txt", textVersion: "edited" }],
+  ]);
+  const invalid = new TauriBackend({
+    ...fakeTransport().transport,
+    invoke: () => Promise.resolve({ take: { ...edits, revision: 12 } }),
+  });
+  await expect(invalid.historyEdits(["take"])).rejects.toThrow(/revision/);
+  await expect(invalid.historyEdit({ id: "take", expected: "r1", change })).rejects.toThrow(
+    /revision/,
+  );
+});
+
+it("regression: destination survives both desktop suggestion commands and an inactive read is validated", async () => {
+  const invoke = vi.fn(async (command: string, _args?: unknown): Promise<unknown> =>
+    command === "dictionary_entries"
+      ? []
+      : command === "vocabulary_suggestions_accept"
+        ? { items: [], undo: null }
+        : { kind: "refused", refusal: { kind: "full", max: 500 } },
+  );
+  const backend = new TauriBackend({ ...fakeTransport().transport, invoke });
+  const destination = { id: "work", revision: "r" };
+  const args = { heard: "星河", polished: "星禾", historyId: "original", destination };
+  await backend.vocabularySuggestionAccept(args);
+  expect(invoke).toHaveBeenLastCalledWith("vocabulary_suggestion_accept", args);
+  await backend.vocabularySuggestionsAccept([], destination);
+  expect(invoke).toHaveBeenLastCalledWith("vocabulary_suggestions_accept", {
+    pairs: [],
+    destination,
+  });
+  expect(await backend.dictionaryEntries(destination)).toEqual([]);
+  expect(invoke).toHaveBeenLastCalledWith("dictionary_entries", { target: destination });
+  expect(await backend.dictionaryEntries(destination, ["word"])).toEqual([]);
+  expect(invoke).toHaveBeenLastCalledWith("dictionary_entries", {
+    target: destination,
+    entryIds: ["word"],
+  });
+  invoke.mockResolvedValueOnce([{ id: "invalid" }]);
+  await expect(backend.dictionaryEntries(destination)).rejects.toThrow(/term/);
+  invoke.mockResolvedValueOnce({
+    corrected: "星禾",
+    output: "星禾",
+    rules: [],
+    corrections: [{ id: "one", count: 1 }],
+    correction_terms: { one: "星禾" },
+  });
+  const result = await backend.vocabularyPreview("星河", undefined, ["work"]);
+  expect(invoke).toHaveBeenLastCalledWith("vocabulary_preview", {
+    text: "星河",
+    draft: null,
+    dictionaryIds: ["work"],
+  });
+  expect(result).toMatchObject({ correction_terms: { one: "星禾" } });
 });

@@ -343,3 +343,26 @@ async fn a_shell_without_a_host_refuses_the_service() {
     }
     assert!(!dir.path().join("serve").exists(), "no token was made");
 }
+
+/// Once a command is acknowledged, the next hosted request must see the same compiled words
+/// as the next take, even when adding the second correction leaves the glossary route unchanged.
+#[tokio::test]
+async fn regression_the_hosted_service_uses_the_just_saved_dictionary_snapshot() {
+    use voltip_core::{DictionaryDraft, EntrySource};
+    let dir = tempfile::tempdir().unwrap();
+    let host = Arc::new(FakeHost::default());
+    let mut node = start(dir.path(), Some(host.clone()));
+    serve_settled(&mut node).await;
+    node.handle.send(CoreCommand::SetServe(on(48132))).await.unwrap();
+    assert_eq!(serve_settled(&mut node).await.phase, ServePhase::Running);
+    let service = host.log.lock().services[0].clone();
+    for (term, heard) in [("Hello", "你好"), ("Team", "世界")] {
+        let draft = DictionaryDraft { term: term.into(), heard_as: vec![heard.into()], enabled: true };
+        node.handle.send(CoreCommand::DictionaryAdd { draft, source: EntrySource::Manual }).await.unwrap();
+        wait(&mut node, |event| matches!(event, CoreEvent::Dictionary(words) if words.iter().any(|entry| entry.term == term)).then_some(())).await;
+    }
+    let request = ServeRequest { model: Some("voltip:raw".into()), ..Default::default() };
+    let out = service.transcribe(tone(dir.path(), 2.0), request, CancelToken::new()).await.unwrap();
+    assert_eq!(out.text, "Hello，Team");
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}

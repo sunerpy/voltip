@@ -97,8 +97,6 @@ With [AI tools](/recognition/mcp) turned on, AI tools on this computer that hold
 
 ## Smart home
 
-<StatusTag status="building" />
-
 With [smart home](/dictation/smart-home) set up, the smart home shortcut records a command, and the recording goes to the recognition service in use, as for a dictation. The recognised text goes only to your own Home Assistant, at the address you entered. An address on your local network is always reached directly, never through a proxy; with `http://` the token and the command cross your local network unencrypted, and any other address must use `https://`. The access token is stored only in the system keychain, never in the settings file, the logs or backups, and it is not synced to your phone. The names Voltip reads from Home Assistant, those of your areas, devices and entities and their aliases, are kept only in memory on this computer and are used only to recognise smart home commands: for each command, up to 200 of them go with the recording as the recognition glossary, to the built-in service or to the provider you chose when it takes a glossary or hotwords. Local models receive none. Commands and answers are not kept in the history, and Home Assistant's answers are only shown. The log records the steps and how long they took, never the command, the answer, the token, the address or the names.
 
 ## What stays on your computer
@@ -111,6 +109,18 @@ With [smart home](/dictation/smart-home) set up, the smart home shortcut records
 - **GNOME's remote interaction permission**: after you allow and remember remote interaction in GNOME's **Remote Desktop** window, GNOME gives Voltip a credential. Voltip keeps it in the same keychain and hands it back only to GNOME on this computer when it pastes, so that GNOME does not ask again. The permission covers the keyboard only, not the screen or the mouse. See [Remote interaction on GNOME](/reference/platforms#remote-interaction-on-gnome).
 
 [Updates, uninstall and your data](/guide/updates#where-your-data-is-kept) lists the folders.
+
+### Dictionary profiles and phone edits
+
+For each dictation, the correct spellings of enabled entries in the selected dictionaries may be sent to recognition services that accept a glossary and to AI polish. A built-in scene can also supply its own terms.
+
+When the matching [scene](/recognition/scenes#choose-dictionaries-for-an-app) specifies dictionaries, only those dictionaries supply personal terms. If they have all been deleted, no personal terms are sent. If the scene follows the default or no scene matches, Voltip uses the dictionaries checked on the **Dictionary** page. Changes during a recording apply to the next dictation. Choosing where to save a suggestion does not switch the dictionaries used for dictation.
+
+If the scene specifies dictionaries, the computer keeps a reference to that scene and its ordered list of dictionaries with the saved recording. Voltip uses this for [recognition tests and retries](/dictation/history#dictionaries-for-saved-recordings). These references stay in the local recording cache. They contain no window titles and are never sent with the audio or synced to the phone. If the scene has been disabled or deleted, or none of its original dictionaries remain available, no personal terms are sent.
+
+[Learn from selection](/recognition/dictionary#learn-in-the-current-app) matches the current scene on your computer and uses the first available dictionary's history and ignored pairs. Matching the dictionary and comparing text do not use AI.
+
+Editing a transcript on your phone does not paste text automatically, train suggestions or sync the edit with history. Saved edits follow the retention period of the entry and are included in history backups. Drafts stay on this device and are deleted with the original entry. If you copy or share a version, the receiving app can read it.
 
 ### Application icons
 
@@ -132,7 +142,7 @@ The **Feedback** dialog on the computer and the **Feedback** page on the phone l
 
 Voltip keeps a log of what it does on your device, in the `logs` folder of its data folder: when a recording started and how long it ran, which service and model answered and how fast, which application the text went to (such as `chrome.exe`) and how it was inserted, and the kind of any error. It also names the versions of Voltip and of the system and, on a phone, the phone's model. It holds at most 14 days and 8 MB; the oldest part is deleted first.
 
-On a computer, the log also records how long it takes to open the settings window. When the feedback page prepares the log, Voltip records the running time, cumulative CPU time and peak resident memory of its main process. These figures exclude separate web rendering processes and other apps.
+On Windows and Linux, the log also records how long Settings took to open and whether Voltip loaded the window in advance. When the feedback page prepares the log, Voltip records the running time, cumulative CPU time and peak resident memory of its main process. These figures exclude separate web rendering processes and other apps.
 
 The log leaves out what you say and what is written, prompts, the dictionary, rules and scenes, the clipboard, the names you or the system give to devices, window titles, and the files you choose. Service addresses, network addresses, e-mail addresses, your user name and keys are removed before a line is saved.
 

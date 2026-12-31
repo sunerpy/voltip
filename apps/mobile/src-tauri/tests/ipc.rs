@@ -832,6 +832,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "imports_state",
     "import_pick",
     // The dictionary's learning suggestions and the rules' hints (docs/dictation.md §16.10).
+    "dictionary_entries",
     "vocabulary_suggestions",
     "vocabulary_suggestion_accept",
     "vocabulary_suggestion_undo",
@@ -855,7 +856,9 @@ const DESKTOP_ONLY: &[&str] = &[
     "open_privacy",
     // 设置's own window (docs/frontend.md §4).
     "settings_window_supported",
+    "desktop_startup",
     "settings_window_open",
+    "settings_window_start",
     "settings_window_ready",
     "main_window_navigate",
     // A link of an answer (docs/dictation.md §39.3): the desktop's cards and history detail.
@@ -931,6 +934,9 @@ fn command_list_matches_the_handlers_the_typescript_contract_and_the_fixtures() 
             "recent_apps",
             "history_query",
             "history_entry",
+            "history_edits",
+            "history_edit",
+            "dictionary_manage",
             "history_stats",
             "history_hits",
             "mirror_history_query",

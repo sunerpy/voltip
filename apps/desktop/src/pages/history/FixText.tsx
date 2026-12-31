@@ -38,6 +38,27 @@ function draggedOver(): boolean {
   return window.getSelection()?.isCollapsed === false;
 }
 
+/** A literal, case-insensitive search. The browser supplies UTF-16 indices
+ *  into the original spelling even for case pairs of different lengths. */
+function firstMatch(text: string, query: string): TextRange | undefined {
+  if (!query) return undefined;
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(escaped, "iu").exec(text);
+  return match ? { start: match.index, end: match.index + match[0].length } : undefined;
+}
+
+export function SearchMatch({ text, query }: { text: string; query: string }) {
+  const match = firstMatch(text, query);
+  if (!match) return text;
+  return (
+    <>
+      {text.slice(0, match.start)}
+      <mark>{text.slice(match.start, match.end)}</mark>
+      {text.slice(match.end)}
+    </>
+  );
+}
+
 interface Leaf extends TextRange {
   mark?: TextMark;
   lit: boolean;
@@ -48,6 +69,7 @@ function leavesOf(
   text: string,
   marks: readonly TextMark[],
   highlight: TextRange | undefined,
+  match: TextRange | undefined,
 ): Leaf[] {
   const cuts = new Set<number>([0, text.length]);
   for (const m of marks) {
@@ -57,6 +79,10 @@ function leavesOf(
   if (highlight !== undefined) {
     cuts.add(highlight.start);
     cuts.add(highlight.end);
+  }
+  if (match) {
+    cuts.add(match.start);
+    cuts.add(match.end);
   }
   const points = [...cuts].filter((n) => n >= 0 && n <= text.length);
   points.sort((a, b) => a - b);
@@ -72,6 +98,7 @@ function leavesOf(
 }
 
 export interface MarkedTextProps {
+  query: string;
   text: string;
   marks: readonly TextMark[];
   /** The kept selection, drawn once the native one is gone. */
@@ -84,18 +111,30 @@ export interface MarkedTextProps {
 }
 
 /** The original or the polished text as leaves, the marks as buttons around theirs. */
-export function MarkedText({ text, marks, highlight, label, onMark, onHint }: MarkedTextProps) {
-  const leaves = leavesOf(text, marks, highlight);
+export function MarkedText({
+  text,
+  query,
+  marks,
+  highlight,
+  label,
+  onMark,
+  onHint,
+}: MarkedTextProps) {
+  const match = firstMatch(text, query);
+  const leaves = leavesOf(text, marks, highlight, match);
   const out: ReactNode[] = [];
-  const leafNode = (leaf: Leaf) => (
-    <span
-      key={leaf.start}
-      {...{ [LEAF_ATTR]: leaf.start }}
-      data-fix-highlight={leaf.lit ? "" : undefined}
-      className={leaf.lit ? HIGHLIGHT_CLASS : undefined}>
-      {text.slice(leaf.start, leaf.end)}
-    </span>
-  );
+  const leafNode = (leaf: Leaf) => {
+    const Tag = match && leaf.start >= match.start && leaf.end <= match.end ? "mark" : "span";
+    return (
+      <Tag
+        key={leaf.start}
+        {...{ [LEAF_ATTR]: leaf.start }}
+        data-fix-highlight={leaf.lit ? "" : undefined}
+        className={leaf.lit ? HIGHLIGHT_CLASS : undefined}>
+        {text.slice(leaf.start, leaf.end)}
+      </Tag>
+    );
+  };
   for (let i = 0; i < leaves.length; i += 1) {
     const leaf = leaves[i];
     if (leaf === undefined) continue;
@@ -144,42 +183,50 @@ export function MarkedText({ text, marks, highlight, label, onMark, onHint }: Ma
 
 export interface DiffTextProps {
   items: readonly DiffItem[];
+  side: "raw" | "polished";
+  query: string;
   /** The replacement whose card is open (a ring around it). */
   active?: PolishPair | undefined;
   label: (pair: PolishPair) => string;
   onPair: (pair: PolishPair, el: HTMLElement) => void;
 }
 
-const DEL_CLASS = "mx-0.5 rounded-4 bg-diff-del px-1 text-danger line-through";
-const ADD_CLASS = "mx-0.5 rounded-4 bg-diff-add px-1 text-ok-text";
+const DEL_CLASS = "bg-diff-del text-danger line-through";
+const ADD_CLASS = "bg-diff-add text-ok-text";
 
-/** The diff view: deleted and added runs as before, each replacement one button (§16.9 3.5);
- *  pure deletions and additions are not buttons. */
-export function DiffText({ items, active, label, onPair }: DiffTextProps) {
+/** Render the same runs twice. Only the original owns the keyboard stop for a
+ *  replacement. Either side opens the same spelling choice. */
+export function DiffText({ items, side, query, active, label, onPair }: DiffTextProps) {
+  const original = side === "raw";
   return (
     <>
       {items.map((item, i) => {
-        if (item.kind === "same") return <span key={i}>{item.text}</span>;
-        if (item.kind === "del")
+        if (item.kind === "same")
           return (
-            <span key={i} className={DEL_CLASS}>
-              {item.text}
+            <span key={i}>
+              <SearchMatch text={item.text} query={query} />
             </span>
           );
-        if (item.kind === "add")
-          return (
-            <span key={i} className={ADD_CLASS}>
+        if (item.kind === "del")
+          return original ? (
+            <del key={i} className={DEL_CLASS}>
               {item.text}
-            </span>
+            </del>
+          ) : null;
+        if (item.kind === "add")
+          return original ? null : (
+            <ins key={i} className={ADD_CLASS}>
+              {item.text}
+            </ins>
           );
         const pair = item.pair;
         return (
           <span
             key={i}
             role="button"
-            tabIndex={0}
+            tabIndex={original ? 0 : -1}
             aria-label={label(pair)}
-            data-testid="fix-pair"
+            data-testid={original ? "fix-pair" : undefined}
             className={cx(
               "cursor-pointer rounded-[6px] box-decoration-clone hover:outline hover:outline-[1.5px] hover:outline-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
               active?.start === pair.start && "outline outline-2 outline-primary",
@@ -192,8 +239,11 @@ export function DiffText({ items, active, label, onPair }: DiffTextProps) {
                 onPair(pair, e.currentTarget);
               })(e);
             }}>
-            <span className={DEL_CLASS}>{item.del}</span>
-            <span className={ADD_CLASS}>{item.add}</span>
+            {original ? (
+              <del className={DEL_CLASS}>{item.del}</del>
+            ) : (
+              <ins className={ADD_CLASS}>{item.add}</ins>
+            )}
           </span>
         );
       })}

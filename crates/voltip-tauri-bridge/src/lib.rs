@@ -29,7 +29,7 @@ use voltip_core::vocabulary::{
     Suggestions, SuggestionsAnswer, UndoOutcome, rule_warnings, suggestions, validate_pair,
 };
 use voltip_core::vocabulary::{BACKTEST_LIMIT, Backtest, BacktestDraft, MAX_BACKTEST_LIMIT, backtest};
-use voltip_core::vocabulary::{export_rules_toml, parse_rules_toml, preview, validate_dictionary_draft, validate_rule_draft};
+use voltip_core::vocabulary::{export_rules_toml, parse_rules_toml, validate_dictionary_draft, validate_rule_draft};
 use voltip_core::{
     Activation, AppCore, AppRef, ContextSharing, CoreCommand, CoreConfig, CoreError, CoreEvent, CoreHandle, DictationPorts, DictionaryDraft, EdgeSource,
     EngineSettings, EngineSettingsPatch, EntrySource, HistoryEntry, HistoryHits, HistoryPage, HistoryQuery, HistoryReader, HistoryStats, ImportMode, Locale,
@@ -520,6 +520,9 @@ pub enum UiCommand {
     },
     /// 忽略 on a learning suggestion (docs/dictation.md §16.10): leave the pair out from now on.
     VocabularySuggestionIgnore {
+        /// The active snapshot, omitted only for the legacy personal dictionary.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<voltip_core::vocabulary::DictionaryTarget>,
         /// What the recogniser wrote.
         heard: String,
         /// What the polished text has instead.
@@ -527,6 +530,9 @@ pub enum UiCommand {
     },
     /// 撤销 of an 忽略: suggest the pair again.
     VocabularySuggestionUnignore {
+        /// The active snapshot, omitted only for the legacy personal dictionary.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<voltip_core::vocabulary::DictionaryTarget>,
         /// What the recogniser wrote.
         heard: String,
         /// What the polished text has instead.
@@ -918,13 +924,13 @@ impl UiCommand {
             }
             Self::DictionaryRemove { id } => CoreCommand::DictionaryRemove(parse_id(&id)?),
             Self::DictionaryReorder { ids } => CoreCommand::DictionaryReorder(parse_ids(&ids)?),
-            Self::VocabularySuggestionIgnore { heard, polished } => {
+            Self::VocabularySuggestionIgnore { heard, polished, target } => {
                 let (heard, polished) = validate_pair(&heard, &polished).map_err(bad)?;
-                CoreCommand::SuggestionIgnore { heard, polished }
+                CoreCommand::SuggestionIgnore { heard, polished, target }
             }
-            Self::VocabularySuggestionUnignore { heard, polished } => {
+            Self::VocabularySuggestionUnignore { heard, polished, target } => {
                 let (heard, polished) = validate_pair(&heard, &polished).map_err(bad)?;
-                CoreCommand::SuggestionUnignore { heard, polished }
+                CoreCommand::SuggestionUnignore { heard, polished, target }
             }
             Self::RulesAdd { rule } => CoreCommand::RuleAdd(validate_rule_draft(&rule).map_err(bad)?),
             Self::RulesUpdate { id, rule } => CoreCommand::RuleUpdate { id: parse_id(&id)?, draft: validate_rule_draft(&rule).map_err(bad)? },
@@ -1421,15 +1427,39 @@ impl Bridge {
         let _ = self.events.send(event);
     }
 
-    /// `vocabulary_preview` (docs/dictation.md §16.4): `text` through the cached dictionary and rules
-    /// — with `draft` standing in for the rule it names — exactly as the pipeline would, minus the
-    /// LLM. The lists are copied out so the state lock is not held while they compile.
-    pub fn vocabulary_preview(&self, text: &str, draft: Option<&PreviewDraft>) -> Result<VocabularyPreview, BridgeError> {
-        let (dictionary, rules) = {
-            let state = self.state.lock();
-            (state.dictionary.clone(), state.rules.clone())
-        };
-        preview(&dictionary, &rules, text, draft).map_err(bad)
+    /// Read the selected destination without changing the active dictionary. The actor owns
+    /// every book and verifies the expected revision before returning its entries.
+    pub async fn dictionary_entries(
+        &self,
+        target: voltip_core::vocabulary::DictionaryTarget,
+        entry_ids: Option<Vec<Uuid>>,
+    ) -> Result<Vec<voltip_core::DictionaryEntry>, BridgeError> {
+        let (reply, answer) = Reply::channel();
+        self.handle.send(CoreCommand::DictionaryEntries { target, entry_ids, reply }).await?;
+        Self::answer(answer, COMMIT_WAIT).await?.map_err(BridgeError::Refused)
+    }
+
+    /// Wait for the selected profile and its validated words to reach the same durable revision.
+    pub async fn dictionary_manage(
+        &self,
+        target: Option<voltip_core::vocabulary::DictionaryTarget>,
+        action: voltip_core::vocabulary::ProfileAction,
+    ) -> Result<(), BridgeError> {
+        let (reply, answer) = Reply::channel();
+        self.handle.send(CoreCommand::DictionaryManage { target, action, reply }).await?;
+        Self::answer(answer, COMMIT_WAIT).await?.map_err(BridgeError::Refused)
+    }
+
+    /// Preview against the core's immutable matchers, since an inactive dictionary is never
+    /// pushed to the webview. An empty id list follows the default selection.
+    pub async fn vocabulary_preview(&self, text: String, draft: Option<PreviewDraft>, dictionary_ids: Vec<Uuid>) -> Result<VocabularyPreview, BridgeError> {
+        let (reply, answer) = Reply::channel();
+        self.handle.send(CoreCommand::VocabularySnapshot(reply)).await?;
+        let (vocabulary, rules) = Self::answer(answer, COMMIT_WAIT).await?;
+        tokio::task::spawn_blocking(move || vocabulary.preview_for(&dictionary_ids, &rules, &text, draft.as_ref()))
+            .await
+            .map_err(|_| BridgeError::Refused("preview_failed".into()))?
+            .map_err(bad)
     }
 
     /// `vocabulary_backtest` (docs/dictation.md §16.9): what `draft`, a dictionary entry or a rule
@@ -1442,8 +1472,11 @@ impl Bridge {
         if !(1..=MAX_BACKTEST_LIMIT).contains(&limit) {
             return Err(BridgeError::BadArgument(format!("vocabulary_backtest: limit 1–{MAX_BACKTEST_LIMIT}")));
         }
-        let dictionary = self.state.lock().dictionary.clone();
-        let history = self.history.recent_texts(limit)?;
+        let (dictionary, profile) = {
+            let state = self.state.lock();
+            (state.dictionary.clone(), state.dictionary_profiles.as_ref().map(|c| c.target.id))
+        };
+        let history = self.history.recent_for_profile(limit, Some(profile.unwrap_or_default()))?;
         backtest(&dictionary, &history, draft, exclude).map_err(bad)
     }
 
@@ -1467,11 +1500,14 @@ impl Bridge {
         let mut answer = match &*last {
             Some((at, kept)) if *at == generation => kept.clone(),
             _ => {
-                let (dictionary, rules, ignored) = {
+                let (mut dictionary, rules, ignored, target) = {
                     let state = self.state.lock();
-                    (state.dictionary.clone(), state.rules.clone(), state.vocabulary_ignored.clone())
+                    (state.dictionary.clone(), state.rules.clone(), state.vocabulary_ignored.clone(), state.dictionary_profiles.as_ref().map(|c| c.target))
                 };
-                let history = self.history.recent_texts(MAX_RECENT_TEXTS)?;
+                let profile = target.map(|t| t.id).unwrap_or_default();
+                let history = self.history.recent_for_profile(MAX_RECENT_TEXTS, Some(profile))?;
+                voltip_core::vocabulary::DictionaryStore::include_replay_hits(&self.data_dir, target, &history, &mut dictionary)
+                    .map_err(BridgeError::Refused)?;
                 let fresh = suggestions(&dictionary, &rules, &history, &ignored, MAX_SUGGESTIONS);
                 *last = Some((generation, fresh.clone()));
                 fresh
@@ -1489,11 +1525,12 @@ impl Bridge {
         heard: String,
         polished: String,
         history_id: Uuid,
+        destination: Option<voltip_core::vocabulary::DictionaryTarget>,
         within: Duration,
     ) -> Result<AcceptOutcome, BridgeError> {
         let (heard, polished) = validate_pair(&heard, &polished).map_err(bad)?;
         let (reply, answer) = Reply::channel();
-        self.handle.send(CoreCommand::SuggestionAccept { heard, polished, history_id, reply }).await?;
+        self.handle.send(CoreCommand::SuggestionAccept { heard, polished, history_id, destination, reply }).await?;
         Self::answer(answer, within).await
     }
 
@@ -1507,7 +1544,12 @@ impl Bridge {
     /// `vocabulary_suggestions_accept` (docs/dictation.md §16.10): add 1–[`MAX_BATCH`] suggestions
     /// to the dictionary at once, in order, and wait at most `within` for the core's answer. A batch
     /// with a pair that is not one is refused here, whole.
-    pub async fn vocabulary_suggestions_accept(&self, picks: Vec<SuggestionPick>, within: Duration) -> Result<BatchAcceptOutcome, BridgeError> {
+    pub async fn vocabulary_suggestions_accept(
+        &self,
+        picks: Vec<SuggestionPick>,
+        destination: Option<voltip_core::vocabulary::DictionaryTarget>,
+        within: Duration,
+    ) -> Result<BatchAcceptOutcome, BridgeError> {
         batch_size("vocabulary_suggestions_accept", picks.len())?;
         let picks = picks
             .into_iter()
@@ -1515,13 +1557,18 @@ impl Bridge {
             .collect::<Result<Vec<_>, _>>()
             .map_err(bad)?;
         let (reply, answer) = Reply::channel();
-        self.handle.send(CoreCommand::SuggestionsAccept { picks, reply }).await?;
+        self.handle.send(CoreCommand::SuggestionsAccept { picks, destination, reply }).await?;
         Self::answer(answer, within).await
     }
 
     /// `vocabulary_suggestions_ignore`: leave 1–[`MAX_BATCH`] pairs out of the suggestions at once,
     /// waiting at most `within`. A batch with a pair that is not one is refused here, whole.
-    pub async fn vocabulary_suggestions_ignore(&self, pairs: Vec<SuggestionPair>, within: Duration) -> Result<BatchIgnoreOutcome, BridgeError> {
+    pub async fn vocabulary_suggestions_ignore(
+        &self,
+        target: Option<voltip_core::vocabulary::DictionaryTarget>,
+        pairs: Vec<SuggestionPair>,
+        within: Duration,
+    ) -> Result<BatchIgnoreOutcome, BridgeError> {
         batch_size("vocabulary_suggestions_ignore", pairs.len())?;
         let pairs = pairs
             .into_iter()
@@ -1529,7 +1576,7 @@ impl Bridge {
             .collect::<Result<Vec<_>, _>>()
             .map_err(bad)?;
         let (reply, answer) = Reply::channel();
-        self.handle.send(CoreCommand::SuggestionsIgnore { pairs, reply }).await?;
+        self.handle.send(CoreCommand::SuggestionsIgnore { pairs, reply, target }).await?;
         Self::answer(answer, within).await
     }
 
@@ -1546,7 +1593,7 @@ impl Bridge {
         match tokio::time::timeout(within, answer).await {
             Ok(Ok(value)) => Ok(value),
             Ok(Err(_)) | Err(_) => {
-                tracing::warn!("a vocabulary suggestion command got no answer in time");
+                tracing::warn!("a core request got no answer in time");
                 Err(BridgeError::Core(CoreError::NotRunning))
             }
         }
@@ -1586,6 +1633,52 @@ impl Bridge {
     /// the database. Blocks on SQLite: the shells call it off the main thread.
     pub fn history_query(&self, query: &HistoryQuery) -> Result<HistoryPage, BridgeError> {
         Ok(self.history.query(query)?)
+    }
+
+    /// Render a phone share in the selected text version, leaving the stored entry untouched.
+    pub fn phone_export(
+        &self,
+        id: Uuid,
+        format: voltip_core::history::export::ExportFormat,
+        view: Option<voltip_core::history::export::TextVersion>,
+    ) -> Result<voltip_core::history::export::PhoneExport, BridgeError> {
+        use voltip_core::history::export::{self, ExportFormat, PhoneExport, TextVersion};
+        let Some(entry) = self.history_entry(id)? else { return Ok(PhoneExport::Gone) };
+        let content = match (format, view) {
+            (ExportFormat::Txt, Some(version)) => {
+                let text = match version {
+                    TextVersion::Raw => Some(entry.raw_text),
+                    TextVersion::Result => Some(entry.text),
+                    TextVersion::Processed => entry.processed.map(|v| v.text),
+                    TextVersion::Edited => self.history_edits(&[id])?.remove(&id).and_then(|edits| edits.saved.map(|item| item.text)),
+                };
+                text.map(|text| format!("{}\n", text.trim_end()))
+            }
+            _ => export::render(&entry, format, export::SegmentText::default()),
+        };
+        Ok(content.map_or(PhoneExport::Empty, PhoneExport::File))
+    }
+
+    /// Mobile's history list includes saved local edits in its text filter.
+    pub fn local_history_query(&self, query: &HistoryQuery) -> Result<HistoryPage, BridgeError> {
+        Ok(self.history.query_local(query)?)
+    }
+
+    /// The local editor's versions. Computer mirror connections are kept separate.
+    pub fn history_edits(&self, ids: &[Uuid]) -> Result<std::collections::BTreeMap<Uuid, voltip_core::history::EntryEdits>, BridgeError> {
+        Ok(self.history.edits(ids)?)
+    }
+
+    /// Wait until the writing connection has committed the edit (or refused the revision).
+    pub async fn history_edit(
+        &self,
+        id: Uuid,
+        expected: Option<Uuid>,
+        change: voltip_core::history::EditChange,
+    ) -> Result<voltip_core::history::EntryEdits, BridgeError> {
+        let (reply, answer) = Reply::channel();
+        self.handle.send(CoreCommand::HistoryEdit { id, expected, change, reply }).await?;
+        Self::answer(answer, COMMIT_WAIT).await?.map_err(BridgeError::Refused)
     }
 
     /// `history_entry`: one entry by id, `None` once it is gone.
@@ -1635,12 +1728,16 @@ impl Bridge {
         };
         let device = identity.as_ref().map(|i| i.name.clone()).unwrap_or_default();
         let platform = identity.map(|i| i.platform);
+        // The on-disk file is an atomic snapshot. Both the compatible list and the profiles
+        // come from that same version if a switch raced the export.
+        let library = voltip_core::vocabulary::DictionaryStore::read_library(&self.data_dir).map_err(BackupError::Unreadable)?;
         let input = ExportInput {
             app_version: &app_version,
             device: &device,
             platform,
             created_at_ms: voltip_core::now_ms(),
-            dictionary: &dictionary,
+            dictionary: library.as_ref().map_or(dictionary.as_slice(), voltip_core::vocabulary::DictionaryLibrary::active),
+            dictionary_profiles: library.as_ref(),
             rules: &rules,
             scenes: &scenes,
             presets: &presets,
@@ -1745,7 +1842,10 @@ impl Bridge {
 
 async fn pump(mut core_events: mpsc::Receiver<CoreEvent>, state: Arc<Mutex<UiState>>, tx: broadcast::Sender<UiEvent>, suggestions: Arc<SuggestionsCache>) {
     while let Some(ev) = core_events.recv().await {
-        let changes_suggestions = matches!(ev, CoreEvent::Dictionary(_) | CoreEvent::Rules(_) | CoreEvent::History { .. } | CoreEvent::VocabularyIgnored(_));
+        let changes_suggestions = matches!(
+            ev,
+            CoreEvent::Dictionary(_) | CoreEvent::DictionaryProfiled(..) | CoreEvent::Rules(_) | CoreEvent::History { .. } | CoreEvent::VocabularyIgnored(_)
+        );
         let mut cached = state.lock();
         let ui = cached.apply(ev);
         // After the state holds the change: a computation that reads the new count reads the new
@@ -2357,15 +2457,15 @@ mod tests {
             }
             let _ = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await;
         }
-        let p = bridge.vocabulary_preview("一个谷歌IDR的app", None).unwrap();
+        let p = bridge.vocabulary_preview("一个谷歌IDR的app".into(), None, vec![]).await.unwrap();
         assert_eq!((p.corrected.as_str(), p.output.as_str()), ("一个good idea的app", "一个good idea的App"));
         assert_eq!((p.corrections.len(), p.rules.len()), (1, 1));
         let rule_id = bridge.state().rules[0].id;
         let draft = PreviewDraft { id: Some(rule_id), rule: RuleDraft { replacement: "APP".into(), ..RuleDraft::from(&bridge.state().rules[0]) } };
-        assert_eq!(bridge.vocabulary_preview("app", Some(&draft)).unwrap().output, "APP");
+        assert_eq!(bridge.vocabulary_preview("app".into(), Some(draft.clone()), vec![]).await.unwrap().output, "APP");
         let bad = PreviewDraft { id: None, rule: RuleDraft { kind: voltip_core::RuleKind::Regex, pattern: "(".into(), ..draft.rule.clone() } };
-        assert!(String::from(bridge.vocabulary_preview("app", Some(&bad)).unwrap_err()).contains("正则无法编译"));
-        assert!(bridge.vocabulary_preview(&"x".repeat(70 * 1024), None).is_err());
+        assert!(String::from(bridge.vocabulary_preview("app".into(), Some(bad), vec![]).await.unwrap_err()).contains("正则无法编译"));
+        assert!(bridge.vocabulary_preview("x".repeat(70 * 1024), None, vec![]).await.is_err());
         let toml = bridge.rules_export().unwrap();
         assert!(toml.contains("name = \"app\"") && toml.contains("replacement = \"App\""), "{toml}");
         assert_eq!(voltip_core::vocabulary::parse_rules_toml(&toml).unwrap().len(), 1);
@@ -2442,6 +2542,66 @@ mod tests {
         bridge.shutdown();
     }
 
+    /// A multi-book take in the primary history has a correction from another book and
+    /// a separate AI change. Replay the former without suppressing unrelated corrections.
+    #[tokio::test]
+    async fn regression_secondary_book_hits_do_not_hide_other_suggestions() {
+        use voltip_core::vocabulary::{DictionaryStore, EntrySource, ProfileAction, SuggestionsAnswer};
+        let dir = tempfile::tempdir().unwrap();
+        let (mut books, _) = DictionaryStore::open(dir.path());
+        books.manage(None, ProfileAction::Create { name: "Team".into() }, 1).unwrap();
+        let id = books.add(&DictionaryDraft { term: "飞书".into(), heard_as: vec!["非书".into()], enabled: true }, EntrySource::Manual, 2).unwrap();
+        let next = books.catalog().unwrap().target;
+        books.manage(Some(next), ProfileAction::SetEnabled { ids: vec![Uuid::nil(), next.id] }, 3).unwrap();
+        let mut history = voltip_core::history::HistoryStore::open(dir.path());
+        let entry: HistoryEntry = serde_json::from_value(serde_json::json!({
+            "id": Uuid::new_v4(), "at_ms": 1_758_700_000_000_u64, "raw_text": "发到非书群，跑千问", "text":"发到飞书群，跑 Qwen。", "refined": true,
+            "asr_model": "fake", "duration_ms": 1000, "asr_ms": 100, "outcome": { "kind": "inserted", "via": "paste" },
+            "dictionary_id": Uuid::nil(), "vocabulary":{"corrections":[{"id":id,"count":1}]}
+        }))
+        .unwrap();
+        history.push(entry, voltip_core::history::MAX_ENTRIES).unwrap();
+        drop(history);
+        let bridge = Bridge::start(CoreConfig::new(dir.path().to_path_buf()), Arc::new(MemorySecretStore::new())).unwrap();
+        let mut events = bridge.events();
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while bridge.state().dictionary_profiles.is_none() {
+                events.recv().await.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+        let SuggestionsAnswer::Ready(answer) = bridge.vocabulary_suggestions(None).unwrap() else { panic!("history on") };
+        assert_eq!(answer.pairs.iter().map(|p| (p.heard.as_str(), p.polished.as_str())).collect::<Vec<_>>(), [("千问", "Qwen")]);
+        bridge.shutdown();
+    }
+
+    /// Restoring a scene or history without its books must not expose another project's
+    /// text to a legacy personal dictionary or permit accepting that suggestion there.
+    #[tokio::test]
+    async fn regression_personal_suggestions_skip_history_from_unavailable_books() {
+        use voltip_core::vocabulary::SuggestionsAnswer;
+        let dir = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4();
+        let mut history = voltip_core::history::HistoryStore::open(dir.path());
+        let entry: HistoryEntry = serde_json::from_value(serde_json::json!({
+            "id": id, "at_ms": 1_758_700_000_000_u64, "raw_text": "用维他命测了一下", "text":"用 Voltip 测了一下。", "refined": true,
+            "asr_model": "fake", "duration_ms": 1000, "asr_ms": 100, "outcome": { "kind": "inserted", "via": "paste" },
+            "dictionary_id": Uuid::new_v4()
+        }))
+        .unwrap();
+        history.push(entry, voltip_core::history::MAX_ENTRIES).unwrap();
+        drop(history);
+        let bridge = Bridge::start(CoreConfig::new(dir.path().to_path_buf()), Arc::new(MemorySecretStore::new())).unwrap();
+        let accept = bridge.vocabulary_suggestion_accept("维他命".into(), "Voltip".into(), id, None, Duration::from_secs(5)).await.unwrap();
+        assert!(matches!(accept, AcceptOutcome::Refused { .. }));
+        let SuggestionsAnswer::Ready(answer) = bridge.vocabulary_suggestions(None).unwrap() else { panic!("history on") };
+        assert_eq!(answer.scanned, 0);
+        let draft = BacktestDraft::Dictionary { id: None, entry: DictionaryDraft { term: "Voltip".into(), heard_as: vec!["维他命".into()], enabled: true } };
+        assert_eq!(bridge.vocabulary_backtest(&draft, None, None).unwrap().scanned, 0);
+        bridge.shutdown();
+    }
+
     /// docs/dictation.md §16.10: `vocabulary_suggestions` reads the newest recognised takes and
     /// keeps its answer until the dictionary, the rules, the history or the ignored list change;
     /// 加入词典 and 撤销 go through the core and answer; history recording turned off is an answer
@@ -2513,7 +2673,8 @@ mod tests {
 
         // 加入词典 and 撤销: the dictionary changes, and the answer with it.
         let wait = Duration::from_secs(20);
-        let AcceptOutcome::Accepted { undo } = bridge.vocabulary_suggestion_accept("维他命".into(), "Voltip".into(), ids[0], wait).await.unwrap() else {
+        let AcceptOutcome::Accepted { undo } = bridge.vocabulary_suggestion_accept("维他命".into(), "Voltip".into(), ids[0], None, wait).await.unwrap()
+        else {
             panic!("accepted")
         };
         until(&bridge, &mut rx, |s| s.dictionary.len() == 1).await;
@@ -2523,7 +2684,7 @@ mod tests {
         until(&bridge, &mut rx, |s| s.dictionary.is_empty()).await;
         assert_eq!(heard(&bridge), ["维他命", "千问", "非书"]);
         assert_eq!(bridge.vocabulary_suggestion_undo(undo.id, wait).await.unwrap(), UndoOutcome::Expired, "once");
-        let err = String::from(bridge.vocabulary_suggestion_accept(" ".into(), "Voltip".into(), ids[0], wait).await.unwrap_err());
+        let err = String::from(bridge.vocabulary_suggestion_accept(" ".into(), "Voltip".into(), ids[0], None, wait).await.unwrap_err());
         assert!(err.contains("不能为空"), "{err}");
 
         // The rule changed after the take: that take no longer counts.
@@ -2535,13 +2696,13 @@ mod tests {
         until(&bridge, &mut rx, |s| s.history_total == 2).await;
         assert_eq!(heard(&bridge), ["非书"]);
         // 忽略 and its 撤销 (a pair ignored before it was widened hides the widened one).
-        bridge.dispatch(UiCommand::VocabularySuggestionIgnore { heard: "非".into(), polished: "飞".into() }).unwrap();
+        bridge.dispatch(UiCommand::VocabularySuggestionIgnore { target: None, heard: "非".into(), polished: "飞".into() }).unwrap();
         until(&bridge, &mut rx, |s| s.vocabulary_ignored.len() == 1).await;
         assert!(heard(&bridge).is_empty());
-        bridge.dispatch(UiCommand::VocabularySuggestionUnignore { heard: "非".into(), polished: "飞".into() }).unwrap();
+        bridge.dispatch(UiCommand::VocabularySuggestionUnignore { target: None, heard: "非".into(), polished: "飞".into() }).unwrap();
         until(&bridge, &mut rx, |s| s.vocabulary_ignored.is_empty()).await;
         assert_eq!(heard(&bridge), ["非书"]);
-        assert!(bridge.dispatch(UiCommand::VocabularySuggestionIgnore { heard: "同".into(), polished: "同".into() }).is_err(), "refused here");
+        assert!(bridge.dispatch(UiCommand::VocabularySuggestionIgnore { target: None, heard: "同".into(), polished: "同".into() }).is_err(), "refused here");
 
         // The rules page's hints: a second rule that finds what the first finds.
         bridge.dispatch(UiCommand::RulesAdd { rule: feishu("非书 2") }).unwrap();
@@ -2603,7 +2764,8 @@ mod tests {
 
         let wait = Duration::from_secs(20);
         let pick = |heard: &str, polished: &str, at: usize| SuggestionPick { heard: heard.into(), polished: polished.into(), history_id: ids[at] };
-        let accepted = bridge.vocabulary_suggestions_accept(vec![pick("维他命", "Voltip", 2), pick(" 库伯内特斯 ", "Kubernetes", 3)], wait).await.unwrap();
+        let accepted =
+            bridge.vocabulary_suggestions_accept(vec![pick("维他命", "Voltip", 2), pick(" 库伯内特斯 ", "Kubernetes", 3)], None, wait).await.unwrap();
         assert!(accepted.items.iter().all(|i| matches!(i, BatchItem::Accepted { created: true, .. })), "{accepted:?}");
         until(&bridge, &mut rx, |s| s.dictionary.len() == 2).await;
         assert_eq!(bridge.state().dictionary[1].heard_as, ["库伯内特斯"], "checked and trimmed here");
@@ -2615,7 +2777,8 @@ mod tests {
         assert_eq!(bridge.vocabulary_suggestions_undo(undo, wait).await.unwrap(), BatchUndoOutcome::Expired, "once");
 
         let pair = |heard: &str, polished: &str| SuggestionPair { heard: heard.into(), polished: polished.into() };
-        let BatchIgnoreOutcome::Ignored { undo } = bridge.vocabulary_suggestions_ignore(vec![pair("非", "飞"), pair("维他命", "Voltip")], wait).await.unwrap()
+        let BatchIgnoreOutcome::Ignored { undo } =
+            bridge.vocabulary_suggestions_ignore(None, vec![pair("非", "飞"), pair("维他命", "Voltip")], wait).await.unwrap()
         else {
             panic!("ignored")
         };
@@ -2626,16 +2789,16 @@ mod tests {
         assert_eq!(heard(&bridge), ["非书", "维他命", "库伯内特斯"]);
 
         // Refused here, nothing sent to the core.
-        let err = String::from(bridge.vocabulary_suggestions_accept(Vec::new(), wait).await.unwrap_err());
+        let err = String::from(bridge.vocabulary_suggestions_accept(Vec::new(), None, wait).await.unwrap_err());
         assert!(err.starts_with("vocabulary_suggestions_accept: pairs 1–"), "{err}");
         let many: Vec<SuggestionPick> = (0..=MAX_BATCH).map(|i| pick(&format!("听成{i}"), "写成", 0)).collect();
-        let err = String::from(bridge.vocabulary_suggestions_accept(many, wait).await.unwrap_err());
+        let err = String::from(bridge.vocabulary_suggestions_accept(many, None, wait).await.unwrap_err());
         assert!(err.starts_with("vocabulary_suggestions_accept: pairs 1–"), "{err}");
-        let err = String::from(bridge.vocabulary_suggestions_accept(vec![pick("维他命", "Voltip", 2), pick("同", "同", 0)], wait).await.unwrap_err());
+        let err = String::from(bridge.vocabulary_suggestions_accept(vec![pick("维他命", "Voltip", 2), pick("同", "同", 0)], None, wait).await.unwrap_err());
         assert!(err.contains("前后相同"), "{err}");
-        let err = String::from(bridge.vocabulary_suggestions_ignore(Vec::new(), wait).await.unwrap_err());
+        let err = String::from(bridge.vocabulary_suggestions_ignore(None, Vec::new(), wait).await.unwrap_err());
         assert!(err.starts_with("vocabulary_suggestions_ignore: pairs 1–"), "{err}");
-        let err = String::from(bridge.vocabulary_suggestions_ignore(vec![pair("非", "飞"), pair(" ", "x")], wait).await.unwrap_err());
+        let err = String::from(bridge.vocabulary_suggestions_ignore(None, vec![pair("非", "飞"), pair(" ", "x")], wait).await.unwrap_err());
         assert!(err.contains("不能为空"), "{err}");
         assert!(bridge.state().dictionary.is_empty() && bridge.state().vocabulary_ignored.is_empty());
         bridge.shutdown();
@@ -2664,7 +2827,7 @@ mod tests {
         until(&bridge, &mut rx, |s| s.identity.is_some()).await;
         let before = voltip_core::now_ms();
         for (heard, polished) in [("集成", "继承"), ("非", "飞")] {
-            bridge.dispatch(UiCommand::VocabularySuggestionIgnore { heard: heard.into(), polished: polished.into() }).unwrap();
+            bridge.dispatch(UiCommand::VocabularySuggestionIgnore { target: None, heard: heard.into(), polished: polished.into() }).unwrap();
         }
         until(&bridge, &mut rx, |s| s.vocabulary_ignored.len() == 2).await;
         let after = voltip_core::now_ms();
@@ -2677,7 +2840,7 @@ mod tests {
         let mut rx = bridge.events();
         until(&bridge, &mut rx, |s| s.identity.is_some() && s.vocabulary_ignored.len() == 2).await;
         assert_eq!(bridge.state().vocabulary_ignored, list, "read back after a restart");
-        bridge.dispatch(UiCommand::VocabularySuggestionUnignore { heard: "集成".into(), polished: "继承".into() }).unwrap();
+        bridge.dispatch(UiCommand::VocabularySuggestionUnignore { target: None, heard: "集成".into(), polished: "继承".into() }).unwrap();
         until(&bridge, &mut rx, |s| s.vocabulary_ignored.len() == 1).await;
         assert_eq!(bridge.state().vocabulary_ignored, [list[1].clone()]);
         bridge.shutdown();

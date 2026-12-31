@@ -3,6 +3,8 @@
 //! request, word boundaries only for the scripts that separate words with spaces, and the
 //! leftmost-longest non-overlapping matches among those that respect the boundaries.
 
+use std::collections::BTreeMap;
+
 use aho_corasick::{AhoCorasick, MatchKind};
 
 /// A "word character" for the boundary rule: `_` or a Unicode letter / digit, except the scripts
@@ -63,54 +65,62 @@ impl LiteralMatcher {
         Ok(Self { ac, edges, targets })
     }
 
-    /// The accepted matches as `(start, end, target)`, left to right, non-overlapping: among the
-    /// matches that respect their boundaries, the leftmost, and at one position the longest.
-    pub(crate) fn find_all(&self, text: &str) -> Result<Vec<(usize, usize, usize)>, String> {
-        let mut candidates: Vec<(usize, usize, usize)> = Vec::new();
+    /// Keep one winning candidate per start byte. Resolve overlaps only after all books have
+    /// contributed: a prefix discarded within one book may otherwise hide a valid later match.
+    /// Visiting books in priority order means equal-length ties go to the first enabled book.
+    fn collect_matches(&self, text: &str, book: usize, best: &mut BTreeMap<usize, (usize, usize, usize)>) -> Result<(), String> {
         for m in self.ac.try_find_overlapping_iter(text).map_err(|e| e.to_string())? {
             let pattern = m.pattern().as_usize();
             if self.respects_boundaries(text, m.start(), m.end(), pattern) {
-                candidates.push((m.start(), m.end(), pattern));
+                let candidate = (m.end(), book, self.targets[pattern]);
+                best.entry(m.start())
+                    .and_modify(|old| {
+                        if m.end() > old.0 {
+                            *old = candidate;
+                        }
+                    })
+                    .or_insert(candidate);
             }
         }
-        candidates.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
-        let mut accepted = Vec::new();
-        let mut last_end = 0;
-        for (start, end, pattern) in candidates {
-            if start >= last_end {
-                accepted.push((start, end, self.targets[pattern]));
-                last_end = end;
-            }
-        }
-        Ok(accepted)
+        Ok(())
     }
 
-    /// Replace every accepted match with `replacement(target)`. Returns the text and, per match
-    /// that changed something, its target (a match already spelled like its replacement — a
-    /// correctly cased term, say — is no change). Errs when the output would pass `limit` bytes.
+    /// Accepted matches in one book or literal rule, left to right and longest first.
+    pub(crate) fn find_all(&self, text: &str) -> Result<Vec<(usize, usize, usize)>, String> {
+        let mut best = BTreeMap::new();
+        self.collect_matches(text, 0, &mut best)?;
+        let mut end = 0;
+        Ok(best
+            .into_iter()
+            .filter_map(|(start, (to, _, target))| {
+                if start < end {
+                    return None;
+                }
+                end = to;
+                Some((start, to, target))
+            })
+            .collect())
+    }
+
+    /// Run all selected books as a single correction pass, never feeding one replacement to another.
+    pub(super) fn replace_ordered<'m, 'r>(
+        matchers: impl Iterator<Item = &'m Self>,
+        text: &str,
+        replacement: impl Fn((usize, usize)) -> &'r str,
+        limit: usize,
+    ) -> Result<(String, Vec<(usize, usize)>), String> {
+        let mut best = BTreeMap::new();
+        for (book, matcher) in matchers.enumerate() {
+            matcher.collect_matches(text, book, &mut best)?;
+        }
+        let matches = best.into_iter().map(|(start, (end, book, target))| (start, end, (book, target)));
+        replace_matches(matches, text, replacement, limit)
+    }
+
+    /// Replace every accepted match and report its target if the text changed.
     pub(crate) fn replace<'r>(&self, text: &str, replacement: impl Fn(usize) -> &'r str, limit: usize) -> Result<(String, Vec<usize>), String> {
-        let mut out = String::with_capacity(text.len());
-        let mut changed = Vec::new();
-        let mut last = 0;
-        for (start, end, target) in self.find_all(text)? {
-            let with = replacement(target);
-            out.push_str(text.get(last..start).unwrap_or_default());
-            out.push_str(with);
-            if text.get(start..end) != Some(with) {
-                changed.push(target);
-            }
-            last = end;
-            if out.len() > limit {
-                return Err(format!("output over {limit} bytes"));
-            }
-        }
-        out.push_str(text.get(last..).unwrap_or_default());
-        if out.len() > limit {
-            return Err(format!("output over {limit} bytes"));
-        }
-        Ok((out, changed))
+        replace_matches(self.find_all(text)?, text, replacement, limit)
     }
-
     fn respects_boundaries(&self, text: &str, start: usize, end: usize, pattern: usize) -> bool {
         let (before, after) = self.edges.get(pattern).copied().unwrap_or((false, false));
         // A match always starts and ends on a character boundary (patterns are valid UTF-8 and
@@ -118,6 +128,39 @@ impl LiteralMatcher {
         let (Some(head), Some(tail)) = (text.get(..start), text.get(end..)) else { return false };
         !(before && head.chars().next_back().is_some_and(is_word_char)) && !(after && tail.chars().next().is_some_and(is_word_char))
     }
+}
+
+/// Emit non-overlapping replacements in source order with the same byte limit for both rules
+/// and corrections. No mutation is exposed if the result would exceed the limit.
+fn replace_matches<'r, T: Copy>(
+    matches: impl IntoIterator<Item = (usize, usize, T)>,
+    text: &str,
+    replacement: impl Fn(T) -> &'r str,
+    limit: usize,
+) -> Result<(String, Vec<T>), String> {
+    let mut out = String::with_capacity(text.len());
+    let mut changed = Vec::new();
+    let mut last = 0;
+    for (start, end, target) in matches {
+        if start < last {
+            continue;
+        }
+        let with = replacement(target);
+        out.push_str(text.get(last..start).unwrap_or_default());
+        out.push_str(with);
+        if text.get(start..end) != Some(with) {
+            changed.push(target);
+        }
+        last = end;
+        if out.len() > limit {
+            return Err(format!("output over {limit} bytes"));
+        }
+    }
+    out.push_str(text.get(last..).unwrap_or_default());
+    if out.len() > limit {
+        return Err(format!("output over {limit} bytes"));
+    }
+    Ok((out, changed))
 }
 
 #[cfg(test)]

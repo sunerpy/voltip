@@ -27,7 +27,7 @@ use crate::providers::{ProviderId, ServiceKind};
 use crate::scenes::{Scene, SceneRef, SceneStore};
 use crate::settings::{Settings, SettingsStore};
 use crate::usage::{AsrCall, UsageNote, UsageOrigin};
-use crate::vocabulary::{DictionaryEntry, DictionaryStore, ReplacementRule, RuleStore, Vocabulary};
+use crate::vocabulary::{DictionaryLibrary, DictionaryStore, ReplacementRule, RuleStore, Vocabulary};
 
 /// Samples per second of the audio the service processes (the app's recording rate).
 pub const RATE: u64 = PCM_SAMPLE_RATE_HZ as u64;
@@ -269,23 +269,24 @@ fn stamp(path: &Path) -> Stamp {
     std::fs::metadata(path).ok().map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()))
 }
 
-const FILES: [&str; 6] = [
+const FILES: [&str; 7] = [
     crate::settings::SETTINGS_FILE_NAME,
     crate::presets::PRESETS_FILE_NAME,
     crate::scenes::SCENES_FILE_NAME,
     crate::vocabulary::DICTIONARY_FILE_NAME,
     crate::vocabulary::RULES_FILE_NAME,
     CLOSED_FILE_NAME,
+    crate::vocabulary::PROFILES_FILE_NAME,
 ];
 
 struct Loaded {
-    stamps: [Stamp; 6],
+    stamps: [Stamp; FILES.len()],
     /// The built-in services the state was built with.
     built_in: BuiltIn,
     settings: Settings,
     presets: Arc<Vec<CustomPreset>>,
     scenes: Arc<Vec<Scene>>,
-    dictionary: Vec<DictionaryEntry>,
+    dictionary: DictionaryLibrary,
     rules: Vec<ReplacementRule>,
     library: Vec<ModelState>,
     state: Arc<ServeState>,
@@ -333,7 +334,10 @@ impl FileSource {
         notices.extend(apply_proxy(&config, &settings).1);
         let presets = usable(PresetStore::read(dir), &mut notices);
         let scenes = usable(SceneStore::read_on(dir, config.platform, crate::now_ms()), &mut notices);
-        let dictionary = usable(DictionaryStore::read(dir), &mut notices);
+        let dictionary = DictionaryStore::read_snapshot(dir).unwrap_or_else(|why| {
+            notices.push(why);
+            DictionaryLibrary::personal(Vec::new())
+        });
         let rules = usable(RuleStore::read(dir), &mut notices);
         let library = config.models.as_ref().map(|m| m.scan()).unwrap_or_default();
         let stamps = FILES.map(|name| stamp(&dir.join(name)));
@@ -384,8 +388,8 @@ impl FileSource {
                 Err(_) => keep("scenes.json", None),
             }
         }
-        if changed(3) {
-            match DictionaryStore::read(dir) {
+        if changed(3) || changed(6) {
+            match DictionaryStore::read_snapshot(dir) {
                 Ok(dictionary) => loaded.dictionary = dictionary,
                 Err(_) => keep("dictionary.json", None),
             }
@@ -451,7 +455,7 @@ fn build_state(
     settings: &Settings,
     presets: Arc<Vec<CustomPreset>>,
     scenes: Arc<Vec<Scene>>,
-    dictionary: &[DictionaryEntry],
+    dictionary: &DictionaryLibrary,
     rules: &[ReplacementRule],
     library: &[ModelState],
     previous: Option<&ServeState>,
@@ -468,7 +472,7 @@ fn build_state(
         settings,
         presets,
         scenes,
-        vocabulary: Arc::new(Vocabulary::compile(dictionary, rules)),
+        vocabulary: Arc::new(Vocabulary::from_library(dictionary, rules)),
         engines,
         transcriber,
         refiner,

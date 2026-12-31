@@ -11,7 +11,6 @@ use crate::history::ProcessedText;
 use crate::history::process::{self, PROCESS_ENTRY_GONE, PROCESS_UNCONFIGURED, ProcessState};
 use crate::logged;
 use crate::presets::{PresetId, PresetRef, resolve};
-use crate::vocabulary::Vocabulary;
 
 /// What a processing task ends with.
 #[derive(Debug)]
@@ -45,8 +44,8 @@ impl Runtime {
         let Some(refiner) = self.dictation.refiner() else {
             return self.emit(refused(told(PROCESS_UNCONFIGURED, "no_ai_service")));
         };
-        let text = match self.history.get(id) {
-            Ok(Some(entry)) => entry.text,
+        let entry = match self.history.get(id) {
+            Ok(Some(entry)) => entry,
             Ok(None) => return self.emit(refused(told(PROCESS_ENTRY_GONE, ENTRY_GONE))),
             Err(e) => return self.emit(refused(told(e.to_string(), logged::core(&e)))),
         };
@@ -54,13 +53,23 @@ impl Runtime {
         if missing {
             tracing::info!(request_id, "the chosen custom preset no longer exists; processing with 校对");
         }
-        let vocabulary = Vocabulary::compile(self.dictionary.entries(), self.rules.rules());
-        let hints = RefineHints {
-            preset: preset.clone(),
-            language: self.resolved_engines().language.clone(),
-            glossary: vocabulary.glossary().to_vec(),
-            ..RefineHints::default()
+        // The user picked a preset explicitly. Only the dictionary selection comes from
+        // the saved scene, as currently configured. Never probe the app in front here.
+        let vocabulary = self.dictation.vocabulary();
+        let selection = self
+            .audio
+            .recordings()
+            .iter()
+            .find(|r| r.status.entry() == Some(id))
+            .and_then(|r| self.audio.dictionaries(r.id))
+            .cloned()
+            .or_else(|| self.history_dictionaries(&entry));
+        let glossary = match selection {
+            Some(original) => vocabulary.for_recording(&original, original.scene(self.scenes.scenes())).glossary().to_vec(),
+            None => vocabulary.glossary().to_vec(),
         };
+        let text = entry.text;
+        let hints = RefineHints { preset: preset.clone(), language: self.resolved_engines().language.clone(), glossary, ..RefineHints::default() };
         let (evt, done) = (self.evt.clone(), self.process_tx.clone());
         tracing::info!(request_id, chars = text.chars().count(), "processing a history entry with a preset");
         let task = tokio::spawn(async move {

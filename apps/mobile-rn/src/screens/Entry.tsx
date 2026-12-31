@@ -5,8 +5,11 @@
 // its original text as words to pick, and what to make of them (features/QuickFix.tsx).
 import { usePreventRemove } from "@react-navigation/native";
 import {
+  activeDictionary,
   type ExportFormat,
   type PhoneTextView,
+  type EntryEdits,
+  type TextVersion,
   type FixKind,
   type HistoryEntry as HistoryEntryData,
   type TextRange,
@@ -70,33 +73,50 @@ import {
   useAppTheme,
   Segmented,
 } from "../ui/kit";
+import { TranscriptEditor, type EditSession } from "../features/TranscriptEditor";
+import { TemporaryTranscript } from "../features/TemporaryTranscript";
 import { SelectField } from "../ui/Select";
 
 /** The entry `id` from the core (`history_entry`), asked again on every history event: `undefined`
  *  until the answer, `null` once it is gone. */
-function useEntry(id: string): HistoryEntryData | null | undefined {
+const noEdits: EntryEdits = { revision: null, saved: null, draft: null };
+type LocalView = PhoneTextView | "edited";
+
+function useEntry(id: string) {
   const { backend } = useBackend();
   const { history_recent: revision } = useUiState();
-  const [answer, setAnswer] = useState<{ id: string; entry: HistoryEntryData | null } | undefined>(
-    undefined,
-  );
+  const [refresh, setRefresh] = useState(0);
+  const [answer, setAnswer] = useState<{
+    id: string;
+    entry: HistoryEntryData | null;
+    edits: EntryEdits | null;
+  }>();
   useEffect(() => {
     let live = true;
-    backend.historyEntry(id).then(
-      (entry) => {
-        if (live) setAnswer({ id, entry });
+    void Promise.all([backend.historyEntry(id), backend.historyEdits([id]).catch(() => null)]).then(
+      ([entry, versions]) => {
+        if (live)
+          setAnswer({ id, entry, edits: versions === null ? null : (versions[id] ?? noEdits) });
       },
       () => {
-        if (live) setAnswer({ id, entry: null });
+        if (live) setAnswer({ id, entry: null, edits: null });
       },
     );
     return () => {
       live = false;
     };
-    // A history event (a star, a deletion, a processed text) is a reason to ask again.
+    // A history event can change a version without changing the selected id.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [backend, id, revision]);
-  return answer?.id === id ? answer.entry : undefined;
+  }, [backend, id, revision, refresh]);
+  const update = (edits: EntryEdits) =>
+    setAnswer((last) => (last?.id === id ? { ...last, edits } : last));
+  const current = answer?.id === id ? answer : undefined;
+  return {
+    entry: current?.entry,
+    edits: current?.edits,
+    update,
+    reload: () => setRefresh((n) => n + 1),
+  };
 }
 
 /** The day, the time and how the take ended, above its text. */
@@ -149,22 +169,31 @@ function ConfigureAi({ testID }: { testID: string }) {
 function LongTools({
   entry,
   process,
+  version,
 }: {
   entry: HistoryEntryData;
   process: ReturnType<typeof useHistoryProcess>;
+  version: TextVersion | undefined;
 }) {
   const theme = useAppTheme();
   const { backend } = useBackend();
   const shell = useShell();
   const { t, locale } = useI18n();
-  const { settings, presets } = useUiState();
+  const ui = useUiState();
+  const { settings, presets } = ui;
   const [preset, setPreset] = useState<string>(settings.engines.refine_preset);
   const view = process.view;
   const running = view.state === "running";
   const processed = view.state === "done" ? view.processed : entry.processed;
   const hasSegments = (entry.segments ?? []).some((s) => s.text.trim().length > 0);
   const share = async (format: ExportFormat) => {
-    const outcome = await backend.historyExport(entry.id, format, exportName(entry.at_ms));
+    const outcome = await backend.historyExport(
+      entry.id,
+      format,
+      exportName(entry.at_ms),
+      undefined,
+      format === "txt" ? version : undefined,
+    );
     if (outcome.kind === "failed")
       shell.toast(
         t(`history.long.exportFailed.${outcome.code}`, { detail: outcome.detail }),
@@ -173,6 +202,9 @@ function LongTools({
   };
   return (
     <Section title={t("history.long.title")} padded testID="phone-entry-long">
+      {ui.dictionary_profiles && !running && (
+        <Hint>{t("dictionary.profiles.process", { name: activeDictionary(ui, t) })}</Hint>
+      )}
       <SelectField
         label={t("history.long.preset")}
         value={preset}
@@ -230,7 +262,11 @@ function LongTools({
           {t("mobile.entry.shareTxt")}
         </Button>
       </View>
-      {processed !== undefined && <Hint>{t("history.long.txtUsesProcessed")}</Hint>}
+      {version !== undefined ? (
+        <Hint>{t("mobile.entry.shareCurrent")}</Hint>
+      ) : (
+        processed !== undefined && <Hint>{t("history.long.txtUsesProcessed")}</Hint>
+      )}
     </Section>
   );
 }
@@ -243,11 +279,13 @@ export function Entry() {
   const { t, locale } = useI18n();
   const now = useNow() * 1000;
   const id = useRootRoute<"Entry">().params.id;
-  const entry = useEntry(id);
+  const { entry, edits, update, reload } = useEntry(id);
   const ui = useUiState();
   const tooLarge = ui.phone_outbox_too_large.includes(id);
   const process = useHistoryProcess(id);
-  const [view, setView] = useState<PhoneTextView>("polished");
+  const [view, setView] = useState<LocalView>();
+  const [editor, setEditor] = useState<EditSession>();
+  const [temporary, setTemporary] = useState<string>();
 
   // 纠正识别错误 (§16.9 4): only for a take this phone recognised, with words in its original text.
   const scope = entry == null ? undefined : fixScope(entry, "phone");
@@ -301,11 +339,58 @@ export function Entry() {
               </Button>
             ),
           }
-        : { title: t("mobile.title.entry"), headerRight: undefined },
+        : {
+            title: editor ? t("mobile.entry.editing") : t("mobile.title.entry"),
+            headerRight: undefined,
+          },
     );
-  }, [navigation, active, exitFix, t]);
+  }, [navigation, active, exitFix, t, editor]);
   // Back leaves the picking first (an open sheet closes before that, on its own).
   usePreventRemove(active, exitFix);
+
+  const committed = (before: EntryEdits, after: EntryEdits) => {
+    update(after);
+    setView(after.saved ? "edited" : "polished");
+    const previous = before.saved;
+    shell.toast(t(after.saved ? "mobile.entry.saved" : "mobile.entry.removed"), "neutral", {
+      label: t("history.fix.undo"),
+      onPress: () => {
+        void backend
+          .historyEdit({
+            id,
+            expected: after.revision,
+            change: previous
+              ? { kind: "save", text: previous.text, source: previous.source }
+              : { kind: "remove" },
+          })
+          .then(
+            (restored) => {
+              update(restored);
+              setView(restored.saved ? "edited" : "polished");
+              shell.toast(t("mobile.entry.undone"));
+            },
+            () => shell.toast(t("mobile.entry.conflict"), "danger"),
+          );
+      },
+    });
+  };
+  if (editor !== undefined)
+    return (
+      <TranscriptEditor
+        session={editor}
+        writable={entry != null && ui.settings.history.enabled}
+        onClose={() => {
+          // An incoming change may have won while the editor was open. A cancelled
+          // session must never overwrite that newer version in the details view.
+          reload();
+          setEditor(undefined);
+        }}
+        onSave={(next) => {
+          committed(editor.edits, next);
+          setEditor(undefined);
+        }}
+      />
+    );
 
   if (entry === undefined) return <Page>{null}</Page>;
   if (entry === null)
@@ -320,7 +405,54 @@ export function Entry() {
     );
 
   const processed = process.view.state === "done" ? process.view.processed : entry.processed;
-  const { views, shown, text } = phoneHistoryText(entry, processed, view, locale);
+  const base = phoneHistoryText(
+    entry,
+    processed,
+    view === undefined || view === "edited" ? "polished" : view,
+    locale,
+  );
+  const savedEdit = edits?.saved;
+  const views: { value: LocalView; label: string }[] = [...base.views];
+  if (savedEdit) views.unshift({ value: "edited", label: t("mobile.entry.edited") });
+  const shown: LocalView =
+    savedEdit && (view === undefined || view === "edited") ? "edited" : base.shown;
+  const text = shown === "edited" && savedEdit ? savedEdit.text : base.text;
+  const version: TextVersion = shown === "polished" ? "result" : shown;
+  const startEdit = () => {
+    if (!edits) return;
+    const source =
+      edits.draft?.source ?? (version === "edited" ? (savedEdit?.source ?? "result") : version);
+    const original = edits.draft
+      ? (savedEdit?.text ??
+        (source === "raw"
+          ? entry.raw_text
+          : source === "processed"
+            ? (processed?.text ?? entry.text)
+            : entry.text))
+      : text;
+    setEditor({
+      id,
+      original,
+      source,
+      edits,
+      overwrite: !!savedEdit && (shown !== "edited" || edits.draft !== null),
+    });
+  };
+  const removeEdit = () => {
+    if (!edits) return;
+    shell.confirm({
+      title: t("mobile.entry.remove"),
+      body: t("mobile.entry.removeBody"),
+      confirmLabel: t("mobile.entry.remove"),
+      onConfirm: () => {
+        void backend.historyEdit({ id, expected: edits.revision, change: { kind: "remove" } }).then(
+          (next) => committed(edits, next),
+          () => shell.toast(t("mobile.entry.conflict"), "danger"),
+        );
+      },
+    });
+  };
+
   const outcome = outcomeLabel(entry.outcome, locale);
   // A take a computer delivered: the phone has the text the computer reported and the length of the
   // audio; the models and timings are in the computer's history.
@@ -438,8 +570,39 @@ export function Entry() {
           {t("history.view.processedBy", { preset: presetRefLabel(processed.preset, locale) })}
         </Hint>
       )}
-      <EntryText text={text} testID="phone-entry-text" />
+      {temporary !== undefined && (
+        <TemporaryTranscript text={temporary} onClose={() => setTemporary(undefined)} />
+      )}
+      {edits === null && <Hint tone="danger">{t("mobile.entry.readFailed")}</Hint>}
+      {savedEdit && shown === "edited" && (
+        <Hint>
+          {t("mobile.entry.source", {
+            source:
+              base.views.find(
+                (v) => v.value === (savedEdit.source === "result" ? "polished" : savedEdit.source),
+              )?.label ?? t("history.view.raw"),
+          })}
+        </Hint>
+      )}
+      {edits?.draft && ui.settings.history.enabled && <Hint>{t("mobile.entry.draft")}</Hint>}
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        {entry.origin === undefined &&
+        edits &&
+        ui.settings.history.enabled &&
+        (text.trim() || edits.draft) ? (
+          <Button mode="contained" icon="pencil-outline" testID="entry-edit" onPress={startEdit}>
+            {t(edits.draft ? "mobile.entry.resume" : "mobile.entry.editText")}
+          </Button>
+        ) : null}
+        {(entry.origin !== undefined || !ui.settings.history.enabled) && !!text.trim() && (
+          <Button
+            mode="outlined"
+            icon="pencil-outline"
+            testID="entry-edit-copy"
+            onPress={() => setTemporary(text)}>
+            {t("mobile.entry.editText")}
+          </Button>
+        )}
         <Button mode="contained-tonal" icon="content-copy" onPress={copy}>
           {t("mobile.recent.copy")}
         </Button>
@@ -449,6 +612,9 @@ export function Entry() {
           onPress={() => void backend.invoke("phone_share_text", { text }).catch(fail)}>
           {t("mobile.recent.share")}
         </Button>
+      </View>
+      <EntryText text={text} testID="phone-entry-text" />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
         <Button
           mode={entry.starred ? "contained-tonal" : "outlined"}
           icon={entry.starred ? "star" : "star-outline"}
@@ -471,6 +637,11 @@ export function Entry() {
             {t("mobile.entry.fix")}
           </Button>
         )}
+        {shown === "edited" && (
+          <Button testID="entry-remove-edit" mode="outlined" onPress={removeEdit}>
+            {t("mobile.entry.remove")}
+          </Button>
+        )}
         <View style={{ flex: 1 }} />
         <Button textColor={theme.colors.error} onPress={remove}>
           {t("common.delete")}
@@ -489,7 +660,9 @@ export function Entry() {
       {scope?.kind === "note" && (
         <Hint testID="entry-fix-note">{t(`history.fix.notHere.${scope.note}`)}</Hint>
       )}
-      {isLongEntry(entry) && <LongTools entry={entry} process={process} />}
+      {isLongEntry(entry) && (
+        <LongTools entry={entry} process={process} version={savedEdit ? version : undefined} />
+      )}
       <Section>
         <Rows>
           {sent && (

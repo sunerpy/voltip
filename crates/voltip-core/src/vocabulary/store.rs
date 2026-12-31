@@ -3,6 +3,7 @@
 //! writes it atomically and only then replaces the list in memory; a file that cannot be used is
 //! moved aside to `<file>.corrupt-<unix seconds>` (never deleted) and the store starts empty.
 
+use std::collections::VecDeque;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -12,6 +13,7 @@ use super::{
     DictionaryDraft, DictionaryEntry, EntrySource, ImportMode, ReplacementRule, RuleDraft, VocabularyError, check_dictionary, check_rules,
     validate_dictionary_draft, validate_rule_draft,
 };
+use super::{DictionaryLibrary, DictionaryTarget, MAX_UNDOS, PROFILES_FILE_NAME, profiles::invalid};
 use crate::list_file::{ListFile, permute};
 
 /// File name of the dictionary inside the app data directory.
@@ -43,7 +45,7 @@ fn dictionary_of(file: DictionaryFile) -> Option<Vec<DictionaryEntry>> {
 }
 
 /// A stored dictionary is usable when every entry is in its normalised form and the list keeps the rules.
-fn check_stored_dictionary(entries: &[DictionaryEntry]) -> Result<(), String> {
+pub(super) fn check_stored_dictionary(entries: &[DictionaryEntry]) -> Result<(), String> {
     let valid = || -> Result<(), VocabularyError> {
         for e in entries {
             let draft = DictionaryDraft { term: e.term.clone(), heard_as: e.heard_as.clone(), enabled: e.enabled };
@@ -75,44 +77,211 @@ fn check_stored_rules(rules: &[ReplacementRule]) -> Result<(), String> {
     valid().map_err(|e| e.to_string())
 }
 
-/// The personal dictionary (`dictionary.json`).
+/// Personal dictionary. Before the first profile change the file is exactly the legacy list;
+/// afterwards only the versioned library is authoritative. Older apps cannot overwrite it.
 #[derive(Debug)]
 pub struct DictionaryStore {
-    file: ListFile,
-    entries: Vec<DictionaryEntry>,
+    legacy: Option<ListFile>,
+    path: std::path::PathBuf,
+    library: DictionaryLibrary,
+    writable: bool,
+    removed: VecDeque<Removal>,
+}
+
+/// Only deletions requested by the entry editor are reversible. Do not accept an arbitrary
+/// entry, provenance or timestamps from the webview to restore one.
+struct Removal {
+    entry: DictionaryEntry,
+    index: usize,
+    previous: Option<Uuid>,
+    next: Option<Uuid>,
+}
+
+impl std::fmt::Debug for Removal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Removal(..)")
+    }
 }
 
 impl DictionaryStore {
-    /// Open `dir/dictionary.json`; the second value is the notice for the UI when the file could
-    /// not be used (see the module docs).
+    /// A broken multi-profile library must not silently fall back to the original single list.
     pub fn open(dir: &Path) -> (Self, Option<String>) {
+        let path = dir.join(PROFILES_FILE_NAME);
+        if !matches!(path.try_exists(), Ok(false)) {
+            return match DictionaryLibrary::load(&path) {
+                Ok(library) => (Self { legacy: None, path, library, writable: true, removed: VecDeque::new() }, None),
+                Err(_) => (
+                    Self { legacy: None, path, library: DictionaryLibrary::personal(Vec::new()), writable: false, removed: VecDeque::new() },
+                    Some("profile_read".to_owned()),
+                ),
+            };
+        }
         let (file, entries, notice) = ListFile::load(dir, DICTIONARY_FILE_NAME, VOCABULARY_SCHEMA, dictionary_of, check_stored_dictionary);
-        (Self { file, entries }, notice)
+        let writable = file.writable();
+        (Self { legacy: Some(file), path, library: DictionaryLibrary::personal(entries), writable, removed: VecDeque::new() }, notice)
     }
 
-    /// The entries of `dir/dictionary.json`, read with the same checks as [`Self::open`] and no
-    /// side effect (docs/dictation.md §23).
+    /// Read-only (in particular for the standalone speech service). No migration or quarantine.
     pub fn read(dir: &Path) -> Result<Vec<DictionaryEntry>, String> {
-        ListFile::read(dir, DICTIONARY_FILE_NAME, VOCABULARY_SCHEMA, dictionary_of, check_stored_dictionary)
+        Ok(Self::read_snapshot(dir)?.active().to_vec())
     }
 
-    /// Current entries, in order.
+    /// Resolve the source once. A legacy file is always the original personal dictionary.
+    pub(crate) fn read_snapshot(dir: &Path) -> Result<DictionaryLibrary, String> {
+        if let Some(library) = Self::read_library(dir)? {
+            return Ok(library);
+        }
+        ListFile::read(dir, DICTIONARY_FILE_NAME, VOCABULARY_SCHEMA, dictionary_of, check_stored_dictionary).map(DictionaryLibrary::personal)
+    }
+
+    /// A validated multi-profile document, only when one exists.
+    pub fn read_library(dir: &Path) -> Result<Option<DictionaryLibrary>, String> {
+        let path = dir.join(PROFILES_FILE_NAME);
+        if !path.try_exists().map_err(|_| "profile_read")? {
+            return Ok(None);
+        }
+        DictionaryLibrary::load(&path).map(Some)
+    }
+
+    /// The multi-profile document, if this installation has opted in.
+    pub fn library(&self) -> Option<&DictionaryLibrary> {
+        self.legacy.is_none().then_some(&self.library)
+    }
+
+    pub(crate) fn snapshot(&self) -> &DictionaryLibrary {
+        &self.library
+    }
+
+    /// The selected list only, in matching order.
     pub fn entries(&self) -> &[DictionaryEntry] {
-        &self.entries
+        self.library.active()
+    }
+
+    /// The requested dictionary as the caller saw it. A stale form must re-read the catalogue
+    /// before it may inspect another book, even after an A → B → A round trip.
+    pub(crate) fn entries_at(&self, target: DictionaryTarget) -> Result<&[DictionaryEntry], VocabularyError> {
+        if self.library().is_none_or(|library| library.revision != target.revision) {
+            return Err(invalid("profile_stale"));
+        }
+        self.book_entries(target.id)
+    }
+
+    /// A historical hit may come from any dictionary. Bind a cross-book query to the
+    /// catalogue's primary target, including its revision, and return only the requested ids.
+    pub(crate) fn entries_by_id(&self, target: DictionaryTarget, ids: &[Uuid]) -> Result<Vec<DictionaryEntry>, VocabularyError> {
+        if !self.accepts_target(Some(target)) {
+            return Err(invalid("profile_stale"));
+        }
+        Ok(self.library.by_entry_ids(ids))
+    }
+
+    /// Supplement a single-book suggestion scan with only the historical hits missing from
+    /// that book. Replay enables each fired term explicitly, while the known-form filter
+    /// consults enabled entries only. No terms of another book become active or reach the UI.
+    pub fn include_replay_hits(
+        dir: &Path,
+        target: Option<DictionaryTarget>,
+        history: &[crate::history::HistoryText],
+        entries: &mut Vec<DictionaryEntry>,
+    ) -> Result<(), String> {
+        let Some(target) = target else { return Ok(()) };
+        let mut seen: std::collections::HashSet<_> = entries.iter().map(|e| e.id).collect();
+        let ids: Vec<_> = history.iter().flat_map(|take| &take.vocabulary.corrections).map(|hit| hit.id).filter(|id| seen.insert(*id)).collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let library = Self::read_library(dir)?.filter(|library| library.revision == target.revision).ok_or("profile_stale")?;
+        entries.extend(library.by_entry_ids(&ids).into_iter().map(|entry| DictionaryEntry { enabled: false, ..entry }));
+        Ok(())
+    }
+
+    pub(super) fn book_entries(&self, id: Uuid) -> Result<&[DictionaryEntry], VocabularyError> {
+        self.library.profiles.iter().find(|book| book.id == id).map(|book| book.entries.as_slice()).ok_or_else(|| invalid("profile_missing"))
+    }
+
+    /// Profile identity for the current dictionary. Before profiles all entries are personal.
+    pub fn profile_id(&self) -> Option<Uuid> {
+        self.library().map(|lib| lib.active_id)
+    }
+
+    /// Ignoring a suggestion in one project must not suppress it in another.
+    pub(crate) fn learning_dir(&self, root: &Path) -> std::path::PathBuf {
+        Self::learning_dir_for(root, self.profile_id().unwrap_or_default())
+    }
+
+    pub(crate) fn learning_dir_for(root: &Path, profile: Uuid) -> std::path::PathBuf {
+        if profile.is_nil() { root.to_owned() } else { root.join("dictionary-learning").join(profile.to_string()) }
+    }
+
+    /// Build a new immutable vocabulary for future work. Running takes retain their Arc.
+    pub fn compile(&self, rules: &[ReplacementRule]) -> super::Vocabulary {
+        match self.library() {
+            Some(library) => super::Vocabulary::from_library(library, rules),
+            None => super::Vocabulary::compile(self.entries(), rules),
+        }
+    }
+
+    pub(crate) fn install_library(&mut self, mut library: DictionaryLibrary) -> Result<(), VocabularyError> {
+        if !self.writable {
+            return Err(store_err("profile_read".into()));
+        }
+        let first = self.legacy.is_some();
+        let unchanged = if first {
+            // A single-list app might have saved a word since startup. Leave that file
+            // authoritative until it can be promoted with all its latest entries.
+            let parent = self.path.parent().ok_or_else(|| store_err("profile_read".into()))?;
+            let entries = ListFile::read(parent, DICTIONARY_FILE_NAME, VOCABULARY_SCHEMA, dictionary_of, check_stored_dictionary)
+                .map_err(|_| store_err("profile_read".into()))?;
+            entries == self.entries()
+        } else {
+            DictionaryLibrary::load(&self.path).map_err(store_err)? == self.library
+        };
+        if !unchanged {
+            return Err(super::profiles::invalid("profile_stale"));
+        }
+        library.revision = Uuid::new_v4();
+        library.persist(&self.path, first)?;
+        if self.library.active_id != library.active_id {
+            self.removed.clear();
+        }
+        self.library = library;
+        self.legacy = None;
+        Ok(())
     }
 
     fn commit(&mut self, entries: Vec<DictionaryEntry>) -> Result<(), VocabularyError> {
+        self.commit_to(self.library.active_id, entries)
+    }
+
+    /// Commit exactly one book, leaving both the primary and the enabled order untouched.
+    pub(super) fn commit_to(&mut self, id: Uuid, entries: Vec<DictionaryEntry>) -> Result<(), VocabularyError> {
         check_dictionary(&entries)?;
-        self.file.save(&DictionaryFile { schema: VOCABULARY_SCHEMA, entries: entries.clone() }).map_err(store_err)?;
-        self.entries = entries;
-        Ok(())
+        if let Some(file) = &self.legacy {
+            if !id.is_nil() {
+                return Err(invalid("profile_missing"));
+            }
+            if !matches!(self.path.try_exists(), Ok(false)) {
+                return Err(super::profiles::invalid("profile_stale"));
+            }
+            file.save(&DictionaryFile { schema: VOCABULARY_SCHEMA, entries: entries.clone() }).map_err(store_err)?;
+            self.library = DictionaryLibrary::personal(entries);
+            return Ok(());
+        }
+        let mut next = self.library.clone();
+        let book = next.profiles.iter_mut().find(|p| p.id == id).ok_or_else(|| invalid("profile_missing"))?;
+        book.entries = entries;
+        self.install_library(next)
     }
 
     /// Append a new entry; returns its id.
     pub fn add(&mut self, draft: &DictionaryDraft, source: EntrySource, now_ms: u64) -> Result<Uuid, VocabularyError> {
+        self.add_to(self.library.active_id, draft, source, now_ms)
+    }
+
+    pub(super) fn add_to(&mut self, profile: Uuid, draft: &DictionaryDraft, source: EntrySource, now_ms: u64) -> Result<Uuid, VocabularyError> {
         let draft = validate_dictionary_draft(draft)?;
         let id = Uuid::new_v4();
-        let mut entries = self.entries.clone();
+        let mut entries = self.book_entries(profile)?.to_vec();
         entries.push(DictionaryEntry {
             id,
             term: draft.term,
@@ -122,14 +291,14 @@ impl DictionaryStore {
             created_at_ms: now_ms,
             updated_at_ms: now_ms,
         });
-        self.commit(entries)?;
+        self.commit_to(profile, entries)?;
         Ok(id)
     }
 
     /// Replace an entry's term, mis-hearings and flag (its source and creation time stay).
     pub fn update(&mut self, id: Uuid, draft: &DictionaryDraft, now_ms: u64) -> Result<(), VocabularyError> {
         let draft = validate_dictionary_draft(draft)?;
-        let mut entries = self.entries.clone();
+        let mut entries = self.entries().to_vec();
         let Some(entry) = entries.iter_mut().find(|e| e.id == id) else { return Err(unknown_entry(id)) };
         entry.term = draft.term;
         entry.heard_as = draft.heard_as;
@@ -140,11 +309,40 @@ impl DictionaryStore {
 
     /// Delete an entry.
     pub fn remove(&mut self, id: Uuid) -> Result<(), VocabularyError> {
-        if !self.entries.iter().any(|e| e.id == id) {
+        if !self.entries().iter().any(|e| e.id == id) {
             return Err(unknown_entry(id));
         }
-        let entries = self.entries.iter().filter(|e| e.id != id).cloned().collect();
+        let entries = self.entries().iter().filter(|e| e.id != id).cloned().collect();
         self.commit(entries)
+    }
+
+    pub(super) fn remove_for_undo(&mut self, id: Uuid) -> Result<(), VocabularyError> {
+        let list = self.entries();
+        let index = list.iter().position(|e| e.id == id).ok_or_else(|| unknown_entry(id))?;
+        let record = Removal { entry: list[index].clone(), index, previous: list[..index].last().map(|e| e.id), next: list.get(index + 1).map(|e| e.id) };
+        self.remove(id)?;
+        self.removed.retain(|record| record.entry.id != id);
+        self.removed.push_back(record);
+        if self.removed.len() > MAX_UNDOS {
+            self.removed.pop_front();
+        }
+        Ok(())
+    }
+
+    pub(super) fn restore_removed(&mut self, id: Uuid) -> Result<(), VocabularyError> {
+        let at = self.removed.iter().position(|record| record.entry.id == id).ok_or_else(|| invalid("profile_stale"))?;
+        let record = &self.removed[at];
+        let mut entries = self.entries().to_vec();
+        if entries.iter().any(|e| e.id == id) {
+            return Err(invalid("profile_stale"));
+        }
+        let position = |id| entries.iter().position(|entry| entry.id == id);
+        let index =
+            record.next.and_then(position).or_else(|| record.previous.and_then(position).map(|i| i + 1)).unwrap_or_else(|| record.index.min(entries.len()));
+        entries.insert(index, record.entry.clone());
+        self.commit(entries)?;
+        self.removed.remove(at);
+        Ok(())
     }
 
     /// Put `entry` back exactly as it was, in its place (the undo of an AI tool's change,
@@ -154,7 +352,7 @@ impl DictionaryStore {
         if validate_dictionary_draft(&draft)? != draft {
             return Err(VocabularyError::Dictionary(format!("词条「{}」不是规范形式", entry.term)));
         }
-        let mut entries = self.entries.clone();
+        let mut entries = self.entries().to_vec();
         let Some(slot) = entries.iter_mut().find(|e| e.id == entry.id) else { return Err(unknown_entry(entry.id)) };
         *slot = entry;
         self.commit(entries)
@@ -162,7 +360,7 @@ impl DictionaryStore {
 
     /// Put the entries in the order of `ids`, which must be exactly the current ids.
     pub fn reorder(&mut self, ids: &[Uuid]) -> Result<(), VocabularyError> {
-        let entries = permute(&self.entries, ids, |e| e.id).ok_or_else(|| VocabularyError::Dictionary("新的顺序必须恰好包含现有的全部词条".into()))?;
+        let entries = permute(self.entries(), ids, |e| e.id).ok_or_else(|| VocabularyError::Dictionary("新的顺序必须恰好包含现有的全部词条".into()))?;
         self.commit(entries)
     }
 
@@ -378,6 +576,75 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    /// A legacy writer can finish between opening the list and the first profile action.
+    /// Never promote a stale snapshot, and never replace another writer's new library.
+    #[test]
+    fn regression_promotion_preserves_words_added_by_a_late_legacy_writer() {
+        use crate::vocabulary::ProfileAction;
+        let dir = tempfile::tempdir().unwrap();
+        let (mut other, _) = DictionaryStore::open(dir.path());
+        other.add(&draft("first", &[]), EntrySource::Manual, 1).unwrap();
+        let (mut stale, _) = DictionaryStore::open(dir.path());
+        other.add(&draft("second", &[]), EntrySource::Manual, 2).unwrap();
+        let path = dir.path().join(super::PROFILES_FILE_NAME);
+        let create = || ProfileAction::Create { name: "Lab".into() };
+        assert!(stale.manage(None, create(), 3).is_err());
+        assert!(!path.exists());
+        assert_eq!(DictionaryStore::read(dir.path()).unwrap(), other.entries());
+        let (mut latest, _) = DictionaryStore::open(dir.path());
+        other.manage(None, create(), 4).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(latest.manage(None, create(), 5).is_err());
+        assert!(latest.add(&draft("third", &[]), EntrySource::Manual, 6).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), bytes);
+        assert_eq!(DictionaryStore::open(dir.path()).0.snapshot().profiles[0].entries.len(), 2);
+    }
+
+    /// Windows feedback 06a34883: the same heard form must resolve independently per book.
+    #[test]
+    fn regression_dictionary_profiles_isolate_words_and_keep_the_last_good_file() {
+        use crate::vocabulary::ProfileAction;
+        let dir = tempfile::tempdir().unwrap();
+        let (mut store, _) = DictionaryStore::open(dir.path());
+        let original = store.add(&draft("星禾", &["星河"]), EntrySource::Manual, 1).unwrap();
+        let old_bytes = std::fs::read(dir.path().join(DICTIONARY_FILE_NAME)).unwrap();
+        assert!(store.catalog().is_none());
+        let old_take = store.compile(&[]);
+        store.manage(None, ProfileAction::Create { name: "内容制作".into() }, 2).unwrap();
+        let b = store.catalog().unwrap().target;
+        assert_ne!(b.id, Uuid::nil());
+        assert!(store.entries().is_empty());
+        assert_eq!(std::fs::read(dir.path().join(DICTIONARY_FILE_NAME)).unwrap(), old_bytes);
+        store.manage(Some(b), ProfileAction::Add { entry: draft("星合", &["星河"]), history_id: None }, 3).unwrap();
+        assert_eq!(store.compile(&[]).correct("星河").text, "星合");
+        assert_eq!(old_take.correct("星河").text, "星禾");
+        assert_eq!(store.compile(&[]).glossary(), ["星合"]);
+        let now = store.catalog().unwrap().target;
+        assert!(store.manage(Some(b), ProfileAction::Add { entry: draft("过期窗口", &[]), history_id: None }, 4).is_err());
+        assert!(store.manage(Some(now), ProfileAction::Add { entry: draft("同本冲突", &["星河"]), history_id: None }, 4).is_err());
+        assert!(store.manage(Some(now), ProfileAction::Create { name: "  内容制作  ".into() }, 4).is_err());
+        store.manage(Some(now), ProfileAction::Select { id: Uuid::nil() }, 5).unwrap();
+        assert_eq!(store.entries()[0].id, original);
+        let mut store = DictionaryStore::open(dir.path()).0;
+        assert_eq!(store.entries()[0].id, original);
+        let at = store.catalog().unwrap().target;
+        store.manage(Some(at), ProfileAction::Duplicate { id: at.id, name: "副本".into() }, 6).unwrap();
+        let copied = store.catalog().unwrap().target;
+        assert_ne!(store.entries()[0].id, original);
+        assert!(store.manage(Some(copied), ProfileAction::Remove { id: original }, 7).is_err());
+        assert!(store.manage(Some(copied), ProfileAction::Delete { id: copied.id, replacement: None }, 7).is_err());
+        store.manage(Some(copied), ProfileAction::Delete { id: copied.id, replacement: Some(b.id) }, 8).unwrap();
+        assert_eq!(DictionaryStore::read(dir.path()).unwrap()[0].term, "星合");
+        assert_eq!(store.catalog().unwrap().profiles.len(), 2);
+        let file = dir.path().join(super::PROFILES_FILE_NAME);
+        std::fs::write(&file, b"broken").unwrap();
+        let (mut bad, notice) = DictionaryStore::open(dir.path());
+        assert!(notice.is_some() && bad.entries().is_empty());
+        assert!(DictionaryStore::read(dir.path()).is_err());
+        assert!(bad.add(&draft("blocked", &[]), EntrySource::Manual, 9).is_err());
+        assert_eq!(std::fs::read(file).unwrap(), b"broken");
     }
 
     /// Add / update / remove / reorder round-trip through the file; the temporary file is renamed

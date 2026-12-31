@@ -17,7 +17,7 @@
 //! leaves its recordings unaccounted for: they are deleted and the cache starts empty — it is a
 //! cache.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -323,11 +323,27 @@ pub fn validate(settings: &AudioCacheSettings) -> Result<(), String> {
     Ok(())
 }
 
+/// The original selection is private to this recording. No window title or dictionary
+/// contents are retained or sent to a webview, and no new field is required on an old index.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct RecordedDictionaries {
+    pub scene: Uuid,
+    pub ids: Vec<Uuid>,
+}
+
+impl RecordedDictionaries {
+    pub(crate) fn scene<'a>(&self, scenes: &'a [crate::scenes::Scene]) -> Option<&'a crate::scenes::Scene> {
+        scenes.iter().find(|s| s.id == self.scene && s.enabled)
+    }
+}
+
 /// `index.json`.
 #[derive(Serialize, Deserialize)]
 struct IndexFile {
     schema: u16,
     recordings: Vec<KeptRecording>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    dictionary_links: BTreeMap<Uuid, RecordedDictionaries>,
 }
 
 /// The kept recordings and their files.
@@ -337,19 +353,18 @@ pub struct AudioCache {
     dir: Option<PathBuf>,
     /// Newest first.
     recordings: Vec<KeptRecording>,
+    dictionary_links: BTreeMap<Uuid, RecordedDictionaries>,
 }
 
 impl AudioCache {
     /// The cache under `data_dir`, reconciled with the files there.
     pub fn open(data_dir: &Path) -> Self {
-        let dir = data_dir.join(AUDIO_CACHE_DIR);
-        let recordings = load(&dir);
-        Self { dir: Some(dir), recordings }
+        load(&data_dir.join(AUDIO_CACHE_DIR))
     }
 
     /// A cache that keeps nothing (an app that does not keep recordings).
     pub fn unavailable() -> Self {
-        Self { dir: None, recordings: Vec::new() }
+        Self { dir: None, recordings: Vec::new(), dictionary_links: BTreeMap::new() }
     }
 
     /// This cache can keep recordings.
@@ -365,6 +380,10 @@ impl AudioCache {
     /// One recording.
     pub fn get(&self, id: Uuid) -> Option<&KeptRecording> {
         self.recordings.iter().find(|r| r.id == id)
+    }
+
+    pub(crate) fn dictionaries(&self, id: Uuid) -> Option<&RecordedDictionaries> {
+        self.dictionary_links.get(&id)
     }
 
     /// What the interface shows.
@@ -383,6 +402,10 @@ impl AudioCache {
     /// A long take's parts directory is moved in (it is on the same file system: both are under
     /// the data directory); when keeping fails it is left where it was, for the caller to remove.
     pub fn keep(&mut self, new: NewRecording, limits: Limits) -> Result<(), CoreError> {
+        self.keep_with_dictionaries(new, limits, None)
+    }
+
+    pub(crate) fn keep_with_dictionaries(&mut self, new: NewRecording, limits: Limits, selection: Option<RecordedDictionaries>) -> Result<(), CoreError> {
         let dir = self.dir.clone().ok_or_else(|| CoreError::Invalid(CACHE_UNAVAILABLE.to_owned()))?;
         std::fs::create_dir_all(&dir).map_err(io_error)?;
         let (format, bytes) = match &new.audio {
@@ -397,6 +420,10 @@ impl AudioCache {
             }
         };
         let before = self.recordings.clone();
+        let previous = self.dictionary_links.remove(&new.id);
+        if let Some(selection) = selection {
+            self.dictionary_links.insert(new.id, selection);
+        }
         self.recordings.retain(|r| r.id != new.id);
         let recording = KeptRecording {
             id: new.id,
@@ -413,6 +440,10 @@ impl AudioCache {
         let evicted = self.evict(limits);
         if let Err(e) = self.save() {
             self.recordings = before;
+            self.dictionary_links.remove(&new.id);
+            if let Some(selection) = previous {
+                self.dictionary_links.insert(new.id, selection);
+            }
             match &new.audio {
                 KeptAudio::Wav(_) => remove_recording(&dir, &recording),
                 // Back where it came from, so the caller's clean-up finds it.
@@ -550,20 +581,26 @@ impl AudioCache {
     }
 
     /// Write the index (none at all once it is empty).
-    fn save(&self) -> Result<(), CoreError> {
+    fn save(&mut self) -> Result<(), CoreError> {
         let Some(dir) = &self.dir else { return Ok(()) };
         let path = dir.join(INDEX_FILE_NAME);
         if self.recordings.is_empty() {
-            return match std::fs::remove_file(&path) {
-                Ok(()) => Ok(()),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                Err(e) => Err(io_error(e)),
-            };
+            match std::fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(io_error(e)),
+            }
+            self.dictionary_links.clear();
+            return Ok(());
         }
         std::fs::create_dir_all(dir).map_err(io_error)?;
-        let bytes =
-            serde_json::to_vec(&IndexFile { schema: INDEX_SCHEMA, recordings: self.recordings.clone() }).map_err(|e| io_error(std::io::Error::other(e)))?;
-        write_private(&path, &bytes).map_err(io_error)
+        // Purge associations only after the same atomic write as a removal or eviction.
+        let dictionary_links = self.recordings.iter().filter_map(|r| self.dictionaries(r.id).map(|s| (r.id, s.clone()))).collect();
+        let index = IndexFile { schema: INDEX_SCHEMA, recordings: self.recordings.clone(), dictionary_links };
+        let bytes = serde_json::to_vec(&index).map_err(|e| io_error(std::io::Error::other(e)))?;
+        write_private(&path, &bytes).map_err(io_error)?;
+        self.dictionary_links = index.dictionary_links;
+        Ok(())
     }
 }
 
@@ -623,11 +660,15 @@ fn remove_file(path: &Path) {
 }
 
 /// The index of `dir`, reconciled with the files there (see the module's documentation).
-fn load(dir: &Path) -> Vec<KeptRecording> {
+fn load(dir: &Path) -> AudioCache {
+    let mut dictionary_links = BTreeMap::new();
     let index = dir.join(INDEX_FILE_NAME);
     let listed = match std::fs::read(&index) {
         Ok(bytes) => match serde_json::from_slice::<IndexFile>(&bytes) {
-            Ok(file) if file.schema == INDEX_SCHEMA => Some(file.recordings),
+            Ok(file) if file.schema == INDEX_SCHEMA => {
+                dictionary_links = file.dictionary_links;
+                Some(file.recordings)
+            }
             Ok(file) => {
                 tracing::warn!(schema = file.schema, "the audio cache's index has another schema; starting empty");
                 None
@@ -702,14 +743,11 @@ fn load(dir: &Path) -> Vec<KeptRecording> {
     if strays > 0 {
         tracing::info!(strays, "removed the audio cache's files no recording names");
     }
-    if fixed {
-        let cache = AudioCache { dir: Some(dir.to_path_buf()), recordings };
-        if let Err(e) = cache.save() {
-            tracing::warn!(error = %e, "the audio cache's index could not be rewritten");
-        }
-        return cache.recordings;
+    let mut cache = AudioCache { dir: Some(dir.to_path_buf()), recordings, dictionary_links };
+    if fixed && let Err(e) = cache.save() {
+        tracing::warn!(error = %e, "the audio cache's index could not be rewritten");
     }
-    recordings
+    cache
 }
 
 #[cfg(test)]

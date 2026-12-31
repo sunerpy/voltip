@@ -23,6 +23,7 @@ const STEP: Duration = Duration::from_secs(10);
 struct Node {
     handle: CoreHandle,
     events: mpsc::Receiver<CoreEvent>,
+    recogniser: Arc<FakeTranscriber>,
 }
 
 /// A core whose list holds the user's scenes alone (these tests are about theirs; the built-in
@@ -40,11 +41,13 @@ fn start_with(dir: &std::path::Path, probe: Arc<FakeProbe>, refiner: Arc<FakeRef
     let mut cfg = CoreConfig::new(dir.to_path_buf());
     cfg.default_device_name = "Scenes Test".into();
     cfg.builtin_scenes = builtin_scenes;
+    let recogniser = Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT));
+    let asr = recogniser.clone();
     let ports = DictationPorts {
         audio: Arc::new(FakeAudio::speech()),
         injector: Arc::new(FakeInjector::paste()),
         // Refine is on by default; the fake refiner stands in for the configured one.
-        factory: Arc::new(move |_| (Arc::new(FakeTranscriber::ok(FAKE_TRANSCRIPT)) as Arc<dyn Transcriber>, Some(refiner.clone() as Arc<dyn Refiner>))),
+        factory: Arc::new(move |_| (asr.clone() as Arc<dyn Transcriber>, Some(refiner.clone() as Arc<dyn Refiner>))),
         models: None,
         streaming: None,
         probe: Some(probe),
@@ -52,7 +55,7 @@ fn start_with(dir: &std::path::Path, probe: Arc<FakeProbe>, refiner: Arc<FakeRef
         segmenter: None,
     };
     let (handle, events) = AppCore::start_with(cfg, Arc::new(MemorySecretStore::new()), ports).unwrap();
-    Node { handle, events }
+    Node { handle, events, recogniser }
 }
 
 async fn wait<T>(node: &mut Node, mut pick: impl FnMut(&CoreEvent) -> Option<T>) -> T {
@@ -363,5 +366,207 @@ async fn regression_an_enabled_builtin_scene_sends_its_terms_with_an_empty_dicti
     off.enabled = false;
     node.handle.send(CoreCommand::SceneUpdate { id: coding.id, draft: off }).await.unwrap();
     glossary(&mut node, GlossaryRoute::Empty).await;
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// The scene editor could not associate a dictionary with an app. A matching app must
+/// replace the defaults for the complete take, including the terms sent to the service.
+#[tokio::test]
+async fn regression_app_dictionaries_override_the_default_group() {
+    use uuid::Uuid;
+    use voltip_core::vocabulary::{DictionaryStore, EntrySource, ProfileAction};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    let word = |term: &str, heard: &str| voltip_core::DictionaryDraft { term: term.into(), heard_as: vec![heard.into()], enabled: true };
+    store.add(&word("Default", "世界"), EntrySource::Manual, 1).unwrap();
+    store.manage(None, ProfileAction::Create { name: "工作".into() }, 2).unwrap();
+    store.add(&word("Hello", "你好"), EntrySource::Manual, 3).unwrap();
+    let work = store.catalog().unwrap().target;
+    store.manage(Some(work), ProfileAction::Create { name: "同事".into() }, 4).unwrap();
+    store.add(&word("Team", "世界"), EntrySource::Manual, 5).unwrap();
+    let team = store.catalog().unwrap().target;
+    store.manage(Some(team), ProfileAction::SetEnabled { ids: vec![Uuid::nil(), work.id] }, 6).unwrap();
+    let overrides: SceneOverrides = serde_json::from_value(serde_json::json!({"dictionary_ids":[work.id,team.id]})).unwrap();
+    let probe = Arc::new(FakeProbe::app("slack", "Slack", None));
+    let refiner = Arc::new(FakeRefiner::ok("Done"));
+    let mut node = start(dir.path(), probe.clone(), refiner.clone());
+    assert!(scenes(&mut node).await.is_empty());
+    let custom = draft("工作", &["slack"], overrides);
+    node.handle.send(CoreCommand::SceneAdd(custom.clone())).await.unwrap();
+    let list = scenes(&mut node).await;
+    let (_, history) = take(&mut node).await;
+    assert_eq!(history[0].dictionary_id, Some(work.id));
+    assert_eq!(refiner.inputs()[0], ("Hello，Team".to_owned(), vec!["Hello".to_owned(), "Team".to_owned()]));
+    probe.set_app("other", "Other", None);
+    let (_, history) = take(&mut node).await;
+    assert_eq!(history[0].dictionary_id, Some(Uuid::nil()));
+    assert_eq!(refiner.inputs()[1], ("Hello，Default".to_owned(), vec!["Default".to_owned(), "Hello".to_owned()]));
+    probe.set_app("slack", "Slack", None);
+    let mut disabled = custom.clone();
+    disabled.enabled = false;
+    node.handle.send(CoreCommand::SceneUpdate { id: list[0].id, draft: disabled }).await.unwrap();
+    let _ = scenes(&mut node).await;
+    let _ = take(&mut node).await;
+    assert_eq!(refiner.inputs()[2], refiner.inputs()[1]);
+    assert_eq!(node.recogniser.glossaries(), [vec!["Hello", "Team"], vec!["Default", "Hello"], vec!["Default", "Hello"]]);
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// An empty primary has no glossary on its own. A scene with explicit books, its recording
+/// and processing the resulting history entry should all use the same group.
+#[tokio::test]
+async fn regression_a_scene_only_glossary_reaches_the_trial_retake_and_history_preset() {
+    use voltip_core::audio_cache::RetakeModels;
+    use voltip_core::history::process::ProcessState;
+    use voltip_core::trial::TrialView;
+    use voltip_core::vocabulary::{DictionaryStore, EntrySource, ProfileAction, Reply};
+    use voltip_core::{AudioCacheSettings, BuiltinPreset, GlossaryRoute, PresetId};
+    let dir = tempfile::tempdir().unwrap();
+    SettingsStore::new(dir.path())
+        .save(&Settings {
+            relay_enabled: false,
+            engines: voltip_core::dictation::fakes::fake_engines(),
+            audio_cache: AudioCacheSettings { enabled: true, ..AudioCacheSettings::default() },
+            ..Settings::default()
+        })
+        .unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    let mut ids = Vec::new();
+    for term in ["Work", "Team"] {
+        store.manage(store.catalog().map(|c| c.target), ProfileAction::Create { name: term.into() }, 1).unwrap();
+        store.add(&voltip_core::DictionaryDraft { term: term.into(), heard_as: vec![], enabled: true }, EntrySource::Manual, 2).unwrap();
+        ids.push(store.catalog().unwrap().target.id);
+    }
+    let personal = uuid::Uuid::nil();
+    store.manage(Some(store.catalog().unwrap().target), ProfileAction::Select { id: personal }, 3).unwrap();
+    let probe = Arc::new(FakeProbe::app("slack", "Slack", None));
+    let refiner = Arc::new(FakeRefiner::ok("Done"));
+    let mut node = start(dir.path(), probe.clone(), refiner.clone());
+    glossary(&mut node, GlossaryRoute::Empty).await;
+    let custom = draft("工作", &["slack"], SceneOverrides { dictionary_ids: ids.clone(), ..Default::default() });
+    node.handle.send(CoreCommand::SceneAdd(custom.clone())).await.unwrap();
+    let scene = wait(&mut node, |event| if let CoreEvent::Scenes(s) = event { s.first().cloned() } else { None }).await;
+    glossary(&mut node, GlossaryRoute::Prompt).await;
+
+    node.handle.send(CoreCommand::DictationStart).await.unwrap();
+    let recording = wait(&mut node, |event| if let CoreEvent::DictionaryProfiled(_, catalog) = event { catalog.recording.clone() } else { None }).await;
+    assert_eq!(recording.id, ids[0]);
+    assert_eq!(recording.additional_ids, [ids[1]]);
+    wait(&mut node, |event| matches!(event, CoreEvent::Dictation(s) if matches!(s.phase, DictationPhase::Listening { ready:true, .. })).then_some(())).await;
+    node.handle.send(CoreCommand::DictationStop).await.unwrap();
+    let done = wait(&mut node, |event| if let CoreEvent::Dictation(s) = event { s.phase.is_terminal().then(|| s.clone()) } else { None }).await;
+    assert_eq!(recording.session, done.session);
+    let entry = wait(&mut node, |event| if let CoreEvent::History { recent, .. } = event { recent.first().cloned() } else { None }).await;
+    assert_eq!(entry.dictionary_id, Some(ids[0]));
+    let kept = done.recording.unwrap();
+    // The saved application identifies this recording even if another app is now in front.
+    probe.set_app("other", "Other", None);
+    node.handle.send(CoreCommand::RecognitionTrial).await.unwrap();
+    wait(&mut node, |ev| matches!(ev, CoreEvent::RecognitionTrial(TrialView::Done(_))).then_some(())).await;
+    node.handle.send(CoreCommand::AudioRetake { id: kept, models: RetakeModels::default() }).await.unwrap();
+    let retaken = wait(&mut node, |event| match event {
+        CoreEvent::History { recent, .. } => recent.first().filter(|e| e.id != entry.id).cloned(),
+        CoreEvent::Error(e) => panic!("retake failed: {e}"),
+        _ => None,
+    })
+    .await;
+    assert_eq!(retaken.dictionary_id, Some(ids[0]));
+    assert_eq!(node.recogniser.glossaries(), [vec!["Work", "Team"], vec!["Work", "Team"], vec!["Work", "Team"]]);
+    node.handle.send(CoreCommand::HistoryProcess { request_id: 7, id: entry.id, preset: PresetId::Builtin(BuiltinPreset::Notes) }).await.unwrap();
+    wait(&mut node, |ev| matches!(ev, CoreEvent::HistoryProcess { request_id: 7, state: ProcessState::Done { .. }, .. }).then_some(())).await;
+    assert_eq!(refiner.hints().last().unwrap().glossary, ["Work", "Team"]);
+    node.handle.send(CoreCommand::SceneUpdate { id: scene.id, draft: SceneDraft { enabled: false, ..custom } }).await.unwrap();
+    glossary(&mut node, GlossaryRoute::Empty).await;
+    let (reply, answer) = Reply::channel();
+    node.handle
+        .send(CoreCommand::DictionaryManage {
+            target: Some(store.catalog().unwrap().target),
+            action: ProfileAction::SetEnabled { ids: vec![personal, ids[1]] },
+            reply,
+        })
+        .await
+        .unwrap();
+    answer.await.unwrap().unwrap();
+    glossary(&mut node, GlossaryRoute::Prompt).await;
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+}
+
+/// Browser scene matching uses a title that must not be stored. A retake and trial after a
+/// restart must honour that original selection even if an app-only scene or the default is
+/// different. Deleting the original dictionary must never substitute another one.
+#[tokio::test]
+async fn regression_title_linked_recordings_never_send_the_defaults() {
+    use voltip_core::AudioCacheSettings;
+    use voltip_core::audio_cache::{AUDIO_CACHE_DIR, INDEX_FILE_NAME, RetakeModels};
+    use voltip_core::trial::TrialView;
+    use voltip_core::vocabulary::{DictionaryStore, EntrySource, ProfileAction, Reply};
+    let dir = tempfile::tempdir().unwrap();
+    SettingsStore::new(dir.path())
+        .save(&Settings {
+            relay_enabled: false,
+            engines: voltip_core::dictation::fakes::fake_engines(),
+            audio_cache: AudioCacheSettings { enabled: true, ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    let (mut store, _) = DictionaryStore::open(dir.path());
+    let add = |store: &mut DictionaryStore, term: &str| {
+        store.add(&voltip_core::DictionaryDraft { term: term.into(), heard_as: vec![], enabled: true }, EntrySource::Manual, 1).unwrap()
+    };
+    add(&mut store, "Personal");
+    store.manage(None, ProfileAction::Create { name: "Projects".into() }, 2).unwrap();
+    add(&mut store, "Team");
+    let book = store.catalog().unwrap().target;
+    store.manage(Some(book), ProfileAction::Select { id: uuid::Uuid::nil() }, 3).unwrap();
+    let title = "Exact window title that stays private";
+    let probe = Arc::new(FakeProbe::app("chrome", "Chrome", Some(title)));
+    let refiner = Arc::new(FakeRefiner::ok("Done"));
+    let mut node = start(dir.path(), probe.clone(), refiner.clone());
+    let _ = scenes(&mut node).await;
+    let mut custom = draft("Projects", &["chrome"], SceneOverrides { dictionary_ids: vec![book.id], ..Default::default() });
+    custom.matching.title_contains = vec!["Exact".into()];
+    node.handle.send(CoreCommand::SceneAdd(custom)).await.unwrap();
+    let original = scenes(&mut node).await[0].clone();
+    let (done, history) = take(&mut node).await;
+    assert_eq!(history[0].dictionary_id, Some(book.id));
+    let kept = done.recording.unwrap();
+    assert_eq!(node.recogniser.glossaries(), [vec!["Team"]]);
+    node.handle.send(CoreCommand::Shutdown).await.unwrap();
+    while tokio::time::timeout(STEP, node.events.recv()).await.unwrap().is_some() {}
+    let index = std::fs::read_to_string(dir.path().join(AUDIO_CACHE_DIR).join(INDEX_FILE_NAME)).unwrap();
+    assert!(!index.contains(title));
+    probe.set_app("notes", "Notes", None);
+    let mut node = start(dir.path(), probe, refiner.clone());
+    let _ = scenes(&mut node).await;
+    for (i, words) in [vec!["Team"], vec![], vec![]].into_iter().enumerate() {
+        if i == 1 {
+            let (reply, answer) = Reply::channel();
+            node.handle
+                .send(CoreCommand::DictionaryManage {
+                    target: Some(store.catalog().unwrap().target),
+                    action: ProfileAction::Delete { id: book.id, replacement: None },
+                    reply,
+                })
+                .await
+                .unwrap();
+            answer.await.unwrap().unwrap();
+        } else if i == 2 {
+            node.handle.send(CoreCommand::SceneRemove(original.id)).await.unwrap();
+            let _ = scenes(&mut node).await;
+        }
+        node.handle.send(CoreCommand::RecognitionTrial).await.unwrap();
+        wait(&mut node, |ev| matches!(ev, CoreEvent::RecognitionTrial(TrialView::Done(_))).then_some(())).await;
+        assert_eq!(node.recogniser.glossaries().last().unwrap(), &words, "trial {i}");
+        node.handle.send(CoreCommand::AudioRetake { id: kept, models: RetakeModels::default() }).await.unwrap();
+        let entry = wait(&mut node, |ev| match ev {
+            CoreEvent::History { recent, .. } => recent.first().cloned(),
+            CoreEvent::Error(m) => panic!("retake {i}: {m}"),
+            _ => None,
+        })
+        .await;
+        assert_eq!(node.recogniser.glossaries().last().unwrap(), &words, "retake {i}");
+        assert_eq!(entry.dictionary_id, Some(book.id));
+        assert_eq!(refiner.hints().last().unwrap().glossary, words);
+    }
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }

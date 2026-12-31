@@ -13,7 +13,8 @@ use uuid::Uuid;
 use super::{CoreConfig, CoreEvent, Runtime, now_ms};
 use crate::CoreError;
 use crate::audio_cache::{
-    self, AudioCache, CACHE_UNAVAILABLE, KeptAudio, KeptFormat, KeptRead, KeptStatus, Limits, NewRecording, RECORDING_GONE, RetakeModels,
+    self, AudioCache, CACHE_UNAVAILABLE, KeptAudio, KeptFormat, KeptRead, KeptRecording, KeptStatus, Limits, NewRecording, RECORDING_GONE,
+    RecordedDictionaries, RetakeModels,
 };
 use crate::dictation::archive::{self, ArchiveReport, Leftover};
 use crate::dictation::long;
@@ -24,7 +25,6 @@ use crate::serve::{Catalog, Defaults, Profile, resolve_recipe};
 use crate::settings::{AudioCacheSettings, Settings};
 use crate::trial::{self, TRIAL_BUSY, TrialFailure, TrialJob, TrialView};
 use crate::usage::UsageOrigin;
-use crate::vocabulary::Vocabulary;
 
 /// Whether the takes keep their recordings: this app keeps some, the cache is on, and so is the
 /// history (a recording is reached from it).
@@ -123,6 +123,27 @@ impl Runtime {
         Ok(())
     }
 
+    /// Older audio indices may be linked to a history entry but have no explicit
+    /// selection. Use its scene id instead of guessing the original window title.
+    pub(super) fn history_dictionaries(&self, entry: &crate::history::HistoryEntry) -> Option<RecordedDictionaries> {
+        let scene = entry.scene.as_ref()?.id;
+        let current = self.scenes.scenes().iter().find(|s| s.id == scene);
+        let ids = match current {
+            Some(s) if !s.overrides.dictionary_ids.is_empty() => s.overrides.dictionary_ids.clone(),
+            _ if entry.dictionary_id.is_some_and(|id| id != self.dictionary.profile_id().unwrap_or_default()) => entry.dictionary_id.into_iter().collect(),
+            _ => return None,
+        };
+        Some(RecordedDictionaries { scene, ids })
+    }
+
+    fn recording_dictionaries(&self, recording: &KeptRecording) -> Result<Option<RecordedDictionaries>, CoreError> {
+        if let Some(link) = self.audio.dictionaries(recording.id) {
+            return Ok(Some(link.clone()));
+        }
+        let Some(entry) = recording.status.entry() else { return Ok(None) };
+        Ok(self.history.get(entry)?.as_ref().and_then(|e| self.history_dictionaries(e)))
+    }
+
     /// `AudioRetake`: the kept recording through the pipeline again, as a take of its own, on the
     /// settings' models or the ones chosen for it (docs/dictation.md §26.4).
     pub(super) fn audio_retake(&mut self, id: Uuid, models: RetakeModels) -> Result<(), CoreError> {
@@ -144,8 +165,9 @@ impl Runtime {
             KeptRead::Wav(wav) => RetakeAudio::Wav(wav),
             KeptRead::Long(kept) => RetakeAudio::Long(kept),
         };
-        let effects =
-            self.dictation.retake(Retake { recording: id, kind: recording.kind, audio, duration_ms: recording.duration_ms, app: recording.app, clients })?;
+        let original = self.recording_dictionaries(&recording)?;
+        let retake = Retake { recording: id, kind: recording.kind, audio, duration_ms: recording.duration_ms, app: recording.app, clients };
+        let effects = self.dictation.retake_with_dictionaries(retake, original.as_ref())?;
         self.apply_dictation(effects);
         Ok(())
     }
@@ -177,10 +199,17 @@ impl Runtime {
             self.emit(CoreEvent::RecognitionTrial(TrialView::Failed { recording: Some(recording.id), failure }));
             return Ok(());
         }
-        let vocabulary = Arc::new(Vocabulary::compile(self.dictionary.entries(), self.rules.rules()));
-        let defaults = Defaults { app: recording.app.as_ref().map(|app| app.id.clone()), ..Defaults::default() };
-        let catalog = Catalog { settings: &self.settings, presets: self.presets.presets(), scenes: self.scenes.scenes(), vocabulary: &vocabulary };
+        let vocabulary = self.dictation.vocabulary();
+        let original = self.recording_dictionaries(&recording)?;
+        let scene = original.as_ref().and_then(|o| o.scene(self.scenes.scenes()));
+        let defaults = Defaults { scene: scene.map(|s| s.id), app: recording.app.as_ref().map(|app| app.id.clone()), ..Defaults::default() };
+        let scenes = if original.is_some() && scene.is_none() { &[] } else { self.scenes.scenes() };
+        let catalog = Catalog { settings: &self.settings, presets: self.presets.presets(), scenes, vocabulary: &vocabulary };
         let mut recipe = resolve_recipe(&defaults, &Profile::Default, None, catalog).map_err(|e| CoreError::Invalid(e.to_string()))?;
+        if let Some(original) = &original {
+            recipe.vocabulary = vocabulary.for_recording(original, scene);
+            recipe.hints.glossary = recipe.vocabulary.glossary().to_vec();
+        }
         // A take names the application in front, not its id; the usage record, a 重新识别.
         recipe.hints.context.app_name = recording.app.as_ref().filter(|_| self.settings.context_sharing.app_name).map(|app| app.name.clone());
         recipe.hints.origin = Some(UsageOrigin::Retake);
@@ -244,7 +273,8 @@ impl Runtime {
             KeptAudio::Wav(_) => None,
         };
         if keeps_audio(&self.config, &self.settings) {
-            match self.audio.keep(new, Limits::from(&self.settings.audio_cache)) {
+            let linked = self.dictation.take_linked_dictionaries();
+            match self.audio.keep_with_dictionaries(new, Limits::from(&self.settings.audio_cache), linked) {
                 Ok(()) => self.emit_audio_cache(),
                 Err(e) => tracing::warn!(error = %e, "the take's recording could not be kept"),
             }

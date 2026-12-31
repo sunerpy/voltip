@@ -73,10 +73,26 @@ function Detail({
 const cardsShown = () => screen.getAllByRole("article");
 
 /** The cards of every provider of `kind`; `previews` as on the desktop. */
-function Cards({ kind, previews = false }: { kind: ServiceKind; previews?: boolean }) {
+function Cards({
+  kind,
+  layout = "grid",
+  previews = false,
+}: {
+  kind: ServiceKind;
+  layout?: "grid" | "rows";
+  previews?: boolean;
+}) {
   const state = useUiState();
   const providers = state.engines.providers.filter((p) => p[kind] !== undefined);
-  return <ProviderCards kind={kind} providers={providers} label="服务商" previews={previews} />;
+  return (
+    <ProviderCards
+      kind={kind}
+      layout={layout}
+      providers={providers}
+      label="服务商"
+      previews={previews}
+    />
+  );
 }
 
 function shell(backend: Backend, ui: ReactNode) {
@@ -103,6 +119,28 @@ function renderCard(
 }
 
 describe("ProviderCards (desktop model pages and phone settings)", () => {
+  // The credential check returns preset models even though no list was fetched.
+  it("regression: reports only verified credentials for a saved service without model listing", async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({ providerKeys: [{ provider: "tencent", kind: "asr" }] });
+    const invoke = vi.spyOn(backend, "invoke");
+    shell(backend, <Cards kind="asr" layout="rows" />);
+    const row = within(await screen.findByTestId("provider-asr-tencent"));
+    expect(invoke).not.toHaveBeenCalledWith("provider_probe", expect.anything());
+    await user.click(row.getByRole("button", { name: t("engines.probe") }));
+    expect(invoke).toHaveBeenCalledWith("provider_probe", {
+      provider: "tencent",
+      kind: "asr",
+      baseUrl: null,
+      key: null,
+      model: null,
+    });
+    expect(await row.findByRole("status", {}, { timeout: MOCK_PROBE_MS * 20 })).toHaveTextContent(
+      t("engines.probeResult.okChecked", { ms: MOCK_PROBE_MS }),
+    );
+    backend.destroy();
+  });
+
   // #311: deepseek-flash used up a short answer's budget on reasoning. The drawer
   // needs the model's controls and a per-request limit, independent of the key.
   it("regression: Chat controls use the draft endpoint and model and save only that pair", async () => {
@@ -1413,6 +1451,44 @@ describe("useProviderProbe", () => {
       <BackendProvider backend={backend}>{children}</BackendProvider>
     );
   }
+
+  // Row and drawer receive the same provider_probe event without a request id.
+  // A draft answer used to turn a freshly remounted saved row green.
+  it("regression: one probe can be in flight per service and only the initiator gets the result", () => {
+    const invoke = vi.fn(() => Promise.resolve());
+    const listeners = new Set<Parameters<Backend["on"]>[0]>();
+    const backend = silent(invoke);
+    backend.on = (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    };
+    const answer = () => {
+      for (const listener of listeners)
+        listener({ type: "provider_probe", provider: "groq", kind: "asr", result: "ok" });
+    };
+    const row = renderHook(() => useProviderProbe("groq", "asr"), { wrapper: wrapper(backend) });
+    act(() => row.result.current.run({}));
+    const form = renderHook(() => useProviderProbe("groq", "asr"), { wrapper: wrapper(backend) });
+    expect(form.result.current.pending).toBe(true);
+    act(() => form.result.current.run({ model: "draft" }));
+    expect(invoke).toHaveBeenCalledTimes(1);
+    act(answer);
+    expect(row.result.current.report?.result).toBe("ok");
+    expect(form.result.current.report).toBeUndefined();
+    act(() => form.result.current.run({ model: "draft" }));
+    expect(invoke).toHaveBeenCalledTimes(2);
+    form.unmount();
+    row.unmount();
+    const next = renderHook(() => useProviderProbe("groq", "asr"), { wrapper: wrapper(backend) });
+    expect(next.result.current.pending).toBe(true);
+    act(answer);
+    expect(next.result.current.pending).toBe(false);
+    expect(next.result.current.report).toBeUndefined();
+    act(answer);
+    expect(next.result.current.report).toBeUndefined();
+    next.unmount();
+    expect(listeners.size).toBe(0);
+  });
 
   it("says the test timed out when no answer comes", async () => {
     vi.useFakeTimers();

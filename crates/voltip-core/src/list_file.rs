@@ -30,6 +30,11 @@ pub(crate) struct ListFile {
 }
 
 impl ListFile {
+    /// Loading an unreadable legacy list must also block migration over it.
+    pub(crate) fn writable(&self) -> bool {
+        self.writable
+    }
+
     /// Load `dir/name` as `T`, validated by `check` (its error text lands in the notice). Missing →
     /// empty. Unusable → moved aside (or, when that fails, left alone and the store made
     /// read-only), empty, plus a notice for the UI. `schema` is the one schema number `into_items`

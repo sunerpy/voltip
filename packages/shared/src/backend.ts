@@ -27,6 +27,12 @@ import type {
   FeedbackLog,
   FeedbackReceipt,
   HistoryEntry,
+  EntryEdits,
+  HistoryEditRequest,
+  TextVersion,
+  DictionaryEntry,
+  DictionaryTarget,
+  ProfileAction,
   HistoryHits,
   HistoryPage,
   HistoryQueryArgs,
@@ -50,6 +56,8 @@ import type {
   BatchUndoOutcome,
   UndoOutcome,
   PermissionReport,
+  DesktopStartup,
+  StartupChange,
   GuidePage,
   ProjectLink,
   ProviderId,
@@ -92,6 +100,7 @@ export interface Backend {
     format: ExportFormat,
     fileName: string,
     subtitles?: SegmentText,
+    textVersion?: TextVersion,
   ): Promise<ExportOutcome>;
   /** The import queue (`imports_state`, docs/dictation.md §31); the same value `UiState.imports`
    *  carries. */
@@ -130,11 +139,21 @@ export interface Backend {
   takeLevels(onFrame: FrameListener): Promise<Unsubscribe>;
   /** The updater's current status (`update_status`); the same value `UiState.update` carries. */
   updateStatus(): Promise<UpdateStatus>;
-  /** `text` through the personal dictionary and the replacement rules exactly as a take would run
+  /** Read a specific dictionary without selecting it. With entryIds use the current
+   * catalog target to resolve just the history hits across books in one revision. */
+  dictionaryEntries(target: DictionaryTarget, entryIds?: string[]): Promise<DictionaryEntry[]>;
+  /** Atomically switch or change the dictionary library, guarding against a stale editor. */
+  dictionaryManage(target: DictionaryTarget | null, action: ProfileAction): Promise<void>;
+  /** Use the default books or the specified scene order for this trial only.
+   *  Run `text` through those dictionaries and the replacement rules exactly as a take would run
    *  them, minus the LLM (`vocabulary_preview`, docs/dictation.md §16.4); `draft` stands in for the
    *  rule it names (or is appended). Rejects with the core's message when the draft is invalid (a
    *  regex that does not compile) or the text is over `MAX_TEXT_BYTES`. */
-  vocabularyPreview(text: string, draft?: PreviewDraft): Promise<VocabularyPreview>;
+  vocabularyPreview(
+    text: string,
+    draft?: PreviewDraft,
+    dictionaryIds?: string[],
+  ): Promise<VocabularyPreview>;
   /** What `draft`, a dictionary entry or a rule not saved yet, would change in the newest recognised
    *  takes, leaving out `historyId` (`vocabulary_backtest`, docs/dictation.md §16.9): the history
    *  page's quick-fix card shows it before anything is saved. Rejects with the core's message when
@@ -154,10 +173,16 @@ export interface Backend {
   /** 加入词典 for 1–`MAX_SUGGESTION_BATCH` suggestions at once (`vocabulary_suggestions_accept`):
    *  in order, picks with one right spelling into one entry, with one write; resolves with what
    *  became of each pick and what 撤销 sends back. Rejects, nothing changed, when a pair is not one. */
-  vocabularySuggestionsAccept(pairs: SuggestionPick[]): Promise<BatchAcceptOutcome>;
+  vocabularySuggestionsAccept(
+    pairs: SuggestionPick[],
+    destination?: DictionaryTarget,
+  ): Promise<BatchAcceptOutcome>;
   /** 忽略 for 1–`MAX_SUGGESTION_BATCH` suggestions at once (`vocabulary_suggestions_ignore`), with
    *  one write; resolves with what 撤销 sends back, or why nothing changed. */
-  vocabularySuggestionsIgnore(pairs: SuggestionPair[]): Promise<BatchIgnoreOutcome>;
+  vocabularySuggestionsIgnore(
+    pairs: SuggestionPair[],
+    target?: DictionaryTarget,
+  ): Promise<BatchIgnoreOutcome>;
   /** 撤销 of a batch (`vocabulary_suggestions_undo`), by its undo id. */
   vocabularySuggestionsUndo(id: string): Promise<BatchUndoOutcome>;
   /** The rules page's hints (`rules_warnings`, §16.10): duplicate rules, rules that turn each
@@ -178,6 +203,8 @@ export interface Backend {
   historyQuery(args: HistoryQueryArgs): Promise<HistoryPage>;
   /** One history entry, `null` once it is gone (`history_entry`). */
   historyEntry(id: string): Promise<HistoryEntry | null>;
+  historyEdits(ids: string[]): Promise<Record<string, EntryEdits>>;
+  historyEdit(request: HistoryEditRequest): Promise<EntryEdits>;
   /** The dictations between each two of `boundaries` (local midnights, increasing, 2–43) and
    *  over the whole history (`history_stats`, §4.5). */
   historyStats(boundaries: readonly number[]): Promise<HistoryStats>;
@@ -237,9 +264,14 @@ export interface Backend {
   /** Whether 设置 opens in a window of its own (`settings_window_supported`, docs/frontend.md
    *  §4): on Windows and Linux, not on macOS, in the browser preview or on the phone. */
   settingsWindowSupported(): Promise<boolean>;
+  /** Read or change a device-local startup preference. Unsupported hosts return null. */
+  desktopStartup(change?: StartupChange): Promise<DesktopStartup | null>;
   /** Open 设置 on `section` in its own window, or bring the open one forward on it
    *  (`settings_window_open`); false where 设置 stays a dialog. `title` is the window's title. */
   openSettingsWindow(section: string, title: string): Promise<boolean>;
+  /** Only a preloaded settings window waits here for the user's first request. The shell
+   *  returns the full place, including any subpage and focus anchor, or rejects a stale ticket. */
+  settingsWindowStart(ticket: number): Promise<string>;
   /** The settings window has painted its state (`settings_window_ready`): the shell shows it, and
    *  answers the group asked for while the page was loading (`null` when none). */
   settingsWindowReady(): Promise<string | null>;

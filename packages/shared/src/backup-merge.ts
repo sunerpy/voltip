@@ -10,6 +10,9 @@ import {
   type BackupSkipped,
   type CustomPreset,
   type DictionaryEntry,
+  type EditedText,
+  MAX_DICTIONARIES,
+  MAX_PROFILE_NAME,
   type HistoryEntry,
   type ImportMode,
   MAX_DICTIONARY_ENTRIES,
@@ -20,12 +23,21 @@ import {
   type Scene,
 } from "./schema";
 import { validatePresetDraft } from "./presets";
+import { profileNameIssue } from "./dictionary-profiles";
 import { validateSceneDraft } from "./scenes";
 import { checkDictionary, validateDictionaryDraft, validateRuleDraft } from "./vocabulary";
+
+export interface BackupDictionaries {
+  additional_ids?: string[];
+  active: string;
+  books: { id: string; name: string | null; entries: DictionaryEntry[] }[];
+}
 
 /** What a backup file holds besides its manifest. */
 export interface BackupContent {
   history: HistoryEntry[];
+  savedEdits?: Record<string, EditedText>;
+  dictionaries?: BackupDictionaries;
   dictionary: DictionaryEntry[];
   rules: ReplacementRule[];
   scenes: Scene[];
@@ -103,6 +115,66 @@ export function mergeDictionary(
     if (refused(() => checkDictionary([...list, entry]))) return "conflict";
     return undefined;
   });
+}
+
+/** Merge per id. A reused label gets a suffix and a word cannot have two owners. */
+export function mergeDictionaries(
+  current: BackupDictionaries,
+  incoming: BackupDictionaries,
+  mode: ImportMode,
+) {
+  const report = partReport(
+    "dictionary",
+    incoming.books.reduce((sum, b) => sum + b.entries.length, 0),
+  );
+  if (mode === "replace") {
+    report.restored = report.in_file;
+    return { library: structuredClone(incoming), report };
+  }
+  const library = structuredClone(current);
+  const owners = new Map(
+    current.books.flatMap((book) => book.entries.map((e) => [e.id, book.id] as const)),
+  );
+  for (const book of incoming.books) {
+    const present = library.books.find((b) => b.id === book.id);
+    const entries = book.entries.filter((e) => !owners.has(e.id) || owners.get(e.id) === book.id);
+    report.skipped.conflict += book.entries.length - entries.length;
+    if (present) {
+      const words = mergeDictionary(present.entries, entries, mode);
+      present.entries = words.list;
+      report.restored += words.report.restored;
+      for (const reason of ["duplicate", "conflict", "invalid", "limit"] as const)
+        report.skipped[reason] += words.report.skipped[reason];
+    } else if (library.books.length >= MAX_DICTIONARIES) {
+      report.skipped.limit += entries.length;
+    } else {
+      const choices = library.books.map((b) => ({
+        id: b.id,
+        name: b.name,
+        count: b.entries.length,
+      }));
+      const defaultName = choices.find(
+        (b) =>
+          b.name &&
+          profileNameIssue(b.name, [{ id: book.id, name: null, count: 0 }]) === "profile_duplicate",
+      );
+      const label = book.name ?? defaultName?.name ?? null;
+      let name = label;
+      if (label) {
+        let n = 2;
+        while (name && profileNameIssue(name, choices) === "profile_duplicate") {
+          const suffix = " (" + String(n++) + ")";
+          name =
+            Array.from(label)
+              .slice(0, MAX_PROFILE_NAME - suffix.length)
+              .join("") + suffix;
+        }
+      }
+      library.books.push({ id: book.id, name, entries: structuredClone(entries) });
+      report.restored += entries.length;
+    }
+  }
+  return { library, report };
 }
 
 export function mergeRules(

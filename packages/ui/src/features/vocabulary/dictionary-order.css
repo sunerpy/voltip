@@ -1,0 +1,124 @@
+.dict-cover {
+  --cover: var(--fn-talk);
+  display: inline-block;
+  flex: none;
+  color: color-mix(in srgb, var(--cover) 68%, #0b1533);
+  filter: drop-shadow(0 1px 1px #1224401a);
+  transition: transform 180ms var(--ease-out, ease-out);
+}
+.dict-cover > svg {
+  display: block;
+}
+.dict-cover[data-tone="1"] {
+  --cover: #28a38e;
+}
+.dict-cover[data-tone="2"] {
+  --cover: #e69b4a;
+}
+.dict-cover[data-tone="3"] {
+  --cover: var(--fn-polish);
+}
+.dict-cover[data-tone="4"] {
+  --cover: #d5698a;
+}
+.dict-cover[data-tone="5"] {
+  --cover: #6882a5;
+}
+.scene-dictionaries,
+.dictionary-order {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.scene-dictionaries {
+  align-items: flex-start;
+}
+.scene-dictionaries > legend {
+  font-weight: 570;
+  margin-bottom: 8px;
+}
+.scene-dictionaries > [role="radiogroup"] {
+  height: auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.scene-dictionaries > [role="radiogroup"] > button {
+  min-height: 28px;
+  white-space: normal;
+}
+.dictionary-order {
+  width: 100%;
+}
+.dictionary-order p,
+.scene-dictionaries p {
+  color: var(--fg-muted);
+  font-size: var(--text-aux);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.dictionary-order [role="alert"] {
+  color: var(--danger);
+}
+.dictionary-order-list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(39dvh, 356px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  scroll-padding: 3px;
+}
+.dictionary-order-list > p {
+  padding: 14px;
+}
+.dictionary-order-item {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-height: 48px;
+  padding: 4px 9px 4px 15px;
+  font-size: var(--text-control);
+}
+.dictionary-order-item[data-included="true"] {
+  background: color-mix(in srgb, var(--fn-talk-soft) 33%, var(--surface));
+}
+.dictionary-order-item + .dictionary-order-item {
+  border-top: 1px solid var(--border);
+}
+.dictionary-order-item > label {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  gap: 10px;
+  min-height: 38px;
+}
+.dictionary-order-item > label > span[data-user-text] {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 535;
+}
+.dictionary-order-item > small,
+.dictionary-rank {
+  font-size: var(--text-caption);
+  color: var(--fg-muted);
+  margin-right: 7px;
+}
+.dictionary-rank {
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-variant-numeric: tabular-nums;
+  background: var(--fn-talk-soft);
+  color: var(--fn-talk-text);
+  font-weight: 530;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dict-cover {
+    transition: none;
+  }
+}

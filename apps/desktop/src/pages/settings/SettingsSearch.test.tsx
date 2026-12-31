@@ -198,19 +198,23 @@ describe("Settings · 搜索", () => {
       },
     });
     await screen.findByRole("dialog", { name: "设置" });
-    const tray = () => {
-      act(() => {
+    // Reopening General also reads the local login item. Wait for the row so that
+    // the test observes a usable page, including the reply from the host.
+    const tray = async () => {
+      await act(async () => {
         fire({ action: "settings" });
+        await Promise.resolve();
       });
+      expect(await screen.findByRole("switch", { name: "登录时启动 Voltip" })).toBeEnabled();
     };
     await user.type(field(), "主题");
     expect(screen.getByTestId("settings-heading")).toHaveTextContent("搜索结果");
-    tray();
+    await tray();
     expect(field()).toHaveValue("");
     expect(screen.getByTestId("settings-heading")).toHaveTextContent("通用与外观");
     await user.click(screen.getByRole("tab", { name: "连接" }));
     await user.type(field(), "主题");
-    tray();
+    await tray();
     expect(field()).toHaveValue("");
     expect(screen.getByTestId("settings-heading")).toHaveTextContent("通用与外观");
   });

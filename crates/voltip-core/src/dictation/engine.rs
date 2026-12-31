@@ -78,7 +78,7 @@ use super::{
     inject_prefix, join_text,
 };
 use super::{steps, wav};
-use crate::audio_cache::{KeptAudio, KeptStatus, NewRecording};
+use crate::audio_cache::{KeptAudio, KeptStatus, NewRecording, RecordedDictionaries};
 use crate::engines::{ChineseScript, EngineIssue, FallbackTarget, InjectMode, LivePlan, LiveSource, LiveSources, ResolvedEngines, SwitchedWindow};
 use crate::history::{EditRecord, HistoryEntry, Outcome};
 use crate::home::{HOME_CONVERSATION_KEEP, HOME_DEADLINE, HomeError, HomeFailure, HomeLink, HomeOutcome, HomeRequest, HomeRun};
@@ -1406,13 +1406,15 @@ pub fn engine_clients(
 /// Whether a take of `kind` records the same whatever scene the application in front matches
 /// (docs/dictation.md §30.2), so its device may open while the foreground probe still runs: a
 /// dictation, while no enabled scene may change the output mode (which decides the capture of a
-/// phone's take and the streaming path of every take). A translation is always recognised whole and
-/// a question matches no scene (§39), so theirs open at once. A voice edit's device waits: a
-/// terminal in front refuses the take before anything is opened (§19.2).
+/// phone's take and the streaming path of every take). An explicit glossary selection waits for
+/// the probe on both dictation and translation: a short release must not leak the defaults to the
+/// service while a matching scene is still being resolved. A question may turn into either before
+/// the probe answers (§39.4). A voice edit waits for its terminal check (§19.2).
 pub fn capture_independent_of_scene(scenes: &[Scene], kind: TakeKind) -> bool {
     match kind {
-        TakeKind::Dictation => !scenes.iter().any(|scene| scene.enabled && scene.overrides.output_mode.is_some()),
-        TakeKind::Translate | TakeKind::Ask => true,
+        TakeKind::Dictation | TakeKind::Translate | TakeKind::Ask => !scenes.iter().any(|scene| {
+            scene.enabled && (!scene.overrides.dictionary_ids.is_empty() || (kind == TakeKind::Dictation && scene.overrides.output_mode.is_some()))
+        }),
         TakeKind::Edit | TakeKind::Home | TakeKind::TranslateSelection => false,
     }
 }
@@ -1525,6 +1527,25 @@ impl DictationEngine {
     /// §16); a run already going keeps the snapshot it started with.
     pub fn set_vocabulary(&mut self, vocabulary: Arc<Vocabulary>) {
         self.vocabulary = vocabulary;
+    }
+
+    /// The immutable dictionary that this take actually started with.
+    pub(crate) fn take_dictionary_id(&self) -> Option<uuid::Uuid> {
+        self.take.vocabulary.dictionary_id
+    }
+
+    pub(crate) fn vocabulary(&self) -> Arc<Vocabulary> {
+        self.vocabulary.clone()
+    }
+
+    pub(crate) fn take_additional_ids(&self) -> &[uuid::Uuid] {
+        &self.take.vocabulary.additional_ids
+    }
+
+    pub(crate) fn take_linked_dictionaries(&self) -> Option<RecordedDictionaries> {
+        let scene = self.take.scene.as_ref().filter(|s| !s.overrides.dictionary_ids.is_empty())?;
+        let ids = self.take_dictionary_id().into_iter().chain(self.take_additional_ids().iter().copied()).collect();
+        Some(RecordedDictionaries { scene: scene.id, ids })
     }
 
     /// The scenes the runs that start from now on match against (docs/dictation.md §18); a run
@@ -2133,6 +2154,10 @@ impl DictationEngine {
     /// the clipboard instead of the application in front — Voltip's own window, as a rule — and
     /// into the history as a new entry. Refused while a take runs.
     pub fn retake(&mut self, retake: Retake) -> Result<Vec<Effect>, DictationError> {
+        self.retake_with_dictionaries(retake, None)
+    }
+
+    pub(crate) fn retake_with_dictionaries(&mut self, retake: Retake, original: Option<&RecordedDictionaries>) -> Result<Vec<Effect>, DictationError> {
         if matches!(self.status.phase, DictationPhase::Listening { .. } | DictationPhase::Processing { .. }) {
             return Err(DictationError::Busy);
         }
@@ -2174,7 +2199,18 @@ impl DictationEngine {
         tracing::info!(session, recording = %retake.recording, "recognising a kept recording again");
         // The processing status below carries the context; the one `apply_context` makes would
         // still show the last take's phase.
-        let _ = self.apply_context(retake.app.map(|a| ForegroundApp { app_id: a.id, name: a.name, title: None, window: None }));
+        let app = retake.app.map(|a| ForegroundApp { app_id: a.id, name: a.name, title: None, window: None });
+        if let Some(original) = original {
+            // Never reconstruct or store a title to re-match a browser scene.
+            let scene = original.scene(&self.take.scenes);
+            self.take.vocabulary = self.take.base_vocabulary.for_recording(original, scene);
+            self.take.scene = scene.cloned();
+            self.take.app = app;
+            self.status.context =
+                self.take.app.as_ref().map(|a| TakeContext { app: AppRef { id: a.app_id.clone(), name: a.name.clone() }, scene: scene.map(Scene::to_ref) });
+        } else {
+            let _ = self.apply_context(app);
+        }
         self.take.requested = OutputMode::WholeTake;
         self.take.mode = OutputMode::WholeTake;
         self.take.live_error = None;
@@ -2581,8 +2617,18 @@ impl DictationEngine {
             *self.mic.lock() = Mic::Closed;
             return self.fail(&e, None);
         }
-        // A release that came before the answer (a tap quicker than the probe) runs without a scene.
-        let mut effects = if self.scene_still_open() { self.apply_context(app) } else { Vec::new() };
+        // A short tap normally keeps the defaults. When an app explicitly restricts the
+        // dictionaries, observe that boundary even when the key went up before the answer.
+        let linked = || {
+            self.status.kind.is_dictated()
+                && app
+                    .clone()
+                    .and_then(ForegroundApp::sanitized)
+                    .as_ref()
+                    .and_then(|app| match_scene(&self.take.scenes, app))
+                    .is_some_and(|s| !s.overrides.dictionary_ids.is_empty())
+        };
+        let mut effects = if self.scene_still_open() || linked() { self.apply_context(app) } else { Vec::new() };
         self.open_capture();
         effects.extend(self.selection_guarded());
         effects
@@ -2673,9 +2719,8 @@ impl DictationEngine {
     /// into a dictation while it records keeps what it records with (§39.4).
     fn apply_scene(&mut self, scene: Scene) {
         let session = self.status.session;
-        let scene = Some(scene);
         let takes_mode = self.status.kind == TakeKind::Dictation && !self.take.opened;
-        if let Some(requested) = scene.as_ref().filter(|_| takes_mode).and_then(|s| s.overrides.output_mode) {
+        if takes_mode && let Some(requested) = scene.overrides.output_mode {
             let (mode, reason) = self.resolve_output_mode(requested);
             self.take.requested = requested;
             self.take.mode = mode;
@@ -2694,14 +2739,10 @@ impl DictationEngine {
             self.take.live_error = reason.map(|_| scene_mode_fallback(requested, why));
             tracing::info!(session, requested = requested.as_str(), mode = mode.as_str(), "scene output mode");
         }
-        // §18.10: a built-in scene's term pack joins this take's glossary after the dictionary's.
-        if let Some(category) = scene.as_ref().and_then(|s| s.builtin) {
-            let pack = crate::vocabulary::packs::terms(category);
-            if !pack.is_empty() {
-                self.take.vocabulary = Arc::new(self.take.vocabulary.with_terms(pack));
-            }
-        }
-        self.take.scene = scene;
+        // Both the dictionary selection and any built-in pack belong to this take's original
+        // snapshot. Switching mode or editing the defaults cannot fold in a newer glossary.
+        self.take.vocabulary = self.take.base_vocabulary.for_scene(&scene);
+        self.take.scene = Some(scene);
     }
 
     /// The window this take's text must still go to (docs/dictation.md §14.3): the one in front
@@ -4712,6 +4753,7 @@ impl DictationEngine {
             segments: segments.clone(),
             live_error: live_error.clone(),
             vocabulary: vocabulary.into_option(),
+            dictionary_id: self.take_dictionary_id(),
             kind: self.status.kind,
             edit: edit.map(|e| *e),
             app: self.take.app.as_ref().map(|a| AppRef { id: a.app_id.clone(), name: a.name.clone() }),
@@ -11172,6 +11214,65 @@ mod tests {
         assert_eq!(r.audio.starts(), 2, "the cancelled take's and this one's");
     }
 
+    /// A short tap in an unrelated application used to inherit its late scene whenever
+    /// another application had dictionary links. Only the matched book may override a release.
+    #[tokio::test(start_paused = true)]
+    async fn regression_a_linked_dictionary_never_sends_the_defaults_on_an_early_release() {
+        use crate::scenes::SceneOverrides;
+        use crate::vocabulary::{DictionaryLibrary, DictionaryProfile};
+        let work = Uuid::new_v4();
+        let mut books = DictionaryLibrary::personal(vec![dict_entry("Personal", &[])]);
+        books.profiles.push(DictionaryProfile { id: work, name: Some("Work".into()), entries: vec![dict_entry("Team", &[])] });
+        let linked = SceneOverrides { dictionary_ids: vec![work], ..Default::default() };
+        let other = SceneOverrides { language: Some("en".into()), ..Default::default() };
+        let scenes = Arc::new(vec![scene_with("工作", &["slack"], &[], linked), scene_with("笔记", &["notes"], &[], other)]);
+        for (app, word, first) in [("notes", "Personal", Uuid::nil()), ("slack", "Team", work)] {
+            let probe = Arc::new(FakeProbe::app_when_released(app, "App"));
+            let mut rig = rig_probed(probe.clone(), FakeTranscriber::ok("hi"), None, None, &resolved(false, None));
+            rig.engine.set_vocabulary(Arc::new(Vocabulary::from_library(&books, &[])));
+            rig.engine.set_scenes(scenes.clone());
+            rig.engine.start().unwrap();
+            rig.engine.set_vocabulary(Arc::new(Vocabulary::compile(&[dict_entry("Next", &[])], &[])));
+            rig.engine.stop().unwrap();
+            probe.release();
+            let fx = rig.run_to_terminal().await;
+            assert_eq!(rig.transcriber.glossaries(), [vec![word]]);
+            assert_eq!(rig.transcriber.languages(), vec![None]);
+            assert_eq!(record(&fx).unwrap().dictionary_id, Some(first));
+        }
+    }
+
+    /// The actual realtime request must contain only the scene's remaining books. Missing
+    /// books (e.g. a scenes-only restore) never fall back to the default dictionary.
+    #[tokio::test(start_paused = true)]
+    async fn a_realtime_stream_takes_the_selected_scene_dictionaries_once() {
+        use crate::scenes::SceneOverrides;
+        use crate::vocabulary::{DictionaryLibrary, DictionaryProfile};
+        let (work, missing) = (Uuid::new_v4(), Uuid::new_v4());
+        let mut books = DictionaryLibrary::personal(vec![dict_entry("Personal", &[])]);
+        books.profiles.push(DictionaryProfile { id: work, name: Some("Work".into()), entries: vec![dict_entry("Team", &["世界"])] });
+        for (ids, words, first) in [(vec![missing, work], vec!["Team"], work), (vec![missing], vec![], missing)] {
+            let linked = SceneOverrides { dictionary_ids: ids, ..Default::default() };
+            let probe = Arc::new(FakeProbe::app("slack", "App", None));
+            let transcriber = FakeTranscriber::ok("x").with_stream(Arc::new(FakeStreaming::script()));
+            let mut rig = rig_probed(probe, transcriber, None, None, &resolved_stream(true, OutputMode::WholeTake));
+            rig.engine.set_vocabulary(Arc::new(Vocabulary::from_library(&books, &[])));
+            rig.engine.set_scenes(Arc::new(vec![scene_with("工作", &["slack"], &[], linked)]));
+            rig.start_probed().await;
+            rig.phases_until(|p| matches!(p, DictationPhase::Listening { live: Some(l), .. } if l.current == "今天")).await;
+            rig.engine.stop().unwrap();
+            let fx = rig.run_to_terminal().await;
+            // live_plan also asks whether a streaming port exists, without any words.
+            let requests = rig.transcriber.stream_glossaries();
+            let (request, probes) = requests.split_last().unwrap();
+            assert!(probes.iter().all(Vec::is_empty));
+            assert_eq!(request, &words);
+            let entry = record(&fx).unwrap();
+            assert_eq!(entry.dictionary_id, Some(first));
+            assert_eq!(entry.text.contains("Team"), first == work);
+        }
+    }
+
     /// docs/dictation.md §30.2: what a take records depends on its scene only when an enabled scene
     /// may change the output mode; a voice edit must hear about a terminal before the device opens.
     #[test]
@@ -11184,7 +11285,14 @@ mod tests {
         off.enabled = false;
         let english = scene_with("英文", &["slack"], &[], rest);
         let live = scene_with("实时", &["code"], &[], mode);
+        let linked = scene_with("工作", &["code"], &[], SceneOverrides { dictionary_ids: vec![Uuid::nil()], ..Default::default() });
+        let mut unlinked = linked.clone();
+        unlinked.enabled = false;
         let cases = [
+            ("enabled dictionary override", vec![linked.clone()], TakeKind::Dictation, false),
+            ("translation with dictionaries", vec![linked.clone()], TakeKind::Translate, false),
+            ("switchable question with dictionaries", vec![linked], TakeKind::Ask, false),
+            ("disabled dictionary override", vec![unlinked], TakeKind::Dictation, true),
             ("no scenes", Vec::new(), TakeKind::Dictation, true),
             ("a scene that leaves the mode alone", vec![english.clone()], TakeKind::Dictation, true),
             ("a switched-off scene with a mode", vec![off], TakeKind::Dictation, true),

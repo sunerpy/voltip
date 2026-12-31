@@ -287,11 +287,8 @@ pub fn resolve_recipe(defaults: &Defaults, profile: &Profile, request_language: 
         (None, None, None) => engines.language.clone(),
     };
     let script = defaults.script.or(overrides.and_then(|o| o.chinese_script)).unwrap_or(engines.chinese_script);
-    let vocabulary = match scene.and_then(|s| s.builtin) {
-        Some(category) => {
-            let pack = crate::vocabulary::packs::terms(category);
-            if pack.is_empty() { catalog.vocabulary.clone() } else { Arc::new(catalog.vocabulary.with_terms(pack)) }
-        }
+    let vocabulary = match scene {
+        Some(scene) => catalog.vocabulary.for_scene(scene),
         None => catalog.vocabulary.clone(),
     };
     let hints = RefineHints {

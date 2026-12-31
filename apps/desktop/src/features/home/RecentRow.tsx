@@ -1,5 +1,6 @@
 import {
   type HistoryEntry,
+  type Locale,
   clockLabel,
   dayLabel,
   entryExcerpt,
@@ -9,6 +10,7 @@ import {
   historyKindLabel,
   historyTextLabels,
   isAnswer,
+  isImported,
   llmWork,
   notRefinedText,
   outcomeDetailText,
@@ -72,6 +74,14 @@ function spokenText(entry: HistoryEntry): string {
   return entry.edit?.instruction ?? entry.raw_text;
 }
 
+/** Phone text and selected-text translations have no recording. Imported media carries
+ *  the file length, including the pauses. */
+function recordingLength(entry: HistoryEntry, locale: Locale) {
+  if (!wasSpoken(entry) || entry.origin?.kind === "typed" || entry.origin?.kind === "clipboard")
+    return undefined;
+  return formatTakeLength(entry.file?.duration_ms ?? entry.duration_ms, locale);
+}
+
 /** What a row, and the row opened, can do with its entry. */
 function useEntryActions(entry: HistoryEntry, now: number) {
   const shell = useShell();
@@ -128,23 +138,29 @@ function PasteAgain({ actions }: { actions: EntryActions }) {
   );
 }
 
-/** How the take ended, when it did not end in the application's text field; in a narrow list the
- *  icon alone. */
+/** Keep the outcome visible even if a target is named. An application in front does not
+ *  guarantee its text field received anything. */
 function OutcomeChip({ entry }: { entry: HistoryEntry }) {
-  const { locale } = useI18n();
-  const label = outcomeLabel(entry.outcome, locale);
-  if (label.tone === "ok") return null;
+  const { t, locale } = useI18n();
+  const label = isImported(entry)
+    ? { text: t("history.imports.outcome"), tone: "ok" }
+    : outcomeLabel(entry.outcome, locale);
   return (
     <span
       data-testid="home-outcome"
       data-tone={label.tone}
       title={label.text}
       className={cx(
-        "pointer-events-none inline-flex h-[1.9em] max-w-[15rem] min-w-0 items-center gap-1.5 rounded-tag px-2 text-aux font-medium whitespace-nowrap",
-        label.tone === "danger" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning",
+        "home-outcome inline-flex min-w-0 items-center gap-1",
+        label.tone === "danger" && "text-danger",
+        label.tone === "warn" && "text-warning",
       )}>
-      <Icon name={label.tone === "danger" ? "alert" : "copy"} size={13} className="shrink-0" />
-      <span className="truncate @max-[44rem]:sr-only">{label.text}</span>
+      <Icon
+        name={label.tone === "ok" ? "check" : entry.outcome.kind === "clipboard" ? "copy" : "alert"}
+        size={13}
+        className="shrink-0"
+      />
+      <span className="truncate">{label.text}</span>
     </span>
   );
 }
@@ -178,7 +194,7 @@ function TextBox({
       </div>
       <div
         className={cx(
-          "max-h-[14rem] overflow-y-auto text-body leading-relaxed break-words text-fg",
+          "text-body leading-relaxed wrap-anywhere text-fg",
           !answer && "whitespace-pre-wrap",
         )}
         data-testid={testId}
@@ -221,15 +237,16 @@ function EntryDetail({
   const view = polishing.view;
   const again = view.state === "done" ? view.processed : entry.processed;
   const running = view.state === "running";
-  const inserted = outcomeLabel(entry.outcome, locale).tone === "ok";
+  const inserted = isImported(entry) || outcomeLabel(entry.outcome, locale).tone === "ok";
+  const length = recordingLength(entry, locale);
   const work = llmWork(entry.kind);
   const facts: { label: string; value: string; user?: boolean }[] = [
     ...(entry.app === undefined
       ? []
       : [{ label: t("home.recent.app"), value: entry.app.name, user: true }]),
-    ...(wasSpoken(entry)
+    ...(length !== undefined
       ? [
-          { label: t("home.recent.length"), value: formatTakeLength(entry.duration_ms, locale) },
+          { label: t("home.recent.length"), value: length },
           { label: t("home.recent.asr"), value: `${formatCount(Math.round(entry.asr_ms))} ms` },
         ]
       : []),
@@ -241,13 +258,18 @@ function EntryDetail({
             value: `${formatCount(Math.round(entry.refine_ms))} ms`,
           },
         ]),
-    ...(wasSpoken(entry)
+    ...(length !== undefined
       ? [{ label: t("home.recent.asrModel"), value: shortModel(entry.asr_model) }]
       : []),
     ...(entry.refine_model === undefined
       ? []
       : [{ label: t(`history.llm.${work}.model`), value: shortModel(entry.refine_model) }]),
-    { label: t("home.recent.outcome"), value: outcomeDetailText(entry.outcome, locale) },
+    {
+      label: t("home.recent.outcome"),
+      value: isImported(entry)
+        ? t("history.imports.outcome")
+        : outcomeDetailText(entry.outcome, locale),
+    },
   ];
   return (
     <div className={cx("flex flex-col gap-3 pb-3", ROW_PAD)} data-testid="home-row-detail">
@@ -419,60 +441,47 @@ function StarButton({ entry, onStar }: { entry: HistoryEntry; onStar: () => void
   );
 }
 
-/** Whether an entry says where its text went. */
-export function hasOrigin(entry: HistoryEntry): boolean {
-  return entry.app !== undefined || entry.origin !== undefined;
-}
-
-/** The column of applications: with room for 「Visual Studio Code」 where the list has it. */
-const ORIGIN_WIDTH = "@min-[44rem]:w-[7rem] @min-[50rem]:w-[10rem]";
-
-/** Where the text went: the application, or the phone it came from. */
+/** The icon leads both lines, while the name sits on the second line beside the time. */
 function Origin({ entry }: { entry: HistoryEntry }) {
   const { t } = useI18n();
   const name =
-    entry.app?.name ??
-    (entry.origin === undefined
-      ? undefined
-      : t(`history.origin.${entry.origin.kind}`, { device: entry.origin.device }));
-  if (name === undefined)
-    return <span className={cx("hidden shrink-0 @min-[44rem]:block", ORIGIN_WIDTH)} />;
+    entry.app !== undefined
+      ? entry.app.name || entry.app.id
+      : entry.file !== undefined
+        ? entry.file.name
+        : entry.origin !== undefined
+          ? t(`history.origin.${entry.origin.kind}`, { device: entry.origin.device })
+          : undefined;
+  if (name === undefined) return null;
   return (
-    <span
-      className={cx(
-        "pointer-events-none relative flex shrink-0 items-center gap-2 text-aux text-fg-muted",
-        ORIGIN_WIDTH,
-      )}
-      title={name}
-      data-testid="home-row-app">
-      {entry.app === undefined ? (
-        <Icon name="phone" size={16} className="shrink-0" />
-      ) : (
-        <AppTile app={entry.app} />
-      )}
-      <span className="hidden truncate @min-[44rem]:inline" data-user-text>
+    <span className="home-origin max-w-full min-w-0" title={name} data-testid="home-row-app">
+      <span className="home-origin-mark">
+        {entry.file !== undefined ? (
+          <FunctionIcon kind="talk" icon="paper" size={36} />
+        ) : entry.app === undefined ? (
+          <FunctionIcon kind="phone" size={36} />
+        ) : (
+          <AppTile app={entry.app.name ? entry.app : { ...entry.app, name }} />
+        )}
+      </span>
+      <span className="block truncate" data-user-text>
         {name}
       </span>
     </span>
   );
 }
 
-/** A row of the recent entries: when, what for, the text on one line, and the application. A press
- *  opens it in place. Its actions come up under the pointer and with the keyboard's focus; where
- *  there is no pointer to hover with, or no room, 更多 stands there always. Opened, it has them
- *  under its text instead. */
+/** The text, app and arrow disclose the same two texts and actions on Home. Only an explicit
+ *  history action leaves the page, whether the user opens the entry here first or not. */
 export function RecentRow({
   entry,
   now,
   open,
-  origins,
   onToggle,
 }: {
   entry: HistoryEntry;
   now: number;
   open: boolean;
-  /** Whether the list has a column of applications: it has none when no entry names one. */
-  origins: boolean;
   onToggle: (open: boolean) => void;
 }) {
   const { t, locale } = useI18n();
@@ -481,11 +490,12 @@ export function RecentRow({
   const actions = useEntryActions(entry, now);
   const polishing = useHistoryProcess(entry.id);
   const detailId = useId();
+  const summaryId = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const kind = historyKindLabel(entry.kind, locale);
   const question = entry.kind === "ask" ? spokenText(entry) : undefined;
   const canPolish = (entry.kind === "dictation" || entry.kind === "translate") && !actions.empty;
-  const notInserted = outcomeLabel(entry.outcome, locale).tone !== "ok";
+  const notInserted = !isImported(entry) && outcomeLabel(entry.outcome, locale).tone !== "ok";
   const polish = () => {
     if (!open) {
       onToggle(true);
@@ -494,80 +504,72 @@ export function RecentRow({
     }
     if (engines.refine_ready) polishing.start(settings.engines.refine_preset);
   };
+  const hasOrigin =
+    entry.app !== undefined || entry.origin !== undefined || entry.file !== undefined;
+  const openHistory = () => navigate({ name: "history", filter: entry.id });
+  const toggle = {
+    "aria-expanded": open,
+    "aria-controls": open ? detailId : undefined,
+    onClick: () => onToggle(!open),
+  };
+  const disclosure = open
+    ? t("common.collapse")
+    : t("home.recent.open", { text: question ?? entry.text });
   return (
-    <li
-      className={cx(
-        "flex flex-col rounded-row transition-colors",
-        open && "bg-float shadow-row ring-1 ring-line",
-      )}>
-      <div
-        data-recent-row
-        className={cx(
-          "group relative flex min-h-[3.4rem] items-center gap-3 rounded-row py-1.5 transition-colors",
-          ROW_PAD,
-          !open && "hover:bg-nav-active hover:shadow-row",
-        )}>
+    <li className={cx("home-recent-item", open && "home-recent-open")}>
+      <div data-recent-row className="home-recent-row group relative flex items-center">
         <button
-          ref={opener}
+          id={summaryId}
           type="button"
-          aria-label={t("home.recent.open", { text: question ?? entry.text })}
-          aria-expanded={open}
-          aria-controls={open ? detailId : undefined}
-          data-testid="home-row-open"
-          onClick={() => {
-            onToggle(!open);
-          }}
-          className="absolute inset-0 rounded-row"
-        />
-        <time
-          dateTime={new Date(entry.at_ms).toISOString()}
-          title={`${dayLabel(entry.at_ms, now, locale)} ${clockLabel(entry.at_ms)}`}
-          className="pointer-events-none relative w-[2.9rem] shrink-0 text-aux text-fg-muted tabular-nums">
-          {shortClockLabel(entry.at_ms)}
-        </time>
-        <span
-          className="pointer-events-none relative"
-          data-testid="home-kind"
-          data-kind={entry.kind}>
-          <FunctionIcon
-            kind={TAKE_FUNCTIONS[entry.kind]}
-            size={32}
-            {...(kind === undefined ? {} : { label: kind })}
-          />
-        </span>
-        <span className="pointer-events-none relative flex min-w-0 flex-1 items-baseline gap-3 text-body">
-          {question !== undefined && (
-            <span className="min-w-0 shrink truncate text-fg" data-user-text>
-              {question}
-            </span>
-          )}
-          <span
-            className={cx(
-              "min-w-0 truncate",
-              question === undefined
-                ? "text-fg"
-                : "hidden flex-1 basis-1/3 text-aux text-fg-muted @min-[44rem]:inline",
+          data-testid="home-entry"
+          title={question ?? entry.text}
+          className="home-entry relative min-w-0 flex-1 text-left"
+          {...toggle}>
+          <span className="home-entry-words flex min-w-0 items-baseline gap-3">
+            {question !== undefined && (
+              <span className="min-w-0 shrink truncate" data-user-text>
+                {question}
+              </span>
             )}
-            data-user-text>
-            {entryPreview(entry)}
-          </span>
-          {entry.starred && <Icon name="star" size={13} className="star-on shrink-0 self-center" />}
-        </span>
-        <span className="relative flex shrink-0 items-center gap-1.5">
-          {!open && (
             <span
-              data-testid="home-row-actions"
-              className="flex max-w-0 items-center gap-0.5 overflow-hidden opacity-0 transition-opacity group-focus-within:max-w-none group-focus-within:overflow-visible group-focus-within:opacity-100 group-hover:max-w-none group-hover:overflow-visible group-hover:opacity-100 @max-[36rem]:max-w-none @max-[36rem]:overflow-visible @max-[36rem]:opacity-100 pointer-coarse:max-w-none pointer-coarse:overflow-visible pointer-coarse:opacity-100">
-              <span className="flex items-center gap-0.5 @max-[36rem]:hidden">
-                <IconButton
-                  icon="copy"
-                  size={28}
-                  label={t("paste.copy")}
-                  disabled={actions.empty}
-                  onClick={() => {
-                    actions.copy();
-                  }}
-                />
+              className={cx(
+                "min-w-0 truncate",
+                question !== undefined && "flex-1 basis-1/3 text-aux text-fg-muted",
+              )}
+              data-user-text>
+              {entryPreview(entry)}
+            </span>
+          </span>
+          <span className="home-entry-meta flex min-w-0 items-center whitespace-nowrap text-fg-muted">
+            <Origin entry={entry} />
+            <time
+              dateTime={new Date(entry.at_ms).toISOString()}
+              title={`${dayLabel(entry.at_ms, now, locale)} ${clockLabel(entry.at_ms)}`}>
+              {shortClockLabel(entry.at_ms)}
+            </time>
+            <span
+              className="home-entry-length inline-flex shrink-0 items-center gap-1"
+              data-testid="home-kind"
+              data-kind={entry.kind}>
+              <FunctionIcon
+                className={hasOrigin ? "home-entry-kind" : "home-origin-mark"}
+                kind={TAKE_FUNCTIONS[entry.kind]}
+                icon={entry.kind === "dictation" ? "wave" : undefined}
+                size={hasOrigin ? 28 : 36}
+                {...(kind === undefined ? {} : { label: kind })}
+              />
+              {recordingLength(entry, locale)}
+            </span>
+            <OutcomeChip entry={entry} />
+            {entry.starred && <Icon name="star" size={13} className="star-on shrink-0" />}
+          </span>
+        </button>
+        <div className="home-entry-tools flex shrink-0 items-center">
+          {!open && (
+            <>
+              <span
+                data-testid="home-row-actions"
+                className="home-row-actions flex max-w-0 items-center overflow-hidden opacity-0 transition-opacity group-focus-within:max-w-none group-focus-within:overflow-visible group-focus-within:opacity-100 group-hover:max-w-none group-hover:overflow-visible group-hover:opacity-100 pointer-coarse:max-w-none pointer-coarse:overflow-visible pointer-coarse:opacity-100">
                 <StarButton entry={entry} onStar={actions.star} />
                 {canPolish && (
                   <IconButton
@@ -579,6 +581,28 @@ export function RecentRow({
                   />
                 )}
               </span>
+              {notInserted && !actions.empty ? (
+                <PasteAgain actions={actions} />
+              ) : (
+                <IconButton
+                  icon="copy"
+                  size={28}
+                  label={t("paste.copy")}
+                  disabled={actions.empty}
+                  onClick={() => {
+                    actions.copy();
+                  }}
+                />
+              )}
+              <IconButton
+                icon="history"
+                size={28}
+                className="home-entry-history"
+                data-testid="home-entry-history"
+                label={t("home.recent.history")}
+                aria-describedby={summaryId}
+                onClick={openHistory}
+              />
               <Menu
                 label={t("home.recent.more")}
                 title={t("home.recent.more")}
@@ -626,20 +650,23 @@ export function RecentRow({
                   else if (id === "paste") actions.paste();
                   else if (id === "star") actions.star();
                   else if (id === "polish") polish();
-                  else if (id === "history") navigate({ name: "history", filter: entry.id });
+                  else if (id === "history") openHistory();
                   else if (id === "delete") actions.remove();
                 }}
               />
-            </span>
-          )}
-          {notInserted && (
-            <>
-              <OutcomeChip entry={entry} />
-              {!open && !actions.empty && <PasteAgain actions={actions} />}
             </>
           )}
-        </span>
-        {origins && <Origin entry={entry} />}
+          <button
+            ref={opener}
+            type="button"
+            aria-label={disclosure}
+            title={disclosure}
+            data-testid="home-row-open"
+            {...toggle}
+            className="grid size-7 place-items-center rounded-segment text-fg-muted transition-colors hover:bg-inset hover:text-fg">
+            <Icon name={open ? "chevronUp" : "chevronDown"} size={15} />
+          </button>
+        </div>
       </div>
       {open && (
         <div id={detailId}>

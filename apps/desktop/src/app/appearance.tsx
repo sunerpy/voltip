@@ -9,6 +9,8 @@ import {
   applyAppearance,
   clampGlassTransparency,
   isAccentId,
+  isDarkTheme,
+  isGlassTheme,
   resolveTheme,
   useUiState,
 } from "@voltip/ui";
@@ -142,4 +144,25 @@ export function useAppearance(): AppearanceValue {
   const ctx = useContext(AppearanceContext);
   if (!ctx) throw new Error("useAppearance must be used inside <AppearanceProvider>");
   return ctx;
+}
+
+/** The main window and settings use the same materials, including the opaque
+ * version requested by the OS. Do not start animations in reduced motion. */
+export function useSurfaceAppearance() {
+  const { resolvedTheme, local, systemReducedMotion } = useAppearance();
+  const opaque = useMediaQuery("(prefers-reduced-transparency: reduce), (forced-colors: active)");
+  const glass =
+    isGlassTheme(resolvedTheme) &&
+    !opaque &&
+    (window.CSS?.supports?.(
+      "(backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))",
+    ) ??
+      true);
+  return {
+    glass,
+    dark: isDarkTheme(resolvedTheme),
+    motion: !local.reduceMotion && !systemReducedMotion,
+    opaque,
+    resolvedTheme,
+  };
 }

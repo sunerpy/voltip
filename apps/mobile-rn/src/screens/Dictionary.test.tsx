@@ -126,3 +126,17 @@ describe("设置 › 个人词典", () => {
     ]);
   });
 });
+
+it("regression: the phone switches its own dictionaries without changing the paired computer", async () => {
+  const { backend } = await renderApp();
+  await seed(backend, "星禾", ["星河"]);
+  await openDictionary();
+  await fireEvent.press(await screen.findByTestId("profile-create"));
+  await fireEvent.changeText(screen.getByTestId("profile-name"), "内容制作");
+  await fireEvent.press(screen.getByTestId("dialog-save"));
+  await waitFor(() => expect(backend.peek().dictionary).toHaveLength(0));
+  await fireEvent.press(screen.getByLabelText("当前词典"));
+  await fireEvent.press(await screen.findByLabelText("个人词典"));
+  await waitFor(() => expect(backend.peek().dictionary[0]?.term).toBe("星禾"));
+  expect(backend.peek().dictionary_profiles?.profiles).toHaveLength(2);
+});

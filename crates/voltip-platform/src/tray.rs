@@ -421,18 +421,49 @@ pub enum CloseAction {
     /// Hide it: Voltip keeps running (hotkey, tray, Dock), and the tray, the Dock or a second
     /// launch brings the window back.
     Hide,
+    /// Keep a taskbar entry while no confirmed way to restore a hidden window exists.
+    Minimize,
     /// Quit Voltip. Letting the window close without quitting would leave the process running
     /// with nothing to bring the window back: the prewarmed pill window keeps the event loop alive.
     Quit,
 }
 
-/// macOS always hides (the Dock brings the window back, as on every Mac app); Windows hides while
-/// its tray icon is up and quits without one; Linux (no tray) quits.
+/// The old behaviour when the user hasn't chosen a close action on this device.
 pub const fn main_window_close(os: HostOs, tray_installed: bool) -> CloseAction {
     match os {
         HostOs::Macos => CloseAction::Hide,
         HostOs::Windows if tray_installed => CloseAction::Hide,
         HostOs::Windows | HostOs::Linux | HostOs::Other => CloseAction::Quit,
+    }
+}
+
+/// A way back to the running instance, independent of global shortcut availability.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Recovery {
+    /// The desktop has a tray host displaying this application's item.
+    Tray,
+    /// The desktop has a launcher for this executable and the instance owns its session name.
+    Launcher,
+    /// Keep the window reachable.
+    #[default]
+    None,
+}
+
+impl Recovery {
+    /// Users with no icon must know how to get back before the window disappears.
+    pub const fn can_hide(self, confirmed: bool) -> bool {
+        matches!(self, Self::Tray) || (confirmed && matches!(self, Self::Launcher))
+    }
+}
+
+/// Only the main window's close gesture uses this policy. Explicit exit bypasses it.
+pub const fn close_with_preference(os: HostOs, background: Option<bool>, recovery: Recovery, confirmed: bool) -> CloseAction {
+    match (os, background) {
+        (HostOs::Windows | HostOs::Linux, Some(false)) => CloseAction::Quit,
+        (HostOs::Windows | HostOs::Linux, Some(true)) if recovery.can_hide(confirmed) => CloseAction::Hide,
+        (HostOs::Windows | HostOs::Linux, Some(true)) => CloseAction::Minimize,
+        _ => main_window_close(os, matches!(recovery, Recovery::Tray)),
     }
 }
 
@@ -961,6 +992,30 @@ mod tests {
             assert!(!en.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{id}: no CJK in English");
         }
         assert_eq!(builtin_preset_label("default", TrayLocale::ZhCn), None);
+    }
+
+    #[test]
+    fn regression_linux_close_can_keep_dictating_without_losing_the_window() {
+        // Linux 0.3.3 feedback 4398c645: closing the main window always ended the process.
+        // Existing installs keep their old choice until the owner opts in.
+        use CloseAction::{Hide, Minimize, Quit};
+        use Recovery::{Launcher, None as Missing, Tray};
+        for (os, preference, recovery, confirmed, want) in [
+            (HostOs::Linux, None, Tray, false, Quit),
+            (HostOs::Linux, Some(true), Tray, false, Hide),
+            (HostOs::Linux, Some(true), Launcher, true, Hide),
+            (HostOs::Linux, Some(true), Launcher, false, Minimize),
+            (HostOs::Linux, Some(true), Missing, true, Minimize),
+            (HostOs::Linux, Some(false), Tray, true, Quit),
+            (HostOs::Windows, None, Tray, false, Hide),
+            (HostOs::Windows, None, Missing, false, Quit),
+            (HostOs::Windows, Some(false), Tray, true, Quit),
+            (HostOs::Windows, Some(true), Missing, false, Minimize),
+            (HostOs::Macos, Some(false), Missing, false, Hide),
+            (HostOs::Other, Some(true), Missing, true, Quit),
+        ] {
+            assert_eq!(close_with_preference(os, preference, recovery, confirmed), want);
+        }
     }
 
     #[test]

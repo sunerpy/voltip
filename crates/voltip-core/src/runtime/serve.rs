@@ -15,7 +15,6 @@ use crate::serve::{
 };
 use crate::settings::{MIN_SERVE_PORT, ServeSettings};
 use crate::ui::{ServePhase, ServeStatus};
-use crate::vocabulary::Vocabulary;
 
 /// Why a service command is refused where the shell cannot host the service (the phone).
 pub const SERVE_UNAVAILABLE: &str = "serve: 本机服务仅在电脑上提供";
@@ -53,7 +52,7 @@ impl Runtime {
             settings: self.settings.clone(),
             presets: Arc::new(self.presets.presets().to_vec()),
             scenes: Arc::new(self.scenes.scenes().to_vec()),
-            vocabulary: Arc::new(Vocabulary::compile(self.dictionary.entries(), self.rules.rules())),
+            vocabulary: self.dictation.vocabulary(),
             // The engines the clients were built from, never newer: `set_engines` pushes with its
             // `Settings` event before the clients are built again (docs/dictation.md §10.10).
             engines: self.dictation.engines().clone(),

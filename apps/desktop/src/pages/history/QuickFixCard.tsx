@@ -19,6 +19,10 @@ import {
   type RuleKind,
   type TextMark,
   type UiState,
+  writeDictionary,
+  sameDictionary,
+  profileProblem,
+  activeDictionary,
   errorText,
   excerptSegments,
   fixStatus,
@@ -140,6 +144,7 @@ export function QuickFixCard({
   const { t } = useI18n();
   const { backend } = useBackend();
   const state = useUiState();
+  const [sourceBook] = useState(state.dictionary_profiles);
   const panel = useRef<HTMLDivElement>(null);
   const { style } = useFloatingStyle(panel, anchor, { side: "bottom", align: "start" });
   const pair = open.mode === "which" ? open.pair : undefined;
@@ -247,23 +252,56 @@ export function QuickFixCard({
       if (kind === "dictionary") {
         const merge = dict.merge;
         if (merge !== undefined) {
-          await backend.invoke("dictionary_update", { id: merge.id, entry: dict.draft });
+          await writeDictionary(backend, sourceBook?.target, {
+            kind: "update",
+            id: merge.id,
+            entry: dict.draft,
+          });
           const before = { term: merge.term, heard_as: merge.heard_as, enabled: merge.enabled };
           onSaved({
             message: t("history.addToDictionary.added", { term: merge.term }),
-            undo: async () => {
-              await backend.invoke("dictionary_update", { id: merge.id, entry: before });
+            undo: async (latest) => {
+              if (!sameDictionary(sourceBook, latest.dictionary_profiles))
+                throw new Error(t("dictionary.profiles.stale"));
+              const row = latest.dictionary.find((e) => e.id === merge.id);
+              if (
+                !row ||
+                row.term !== dict.draft.term ||
+                row.enabled !== dict.draft.enabled ||
+                JSON.stringify(row.heard_as) !== JSON.stringify(dict.draft.heard_as)
+              )
+                throw new Error(t("dictionary.profiles.stale"));
+              await writeDictionary(backend, latest.dictionary_profiles?.target, {
+                kind: "update",
+                id: merge.id,
+                entry: before,
+              });
             },
           });
         } else {
           const known = new Set(state.dictionary.map((e) => e.id));
           const saved = dict.draft.term;
-          await backend.invoke("dictionary_add", { entry: dict.draft, historyId: entry.id });
+          await writeDictionary(backend, sourceBook?.target, {
+            kind: "add",
+            entry: dict.draft,
+            historyId: entry.id,
+          });
           onSaved({
             message: t("history.addToDictionary.added", { term: saved }),
             undo: async (latest) => {
+              if (!sameDictionary(sourceBook, latest.dictionary_profiles))
+                throw new Error(t("dictionary.profiles.stale"));
               const added = latest.dictionary.find((e) => !known.has(e.id) && e.term === saved);
-              if (added !== undefined) await backend.invoke("dictionary_remove", { id: added.id });
+              if (
+                added &&
+                added.enabled === dict.draft.enabled &&
+                JSON.stringify(added.heard_as) === JSON.stringify(dict.draft.heard_as)
+              ) {
+                await writeDictionary(backend, latest.dictionary_profiles?.target, {
+                  kind: "remove",
+                  id: added.id,
+                });
+              }
             },
           });
         }
@@ -281,7 +319,7 @@ export function QuickFixCard({
       }
     } catch (e) {
       // The core refused the draft: the card stays with its words and says why (§16.9 3.3).
-      setSaveError(errorText(e));
+      setSaveError(String(e).includes("profile_") ? profileProblem(e, t) : errorText(e));
       setSaving(false);
     }
   };
@@ -450,6 +488,13 @@ export function QuickFixCard({
           </fieldset>
         )}
 
+        {kind === "dictionary" && state.dictionary_profiles && (
+          <p className="text-aux text-fg-muted">
+            {sameDictionary(sourceBook, state.dictionary_profiles)
+              ? t("dictionary.profiles.destination", { name: activeDictionary(state, t) })
+              : t("dictionary.profiles.stale")}
+          </p>
+        )}
         {kind === "dictionary" ? (
           optionalHeard ? (
             <>
@@ -830,6 +875,7 @@ export interface KnownCardProps {
  *  fired, and the way to edit it in the dictionary. */
 export function KnownCard({ mark, anchor, onClose, onOpenDictionary }: KnownCardProps) {
   const { t } = useI18n();
+  const { dictionary } = useUiState();
   const panel = useRef<HTMLDivElement>(null);
   const { style } = useFloatingStyle(panel, anchor, { side: "bottom", align: "start" });
   const hits = useHitTotals("corrections");
@@ -885,7 +931,9 @@ export function KnownCard({ mark, anchor, onClose, onOpenDictionary }: KnownCard
       </dl>
       <div className="mt-4 flex justify-end">
         <Button size="md" icon="book" data-autofocus="" onClick={onOpenDictionary}>
-          {t("history.fix.known.edit")}
+          {dictionary.some((word) => word.id === entry.id)
+            ? t("history.fix.known.edit")
+            : t("history.fix.card.openDictionary")}
         </Button>
       </div>
     </div>

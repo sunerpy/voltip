@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { renderApp } from "../test/render";
 
 /** Fixed pixel panel sizes and two-fixed-column grids broke the 1440 / 1920 px windows (Windows
- *  test 2026-09-24); `max-w-[…]` / `min-w-[…]` caps stay allowed (the root is `max-w-[1440px]`). */
+ *  test 2026-09-24); `max-w-[…]` / `min-w-[…]` caps stay allowed (the root is `max-w-(--desktop-page-width)`). */
 const FIXED_SIZE = /(?:^|\s)w-\[\d+px\]|(?:^|\s)h-\[604px\]|grid-cols-\[[^\]]*\d+px_\d+px[^\]]*\]/;
 
 /** Allow-list: the QR code placeholder keeps the QR's 168 px module size while the session is
@@ -94,7 +94,7 @@ describe("Devices page", () => {
 
   // The right column was a level meter with its scale, the audio format, a table of six rows, the
   // cipher suite and four limits marked × like errors; the operation on top was lost beside them.
-  it("regression: the right column holds the phone microphone in one line and the check; privacy and limits are folded away", async () => {
+  it("regression: the connection panel holds the phone microphone in one line and the check; privacy and limits are folded away", async () => {
     mount();
     const panel = await screen.findByTestId("live-panel");
     await within(panel).findByText("Pixel 8 在线 · 在手机上按住「按住说话」");
@@ -150,12 +150,17 @@ describe("Devices page", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
     mount();
     const page = await screen.findByTestId("page-devices");
-    expect(page).toHaveClass("mx-auto", "w-full", "max-w-[1440px]", "p-6");
-    // Two columns where the page has room for them, whatever the text size.
-    const split = page.querySelector(".grid");
-    expect(split).toHaveClass("grid-cols-1");
-    expect(split?.className).toMatch(
-      /@min-\[56rem\]:grid-cols-\[minmax\(0,1fr\)_minmax\(300px,380px\)\]/,
+    expect(page).toHaveClass("mx-auto", "w-full", "max-w-(--desktop-page-width)", "p-6");
+    // The device list now gets the full width. The connection details below
+    // it can still split into two columns as the container, and font, allow.
+    const paired = await screen.findByTestId("paired-devices");
+    const connection = screen.getByTestId("pairing-connect");
+    expect(paired.parentElement).toBe(page);
+    expect(paired.nextElementSibling).toBe(connection);
+    expect(connection.parentElement).toBe(page);
+    expect(within(connection).getByTestId("devices-privacy").querySelector(".grid")).toHaveClass(
+      "grid-cols-1",
+      "@min-[56rem]:grid-cols-2",
     );
     expect(fixedSizeOffenders(page)).toEqual([]);
     // The pairing panel's QR / code / countdown state and the key-exchange state are fluid too.

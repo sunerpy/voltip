@@ -1,78 +1,72 @@
 import {
-  MAX_HEARD_AS,
-  type Suggestion,
-  type SuggestionRefusal,
-  type TFunction,
+  PERSONAL_DICTIONARY,
+  activeDictionary,
+  profileChoices,
+  profileTitle,
   relativeTime,
-  shortForm,
-  suggestionDraft,
-  suggestionTarget,
+  type DictionaryTarget,
+  type Suggestion,
+  type TFunction,
 } from "@voltip/shared";
 import {
-  Badge,
   Button,
-  Card,
   Checkbox,
+  Dialog,
   EmptyState,
+  Icon,
   IconButton,
-  Panel,
+  Popover,
   Segmented,
   Table,
-  type TableColumn,
+  cx,
   useI18n,
   useNow,
   useUiState,
+  type TableColumn,
 } from "@voltip/ui";
-import { type ReactNode, useId } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
 import { useRouter } from "../../app/router";
-import { useBacktest } from "../history/useBacktest";
+import { ClearFilters, Search } from "../../features/vocabulary/Workspace";
 import { IgnoredList } from "./IgnoredList";
-import { Line, Pair, ROW_BAND } from "./parts";
+import { Line, Pair } from "./parts";
+import { SuggestionReview, SuggestionSources, useSuggestionPreview } from "./SuggestionReview";
 import {
+  actionProblem,
+  passes,
+  suggestionKey,
+  undecided,
   type BatchNotice,
   type BatchUndoFailure,
   type RowAction,
   type SuggestionsFilter,
   type SuggestionsView,
-  type UndoFailure,
-  passes,
-  suggestionKey,
 } from "./useSuggestions";
+import "./suggestions.css";
 
-const CLASH_KEY = {
-  heard_is_term: "heardIsTerm",
-  heard_taken: "heardTaken",
-  term_taken: "termTaken",
-  disabled: "disabled",
-  too_many: "tooMany",
-} as const;
-
-function refusalText(refusal: SuggestionRefusal, row: Suggestion, t: TFunction): string {
-  switch (refusal.kind) {
-    case "rule":
-      return t("dictionary.suggestions.refusal.rule", {
-        name: refusal.name,
-        polished: row.polished,
-        becomes: refusal.becomes,
-      });
-    case "entry":
-      return t(`dictionary.suggestions.refusal.${CLASH_KEY[refusal.clash]}`, {
-        heard: row.heard,
-        polished: row.polished,
-        term: refusal.term,
-        max: MAX_HEARD_AS,
-      });
-    case "full":
-      return t("dictionary.suggestions.refusal.full", { max: refusal.max });
-    case "failed":
-      return t("dictionary.suggestions.refusal.failed", { message: refusal.message });
-  }
-}
-
-function undoFailureText(failure: UndoFailure, t: TFunction): string {
-  return failure.kind === "failed"
-    ? t("dictionary.suggestions.undoFailed.failed", { message: failure.message })
-    : t(`dictionary.suggestions.undoFailed.${failure.kind}`);
+/** Keep the search and scope visible when the list scrolls. */
+export function SuggestionTools({ view }: { view: SuggestionsView }) {
+  const { t } = useI18n();
+  if (
+    view.load.kind !== "answered" ||
+    view.load.answer.status !== "ready" ||
+    (!view.load.answer.total && !view.rows.length)
+  )
+    return null;
+  return (
+    <>
+      <Search label={t("dictionary.searchHints")} query={view.query} onChange={view.setQuery} />
+      <Segmented<SuggestionsFilter>
+        label={t("dictionary.suggestions.filter.label")}
+        size="sm"
+        value={view.filter}
+        onChange={view.setFilter}
+        options={[
+          { value: "repeated", label: t("dictionary.suggestions.filter.repeated") },
+          { value: "all", label: t("dictionary.suggestions.filter.all") },
+        ]}
+      />
+    </>
+  );
 }
 
 function batchUndoFailureText(failure: BatchUndoFailure, t: TFunction): string {
@@ -83,7 +77,9 @@ function batchUndoFailureText(failure: BatchUndoFailure, t: TFunction): string {
     case "changed":
       return t(`dictionary.suggestions.batch.undoFailed.${failure.kind}`, { term: failure.term });
     case "failed":
-      return t("dictionary.suggestions.batch.undoFailed.failed", { message: failure.message });
+      return t("dictionary.suggestions.batch.undoFailed.failed", {
+        message: actionProblem(failure.message, t),
+      });
   }
 }
 
@@ -103,21 +99,32 @@ function batchText(
 /** The batches over the list, newest first: what each did, and its 撤销 while there is one. */
 function BatchNotices({ view }: { view: SuggestionsView }) {
   const { t } = useI18n();
+  const state = useUiState();
+  const sourceId = state.dictionary_profiles?.target.id ?? PERSONAL_DICTIONARY;
   if (view.batches.length === 0) return null;
   return (
-    <div className="mb-2 flex flex-col gap-1.5 text-aux leading-normal">
+    <div className="learn-notices">
       {view.batches.map((notice) => {
         if (notice.kind === "failed") {
           return (
             <div key={notice.id} role="status" data-testid="suggestions-batch">
               <Line
                 tone="danger"
-                text={t("dictionary.suggestions.actionFailed", { message: notice.message })}
+                text={t("dictionary.suggestions.actionFailed", {
+                  message: actionProblem(notice.message, t),
+                })}
               />
             </div>
           );
         }
-        const text = batchText(notice, t);
+        const book =
+          notice.profile && notice.profile !== sourceId
+            ? profileChoices(state).find((p) => p.id === notice.profile)
+            : undefined;
+        const text =
+          book && notice.keys.length
+            ? profileTitle(book, t) + " · " + batchText(notice, t)
+            : batchText(notice, t);
         const tone = notice.keys.length === 0 || notice.refused > 0 ? "warn" : "info";
         return (
           <div
@@ -150,252 +157,149 @@ function BatchNotices({ view }: { view: SuggestionsView }) {
   );
 }
 
-/** Over the list while rows are checked: how many, and 加入词典 / 忽略 for them. */
-function SelectionBar({ view }: { view: SuggestionsView }) {
-  const { t } = useI18n();
-  const n = view.checked.size;
-  if (n === 0) return null;
-  return (
-    <div
-      className="mb-2 flex flex-wrap items-center gap-2 rounded-control bg-inset px-3 py-1.5 text-aux"
-      data-testid="suggestions-selection">
-      <span className="text-fg">{t("dictionary.suggestions.selection.count", { n })}</span>
-      <Button
-        size="sm"
-        aria-label={t("dictionary.suggestions.selection.acceptLabel", { n })}
-        disabled={view.busy}
-        onClick={view.acceptChecked}>
-        {t("dictionary.suggestions.accept")}
-      </Button>
-      <Button
-        size="sm"
-        variant="text-muted"
-        aria-label={t("dictionary.suggestions.selection.ignoreLabel", { n })}
-        disabled={view.busy}
-        onClick={view.ignoreChecked}>
-        {t("dictionary.suggestions.ignore")}
-      </Button>
-      <Button
-        size="sm"
-        variant="text"
-        className="ml-auto"
-        onClick={() => {
-          view.select(view.selectable, false);
-        }}>
-        {t("dictionary.suggestions.selection.clear")}
-      </Button>
-    </div>
-  );
-}
-
-/** The recognised text around the heard words, with those words lit. */
-function Example({ snippet, heard }: { snippet: string; heard: string }) {
-  const at = snippet.indexOf(heard);
-  if (at < 0) return <>{snippet}</>;
-  return (
-    <>
-      {snippet.slice(0, at)}
-      <span className="rounded-[0.3em] bg-mark px-[0.15em] font-medium text-fg">{heard}</span>
-      {snippet.slice(at + heard.length)}
-    </>
-  );
-}
-
-/** What 加入词典 would save and what it would change in the recent takes (the history page's
- *  backtest, none left out), and a warning when the heard form is short enough to change other
- *  words; once the row is decided, only where it came from. */
-function Details({ row, decided }: { row: Suggestion; decided: boolean }) {
-  const { t } = useI18n();
-  const { dictionary } = useUiState();
-  const label = useId();
-  const backtest = useBacktest(
-    decided ? undefined : suggestionDraft(dictionary, row.heard, row.polished),
-  );
-  const target = suggestionTarget(dictionary, row.polished);
-  const short = shortForm([row.heard]);
-  return (
-    <div className="flex flex-col gap-2" data-testid="suggestion-details">
-      <div id={label} className="eyebrow">
-        {t("dictionary.suggestions.examples")}
-      </div>
-      <ul aria-labelledby={label} className="flex flex-col">
-        {row.examples.map((e) => (
-          <li
-            key={e.history_id}
-            className="border-t border-border py-1.5 text-fg first:border-t-0 first:pt-0"
-            data-user-text>
-            <Example snippet={e.snippet} heard={row.heard} />
-          </li>
-        ))}
-      </ul>
-      {!decided && (
-        <>
-          <Line
-            tone="info"
-            text={
-              target === undefined
-                ? t("dictionary.suggestions.willCreate", { term: row.polished, heard: row.heard })
-                : t("dictionary.suggestions.willAdd", {
-                    heard: row.heard,
-                    term: target.term,
-                    n: target.heard_as.length,
-                  })
-            }
-          />
-          {backtest.kind === "computing" && (
-            <Line tone="busy" text={t("dictionary.suggestions.computing")} />
-          )}
-          {backtest.kind === "error" && (
-            <Line
-              tone="danger"
-              text={t("dictionary.suggestions.impactFailed", { message: backtest.message })}
-            />
-          )}
-          {backtest.kind === "ok" && (
-            <Line
-              tone="info"
-              text={
-                backtest.backtest.matched === 0
-                  ? t("dictionary.suggestions.impactNone", { scanned: backtest.backtest.scanned })
-                  : t("dictionary.suggestions.impact", {
-                      scanned: backtest.backtest.scanned,
-                      n: backtest.backtest.matched,
-                    })
-              }
-            />
-          )}
-          {backtest.kind === "ok" && backtest.backtest.kept > 0 && (
-            <Line
-              tone="warn"
-              text={t("dictionary.suggestions.kept", {
-                n: backtest.backtest.kept,
-                heard: row.heard,
-              })}
-            />
-          )}
-          {short !== undefined && (
-            <Line
-              tone="warn"
-              text={
-                short.latin
-                  ? t("dictionary.suggestions.shortLatin", { heard: row.heard, n: short.chars })
-                  : t("dictionary.suggestions.short", { heard: row.heard })
-              }
-            />
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-/** A row's 加入词典 / 忽略, or what became of them and its 撤销, and the details toggle. */
-function RowButtons({
+/** The shortcuts appear on hover and keyboard focus only. An add to a different dictionary is
+ * always done on the named action in the review, not from an unlabeled row shortcut. */
+function RowCommands({
   row,
   action,
-  expanded,
   view,
+  other,
+  conflict,
+  details,
 }: {
   row: Suggestion;
   action: RowAction | undefined;
-  expanded: boolean;
   view: SuggestionsView;
+  other: boolean;
+  conflict: boolean;
+  details: () => void;
 }) {
   const { t } = useI18n();
   const names = { heard: row.heard, polished: row.polished };
-  const undo = (busy: boolean) => (
-    <Button
-      size="sm"
-      variant="text"
-      aria-label={t("dictionary.suggestions.row.undo", names)}
-      disabled={busy}
-      onClick={() => {
-        view.undo(row);
-      }}>
-      {t("dictionary.suggestions.undo")}
-    </Button>
-  );
-  const decided =
-    action?.kind === "accepted" ? (
-      <>
-        <span className="text-aux text-ok-text">{t("dictionary.suggestions.accepted")}</span>
-        {undo(action.busy)}
-      </>
-    ) : action?.kind === "kept" ? (
-      <span className="text-aux text-ok-text">{t("dictionary.suggestions.accepted")}</span>
-    ) : action?.kind === "ignored" ? (
-      <>
-        <span className="text-aux text-fg-muted">{t("dictionary.suggestions.ignored")}</span>
-        {undo(action.busy)}
-      </>
-    ) : action?.kind === "batched" ? (
-      // 撤销 is the batch's, over the list.
-      action.what === "accept" ? (
-        <span className="text-aux text-ok-text">{t("dictionary.suggestions.accepted")}</span>
-      ) : (
-        <span className="text-aux text-fg-muted">{t("dictionary.suggestions.ignored")}</span>
-      )
-    ) : undefined;
-  const busy = action?.kind === "busy" ? action.what : undefined;
+  const canUndo = action?.kind === "accepted" || action?.kind === "ignored";
   return (
-    <span className="inline-flex items-center gap-2">
-      {decided ?? (
-        <>
-          <Button
-            size="sm"
-            aria-label={t("dictionary.suggestions.row.accept", names)}
-            loading={busy === "accept"}
-            disabled={busy !== undefined}
-            onClick={() => {
-              view.accept(row);
-            }}>
-            {t("dictionary.suggestions.accept")}
-          </Button>
-          <Button
-            size="sm"
-            variant="text-muted"
-            aria-label={t("dictionary.suggestions.row.ignore", names)}
-            loading={busy === "ignore"}
-            disabled={busy !== undefined}
-            onClick={() => {
-              view.ignore(row);
-            }}>
-            {t("dictionary.suggestions.ignore")}
-          </Button>
-        </>
+    <div className="learn-commands" onClick={(e) => e.stopPropagation()}>
+      {!view.checked.size && (
+        <div className="learn-shortcuts">
+          {undecided(action) && (
+            <>
+              {!other && (
+                <IconButton
+                  size={28}
+                  icon="plus"
+                  label={t("dictionary.suggestions.row.accept", names)}
+                  disabled={view.busy}
+                  onClick={() => (conflict ? view.inspect(row) : view.accept(row))}
+                />
+              )}
+              <IconButton
+                size={28}
+                icon="minus"
+                label={t("dictionary.suggestions.row.ignore", names)}
+                disabled={view.busy}
+                onClick={() => view.ignore(row)}
+              />
+            </>
+          )}
+          {canUndo && (
+            <Button
+              size="sm"
+              variant="text"
+              aria-label={t("dictionary.suggestions.row.undo", names)}
+              disabled={view.busy}
+              onClick={() => view.undo(row)}>
+              {t("dictionary.suggestions.undo")}
+            </Button>
+          )}
+        </div>
       )}
       <IconButton
-        icon={expanded ? "chevronUp" : "chevronDown"}
+        icon={conflict ? "alert" : "chevronRight"}
+        className={cx("learn-chevron", conflict && "learn-blocked")}
         label={t("dictionary.suggestions.row.details", names)}
-        aria-expanded={expanded}
-        onClick={() => {
-          view.toggle(row);
-        }}
+        aria-expanded={view.expanded === suggestionKey(row)}
+        onClick={details}
       />
-    </span>
+    </div>
   );
 }
 
 export interface SuggestionsPanelProps {
   view: SuggestionsView;
-  /** 查看词条 on a refusal: the entry in the way, in the entries view. */
-  onShowEntry: (id: string) => void;
+  onShowEntry: (entry: string, target?: DictionaryTarget) => void;
 }
 
-/** 学习建议 (docs/dictation.md §16.10): the pairs AI polish changed in the recent takes that the
- *  dictionary does not correct yet, most frequent first; by default those seen twice or more. 加入词典
- *  and 忽略 go to the shell, which checks and saves them, for one row or for the checked rows at
- *  once (全部忽略: every row shown); a row acted on stays in place, with its 撤销 or its batch's, until
- *  the page closes. The ignored pairs follow under 已忽略. */
+/** The current profile is the source. It's also the initial destination, until changed under
+ * 加入到. Selecting a row previews it; checking rows builds one plan with a single undo. */
 export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
   const { t, locale } = useI18n();
   const { navigate } = useRouter();
-  const learnHotkey = useUiState().settings.learn_hotkey;
+  const state = useUiState();
   const now = useNow();
-  const { load, visible, actions, expanded, selectable, checked } = view;
+  const { load, visible, actions, selectable, checked } = view;
   const answer = load.kind === "answered" ? load.answer : undefined;
   const allChecked = selectable.length > 0 && checked.size === selectable.length;
+  const review = useSuggestionPreview(view);
+  const [showReview, setShowReview] = useState(false);
+  const [confirmIgnore, setConfirmIgnore] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const ignoreAll = useRef<HTMLButtonElement>(null);
+  const layout = useRef<HTMLDivElement>(null);
+  const selectedKey = review.current && suggestionKey(review.current);
+  const rowNode = (index: number) =>
+    list.current?.querySelectorAll<HTMLElement>(".learn-table tbody tr")[index];
 
+  function openReview() {
+    setShowReview(true);
+    requestAnimationFrame(() => {
+      const backButton = layout.current?.querySelector<HTMLButtonElement>(".learn-back");
+      if (backButton?.offsetWidth) backButton.focus();
+    });
+  }
+  function back() {
+    setShowReview(false);
+    const index = visible.findIndex((r) => suggestionKey(r) === selectedKey);
+    requestAnimationFrame(() => rowNode(index)?.focus());
+  }
+  function read(row: Suggestion) {
+    if (checked.size && undecided(actions.get(suggestionKey(row)))) {
+      view.select([row], !checked.has(suggestionKey(row)));
+    } else {
+      view.inspect(row);
+      openReview();
+    }
+  }
+  function move(e: KeyboardEvent<HTMLDivElement>) {
+    if (
+      e.defaultPrevented ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.metaKey ||
+      e.nativeEvent.isComposing
+    )
+      return;
+    const focused = e.target;
+    if (!(focused instanceof HTMLElement) || !focused.matches(".learn-table tbody tr")) return;
+    const len = visible.length;
+    const index = focused instanceof HTMLTableRowElement ? focused.sectionRowIndex : -1;
+    if (index < 0) return;
+    const next =
+      e.key === "ArrowUp"
+        ? Math.max(0, index - 1)
+        : e.key === "ArrowDown"
+          ? Math.min(len - 1, index + 1)
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? len - 1
+              : undefined;
+    if (next === undefined) return;
+    e.preventDefault();
+    const row = visible[next];
+    if (row && !checked.size) view.inspect(row);
+    rowNode(next)?.focus();
+  }
   const columns: TableColumn<Suggestion>[] = [
     {
       id: "select",
@@ -404,153 +308,98 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
           label={t("dictionary.suggestions.select.all")}
           checked={allChecked}
           indeterminate={checked.size > 0 && !allChecked}
-          disabled={selectable.length === 0 || view.busy}
-          onChange={(on) => {
-            view.select(selectable, on);
-          }}
+          disabled={!selectable.length || view.busy}
+          onChange={(on) => view.select(selectable, on)}
         />
       ),
-      width: 32,
+      width: "var(--learn-check)",
       align: "center",
-      cell: (s) => {
-        const key = suggestionKey(s);
-        const action = actions.get(key);
-        if (action?.kind === "busy") {
-          return (
-            <Checkbox
-              label={t("dictionary.suggestions.select.row", {
-                heard: s.heard,
-                polished: s.polished,
-              })}
-              checked={false}
-              disabled
-              onChange={() => undefined}
-            />
-          );
-        }
-        if (!selectable.includes(s)) return null;
+      cell: (row) => {
+        const key = suggestionKey(row),
+          action = actions.get(key);
+        if (action && action.kind !== "busy" && !undecided(action))
+          return <Icon name={"saved" in action ? "check" : "minus"} size={16} />;
         return (
           <Checkbox
-            label={t("dictionary.suggestions.select.row", { heard: s.heard, polished: s.polished })}
+            label={t("dictionary.suggestions.select.row", {
+              heard: row.heard,
+              polished: row.polished,
+            })}
             checked={checked.has(key)}
             disabled={view.busy}
-            onChange={(on) => {
-              view.select([s], on);
-            }}
+            onChange={(on) => view.select([row], on)}
           />
         );
       },
     },
     {
       id: "pair",
-      header: t("dictionary.suggestions.column.pair"),
-      // The header and a short pair stay whole when the window is narrow.
-      minWidth: 160,
-      cell: (s) => (
-        <span className="flex min-w-0 items-center gap-2">
-          <Pair heard={s.heard} polished={s.polished} testId="suggestion-pair" />
-          {/* docs/dictation.md §35: where the pair came from, every source that gave it: the AI
-              polish, the user's own correction, the field 自动跟踪 read (§35.10). */}
-          <span className="flex shrink-0 gap-1" data-testid="suggestion-sources">
-            {s.count > s.from_edits + s.from_follow && (
-              <Badge>{t("dictionary.suggestions.source.polish")}</Badge>
-            )}
-            {s.from_edits > 0 && (
-              <Badge tone="accent">{t("dictionary.suggestions.source.edit")}</Badge>
-            )}
-            {s.from_follow > 0 && (
-              <Badge tone="accent">{t("dictionary.suggestions.source.follow")}</Badge>
-            )}
-          </span>
+      header: (
+        <span className="learn-pair-label" aria-label={t("dictionary.suggestions.column.pair")}>
+          <span>{t("dictionary.learn.heard")}</span>
+          <span>→</span>
+          <span>{t("dictionary.learn.written")}</span>
         </span>
       ),
+      minWidth: 160,
+      cell: (row) => <Pair heard={row.heard} polished={row.polished} testId="suggestion-pair" />,
+    },
+    {
+      id: "source",
+      header: t("dictionary.learn.source"),
+      width: "var(--learn-source)",
+      cell: (row) => {
+        const action = actions.get(suggestionKey(row));
+        if (action && "saved" in action) {
+          const book = profileChoices(state).find((p) => p.id === action.saved.profile);
+          return (
+            <span className="learn-added" title={profileTitle(book, t)}>
+              {t("dictionary.suggestions.accepted")}
+            </span>
+          );
+        }
+        if (action?.kind === "ignored" || (action?.kind === "batched" && action.what === "ignore"))
+          return <span>{t("dictionary.suggestions.ignored")}</span>;
+        return <SuggestionSources row={row} inTable />;
+      },
     },
     {
       id: "count",
       header: t("dictionary.suggestions.column.count"),
-      width: 56,
-      align: "right",
-      cell: (s) => ({ type: "text", text: String(s.count) }),
+      width: "var(--learn-count)",
+      align: "center",
+      cell: (row) => String(row.count),
     },
     {
       id: "last",
       header: t("dictionary.suggestions.column.last"),
-      fit: true,
-      cell: (s) => ({
-        type: "text",
-        text: relativeTime(Math.floor(s.last_at_ms / 1000), now, locale),
-        muted: true,
-      }),
+      width: "var(--learn-recent)",
+      align: "center",
+      cell: (row) => relativeTime(Math.floor(row.last_at_ms / 1000), now, locale),
     },
     {
-      id: "actions",
+      id: "review",
       header: "",
-      fit: true,
-      align: "right",
-      cell: (s) => {
-        const key = suggestionKey(s);
+      width: "var(--learn-last)",
+      cell: (row) => {
+        const key = suggestionKey(row);
+        const conflict = review.preview?.conflicts.has(key) || actions.get(key)?.kind === "refused";
         return (
-          <RowButtons row={s} action={actions.get(key)} expanded={expanded === key} view={view} />
+          <RowCommands
+            row={row}
+            action={actions.get(key)}
+            view={view}
+            other={review.other}
+            conflict={conflict}
+            details={() => {
+              view.inspect(row, true);
+              openReview();
+            }}
+          />
         );
       },
     },
   ];
-
-  /** Why an action on a row did nothing, with a way to what is in the way. */
-  const messageOf = (row: Suggestion, action: RowAction | undefined): ReactNode => {
-    switch (action?.kind) {
-      case "refused": {
-        const { refusal } = action;
-        const link =
-          refusal.kind === "entry"
-            ? {
-                label: t("dictionary.suggestions.showEntry"),
-                onClick: () => {
-                  onShowEntry(refusal.entry_id);
-                },
-              }
-            : refusal.kind === "rule"
-              ? {
-                  label: t("dictionary.suggestions.openRules"),
-                  onClick: () => {
-                    navigate({ name: "rules" });
-                  },
-                }
-              : undefined;
-        return <Line tone="danger" text={refusalText(refusal, row, t)} link={link} />;
-      }
-      case "kept":
-        return <Line tone="danger" text={undoFailureText(action.failure, t)} />;
-      case "failed":
-        return (
-          <Line
-            tone="danger"
-            text={t("dictionary.suggestions.actionFailed", { message: action.message })}
-          />
-        );
-      default:
-        return undefined;
-    }
-  };
-  /** Under a row: why an action did nothing, and its details when open. */
-  const more = (row: Suggestion): ReactNode => {
-    const key = suggestionKey(row);
-    const action = actions.get(key);
-    const message = messageOf(row, action);
-    const open = expanded === key;
-    if (message === undefined && !open) return null;
-    const decided =
-      action?.kind === "accepted" ||
-      action?.kind === "kept" ||
-      action?.kind === "ignored" ||
-      action?.kind === "batched";
-    return (
-      <div className={ROW_BAND}>
-        {message !== undefined && <div role="status">{message}</div>}
-        {open && <Details row={row} decided={decided} />}
-      </div>
-    );
-  };
 
   const empty =
     load.kind === "loading" ? (
@@ -577,6 +426,20 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
         }>
         {t("dictionary.suggestions.empty.historyOff")}
       </EmptyState>
+    ) : view.query.trim() ? (
+      <EmptyState
+        compact
+        icon="search"
+        title={t("dictionary.noHints")}
+        actions={
+          <ClearFilters
+            clear={() => {
+              view.setQuery("");
+              view.setFilter("all");
+            }}
+          />
+        }
+      />
     ) : load.answer.refined === 0 && load.answer.edited === 0 ? (
       <EmptyState icon="sparkles" title={t("dictionary.suggestions.empty.noPolishedTitle")}>
         {t("dictionary.suggestions.empty.noPolished")}
@@ -614,7 +477,9 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
     if (answer?.status !== "ready") return undefined;
     // The suggestions the filter takes, of all of them, and how many the answer lists.
     const inView = view.filter === "all" ? answer.total : answer.repeated;
-    const listed = answer.pairs.filter((p) => passes(p, view.filter)).length;
+    const listed = view.query.trim()
+      ? visible.length
+      : answer.pairs.filter((p) => passes(p, view.filter)).length;
     const hiddenOnce = view.filter === "repeated" ? answer.total - answer.repeated : 0;
     return [
       t("dictionary.suggestions.footer", { n: answer.scanned, refined: answer.refined }),
@@ -627,83 +492,159 @@ export function SuggestionsPanel({ view, onShowEntry }: SuggestionsPanelProps) {
     ].join(" · ");
   })();
 
-  /** Over the list once there is something to choose from: the filter and 全部忽略. */
-  const tools =
-    answer?.status === "ready" && (answer.total > 0 || view.rows.length > 0) ? (
-      <>
-        <Segmented<SuggestionsFilter>
-          label={t("dictionary.suggestions.filter.label")}
-          variant="ink"
-          size="sm"
-          value={view.filter}
-          onChange={view.setFilter}
-          options={[
-            { value: "repeated", label: t("dictionary.suggestions.filter.repeated") },
-            { value: "all", label: t("dictionary.suggestions.filter.all") },
-          ]}
-        />
-        {selectable.length > 0 && (
-          <Button size="sm" variant="text-muted" disabled={view.busy} onClick={view.ignoreShown}>
-            {t("dictionary.suggestions.ignoreAll", { n: selectable.length })}
-          </Button>
-        )}
-      </>
-    ) : undefined;
-
+  const showing = !!selectedKey && showReview;
+  const hidden =
+    answer?.status === "ready" && view.filter === "repeated" ? answer.total - answer.repeated : 0;
   return (
-    <>
-      <Card className="flex flex-col" data-testid="suggestions-explain">
-        <div className="text-body font-medium text-fg">
-          {t("dictionary.suggestions.explainTitle")}
-        </div>
-        <div className="text-aux leading-normal text-fg-muted">
-          {t("dictionary.suggestions.explain")}
-        </div>
-        <div className="mt-1 text-caption text-fg-subtle">
-          {t("dictionary.suggestions.filterNote")} {t("dictionary.suggestions.undoNote")}
-        </div>
-        {/* docs/dictation.md §35: how the user's corrections get here, while no shortcut is set. */}
-        {learnHotkey == null && (
-          <div
-            className="mt-2 flex flex-wrap items-center gap-2"
-            data-testid="suggestions-learn-hint">
-            <span className="text-aux leading-normal text-fg-muted">
-              {t("dictionary.suggestions.hint")}
-            </span>
-            <Button
-              size="sm"
-              onClick={() => {
-                navigate({ name: "settings", section: "speak", anchor: "learn_hotkey" });
-              }}>
-              {t("dictionary.suggestions.hintSet")}
+    <div
+      className="learn-layout"
+      ref={layout}
+      data-open={showing}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return;
+        if (layout.current?.querySelector('[role="dialog"], [role="menu"]')) return;
+        if (showing && layout.current?.querySelector<HTMLElement>(".learn-back")?.offsetWidth) {
+          e.preventDefault();
+          back();
+        } else if (checked.size) {
+          e.preventDefault();
+          view.select(selectable, false);
+        }
+      }}>
+      <div className="learn-inbox">
+        <div className="learn-head">
+          <Icon name="history" size={14} />
+          <span className="truncate" data-user-text>
+            {t("dictionary.learn.from", { name: activeDictionary(state, t) })}
+          </span>
+          <Popover
+            label={t("dictionary.learn.about")}
+            trigger={<Icon name="info" size={14} />}
+            triggerClassName="learn-info"
+            panel>
+            <div className="learn-info-body" data-testid="suggestions-explain">
+              <strong>{t("dictionary.suggestions.explainTitle")}</strong>
+              <p>{t("dictionary.suggestions.filterNote")}</p>
+              <p>{t("dictionary.suggestions.explain")}</p>
+              <p>{t("dictionary.suggestions.undoNote")}</p>
+              {state.settings.learn_hotkey == null && (
+                <div data-testid="suggestions-learn-hint">
+                  <p>{t("dictionary.suggestions.hint")}</p>
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      navigate({ name: "settings", section: "speak", anchor: "learn_hotkey" })
+                    }>
+                    {t("dictionary.suggestions.hintSet")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </Popover>
+          <span className="grow" />
+          {checked.size > 0 && (
+            <Button size="sm" variant="text" onClick={() => view.select(selectable, false)}>
+              {t("dictionary.suggestions.selection.clear")}
             </Button>
-          </div>
-        )}
-      </Card>
-      <Panel eyebrow={t("dictionary.suggestions.list")} right={tools}>
-        <SelectionBar view={view} />
+          )}
+          {selectable.length > 0 && (
+            <button
+              type="button"
+              className="learn-ignore-all"
+              ref={ignoreAll}
+              disabled={view.busy}
+              onClick={() => setConfirmIgnore(true)}>
+              {t("dictionary.suggestions.ignoreAll", { n: selectable.length })}
+            </button>
+          )}
+        </div>
         <BatchNotices view={view} />
-        {visible.length === 0 ? (
-          empty
-        ) : (
-          <Table
-            bleed
-            label={t("dictionary.suggestions.table")}
-            columns={columns}
-            rows={visible}
-            rowKey={suggestionKey}
-            expandRow={more}
-          />
-        )}
+        <div className="learn-list" ref={list} onKeyDown={move}>
+          {!visible.length ? (
+            empty
+          ) : (
+            <Table
+              label={t("dictionary.suggestions.table")}
+              columns={columns}
+              rows={visible}
+              rowKey={suggestionKey}
+              onSelect={read}
+              selectedKey={!checked.size ? selectedKey : undefined}
+              className="learn-table"
+              rowClassName={(row) => cx(checked.has(suggestionKey(row)) && "learn-checked")}
+            />
+          )}
+          <IgnoredList />
+        </div>
         {footer !== undefined && (
           <div
-            className="tabular-nums mt-2 text-caption text-fg-subtle"
-            data-testid="suggestions-footer">
-            {footer}
+            className="learn-footer"
+            data-testid="suggestions-footer"
+            data-selected={checked.size > 0}>
+            <span className="learn-footer-data" title={footer}>
+              {footer}
+            </span>
+            {hidden > 0 && !!visible.length && (
+              <Button size="sm" variant="text" onClick={() => view.setFilter("all")}>
+                {t("dictionary.suggestions.empty.showAll")}
+              </Button>
+            )}
+            {state.vocabulary_ignored.length > 0 && (
+              <Button
+                variant="text-muted"
+                size="sm"
+                onClick={() => {
+                  const panel = list.current?.querySelector<HTMLElement>(
+                    '[data-testid="suggestions-ignored"]',
+                  );
+                  panel?.scrollIntoView({ block: "nearest" });
+                  panel?.querySelector<HTMLElement>("button")?.focus();
+                }}>
+                {t("dictionary.suggestions.ignoredList.table")}
+              </Button>
+            )}
+            {checked.size > 0 && (
+              <Button className="learn-selected" size="sm" variant="primary" onClick={openReview}>
+                {t("dictionary.learn.review", { n: checked.size })}
+                <Icon name="chevronRight" size={14} />
+              </Button>
+            )}
           </div>
         )}
-      </Panel>
-      <IgnoredList />
-    </>
+      </div>
+      <SuggestionReview view={view} review={review} onShowEntry={onShowEntry} back={back} />
+      <Dialog
+        open={confirmIgnore}
+        title={t("dictionary.learn.removeAll", { n: selectable.length })}
+        hint=""
+        onClose={() => {
+          setConfirmIgnore(false);
+          ignoreAll.current?.focus();
+        }}
+        actions={
+          <>
+            <Button
+              data-autofocus
+              onClick={() => {
+                setConfirmIgnore(false);
+                ignoreAll.current?.focus();
+              }}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!selectable.length || view.busy}
+              onClick={() => {
+                setConfirmIgnore(false);
+                view.ignoreShown();
+                rowNode(0)?.focus();
+              }}>
+              {t("dictionary.suggestions.ignore")}
+            </Button>
+          </>
+        }>
+        {t("dictionary.learn.removeNote")}
+      </Dialog>
+    </div>
   );
 }

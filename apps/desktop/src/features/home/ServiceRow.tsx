@@ -59,7 +59,7 @@ export function ServiceRow({
   return (
     <div
       className={cx(
-        "group relative flex min-h-[2.5rem] items-center gap-2.5 rounded-row py-1 transition-colors hover:bg-nav-active hover:shadow-row",
+        "home-service group relative flex min-h-[2.5rem] items-center gap-2.5 rounded-row py-1 transition-colors hover:bg-nav-active",
         ROW_PAD,
       )}
       data-testid={testId}
@@ -107,7 +107,7 @@ export function ServiceRow({
           <Icon name={icon} size={16} />
         </span>
       )}
-      <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
+      <div className="home-service-info pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
         {/* Names of up to four characters leave what follows them in one column. */}
         <h3 className="min-w-[4.2em] shrink-0 text-body font-medium whitespace-nowrap text-fg">
           {name}

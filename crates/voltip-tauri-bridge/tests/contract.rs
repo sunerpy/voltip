@@ -823,6 +823,7 @@ fn scenes() -> Vec<Scene> {
             enabled: true,
             matching: SceneMatch { apps: vec!["chrome".into(), "code".into()], title_contains: vec!["Pull request".into()] },
             overrides: SceneOverrides {
+                dictionary_ids: vec![uuid::Uuid::nil()],
                 refine_enabled: Some(true),
                 refine_preset: Some(PresetId::Builtin(BuiltinPreset::Formal)),
                 output_mode: Some(OutputMode::StreamingFinal),
@@ -1031,6 +1032,7 @@ fn history_entries() -> Vec<HistoryEntry> {
             file: None,
             // docs/dictation.md §30.1, §30.5: the take's timeline; its recognition got the glossary.
             timing: Some(take_timing()),
+            dictionary_id: None,
             glossary_sent: Some(true),
         },
         HistoryEntry {
@@ -1072,6 +1074,7 @@ fn history_entries() -> Vec<HistoryEntry> {
             corrected: None,
             file: None,
             timing: None,
+            dictionary_id: None,
             glossary_sent: None,
         },
         // docs/dictation.md §19: the instruction is the raw text, the rewrite the text.
@@ -1112,6 +1115,7 @@ fn history_entries() -> Vec<HistoryEntry> {
             corrected: None,
             file: None,
             timing: None,
+            dictionary_id: None,
             glossary_sent: None,
         },
         // docs/dictation.md §20.6: text a phone sent, inserted as it was.
@@ -1150,6 +1154,7 @@ fn history_entries() -> Vec<HistoryEntry> {
             corrected: None,
             file: None,
             timing: None,
+            dictionary_id: None,
             glossary_sent: None,
         },
     ]
@@ -1196,6 +1201,7 @@ fn imported_history_entry() -> HistoryEntry {
         corrected: None,
         file: Some(ImportedFile { name: "季度会议.mp4".into(), duration_ms: 9_500 }),
         timing: None,
+        dictionary_id: None,
         glossary_sent: Some(false),
     }
 }
@@ -1843,6 +1849,7 @@ fn full_state() -> UiState {
         },
         models: models_installed_and_downloading(),
         models_location: models_location(),
+        dictionary_profiles: Some(catalog()),
         dictionary: dictionary(),
         rules: rules(),
         vocabulary_ignored: ignored_pairs(),
@@ -2141,8 +2148,25 @@ fn learn_notice(outcome: LearnOutcome) -> UiEvent {
     UiEvent::LearnNotice { notice: Some(LearnNotice { id: 5, outcome, shown: true, accepted: None, undone: None }) }
 }
 
+fn catalog() -> voltip_core::vocabulary::DictionaryCatalog {
+    use voltip_core::vocabulary::{DictionaryCatalog, DictionaryTarget, ProfileSummary};
+    DictionaryCatalog {
+        target: DictionaryTarget { id: uuid(DICT_ID), revision: uuid(HISTORY_ID) },
+        additional_ids: vec![],
+        profiles: vec![
+            ProfileSummary { id: uuid::Uuid::nil(), name: None, count: 0 },
+            ProfileSummary { id: uuid(DICT_ID), name: Some("Studio".into()), count: 3 },
+        ],
+        recording: None,
+    }
+}
+
 fn dictionary_event(list: Vec<DictionaryEntry>) -> UiEvent {
-    UiState::default().apply(voltip_core::CoreEvent::Dictionary(list))
+    if list.is_empty() {
+        UiState::default().apply(voltip_core::CoreEvent::Dictionary(list))
+    } else {
+        UiState::default().apply(voltip_core::CoreEvent::DictionaryProfiled(list, catalog()))
+    }
 }
 
 fn rules_event(list: Vec<ReplacementRule>) -> UiEvent {
@@ -4377,6 +4401,8 @@ fn app_icons() -> std::collections::BTreeMap<String, Option<String>> {
 /// `history_query`, in the shapes `packages/shared/src/schema.ts` parses.
 #[test]
 fn history_queries_fixture_matches_serde_output() {
+    use voltip_core::history::{EditSource, EditedText, EntryEdits};
+    use voltip_core::vocabulary::RecordingProfile;
     let entry = history_entries().remove(0);
     let bucket = |count: u32| HistoryStatsBucket {
         count,
@@ -4397,6 +4423,19 @@ fn history_queries_fixture_matches_serde_output() {
         },
         "page": HistoryPage { entries: vec![entry.clone()], matching: 12, total: 312 },
         "entry": entry,
+        "profiled": HistoryEntry { dictionary_id: Some(uuid(DICT_ID)), ..entry.clone() },
+        "catalog": voltip_core::vocabulary::DictionaryCatalog {
+            additional_ids: vec![uuid::Uuid::nil()],
+            recording: Some(RecordingProfile { session: 42, id: uuid::Uuid::nil(), additional_ids: Vec::new() }),
+            ..catalog()
+        },
+        // Local versions are sent only in response to explicit edit queries.
+        "edits": EntryEdits {
+            revision: Some(uuid(SESSION_ID)),
+            saved: Some(EditedText { source: EditSource::Result, at_ms: AT_MS, text: "Meeting in A3".into() }),
+            draft: Some(EditedText { source: EditSource::Processed, at_ms: AT_MS + 1, text: "Meeting in A31".into() }),
+        },
+        "empty_edits": EntryEdits::default(),
         // docs/dictation.md §21.7: a take the clean-up wrote in English.
         "translated": HistoryEntry {
             raw_text: "我们明天下午三点开会".into(),

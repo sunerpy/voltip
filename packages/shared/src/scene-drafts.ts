@@ -37,6 +37,8 @@ export interface SceneEditorDraft {
   /** Normalised app ids, in the order they were added. */
   apps: string[];
   keywords: string[];
+  /** Absent follows future default changes, a list pins only these books. */
+  dictionaryIds?: string[];
   refine: SceneSwitch;
   /** `""` = follow, otherwise a built-in preset's name or a custom preset's id (possibly deleted
    *  since). */
@@ -58,6 +60,7 @@ export function sceneEditorDraftFrom(scene?: Scene): SceneEditorDraft {
     enabled: scene?.enabled ?? true,
     apps: [...(scene?.match.apps ?? [])],
     keywords: [...(scene?.match.title_contains ?? [])],
+    ...(o.dictionary_ids?.length ? { dictionaryIds: [...o.dictionary_ids] } : {}),
     refine: o.refine_enabled == null ? "" : o.refine_enabled ? "on" : "off",
     preset: o.refine_preset ?? "",
     outputMode: o.output_mode ?? "",
@@ -71,6 +74,7 @@ export function sceneEditorDraftFrom(scene?: Scene): SceneEditorDraft {
 /** The wire draft: only the overrides that are set (unset keys absent, as the core stores them). */
 export function sceneDraftOf(d: SceneEditorDraft): SceneDraft {
   const overrides: SceneOverrides = {};
+  if (d.dictionaryIds?.length) overrides.dictionary_ids = d.dictionaryIds.slice();
   if (d.refine !== "") overrides.refine_enabled = d.refine === "on";
   if (d.preset !== "") overrides.refine_preset = d.preset;
   if (d.outputMode !== "") overrides.output_mode = d.outputMode;

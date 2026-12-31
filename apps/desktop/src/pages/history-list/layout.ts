@@ -1,5 +1,6 @@
 import { cx } from "@voltip/ui";
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef } from "react";
+import type { HistoryPages } from "./useHistoryPages";
 import { scrollArea } from "../../features/history/recent-rows";
 
 /** The height of the page's scroll area, in px, kept on the page by `useSplitHeight`. */
@@ -64,7 +65,11 @@ export function useDetailStartsAtTop(entry: string | undefined): RefObject<HTMLD
   useLayoutEffect(() => {
     if (entry === undefined) return;
     const detail = grid.current?.children[1];
-    if (detail !== undefined) detail.scrollTop = 0;
+    if (detail !== undefined) {
+      detail.scrollTop = 0;
+      const doc = detail.querySelector(".history-document");
+      if (doc) doc.scrollTop = 0;
+    }
   }, [entry]);
   return grid;
 }
@@ -90,4 +95,89 @@ export function revealTop(element: HTMLElement | null): void {
   const area = scrollArea(element);
   const top = area === null ? 0 : area.getBoundingClientRect().top;
   if (element.getBoundingClientRect().top < top) element.scrollIntoView({ block: "start" });
+}
+
+function revealRow(rows: HTMLUListElement | null, index: number) {
+  const button = rows?.querySelectorAll<HTMLButtonElement>(".history-row-open")[index];
+  button?.focus({ preventScroll: true });
+  button?.scrollIntoView?.({ block: "nearest" });
+}
+
+/** Keyboard navigation uses the same page query as the footer. If its reply
+ *  arrives after a focus change, do not pull the user back into the list. */
+export function useRowNavigation(
+  rows: RefObject<HTMLUListElement | null>,
+  list: HistoryPages,
+  size: number,
+  select: (id: string) => void,
+) {
+  const pending = useRef<{ page: number; index: number; from: HTMLButtonElement } | undefined>(
+    undefined,
+  );
+  const { entries, page, matching, goTo, settled } = list;
+  useLayoutEffect(() => {
+    const request = pending.current;
+    if (!request) return;
+    if (page !== request.page) {
+      pending.current = undefined;
+      return;
+    }
+    if (!settled) return;
+    pending.current = undefined;
+    if (document.activeElement !== request.from && document.activeElement !== document.body) return;
+    const index = Math.min(request.index, entries.length - 1);
+    const row = entries[index];
+    if (row) {
+      select(row.id);
+      revealRow(rows.current, index);
+    }
+  }, [page, entries, settled, select, rows]);
+
+  return (e: KeyboardEvent<HTMLButtonElement>, id: string) => {
+    if (
+      e.defaultPrevented ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.shiftKey ||
+      e.nativeEvent.isComposing
+    )
+      return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      select(id);
+      rows.current
+        ?.closest(".history-split")
+        ?.querySelector<HTMLElement>(".history-document")
+        ?.focus();
+      return;
+    }
+    if (!settled) return;
+    const at = (page - 1) * size + entries.findIndex((row) => row.id === id);
+    const next =
+      e.key === "ArrowUp"
+        ? at - 1
+        : e.key === "ArrowDown"
+          ? at + 1
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? matching - 1
+              : undefined;
+    if (next === undefined) return;
+    e.preventDefault();
+    if (next < 0 || next >= matching) return;
+    const destination = Math.floor(next / size) + 1;
+    const index = next % size;
+    if (destination !== page) {
+      pending.current = { page: destination, index, from: e.currentTarget };
+      goTo(destination);
+    } else {
+      const entry = entries[index];
+      if (entry) {
+        select(entry.id);
+        revealRow(rows.current, index);
+      }
+    }
+  };
 }

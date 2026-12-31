@@ -1704,9 +1704,16 @@ export const sceneMatchSchema = z.object({
 });
 export type SceneMatch = z.infer<typeof sceneMatchSchema>;
 
+export const MAX_DICTIONARIES = 32;
+const dictionaryOrder = z
+  .array(z.string())
+  .max(MAX_DICTIONARIES)
+  .refine((ids) => new Set(ids).size === ids.length);
 /** What a scene changes for one take (`SceneOverrides`); absent / `null` follows the global
  *  setting. The core omits unset ones (`skip_serializing_if`); drafts may send `null`. */
 export const sceneOverridesSchema = z.object({
+  /** Empty or absent follows the default selection. The first book wins ties. */
+  dictionary_ids: dictionaryOrder.optional(),
   refine_enabled: z.boolean().nullable().optional(),
   /** The preset of this scene's takes (docs/dictation.md §21). */
   refine_preset: presetIdSchema.nullable().optional(),
@@ -2103,6 +2110,50 @@ export const dictionaryDraftSchema = z.object({
 });
 export type DictionaryDraft = z.infer<typeof dictionaryDraftSchema>;
 
+/** Selectors and a write guard only. Inactive entries stay on this device. */
+export const PERSONAL_DICTIONARY = "00000000-0000-0000-0000-000000000000";
+export const MAX_PROFILE_NAME = 40;
+export const dictionaryTargetSchema = z.object({ id: z.string(), revision: z.string() });
+export const dictionaryCatalogSchema = z.object({
+  target: dictionaryTargetSchema,
+  additional_ids: dictionaryOrder.optional(),
+  profiles: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string().nullable(),
+        count: z.number().int().nonnegative(),
+      }),
+    )
+    .min(1)
+    .max(MAX_DICTIONARIES),
+  recording: z
+    .object({
+      id: z.string(),
+      session: z.number().int().nonnegative(),
+      additional_ids: dictionaryOrder.optional(),
+    })
+    .optional(),
+});
+export type DictionaryCatalog = z.infer<typeof dictionaryCatalogSchema>;
+export type DictionaryTarget = z.infer<typeof dictionaryTargetSchema>;
+export type DictionaryProfile = DictionaryCatalog["profiles"][number];
+export type WordAction =
+  | ({ kind: "add" } & DictionaryAddArgs)
+  | { kind: "update"; id: string; entry: DictionaryDraft }
+  | { kind: "remove"; id: string }
+  | { kind: "reorder"; ids: string[] };
+export type ProfileAction =
+  | WordAction
+  | { kind: "set_enabled"; ids: string[] }
+  | { kind: "create_inactive"; name: string }
+  | { kind: "add_to"; id: string; entry: DictionaryDraft }
+  | { kind: "restore"; id: string }
+  | { kind: "select"; id: string }
+  | { kind: "create"; name: string }
+  | { kind: "duplicate" | "rename"; id: string; name: string }
+  | { kind: "delete"; id: string; replacement: string | null };
+
 /** `literal` (plain text, word boundaries for spaced scripts) or `regex` (the Rust `regex`
  *  dialect; the replacement may use `$1` / `${name}` / `$$`). */
 export const RULE_KINDS = ["literal", "regex"] as const;
@@ -2174,6 +2225,7 @@ export const vocabularyPreviewSchema = z.object({
   corrected: z.string(),
   output: z.string(),
   corrections: z.array(vocabularyHitSchema),
+  correction_terms: z.record(z.string(), z.string()).optional(),
   rules: z.array(vocabularyHitSchema),
   error: z.string().optional(),
 });
@@ -2596,8 +2648,28 @@ export const historyEntrySchema = z.object({
   /** Whether the recognition's requests carried the glossary (§30.6); absent when unknown (a
    *  phone's text, entries written before it). */
   glossary_sent: z.boolean().optional(),
+  dictionary_id: z.string().optional(),
 });
 export type HistoryEntry = z.infer<typeof historyEntrySchema>;
+
+/** Local manuscript versions are deliberately separate from the synced HistoryEntry. */
+export const editedTextSchema = z.object({
+  source: z.enum(["raw", "result", "processed"]),
+  text: z.string(),
+  at_ms: z.number().int().nonnegative(),
+});
+export type EditedText = z.infer<typeof editedTextSchema>;
+export type TextVersion = EditedText["source"] | "edited";
+export const entryEditsSchema = z.object({
+  revision: z.string().nullable(),
+  saved: editedTextSchema.nullable(),
+  draft: editedTextSchema.nullable(),
+});
+export type EntryEdits = z.infer<typeof entryEditsSchema>;
+export type EditChange =
+  | { kind: "draft" | "save"; source: EditedText["source"]; text: string }
+  | { kind: "remove" | "discard" };
+export type HistoryEditRequest = { id: string; expected: string | null; change: EditChange };
 
 /** `voltip_core::history::export::ExportFormat`: 导出字幕（SRT）or 导出文本（TXT）. */
 export const EXPORT_FORMATS = ["srt", "txt"] as const;
@@ -3631,6 +3703,19 @@ export const PERMISSION_STATES = ["granted", "denied", "not_determined", "not_ap
 export const permissionStateSchema = z.enum(PERMISSION_STATES);
 export type PermissionState = z.infer<typeof permissionStateSchema>;
 
+/** Only this installation can authorise its login item. Never included in UiState or backups. */
+export const desktopStartupSchema = z.object({
+  background: z.boolean(),
+  recovery: z.enum(["tray", "launcher", "none"]),
+  launcher_confirmed: z.boolean(),
+  login: z.enum(["off", "visible", "hidden", "disabled", "stale", "conflict", "unavailable"]),
+});
+export type DesktopStartup = z.infer<typeof desktopStartupSchema>;
+export type StartupChange =
+  | { kind: "close"; background: boolean; confirm: boolean }
+  | { kind: "login"; enabled: boolean; hidden: boolean; confirm: boolean }
+  | { kind: "quit" };
+
 /** `voltip_platform::PermissionReport`: the `permissions_status` answer. */
 export const permissionReportSchema = z.object({
   platform: hostOsSchema,
@@ -4037,6 +4122,7 @@ export const uiStateSchema = z.object({
   recognition_trial: trialViewSchema.nullable().default(null),
   /** The personal dictionary and the replacement rules (§16), in order; `[]` on the phone. */
   dictionary: z.array(dictionaryEntrySchema).default(() => []),
+  dictionary_profiles: dictionaryCatalogSchema.optional(),
   rules: z.array(replacementRuleSchema).default(() => []),
   /** The pairs the learning suggestions leave out (§16.10); `[]` until one is ignored, and on the
    *  phone. */
@@ -4143,6 +4229,7 @@ export const uiEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("dictionary"),
     entries: z.array(dictionaryEntrySchema),
+    profiles: dictionaryCatalogSchema.optional(),
   }),
   z.object({ type: z.literal("rules"), rules: z.array(replacementRuleSchema) }),
   /** The pairs the learning suggestions leave out, whole, after every change (§16.10). */
@@ -4302,6 +4389,7 @@ export type DictionaryAddArgs = {
 
 /** `vocabulary_preview` arguments: the text, and optionally one rule draft standing in. */
 export type VocabularyPreviewArgs = {
+  dictionaryIds?: string[];
   text: string;
   draft?: PreviewDraft | null;
 };
@@ -4318,6 +4406,7 @@ export type VocabularyBacktestArgs = {
 /** `vocabulary_suggestion_accept` arguments (docs/dictation.md §16.10): the pair, and the history
  *  entry of its first example (the new entry's source). */
 export type SuggestionAcceptArgs = {
+  destination?: DictionaryTarget;
   heard: string;
   polished: string;
   historyId: string;
@@ -4639,6 +4728,8 @@ export interface CommandArgs {
   dictionary_update: { id: string; entry: DictionaryDraft };
   dictionary_remove: { id: string };
   dictionary_reorder: { ids: string[] };
+  dictionary_entries: { target: DictionaryTarget; entryIds?: string[] };
+  dictionary_manage: { target: DictionaryTarget | null; action: ProfileAction };
   /** Replacement rules (§16.4 / §16.5): the same verbs, plus a TOML import (validated whole). */
   rules_add: { rule: RuleDraft };
   rules_update: { id: string; rule: RuleDraft };
@@ -4659,14 +4750,14 @@ export interface CommandArgs {
   /** Query: 撤销 of an accepted suggestion (the undo's `id`). */
   vocabulary_suggestion_undo: { id: string };
   /** Query: 加入词典 for several suggestions at once, in order; answers for each and with the undo. */
-  vocabulary_suggestions_accept: { pairs: SuggestionPick[] };
+  vocabulary_suggestions_accept: { pairs: SuggestionPick[]; destination?: DictionaryTarget };
   /** Query: 忽略 for several suggestions at once; answers with the undo. */
-  vocabulary_suggestions_ignore: { pairs: SuggestionPair[] };
+  vocabulary_suggestions_ignore: { pairs: SuggestionPair[]; target?: DictionaryTarget };
   /** Query: 撤销 of a batch (its undo id). */
   vocabulary_suggestions_undo: { id: string };
   /** 忽略 on a suggestion / its 撤销; the core re-emits `vocabulary_ignored`. */
-  vocabulary_suggestion_ignore: { heard: string; polished: string };
-  vocabulary_suggestion_unignore: { heard: string; polished: string };
+  vocabulary_suggestion_ignore: { heard: string; polished: string; target?: DictionaryTarget };
+  vocabulary_suggestion_unignore: { heard: string; polished: string; target?: DictionaryTarget };
   /** Query (§16.10): the rules page's hints (`Backend.rulesWarnings`). */
   rules_warnings: undefined;
   /** Scenes (docs/dictation.md §18.6): append, replace, delete, reorder (every id in the new
@@ -4691,7 +4782,13 @@ export interface CommandArgs {
   /** Stop a `history_process`; nothing is stored. */
   history_process_cancel: { requestId: number };
   /** Query: 导出字幕 / 导出文本 through the save dialog (`Backend.historyExport`, §22). */
-  history_export: { id: string; format: ExportFormat; fileName: string; subtitles?: SegmentText };
+  history_export: {
+    id: string;
+    format: ExportFormat;
+    fileName: string;
+    subtitles?: SegmentText;
+    textVersion?: TextVersion;
+  };
   /** Query (§4.6): 导出备份 through the save dialog (`Backend.backupExport`). */
   backup_export: { fileName: string };
   /** Query: 导入备份's open dialog titled `title`, then the file checked (`Backend.backupOpen`). */
@@ -4762,6 +4859,8 @@ export interface CommandArgs {
   history_query: HistoryQueryArgs;
   /** Query: one history entry, `null` once it is gone (`Backend.historyEntry`). */
   history_entry: { id: string };
+  history_edits: { ids: string[] };
+  history_edit: HistoryEditRequest;
   /** Query (phone, §20.8): a page of the copy of computer `desktop`'s history. */
   mirror_history_query: { desktop: string } & HistoryQueryArgs;
   /** Query (phone): one entry of the copy, `null` once it is gone. */
@@ -4816,9 +4915,12 @@ export interface CommandArgs {
   /** Whether 设置 opens in a window of its own (`Backend.settingsWindowSupported`, docs/frontend.md
    *  §4): on Windows and Linux; on macOS it stays a dialog in the main window. */
   settings_window_supported: undefined;
+  desktop_startup: { change?: StartupChange };
   /** Open 设置 on `section` in its own window, or bring the open one forward on it
    *  (`Backend.openSettingsWindow`); `title` is the window's, in the UI language. */
   settings_window_open: { section: string; title: string };
+  /** A preloaded window waits for the place the user asks for (`Backend.settingsWindowStart`). */
+  settings_window_start: { ticket: number };
   /** The settings window has painted its state (`Backend.settingsWindowReady`): the shell shows it
    *  and answers the group asked for while the page was loading, or `null`. */
   settings_window_ready: undefined;
@@ -4856,6 +4958,10 @@ export type QueryCommand =
   | "app_icons"
   | "history_query"
   | "history_entry"
+  | "history_edits"
+  | "history_edit"
+  | "dictionary_manage"
+  | "dictionary_entries"
   | "history_stats"
   | "history_hits"
   | "mirror_history_query"
@@ -4875,7 +4981,9 @@ export type QueryCommand =
   | "open_suggestions"
   | "open_privacy"
   | "settings_window_supported"
+  | "desktop_startup"
   | "settings_window_open"
+  | "settings_window_start"
   | "settings_window_ready"
   | "main_window_navigate"
   | "link_open"
@@ -4929,6 +5037,10 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "app_icons",
   "history_query",
   "history_entry",
+  "history_edits",
+  "history_edit",
+  "dictionary_manage",
+  "dictionary_entries",
   "history_stats",
   "history_hits",
   "mirror_history_query",
@@ -4946,7 +5058,9 @@ export const QUERY_COMMANDS: readonly QueryCommand[] = [
   "overlay_resize",
   "open_history",
   "settings_window_supported",
+  "desktop_startup",
   "settings_window_open",
+  "settings_window_start",
   "settings_window_ready",
   "main_window_navigate",
   "link_open",
@@ -5103,7 +5217,7 @@ export function applyEvent(state: UiState, event: UiEvent): UiState {
       return { ...state, auto_backup };
     }
     case "dictionary":
-      return { ...state, dictionary: event.entries };
+      return { ...state, dictionary: event.entries, dictionary_profiles: event.profiles };
     case "rules":
       return { ...state, rules: event.rules };
     case "vocabulary_ignored":
