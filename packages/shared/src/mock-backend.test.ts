@@ -929,7 +929,7 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     expect(backend.peek().dictation.phase.phase).toBe("idle");
   });
 
-  it("regression: a take that says why it was not polished stays the usual dwell at least, as in the core (§2, §3.6)", async () => {
+  it("regression: a take that says why it was not polished leaves like any paste, as in the core (§2, §3.6)", async () => {
     const backend = new MockBackend({ now: () => clock, history: [] });
     const take = async () => {
       await backend.invoke("dictation_start");
@@ -944,16 +944,42 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
       tick(1);
       expect(backend.peek().dictation.phase.phase).toBe("idle");
     };
-    backend.simulateRefineFailure("quota");
-    await take();
-    expect(backend.peek().dictation.phase).not.toHaveProperty("closes");
-    staysFor(MOCK_DICTATION_DWELL_MS);
-    // The longest time of the user's own is shorter.
+    for (const failure of ["rate_limited", "quota"] as const) {
+      backend.simulateRefineFailure(failure);
+      await take();
+      expect(backend.peek().dictation.phase).toMatchObject({
+        refine_failure: failure,
+        closes: true,
+      });
+      expect(backend.peek().history_recent[0]).toMatchObject({ refine_failure: failure });
+      staysFor(MOCK_CLOSED_DONE_DWELL_MS);
+    }
+    // With 写入后保留提示 on, the time of the user's own.
     await backend.invoke("settings_set_engines", {
       engines: { ...defaultEngineSettings(), done_dwell_ms: 2000 },
     });
     await take();
-    staysFor(MOCK_DICTATION_DWELL_MS);
+    expect(backend.peek().dictation.phase).not.toHaveProperty("closes");
+    staysFor(2000);
+  });
+
+  it("regression: with no AI service set up the first take of a run leaves like any paste too (§2, §3.19)", async () => {
+    const backend = new MockBackend({ now: () => clock, history: [], builtinRefine: false });
+    for (let i = 0; i < 2; i += 1) {
+      await backend.invoke("dictation_start");
+      tick(MOCK_MIC_READY_MS + 3200);
+      await backend.invoke("dictation_stop");
+      tick(MOCK_ASR_MS);
+      expect(backend.peek().dictation.phase).toMatchObject({
+        phase: "done",
+        refine_failure: "unconfigured",
+        closes: true,
+      });
+      tick(MOCK_CLOSED_DONE_DWELL_MS - 1);
+      expect(backend.peek().dictation.phase.phase).toBe("done");
+      tick(1);
+      expect(backend.peek().dictation.phase.phase).toBe("idle");
+    }
   });
 
   it("regression: 开始听写 starts a real session and shows the phase; 停止 finishes with the inserted text", async () => {

@@ -46,7 +46,7 @@ AI polish only, with Gemini models.
 
 The model list suggests Gemini models with a free tier, `gemini-3.5-flash-lite` first: polish handles short texts, and Flash-Lite answers faster. Once the key is saved, the list also shows every text model the key can use, so you choose from the list instead of typing a name.
 
-A Google model is sometimes unavailable for a while because of high demand (HTTP 503); the overlay then says **Not polished · service busy**. Try again later, or pick another model.
+A Google model is sometimes unavailable for a while because of high demand (HTTP 503); the dictation's entry under **Recent** on the home page then says **Not polished · service busy**. Try again later, or pick another model.
 
 On the free tier, Google may use what you send to improve its products; a key from a Google Cloud project with billing turned on is not used that way. See [Privacy](/privacy).
 

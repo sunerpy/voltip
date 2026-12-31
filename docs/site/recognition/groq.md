@@ -118,7 +118,7 @@ The GroqCloud console's [Limits](https://console.groq.com/settings/limits) page 
 
 **Test connection says the key was refused**: the key was not copied in full, or it was deleted in Groq. Create a new key on the API Keys page and enter it again.
 
-**The overlay says not polished, service busy**: the selected model reached its per-minute or per-day limit, and the dictation inserted the recognised text. The history's details show what Groq said: requests per day (RPD) in it means the model's requests for the day are used up. Set up fallback models as in [step 4](#step-4-three-models-take-over-from-one-another); Groq's message also says how long to wait.
+**A dictation says not polished, service busy**: the selected model reached its per-minute or per-day limit, and the dictation inserted the recognised text. The entry under **Recent** on the home page says so; the history's details show what Groq said: requests per day (RPD) in it means the model's requests for the day are used up. Set up fallback models as in [step 4](#step-4-three-models-take-over-from-one-another); Groq's message also says how long to wait.
 
 **GroqCloud does not open, or Test connection times out**: the GroqCloud console opens in your browser and uses the browser's own proxy settings; **Test connection** and AI polish connect through the [proxy](/recognition/cloud#network-proxy) set under **Settings → Connections → Network proxy** in Voltip. Check both. Another provider with a free quota works too, for example Zhipu GLM's `glm-4.7-flash`; see [Provider setup](/recognition/providers#glm).
 

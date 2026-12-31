@@ -1176,9 +1176,6 @@ pub struct DictationEngine {
     follow_slot: Arc<FollowSlot>,
     /// `EngineSettings.done_dwell_ms` of the last configuration (docs/dictation.md §2).
     done_dwell_ms: u32,
-    /// A take of this run went in unpolished because no AI service is set up, and said so
-    /// (docs/dictation.md §3.19): the ones after it say nothing.
-    setup_told: bool,
     /// The dwell of the result card on screen while it stays (§28): armed when the setting is
     /// switched off; `None` when no card stays.
     pinned: Option<Duration>,
@@ -1476,7 +1473,6 @@ impl DictationEngine {
             follow_edits: engines.follow_edits,
             follow_slot: Arc::default(),
             done_dwell_ms: engines.done_dwell_ms,
-            setup_told: false,
             pinned: None,
             levels,
             internal: tx,
@@ -4813,17 +4809,14 @@ impl DictationEngine {
                 // window, secure input, no paste tool, …) keeps the usual dwell: its 「已复制」 is
                 // what says the text was not pasted. A paste, and a copy on purpose (仅复制到剪贴板,
                 // 重新识别), stay as long as 设置 › 说话「写入后保留提示」 says (§2, `done_dwell_ms`),
-                // but no less than the usual dwell when the pill also says why the text was not
-                // polished. Switched off, the pill closes at once (`closes`) and the phase stays
+                // also when the text was not polished: the main window and the history say why
+                // (§3.6). Switched off, the pill closes at once (`closes`) and the phase stays
                 // `CLOSED_DONE_DWELL` for the main window's and the phone's line about the take.
-                let explained = self.explains_unpolished(refine_failure);
                 let chosen = done_dwell(self.done_dwell_ms);
                 let (dwell, closes) = if carded(clipboard_code) || check == Some(InsertCheck::NotWritten) {
                     (DWELL_WITH_TEXT, false)
                 } else if clipboard_code.is_some() {
                     (DWELL, false)
-                } else if explained {
-                    (chosen.max(DWELL), false)
                 } else if chosen.is_zero() {
                     (CLOSED_DONE_DWELL, true)
                 } else {
@@ -4862,16 +4855,6 @@ impl DictationEngine {
                 effects.extend(linked);
                 effects
             }
-        }
-    }
-
-    /// Whether the pill says why a finished take was not polished (docs/dictation.md §3.6): for
-    /// every failure, but only once in a run when no AI service is set up (§3.19).
-    fn explains_unpolished(&mut self, failure: Option<RefineFailure>) -> bool {
-        match failure {
-            None => false,
-            Some(RefineFailure::Unconfigured) => !std::mem::replace(&mut self.setup_told, true),
-            Some(_) => true,
         }
     }
 
@@ -6585,37 +6568,82 @@ mod tests {
         r.wait_stops(2).await;
     }
 
-    /// docs/dictation.md §2, §3.6: a paste that also says why it was not polished has a second thing
-    /// to read, so the pill keeps it the usual dwell at least, also when it would close at once; it
-    /// left after the 1.5 s of a plain paste. The longest time of the user's own (2 s) is shorter.
+    /// docs/dictation.md §2, §3.6: a paste that also says why it was not polished carries the
+    /// reason on its `Done` and in the history, and stays as long as the user chose: it closes at
+    /// once with the switch off, and a saved time out of the range (10 s) is held to 2 s.
     #[tokio::test(start_paused = true)]
-    async fn regression_a_paste_that_says_why_it_was_not_polished_stays_long_enough_to_read() {
-        for (chosen, stays) in [(0, DWELL), (500, DWELL), (2_000, DWELL), (10_000, DWELL)] {
+    async fn regression_a_paste_that_says_why_it_was_not_polished_stays_the_chosen_time() {
+        for (chosen, stays, closed) in [
+            (0, CLOSED_DONE_DWELL, true),
+            (500, Duration::from_millis(500), false),
+            (2_000, Duration::from_secs(2), false),
+            (10_000, Duration::from_secs(2), false),
+        ] {
             let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("原文"), Some(FakeRefiner::quota()), FakeInjector::paste(), true);
             let custom = EngineSettings { refine_enabled: true, done_dwell_ms: chosen, ..EngineSettings::default() };
             r.engine.configure(&ResolvedEngines::resolve(&custom, &UserSecrets::default(), &TEST_BUILT_IN));
             r.start_open().await;
             r.engine.stop().unwrap();
             let fx = r.run_to_terminal().await;
-            assert!(matches!(phase(&fx), DictationPhase::Done { refine_failure: Some(RefineFailure::Quota), closes: false, .. }), "{chosen}: {fx:?}");
+            assert!(matches!(phase(&fx), DictationPhase::Done { refine_failure: Some(RefineFailure::Quota), refine_error: Some(_), .. }), "{chosen}: {fx:?}");
+            assert_eq!(closes(&fx), closed, "{chosen}: {fx:?}");
+            let entry = record(&fx).expect("the take is in the history");
+            assert_eq!((entry.refine_failure, entry.refine_error.is_some()), (Some(RefineFailure::Quota), true), "{chosen}: the history says why");
             leaves_after(&mut r, stays, &format!("not polished, {chosen} ms chosen")).await;
         }
     }
 
-    /// docs/dictation.md §3.19: with no AI service set up only the first take of a run says so; the
-    /// ones after it have nothing more to read than a plain paste, and the pill closes at once.
+    /// docs/dictation.md §3.19: with no AI service set up every take of a run says so on its `Done`
+    /// (the pill says it once, the history every time), and each leaves like a plain paste: the
+    /// first as well, with the pill closing at once.
     #[tokio::test(start_paused = true)]
-    async fn without_an_ai_service_only_the_first_take_stays_longer() {
+    async fn without_an_ai_service_every_take_leaves_like_a_paste() {
         let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("原文"), None, FakeInjector::paste(), true);
-        for (stays, closed) in [(DWELL, false), (CLOSED_DONE_DWELL, true), (CLOSED_DONE_DWELL, true)] {
+        for take in 1..=3 {
             r.start_open().await;
             r.engine.stop().unwrap();
             let fx = r.run_to_terminal().await;
-            assert!(matches!(phase(&fx), DictationPhase::Done { refine_failure: Some(RefineFailure::Unconfigured), .. }), "{fx:?}");
-            assert_eq!(closes(&fx), closed, "{fx:?}");
-            leaves_after(&mut r, stays, "no AI service").await;
+            assert!(matches!(phase(&fx), DictationPhase::Done { refine_failure: Some(RefineFailure::Unconfigured), .. }), "{take}: {fx:?}");
+            assert_eq!(record(&fx).and_then(|e| e.refine_failure), Some(RefineFailure::Unconfigured), "{take}: the history says why");
+            assert!(closes(&fx), "{take}: {fx:?}");
+            leaves_after(&mut r, CLOSED_DONE_DWELL, &format!("no AI service, take {take}")).await;
         }
         r.wait_stops(3).await;
+    }
+
+    /// docs/dictation.md §2, §3.6: a take that went in without its polish leaves like any paste:
+    /// at once with 写入后保留提示 off, after the chosen time with it on. The reason stays on the
+    /// take for the main window and the history. Evidence: a pasted take on Windows logged
+    /// `take timing … outcome="delivered" via="paste" … refined=false unpolished="rate_limited"`
+    /// (the built-in polish service had answered rate_limited) with the switch off, and its phase
+    /// went from done at 23:40:47.497 to idle at 23:40:50.005: the pill stayed 2.5 s.
+    #[tokio::test(start_paused = true)]
+    async fn regression_an_inserted_take_that_was_not_polished_leaves_like_any_paste() {
+        for failure in [RefineFailure::RateLimited, RefineFailure::Quota, RefineFailure::Unconfigured] {
+            for (chosen, stays, closed) in [(0, CLOSED_DONE_DWELL, true), (500, Duration::from_millis(500), false), (2_000, Duration::from_secs(2), false)] {
+                let refiner = match failure {
+                    RefineFailure::RateLimited => Some(FakeRefiner::rate_limited()),
+                    RefineFailure::Quota => Some(FakeRefiner::quota()),
+                    // No AI service is available.
+                    _ => None,
+                };
+                let mut r = rig(FakeAudio::speech(), FakeTranscriber::ok("原文"), refiner, FakeInjector::paste(), true);
+                let custom = EngineSettings { refine_enabled: true, done_dwell_ms: chosen, ..EngineSettings::default() };
+                r.engine.configure(&ResolvedEngines::resolve(&custom, &UserSecrets::default(), &TEST_BUILT_IN));
+                r.start_open().await;
+                r.engine.stop().unwrap();
+                let fx = r.run_to_terminal().await;
+                let what = format!("{failure:?}, {chosen} ms chosen");
+                assert!(
+                    matches!(phase(&fx), DictationPhase::Done { via: Via::Paste, refined: false, refine_failure: Some(f), check: None, clipboard_code: None, .. } if *f == failure),
+                    "{what}: {fx:?}"
+                );
+                assert_eq!(closes(&fx), closed, "{what}: {fx:?}");
+                assert_eq!(record(&fx).and_then(|e| e.refine_failure), Some(failure), "{what}: the history says why");
+                leaves_after(&mut r, stays, &what).await;
+                r.wait_stops(1).await;
+            }
+        }
     }
 
     #[tokio::test(start_paused = true)]

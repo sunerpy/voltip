@@ -648,7 +648,14 @@ async fn the_built_in_services_notice_comes_and_goes() {
     let mut node = built_in_core(dir.path(), &busy);
     wait(&mut node, |e| matches!(e, CoreEvent::Ready { .. }).then_some(())).await;
 
-    let raised = notices(&take_events(&mut node).await);
+    let events = take_events(&mut node).await;
+    // §2: the pill closed at once (写入后保留提示 off); the notice is where the reason is read.
+    assert!(
+        matches!(events.last(), Some(CoreEvent::Dictation(s)) if matches!(s.phase, DictationPhase::Done { refined: false, closes: true, .. })),
+        "{:?}",
+        events.last()
+    );
+    let raised = notices(&events);
     assert!(matches!(raised.as_slice(), [Some(n)] if n.failure == voltip_core::RefineFailure::RateLimited), "{raised:?}");
     assert!(notices(&take_events(&mut node).await).is_empty(), "the same kind again changes nothing");
 

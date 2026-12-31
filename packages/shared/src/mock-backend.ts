@@ -4906,8 +4906,6 @@ export class MockBackend implements Backend {
 
   /** `simulateRefineFailure`: how the next takes' clean-up fails, if it does. */
   private refineFailure: RefineFailure | undefined;
-  /** A take of this run said that no AI service is set up (`DictationEngine::setup_told`). */
-  private setupTold = false;
   private keyStoreFailure: string | undefined;
   private settingsFailure: string | undefined;
   private unanswered: CommittedCommand["command"] | undefined;
@@ -7054,7 +7052,7 @@ export class MockBackend implements Backend {
       this.recordHistory(entry);
       this.settleRecording({ kind: "recognized", entry: entry.id });
       // 重新识别 copies on purpose: it stays as long as 写入后保留提示 says (§2), as in the core.
-      const kept = this.doneDwell(refineFailure);
+      const kept = this.doneDwell();
       this.emitPhase({
         phase: "done",
         text,
@@ -8261,7 +8259,7 @@ export class MockBackend implements Backend {
       const card = switched || refused || unavailable || check === "not_written";
       // docs/dictation.md §2: a result card keeps its own dwell; a take that went in stays as
       // 写入后保留提示 says.
-      const kept = card ? undefined : this.doneDwell(refineFailure);
+      const kept = card ? undefined : this.doneDwell();
       const done: DictationPhase = {
         phase: "done",
         text,
@@ -8748,15 +8746,10 @@ export class MockBackend implements Backend {
   }
 
   /** How long a paste, or a copy on purpose, stays (docs/dictation.md §2, `voltip_core::done_dwell`),
-   *  and whether the pill closes at once (写入后保留提示 off): the usual dwell at least when the pill
-   *  also says why the text was not polished — once in a run when no AI service is set up (§3.19). */
-  private doneDwell(refineFailure?: RefineFailure): { ms: number; closes: boolean } {
+   *  and whether the pill closes at once (写入后保留提示 off), also when the text was not polished
+   *  (§3.6): the home page and the history say why. */
+  private doneDwell(): { ms: number; closes: boolean } {
     const chosen = doneDwellMs(this.state.settings.engines.done_dwell_ms);
-    if (refineFailure !== undefined) {
-      const told = refineFailure === "unconfigured" && this.setupTold;
-      if (refineFailure === "unconfigured") this.setupTold = true;
-      if (!told) return { ms: Math.max(chosen, MOCK_DICTATION_DWELL_MS), closes: false };
-    }
     return chosen === 0
       ? { ms: MOCK_CLOSED_DONE_DWELL_MS, closes: true }
       : { ms: chosen, closes: false };

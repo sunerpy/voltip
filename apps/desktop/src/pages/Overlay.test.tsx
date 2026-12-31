@@ -505,6 +505,50 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     }
   });
 
+  it("regression: with no AI service set up a first take the pill closed at once on does not use up the note of the run (§2, §3.19)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({ now: () => Date.now(), builtinRefine: false });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      const take = async () => {
+        await act(async () => {
+          await backend.invoke("dictation_start");
+        });
+        await screen.findByRole("status");
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_METER_INTERVAL_MS * 2);
+        });
+        await act(async () => {
+          await backend.invoke("dictation_stop");
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
+        });
+      };
+      // 写入后保留提示 off: the take goes in and the pill closes at once, so nothing said why.
+      await take();
+      expect(backend.peek().dictation.phase).toMatchObject({
+        phase: "done",
+        refine_failure: "unconfigured",
+        closes: true,
+      });
+      expect(screen.queryByTestId("pill-note")).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_CLOSED_DONE_DWELL_MS);
+      });
+      // Switched on, the first take the pill shows says it.
+      await act(async () => {
+        await backend.invoke("settings_set_engines", { engines: KEPT });
+      });
+      await take();
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "inserted");
+      expect(screen.getByTestId("pill-note")).toHaveTextContent("未润色 · 未配置 AI 服务");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("docs/dictation.md section 3.19: with no AI service set up a voice edit says at the press where to add one", async () => {
     const backend = new MockBackend({ builtinRefine: false });
     backend.setSelection("大家好，会议改到周四十点哈");

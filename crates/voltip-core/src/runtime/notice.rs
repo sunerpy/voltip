@@ -168,6 +168,19 @@ mod tests {
         assert_eq!(after_take(notice(RefineFailure::RateLimited, 1), None, &busy, ProviderId::Builtin, NOW), None);
     }
 
+    /// docs/dictation.md §2, §3.6: the pill closes at once after a take that went in without its
+    /// polish (写入后保留提示 off), so the home page's notice is where the reason is read.
+    #[test]
+    fn a_take_the_pill_closed_at_once_on_still_raises_the_notice() {
+        for failure in [RefineFailure::RateLimited, RefineFailure::Quota] {
+            let mut take = done(false, Some(failure));
+            if let DictationPhase::Done { closes, .. } = &mut take {
+                *closes = true;
+            }
+            assert_eq!(after_take(None, None, &take, ProviderId::Builtin, NOW), Some(notice(failure, NOW)), "{failure:?}");
+        }
+    }
+
     #[test]
     fn only_the_built_in_services_capacity_raises_it() {
         let busy = done(false, Some(RefineFailure::RateLimited));

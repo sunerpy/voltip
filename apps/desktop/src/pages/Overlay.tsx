@@ -721,10 +721,14 @@ function OverlayBody({ state, hold }: OverlayProps & { hold: boolean }) {
     setLastPainted(live);
   }
   // docs/dictation.md §3.19: with no AI service set up every take goes in as recognised. The first
-  // one of a run says so; after that the history does. The window stays for the whole run, so its
-  // state is enough to remember which take that was (adjusted during render, as above).
+  // one of a run the pill shows says so; after that the history does. One the pill closed at once
+  // on (§2) said nothing. The window stays for the whole run, so its state is enough to remember
+  // which take that was (adjusted during render, as above).
   const [setupTake, setSetupTake] = useState<number | undefined>(undefined);
-  const unpolished = notSetUp(live.dictation.phase) ? live.dictation.session : undefined;
+  const unpolished =
+    notSetUp(live.dictation.phase) && takePill(live) !== undefined
+      ? live.dictation.session
+      : undefined;
   if (setupTake === undefined && unpolished !== undefined && live.current === LIVE_STATE) {
     setSetupTake(unpolished);
   }
