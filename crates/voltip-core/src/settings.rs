@@ -326,8 +326,11 @@ pub const DEFAULT_MAX_MINUTES: u16 = 10;
 /// audible tone once the microphone delivers its first samples, or a silent keep-alive output
 /// stream without a tone or input-muting window.
 ///
-/// Settings files written before the silent mode stored a JSON boolean (`false` / `true`); both
-/// still deserialize to [`Self::Off`] and [`Self::On`].
+/// The interface and the IPC name it `"off"` / `"on"` / `"silent"`. The settings file keeps the
+/// switch versions before the silent cue read, `false` / `true`, with the silent cue in a key
+/// beside it ([`SettingsStore::save`]); both forms read back. A name this version does not know
+/// (a mode of a later one) reads as [`Self::Off`]: one name must not make the whole file
+/// unreadable.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadySound {
@@ -355,12 +358,11 @@ impl<'de> serde::Deserialize<'de> for ReadySound {
             }
 
             fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
-                match value {
-                    "off" => Ok(ReadySound::Off),
-                    "on" => Ok(ReadySound::On),
-                    "silent" => Ok(ReadySound::Silent),
-                    other => Err(E::unknown_variant(other, &["off", "on", "silent"])),
-                }
+                Ok(match value {
+                    "on" => ReadySound::On,
+                    "silent" => ReadySound::Silent,
+                    _ => ReadySound::Off,
+                })
             }
         }
         deserializer.deserialize_any(Visitor)
@@ -384,8 +386,8 @@ pub struct RecordingSettings {
     /// reads as on.
     pub echo_cancel: bool,
     /// How the 「可以说话」 cue runs on a take that records the microphone alone, on this computer
-    /// (docs/dictation.md §30.3): off by default; a settings file from before it reads as off, and
-    /// legacy booleans `false` / `true` read as `off` / `on`.
+    /// (docs/dictation.md §30.3): off by default; a settings file from before it reads as off. The
+    /// file keeps it as the switch older versions read ([`ReadySound`]).
     pub ready_sound: ReadySound,
 }
 
@@ -900,6 +902,36 @@ struct CompatibleSettings {
     preferred_theme: Option<ThemeId>,
 }
 
+/// The key beside `recording.ready_sound` in the settings file that says the cue is silent
+/// (docs/dictation.md §30.3). Versions before the silent cue read `ready_sound` as a switch: a
+/// name in its place would make the whole file unreadable to them, and they skip a key they do
+/// not know.
+const READY_SOUND_MODE: &str = "ready_sound_mode";
+
+/// What the settings file says beside the cue's switch, read on its own: [`StoredSettings`] hands
+/// the whole `recording` object to [`RecordingSettings`].
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct StoredRecording {
+    recording: StoredReadySound,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct StoredReadySound {
+    ready_sound_mode: Option<String>,
+}
+
+/// `recording.ready_sound` as the file keeps it: the switch, on for the audible cue only, and
+/// [`READY_SOUND_MODE`] for the silent one.
+fn store_ready_sound(file: &mut serde_json::Value, mode: ReadySound) {
+    let Some(recording) = file.get_mut("recording").and_then(serde_json::Value::as_object_mut) else { return };
+    recording.insert("ready_sound".to_owned(), (mode == ReadySound::On).into());
+    if mode == ReadySound::Silent {
+        recording.insert(READY_SOUND_MODE.to_owned(), "silent".into());
+    }
+}
+
 /// Loads / saves [`Settings`].
 #[derive(Debug)]
 pub struct SettingsStore {
@@ -930,6 +962,12 @@ impl SettingsStore {
                     && theme.legacy() == s.theme
                 {
                     s.theme = theme;
+                }
+                // And for the silent cue, while the switch beside it is still off.
+                if s.recording.ready_sound == ReadySound::Off
+                    && serde_json::from_slice::<StoredRecording>(&bytes).is_ok_and(|stored| stored.recording.ready_sound_mode.as_deref() == Some("silent"))
+                {
+                    s.recording.ready_sound = ReadySound::Silent;
                 }
                 if s.schema != SETTINGS_SCHEMA {
                     let why = format!("unsupported settings schema {}", s.schema);
@@ -981,22 +1019,25 @@ impl SettingsStore {
         self.path.with_extension("json.tmp")
     }
 
-    /// Save atomically.
+    /// Save atomically, in a form older versions read: a language, a theme or a cue mode they do not
+    /// know is written as one they do, with the choice in a key beside it they skip.
     pub fn save(&self, settings: &Settings) -> Result<(), CoreError> {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| CoreError::Settings(e.to_string()))?;
         }
         let (locale, theme) = (settings.locale.legacy(), settings.theme.legacy());
-        let bytes = if (locale, theme) != (settings.locale, settings.theme) {
-            serde_json::to_vec_pretty(&CompatibleSettings {
+        let mut file = if (locale, theme) != (settings.locale, settings.theme) {
+            serde_json::to_value(CompatibleSettings {
                 settings: Settings { locale, theme, ..settings.clone() },
                 preferred_locale: (locale != settings.locale).then(|| settings.locale.setting()),
                 preferred_theme: (theme != settings.theme).then_some(settings.theme),
             })
         } else {
-            serde_json::to_vec_pretty(settings)
+            serde_json::to_value(settings)
         }
         .map_err(|e| CoreError::Settings(e.to_string()))?;
+        store_ready_sound(&mut file, settings.recording.ready_sound);
+        let bytes = serde_json::to_vec_pretty(&file).map_err(|e| CoreError::Settings(e.to_string()))?;
         let tmp = self.temporary();
         std::fs::write(&tmp, bytes).map_err(|e| CoreError::Settings(e.to_string()))?;
         std::fs::rename(&tmp, &self.path).map_err(|e| CoreError::Settings(e.to_string()))
@@ -1375,7 +1416,11 @@ mod tests {
             let other = Settings { locale, ..settings.clone() };
             store.save(&other).unwrap();
             assert_eq!(store.load().unwrap(), other);
-            assert_eq!(std::fs::read(&store.path).unwrap(), serde_json::to_vec_pretty(&other).unwrap());
+            // The settings and nothing beside them; the cue's switch as every version reads it
+            // (docs/dictation.md §30.3).
+            let mut written = serde_json::to_value(&other).unwrap();
+            written["recording"]["ready_sound"] = false.into();
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(&std::fs::read(&store.path).unwrap()).unwrap(), written);
         }
     }
 
@@ -1764,7 +1809,8 @@ mod tests {
     }
 
     /// docs/dictation.md §30.3: `recording.ready_sound` round-trips `"off"` / `"on"` / `"silent"`,
-    /// and older settings files that stored a JSON boolean (`false` / `true`) still load cleanly.
+    /// older settings files that stored a JSON boolean (`false` / `true`) still load cleanly, and
+    /// a name of a later version reads as off.
     #[test]
     fn ready_sound_round_trips_and_accepts_legacy_booleans() {
         assert_eq!(RecordingSettings::default().ready_sound, ReadySound::Off);
@@ -1778,7 +1824,94 @@ mod tests {
         assert_eq!(legacy_false.ready_sound, ReadySound::Off);
         assert_eq!(legacy_true.ready_sound, ReadySound::On);
         assert_eq!(silent.ready_sound, ReadySound::Silent);
-        assert!(serde_json::from_str::<RecordingSettings>(r#"{"ready_sound":"beep"}"#).is_err());
+        let later: RecordingSettings = serde_json::from_str(r#"{"ready_sound":"beep"}"#).unwrap();
+        assert_eq!(later.ready_sound, ReadySound::Off);
         assert!(serde_json::from_str::<RecordingSettings>(r#"{"ready_sound":1}"#).is_err());
+    }
+
+    /// docs/dictation.md §30.3: 0.4.0 reads `recording.ready_sound` as a switch (`bool`). A name in
+    /// its place made the whole file unreadable to it, so a downgrade moved the file aside and
+    /// started with the defaults (`load_or_quarantine`), every other setting lost. The file keeps
+    /// the switch, on for the audible cue only, and says that the cue is silent in a key beside it
+    /// that 0.4.0 does not know and skips.
+    #[test]
+    fn regression_a_version_before_the_silent_cue_still_reads_the_settings_file() {
+        /// `RecordingSettings` as 0.4.0 reads it.
+        #[derive(Deserialize)]
+        struct OldRecording {
+            source: RecordingSource,
+            max_minutes: u16,
+            echo_cancel: bool,
+            ready_sound: bool,
+        }
+        /// What 0.4.0 reads beside it, as in the other tests of older readers.
+        #[derive(Deserialize)]
+        struct OldSettings {
+            schema: u16,
+            theme: ThemeId,
+            relay_enabled: bool,
+            recording: OldRecording,
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        let recording = |ready_sound| RecordingSettings { max_minutes: 30, ready_sound, ..RecordingSettings::default() };
+        let plain = Settings { relay_enabled: false, ..Settings::default() };
+        // With a stand-in for the language and the theme beside it too.
+        let stand_ins = Settings { theme: ThemeId::Dawn, locale: Locale::ZhTw, ..plain.clone() };
+        for base in [plain, stand_ins] {
+            for (mode, switch) in [(ReadySound::Off, false), (ReadySound::On, true), (ReadySound::Silent, false)] {
+                let settings = Settings { recording: recording(mode), ..base.clone() };
+                store.save(&settings).unwrap();
+                let bytes = std::fs::read(&store.path).unwrap();
+                let old: OldSettings = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{mode:?}: 0.4.0 cannot read the file: {e}"));
+                assert_eq!((old.schema, old.theme, old.relay_enabled), (SETTINGS_SCHEMA, settings.theme.legacy(), false), "{mode:?}");
+                let read = (old.recording.source, old.recording.max_minutes, old.recording.echo_cancel, old.recording.ready_sound);
+                assert_eq!(read, (RecordingSource::Microphone, 30, true, switch), "{mode:?}");
+                let file: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                let silent = (mode == ReadySound::Silent).then(|| serde_json::json!("silent"));
+                assert_eq!(file["recording"].get("ready_sound_mode"), silent.as_ref(), "{mode:?}: only the silent cue writes the key");
+                assert_eq!(store.load().unwrap(), settings, "{mode:?}: this version reads its own choice back");
+            }
+        }
+    }
+
+    /// docs/dictation.md §30.3: what the key beside the switch means when the switch says otherwise
+    /// or the key names a mode of a later version, and what is left once 0.4.0 saved the file (it
+    /// drops the key it does not know).
+    #[test]
+    fn the_silent_cue_is_read_from_beside_the_switch_only_while_the_switch_is_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        for (recording, expected) in [
+            (r#"{"ready_sound":false,"ready_sound_mode":"silent"}"#, ReadySound::Silent),
+            (r#"{"ready_sound":false}"#, ReadySound::Off),
+            (r#"{"ready_sound":true}"#, ReadySound::On),
+            // Turned on by hand, or by a version that read the switch alone: the switch decides.
+            (r#"{"ready_sound":true,"ready_sound_mode":"silent"}"#, ReadySound::On),
+            (r#"{"ready_sound":false,"ready_sound_mode":"whisper"}"#, ReadySound::Off),
+            (r#"{"ready_sound":false,"ready_sound_mode":7}"#, ReadySound::Off),
+            // A file a build of this version wrote before the switch was kept.
+            (r#"{"ready_sound":"silent"}"#, ReadySound::Silent),
+        ] {
+            let text = format!(r#"{{"schema":1,"theme":"dark","follow_system_theme":false,"relay_enabled":false,"recording":{recording}}}"#);
+            std::fs::write(&store.path, text).unwrap();
+            let (read, quarantined) = store.load_or_quarantine().unwrap();
+            assert_eq!((read.recording.ready_sound, read.theme, quarantined), (expected, ThemeId::Dark, None), "{recording}");
+        }
+    }
+
+    /// docs/dictation.md §30.3: a cue mode of a later version reads as off: one name this version
+    /// does not know must not set the whole file aside.
+    #[test]
+    fn a_ready_sound_of_a_later_version_reads_as_off_and_keeps_the_rest_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(dir.path());
+        std::fs::write(
+            &store.path,
+            br#"{"schema":1,"theme":"dark","follow_system_theme":false,"relay_enabled":false,"recording":{"max_minutes":30,"ready_sound":"beep"}}"#,
+        )
+        .unwrap();
+        let (read, quarantined) = store.load_or_quarantine().unwrap();
+        assert_eq!((read.recording.ready_sound, read.recording.max_minutes, read.theme, quarantined), (ReadySound::Off, 30, ThemeId::Dark, None));
     }
 }
