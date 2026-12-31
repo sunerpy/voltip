@@ -2,6 +2,7 @@ import {
   OVERLAY_FIXED_WAVES,
   OVERLAY_WAVES,
   type OverlayWave,
+  defaultEngineSettings,
   defaultOverlayStyle,
   zhT,
 } from "@voltip/shared";
@@ -394,16 +395,31 @@ describe("Settings · 悬浮窗", () => {
     expect(screen.getByTestId("overlay-preview-pill")).toHaveAttribute("data-theme", "dark");
   });
 
-  it("says how long a result stays, and leads to where that is set", async () => {
+  it("says whether a result stays, and leads to where that is set", async () => {
     const user = userEvent.setup();
     open();
     const part = (await screen.findByTestId("overlay-preview")).closest("[data-part]");
     if (!(part instanceof HTMLElement)) throw new Error("the section");
-    const row = within(part).getByRole("button", { name: /写入后提示显示时长/ });
-    expect(row).toHaveTextContent("1.5 秒");
+    // docs/dictation.md §2: by default the pill closes at once.
+    const row = within(part).getByRole("button", { name: /写入后保留提示/ });
+    expect(row).toHaveTextContent("关");
     await user.click(row);
-    expect(await screen.findByRole("spinbutton", { name: "写入后提示显示时长" })).toBeVisible();
+    expect(await screen.findByRole("switch", { name: "写入后保留提示" })).toBeVisible();
     expect(screen.queryByTestId("overlay-preview")).toBeNull();
+  });
+
+  it("names how long a result stays once it is kept", async () => {
+    renderApp({
+      path: "/settings/appearance",
+      backend: new MockBackend({
+        settings: { engines: { ...defaultEngineSettings(), done_dwell_ms: 1500 } },
+      }),
+    });
+    const part = (await screen.findByTestId("overlay-preview")).closest("[data-part]");
+    if (!(part instanceof HTMLElement)) throw new Error("the section");
+    expect(within(part).getByRole("button", { name: /写入后保留提示/ })).toHaveTextContent(
+      "1.5 秒",
+    );
   });
 
   it("ownColor reads six or three digits, with or without the #", () => {

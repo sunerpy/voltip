@@ -15,6 +15,7 @@ import {
 import {
   MOCK_ASR_MS,
   MOCK_COPY_MS,
+  MOCK_CLOSED_DONE_DWELL_MS,
   MOCK_DICTATION_DWELL_MS,
   MOCK_DICTATION_FAILED_DWELL_MS,
   MOCK_EDIT_TEXT,
@@ -58,6 +59,10 @@ import { fakeLevels } from "./OverlaySheet";
 /** Fixed pixel panel sizes and two-fixed-column grids broke the 1440 / 1920 px windows (Windows
  *  test 2026-09-24); `max-w-[…]` / `min-w-[…]` caps stay allowed (the root is `max-w-[1440px]`). */
 const FIXED_SIZE = /(?:^|\s)w-\[\d+px\]|(?:^|\s)h-\[604px\]|grid-cols-\[[^\]]*\d+px_\d+px[^\]]*\]/;
+
+/** docs/dictation.md §2: 写入后保留提示 on, so the pill keeps the take's end 1.5 s and a test can
+ *  read what the 已写入 pill says. By default the pill closes as the take went in. */
+const KEPT = { ...defaultEngineSettings(), done_dwell_ms: 1500 };
 
 /** Allow-list: the pills and the live caption (`role="status"`) are the overlay artefacts drawn at
  *  their real widths (52 / 260–340 / 420 px, 2 px waveform bars); the sheet around them is fluid. */
@@ -393,7 +398,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
   it("docs/dictation.md section 3.6: a take whose polish was turned down says why on the inserted pill", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const backend = new MockBackend({ now: () => Date.now() });
+      const backend = new MockBackend({ now: () => Date.now(), settings: { engines: KEPT } });
       renderApp({ path: "/overlay?state=live", backend });
       await screen.findByTestId("overlay-window");
       const take = async () => {
@@ -443,7 +448,11 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
   it("docs/dictation.md section 3.19: with no AI service set up only the first take of a run says why it was not polished, and other reasons still show", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const backend = new MockBackend({ now: () => Date.now(), builtinRefine: false });
+      const backend = new MockBackend({
+        now: () => Date.now(),
+        builtinRefine: false,
+        settings: { engines: KEPT },
+      });
       renderApp({ path: "/overlay?state=live", backend });
       await screen.findByTestId("overlay-window");
       const take = async () => {
@@ -496,6 +505,50 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     }
   });
 
+  it("regression: with no AI service set up a first take the pill closed at once on does not use up the note of the run (§2, §3.19)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const backend = new MockBackend({ now: () => Date.now(), builtinRefine: false });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      const take = async () => {
+        await act(async () => {
+          await backend.invoke("dictation_start");
+        });
+        await screen.findByRole("status");
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_METER_INTERVAL_MS * 2);
+        });
+        await act(async () => {
+          await backend.invoke("dictation_stop");
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
+        });
+      };
+      // 写入后保留提示 off: the take goes in and the pill closes at once, so nothing said why.
+      await take();
+      expect(backend.peek().dictation.phase).toMatchObject({
+        phase: "done",
+        refine_failure: "unconfigured",
+        closes: true,
+      });
+      expect(screen.queryByTestId("pill-note")).toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_CLOSED_DONE_DWELL_MS);
+      });
+      // Switched on, the first take the pill shows says it.
+      await act(async () => {
+        await backend.invoke("settings_set_engines", { engines: KEPT });
+      });
+      await take();
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "inserted");
+      expect(screen.getByTestId("pill-note")).toHaveTextContent("未润色 · 未配置 AI 服务");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("docs/dictation.md section 3.19: with no AI service set up a voice edit says at the press where to add one", async () => {
     const backend = new MockBackend({ builtinRefine: false });
     backend.setSelection("大家好，会议改到周四十点哈");
@@ -517,7 +570,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       // §28: with 识别结果卡片常驻 off the card leaves after a failure's time.
       const backend = new MockBackend({
         now: () => Date.now(),
-        settings: { engines: { ...defaultEngineSettings(), result_cards_stay: false } },
+        settings: { engines: { ...KEPT, result_cards_stay: false } },
       });
       renderApp({ path: "/overlay?state=live", backend });
       await screen.findByTestId("overlay-window");
@@ -593,7 +646,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
   it("regression: the live pill paints nothing while idle, then listening with the real meter, the processing stage, and the inserted count", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const backend = new MockBackend({ now: () => Date.now() });
+      const backend = new MockBackend({ now: () => Date.now(), settings: { engines: KEPT } });
       renderApp({ path: "/overlay?state=live", backend });
       const win = await screen.findByTestId("overlay-window");
       expect(win).toHaveAttribute("data-state", "blank");
@@ -650,6 +703,85 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
       });
       expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("docs/dictation.md section 2: by default the pill closes as the take went in, without a frame of the result, while the take is done for the main window; a result card still shows", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // Every state the page painted, also one replaced within the same moment.
+    const painted = new Set<string>();
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "attributes" && record.oldValue !== null) painted.add(record.oldValue);
+        const nodes = record.type === "childList" ? [...record.addedNodes] : [record.target];
+        for (const node of nodes) {
+          if (!(node instanceof Element)) continue;
+          for (const el of [node, ...node.querySelectorAll("[data-state]")]) {
+            const state = el.getAttribute("data-state");
+            if (state !== null) painted.add(state);
+          }
+        }
+      }
+    });
+    try {
+      const backend = new MockBackend({ now: () => Date.now() });
+      renderApp({ path: "/overlay?state=live", backend });
+      await screen.findByTestId("overlay-window");
+      await act(async () => {
+        await backend.invoke("dictation_start");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_METER_INTERVAL_MS * 2);
+      });
+      await act(async () => {
+        await backend.invoke("dictation_stop");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS);
+      });
+      expect(screen.getByRole("status")).toHaveAttribute("data-state", "processing");
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["data-state"],
+        attributeOldValue: true,
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_REFINE_MS);
+      });
+      expect(backend.peek().dictation.phase).toMatchObject({ phase: "done", closes: true });
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(painted.has("inserted")).toBe(false);
+      observer.disconnect();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_CLOSED_DONE_DWELL_MS);
+      });
+      expect(backend.peek().dictation.phase.phase).toBe("idle");
+      expect(screen.getByTestId("overlay-window")).toHaveAttribute("data-state", "blank");
+
+      // The window changed: the result card stays on the pill.
+      backend.simulateWindowSwitch(true);
+      await act(async () => {
+        await backend.invoke("dictation_start");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_MIC_READY_MS + MOCK_METER_INTERVAL_MS * 2);
+      });
+      await act(async () => {
+        await backend.invoke("dictation_stop");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(MOCK_ASR_MS + MOCK_REFINE_MS);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("窗口已切换，文字已复制");
+    } finally {
+      observer.disconnect();
       vi.useRealTimers();
     }
   });
@@ -813,7 +945,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     try {
       const backend = new MockBackend({
         now: () => Date.now(),
-        settings: { overlay_style: { ...defaultOverlayStyle(), text: "line" } },
+        settings: { overlay_style: { ...defaultOverlayStyle(), text: "line" }, engines: KEPT },
         models: {
           [MOCK_STREAMING_MODEL_ID]: {
             kind: "installed",
@@ -1050,7 +1182,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     try {
       const backend = new MockBackend({
         now: () => Date.now(),
-        settings: { overlay_style: { ...defaultOverlayStyle(), ...style } },
+        settings: { overlay_style: { ...defaultOverlayStyle(), ...style }, engines: KEPT },
         models: {
           [MOCK_STREAMING_MODEL_ID]: {
             kind: "installed",
@@ -1165,7 +1297,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
         settings: {
           activation: "hold_or_toggle",
           hold_threshold_ms: 300,
-          engines: { ...defaultEngineSettings(), output_mode: "live_inject" },
+          engines: { ...KEPT, output_mode: "live_inject" },
           overlay_style: { ...defaultOverlayStyle(), text: "line" },
         },
         models: {
@@ -1364,6 +1496,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     try {
       const backend = new MockBackend({
         now: () => Date.now(),
+        settings: { engines: KEPT },
         scenes: [
           {
             id: "00000000-0000-4000-a000-000000000001",
@@ -1420,6 +1553,7 @@ describe("Overlay live window (state=live follows the core's dictation)", () => 
     try {
       const backend = new MockBackend({
         now: () => Date.now(),
+        settings: { engines: KEPT },
         scenes: [
           {
             id: "00000000-0000-4000-a000-000000000001",
@@ -1850,7 +1984,7 @@ describe("Overlay translation and question (docs/dictation.md §39)", () => {
   it("an answer in the selection's place is a replacement; a translation that failed keeps what was said", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const backend = new MockBackend({ now: () => Date.now() });
+      const backend = new MockBackend({ now: () => Date.now(), settings: { engines: KEPT } });
       renderApp({ path: "/overlay?state=live", backend });
       await screen.findByTestId("overlay-window");
       backend.setSelection("会议改到周四");
@@ -2004,7 +2138,7 @@ describe("Overlay · the translation of the selected text (docs/dictation.md §3
   });
 
   it("the same keys once more replace the text, and the pill says how much", async () => {
-    const { press, translate } = await open();
+    const { press, translate } = await open({ settings: { ...SETTINGS, engines: KEPT } });
     await translate();
     await press(MOCK_COPY_MS + MOCK_FINALIZE_MS);
     expect(screen.getByRole("status")).toHaveTextContent(/已替换 \d+ 字/);
@@ -2110,6 +2244,7 @@ describe("Overlay · the pill's look (docs/dictation.md §39.6)", () => {
     const backend = await live({
       settings: {
         overlay_style: { ...defaultOverlayStyle(), wave: "liuli", surface: "ink" },
+        engines: KEPT,
       },
     });
     await start(backend);
@@ -2745,7 +2880,11 @@ describe("Overlay result cards (docs/dictation.md §28)", () => {
   it("each of the four cards says what happened and offers its buttons; anything else is unchanged", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const backend = new MockBackend({ now: () => Date.now(), insertCheck: "not_written" });
+      const backend = new MockBackend({
+        now: () => Date.now(),
+        insertCheck: "not_written",
+        settings: { engines: KEPT },
+      });
       renderApp({ path: "/overlay?state=live", backend });
       await screen.findByTestId("overlay-window");
       // 未写入: the clipboard holds the person's own content again.
@@ -2798,7 +2937,7 @@ describe("Overlay result cards (docs/dictation.md §28)", () => {
   it("docs/dictation.md section 14.9: a paste the system did not allow is a card that says so, with 粘贴 and 复制", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const backend = new MockBackend({ now: () => Date.now() });
+      const backend = new MockBackend({ now: () => Date.now(), settings: { engines: KEPT } });
       renderApp({ path: "/overlay?state=live", backend });
       await screen.findByTestId("overlay-window");
       backend.simulatePasteRefused(true);
@@ -2824,7 +2963,7 @@ describe("Overlay result cards (docs/dictation.md §28)", () => {
   it("docs/dictation.md section 14.9: a paste GNOME's remote interaction could not take is a card that says so, with 粘贴 and 复制", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const backend = new MockBackend({ now: () => Date.now() });
+      const backend = new MockBackend({ now: () => Date.now(), settings: { engines: KEPT } });
       renderApp({ path: "/overlay?state=live", backend });
       await screen.findByTestId("overlay-window");
       backend.simulatePortalUnavailable(true);

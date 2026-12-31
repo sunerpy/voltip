@@ -392,10 +392,13 @@ describe("usage of the built-in service (docs/dictation.md section 27)", () => {
     it("says the built-in recognition's day is used up and the recording kept, and why a take was not polished", async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       try {
+        // docs/dictation.md §2: with 写入后保留提示 off the pill closes at once after the take
+        // that went in without its polish; switched on, it stays and says why.
         const backend = new MockBackend({
           now: () => Date.now(),
           builtIn: BUILT_IN,
           usage: sampleUsage("out"),
+          settings: { engines: { ...defaultEngineSettings(), done_dwell_ms: 1500 } },
         });
         renderApp({ path: "/overlay?state=live", backend });
         await screen.findByTestId("overlay-window");

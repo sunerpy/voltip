@@ -1,5 +1,6 @@
 import {
   DONE_DWELL_MS_RANGE,
+  DONE_DWELL_ON_MS,
   DONE_DWELL_STEP_MS,
   doneDwellMs,
   languageOptions,
@@ -79,14 +80,17 @@ export function TextPart() {
  *  reaches the app in front — pasted at the cursor (the default) or only copied (`inject`). 更多选项
  *  holds what the clipboard has after a paste, what a take does when the window changed (§14.3), the
  *  check of a paste, the follow of later edits (§35.10, an experiment), whether result cards stay
- *  (§28) and how long the notice after an insert shows (§2). Each is one field of the engine settings,
- *  written through `settings_patch_engines`. */
+ *  (§28) and whether, and for how long, the pill stays after the text went in (§2). Each is one
+ *  field of the engine settings, written through `settings_patch_engines`. */
 export function InsertPart() {
   const { backend } = useBackend();
   const i18n = useI18n();
   const { t } = i18n;
   const state = useUiState();
   const { engines, history } = state.settings;
+  // docs/dictation.md §2: 0 closes the pill at once; any other saved number keeps it, held to the
+  // range (a settings file edited by hand, or saved by an earlier version, may hold any number).
+  const kept = doneDwellMs(engines.done_dwell_ms);
   // docs/dictation.md §35.10: the follow reads the field the check confirmed, for a history entry.
   const followNeeds = !engines.insert_check
     ? t("insertCheck.settings.followNeedsCheck")
@@ -234,29 +238,44 @@ export function InsertPart() {
             label={t("settings.dictation.doneDwellLabel")}
             help={t("settings.dictation.doneDwellHelp")}
             anchor="done_dwell">
-            {/* In seconds: the time the notice stays, which is the saved
-              number held to the range (a settings file edited by hand may hold any number). */}
-            <NumberField
-              label={t("settings.dictation.doneDwellLabel")}
-              value={doneDwellMs(engines.done_dwell_ms) / 1000}
-              min={DONE_DWELL_MS_RANGE.min / 1000}
-              max={DONE_DWELL_MS_RANGE.max / 1000}
-              step={DONE_DWELL_STEP_MS / 1000}
-              unit={t("settings.dictation.doneDwellUnit")}
-              decreaseLabel={t("settings.dictation.doneDwellShorter", {
-                n: DONE_DWELL_STEP_MS / 1000,
-              })}
-              increaseLabel={t("settings.dictation.doneDwellLonger", {
-                n: DONE_DWELL_STEP_MS / 1000,
-              })}
-              data-testid="dictation-done-dwell"
-              onCommit={(seconds) => {
+            <Toggle
+              checked={kept > 0}
+              ariaLabel={t("settings.dictation.doneDwellLabel")}
+              onChange={(on) => {
                 void backend.invoke("settings_patch_engines", {
-                  patch: { done_dwell_ms: Math.round(seconds * 1000) },
+                  patch: { done_dwell_ms: on ? DONE_DWELL_ON_MS : 0 },
                 });
               }}
             />
           </StatusRow>
+          {kept > 0 && (
+            <StatusRow
+              icon="hourglass"
+              label={t("settings.dictation.doneDwellTimeLabel")}
+              help={t("settings.dictation.doneDwellTimeHelp")}>
+              {/* In seconds: the time the pill stays. */}
+              <NumberField
+                label={t("settings.dictation.doneDwellTimeLabel")}
+                value={kept / 1000}
+                min={DONE_DWELL_MS_RANGE.min / 1000}
+                max={DONE_DWELL_MS_RANGE.max / 1000}
+                step={DONE_DWELL_STEP_MS / 1000}
+                unit={t("settings.dictation.doneDwellUnit")}
+                decreaseLabel={t("settings.dictation.doneDwellShorter", {
+                  n: DONE_DWELL_STEP_MS / 1000,
+                })}
+                increaseLabel={t("settings.dictation.doneDwellLonger", {
+                  n: DONE_DWELL_STEP_MS / 1000,
+                })}
+                data-testid="dictation-done-dwell"
+                onCommit={(seconds) => {
+                  void backend.invoke("settings_patch_engines", {
+                    patch: { done_dwell_ms: Math.round(seconds * 1000) },
+                  });
+                }}
+              />
+            </StatusRow>
+          )}
         </SettingsRows>
       </SettingsAdvanced>
     </SettingsPart>

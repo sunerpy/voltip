@@ -30,13 +30,13 @@ pub use fallback::{
     QuotaKey, QuotaLedger, REFINE_DEADLINE, Served, first_available, open_order,
 };
 pub use ports::{
-    AskRoute, Asked, AsrNote, AudioSource, CONFIRM_WITHIN, CONTEXT_CHARS, Capture, CaptureOptions, ClipboardCode, DEFAULT_DONE_DWELL_MS, DWELL,
-    DWELL_WITH_TEXT, DictationError, FOCUS_READ_DEADLINE, FocusContext, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe, GateCancel,
-    InjectNote, Injection, Injector, InsertCheck, InsertGate, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LIVE_SAMPLE_RATE_HZ, LevelFrame, LivePcm,
-    LocalFailure, MAX_DONE_DWELL_MS, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MAX_RECORDING_STREAMING, MIN_DONE_DWELL_MS, MIN_RECORDING, Outage,
+    AskRoute, Asked, AsrNote, AudioSource, CLOSED_DONE_DWELL, CONFIRM_WITHIN, CONTEXT_CHARS, Capture, CaptureOptions, ClipboardCode, DEFAULT_DONE_DWELL_MS,
+    DWELL, DWELL_WITH_TEXT, DictationError, FOCUS_READ_DEADLINE, FocusContext, FocusFollow, FocusReader, FocusWatch, ForegroundApp, ForegroundProbe,
+    GateCancel, InjectNote, Injection, Injector, InsertCheck, InsertGate, InsertSession, Inserted, LIVE_CHUNK_SAMPLES, LIVE_SAMPLE_RATE_HZ, LevelFrame,
+    LivePcm, LocalFailure, MAX_DONE_DWELL_MS, MAX_EDIT_SELECTION_CHARS, MAX_RECORDING, MAX_RECORDING_STREAMING, MIN_DONE_DWELL_MS, MIN_RECORDING, Outage,
     PARTIAL_THROTTLE, PCM_SAMPLE_RATE_HZ, PROBE_DEADLINE, PcmStream, Receipt, Recording, RefineContext, RefineHints, Refined, Refiner, Segment, SegmentBounds,
     Segmenter, SegmenterFactory, SelectionTiming, ServiceProbe, Settled, StreamEvent, StreamFinal, StreamingSession, StreamingTranscriber, SwitchReason,
-    Transcriber, Transcript, TranslateInto, Translated, UnconfirmedWhy, Via, done_dwell, max_recording,
+    Transcriber, Transcript, TranslateInto, Translated, UnconfirmedWhy, Via, done_dwell, done_dwell_accepted, max_recording,
 };
 
 /// What a take is for (docs/dictation.md §19, §36, §39): dictating text, rewriting the text selected
@@ -548,6 +548,13 @@ pub enum DictationPhase {
         /// otherwise, and from a core that did not send it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rest: Option<String>,
+        /// The pill closes at once (docs/dictation.md §2): the text went in, or was copied on
+        /// purpose, and 写入后保留提示 is off. The shells paint nothing for this `Done` and hide the
+        /// pill; the phase itself stays its usual time, for the main window's and the phone's line
+        /// about the take. Absent (`false`) when the pill keeps the take's end, and from a core that
+        /// did not send it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        closes: bool,
     },
     /// A home take's answer (docs/dictation.md §36): the command went to Home Assistant, which
     /// answered. Nothing was typed or copied; the result card shows the command and the answer.
@@ -855,6 +862,7 @@ mod tests {
             check: None,
             timing: None,
             rest: None,
+            closes: false,
         };
         assert!(done.is_terminal());
         let json = serde_json::to_string(&done).unwrap();
@@ -886,6 +894,7 @@ mod tests {
             check: None,
             timing: None,
             rest: None,
+            closes: false,
         };
         let json = serde_json::to_string(&streamed).unwrap();
         assert!(json.contains(r#""mode":"streaming_final","segments":[{"text":"你好。","start_ms":0,"end_ms":900}],"live_error":"flush: asr: x""#), "{json}");

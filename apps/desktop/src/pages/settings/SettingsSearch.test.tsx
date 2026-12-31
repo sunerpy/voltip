@@ -157,6 +157,31 @@ describe("Settings · 搜索", () => {
     expect(screen.getByRole("heading", { name: "AI 与模型", level: 1 })).toBeInTheDocument();
   });
 
+  it("docs/dictation.md section 2: 写入后保留提示 is found by its name and by 立即关闭, says it is off, and opens its switch in 更多选项", async () => {
+    const user = userEvent.setup();
+    const backend = await openSettings();
+    await user.type(field(), "立即关闭");
+    const hit = results().find((r) => r.getAttribute("data-setting-id") === "done_dwell");
+    expect(hit).toHaveTextContent("写入后保留提示");
+    expect(hit).toHaveTextContent("说话 › 写入方式");
+    expect(hit).toHaveTextContent("关");
+    await user.clear(field());
+    await user.type(field(), "写入后保留提示");
+    expect(results()[0]).toHaveAttribute("data-setting-id", "done_dwell");
+    // The value follows the core.
+    await act(() => backend.invoke("settings_patch_engines", { patch: { done_dwell_ms: 1200 } }));
+    expect(results()[0]).toHaveTextContent("1.2 秒");
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(row("done_dwell")).toHaveAttribute("data-setting-shown");
+    });
+    expect(screen.getByTestId("insert-advanced")).toHaveAttribute("open");
+    expect(within(row("done_dwell") as HTMLElement).getByRole("switch")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+
   it("Esc clears what is typed first and closes the settings next", async () => {
     const user = userEvent.setup();
     await openSettings("/settings/ai");

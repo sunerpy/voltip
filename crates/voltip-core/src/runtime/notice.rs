@@ -147,6 +147,7 @@ mod tests {
             check: None,
             timing: None,
             rest: None,
+            closes: false,
         }
     }
 
@@ -165,6 +166,19 @@ mod tests {
         // A quota after a rate limit is news; the same kind again changes nothing.
         assert_eq!(after_take(notice(RefineFailure::RateLimited, 1), None, &used_up, ProviderId::Builtin, NOW), Some(notice(RefineFailure::Quota, NOW)));
         assert_eq!(after_take(notice(RefineFailure::RateLimited, 1), None, &busy, ProviderId::Builtin, NOW), None);
+    }
+
+    /// docs/dictation.md §2, §3.6: the pill closes at once after a take that went in without its
+    /// polish (写入后保留提示 off), so the home page's notice is where the reason is read.
+    #[test]
+    fn a_take_the_pill_closed_at_once_on_still_raises_the_notice() {
+        for failure in [RefineFailure::RateLimited, RefineFailure::Quota] {
+            let mut take = done(false, Some(failure));
+            if let DictationPhase::Done { closes, .. } = &mut take {
+                *closes = true;
+            }
+            assert_eq!(after_take(None, None, &take, ProviderId::Builtin, NOW), Some(notice(failure, NOW)), "{failure:?}");
+        }
     }
 
     #[test]

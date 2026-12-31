@@ -318,19 +318,26 @@ export const fallbackSettingsSchema = z.object({
 });
 export type FallbackSettings = z.infer<typeof fallbackSettingsSchema>;
 
-/** `voltip_core::MIN_DONE_DWELL_MS` and `MAX_DONE_DWELL_MS`: the range 设置 › 说话
- *  「写入后提示显示时长」 takes (docs/dictation.md §2), in ms. Any number in it is the user's to set
- *  (user request 2026-12-02; until then seven fixed choices from 0.3 to 4 s). */
-export const DONE_DWELL_MS_RANGE = { min: 300, max: 10_000 } as const;
+/** `voltip_core::MIN_DONE_DWELL_MS` and `MAX_DONE_DWELL_MS`: the times 设置 › 说话
+ *  「写入后保留提示」 keeps the pill for (docs/dictation.md §2), in ms. */
+export const DONE_DWELL_MS_RANGE = { min: 300, max: 2000 } as const;
 /** What the settings page's − and + change, and the grid a typed time is rounded to, in ms. */
 export const DONE_DWELL_STEP_MS = 100;
-/** `voltip_core::DEFAULT_DONE_DWELL_MS`: the default of `done_dwell_ms`. */
-export const DEFAULT_DONE_DWELL_MS = 1500;
-/** `voltip_core::done_dwell` (docs/dictation.md §2): how long the notice stays for a saved
- *  `done_dwell_ms`, held to `DONE_DWELL_MS_RANGE` (a settings file edited by hand may hold any
- *  number). */
+/** `voltip_core::DEFAULT_DONE_DWELL_MS`: the default of `done_dwell_ms`, `0`: the pill closes at
+ *  once. */
+export const DEFAULT_DONE_DWELL_MS = 0;
+/** The time 写入后保留提示 starts with when it is switched on, in ms. */
+export const DONE_DWELL_ON_MS = 1000;
+/** `voltip_core::done_dwell` (docs/dictation.md §2): how long the pill keeps a take's end for a
+ *  saved `done_dwell_ms`: `0` (closes at once), any other number held to `DONE_DWELL_MS_RANGE` (a
+ *  settings file edited by hand, or saved by an earlier version, may hold any number). */
 export function doneDwellMs(saved: number): number {
+  if (saved === 0) return 0;
   return Math.min(DONE_DWELL_MS_RANGE.max, Math.max(DONE_DWELL_MS_RANGE.min, saved));
+}
+/** `voltip_core::done_dwell_accepted`: whether the core takes `ms` as a new `done_dwell_ms`. */
+export function doneDwellAccepted(ms: number): boolean {
+  return ms === 0 || (ms >= DONE_DWELL_MS_RANGE.min && ms <= DONE_DWELL_MS_RANGE.max);
 }
 
 /** `Settings.engines` (`voltip_core::engines::EngineSettings`, `#[serde(default)]`): one provider
@@ -393,10 +400,10 @@ export const engineSettingsSchema = z.object({
    *  reading that field and put the user's changes of the take into the learning suggestions.
    *  Rust writes it only when on. */
   follow_edits: z.boolean().default(false),
-  /** 写入后提示显示时长 (docs/dictation.md §2): how long the pill stays after a take was pasted,
-   *  or copied on purpose, in ms. Inside `DONE_DWELL_MS_RANGE`: the core checks a new one, so
-   *  any whole number Rust's `u32` holds parses here, and a settings file edited by hand still
-   *  loads (`doneDwellMs` holds it to the range). Rust omits the default. */
+  /** 写入后保留提示 (docs/dictation.md §2): how long the pill stays after a take was pasted, or
+   *  copied on purpose, in ms; `0` closes it at once. The core checks a new one
+   *  (`doneDwellAccepted`), so any whole number Rust's `u32` holds parses here, and a settings file
+   *  edited by hand still loads (`doneDwellMs` holds it to the range). Rust omits the default. */
   done_dwell_ms: z.number().int().nonnegative().default(DEFAULT_DONE_DWELL_MS),
   /** The recognition fallback models (docs/dictation.md §3.5); absent = off, none listed. */
   asr_fallback: fallbackSettingsSchema.optional(),
@@ -1585,6 +1592,10 @@ export const dictationPhaseSchema = z.discriminatedUnion("phase", [
      *  after a window switch, with it after a failed paste (the same window, so a paste continues
      *  the typed text). Absent otherwise. */
     rest: z.string().optional(),
+    /** The pill closes at once (§2): the text went in, or was copied on purpose, and 写入后保留提示
+     *  is off. The pill paints nothing for this phase; the main window's line about the take
+     *  stays its usual time. Absent when the pill keeps the take's end. */
+    closes: z.boolean().optional(),
   }),
   /** A home take's answer (§36): the command as it went to Home Assistant (`text`, the
    *  dictionary's corrections applied) and as recognised (`raw_text`), and Home Assistant's

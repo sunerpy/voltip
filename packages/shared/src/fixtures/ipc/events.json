@@ -1319,7 +1319,8 @@
         "refine_ms": 2410,
         "insert_ms": 96,
         "done_ms": 6731
-      }
+      },
+      "closes": true
     },
     "session": 7,
     "kind": "dictation"

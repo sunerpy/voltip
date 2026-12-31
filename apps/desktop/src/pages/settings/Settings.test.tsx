@@ -1004,21 +1004,83 @@ describe("Settings · 听写 · 写入确认与结果卡片 (docs/dictation.md s
   });
 });
 
-describe("Settings · 听写 · 写入后提示显示时长 (docs/dictation.md section 2)", () => {
+describe("Settings · 听写 · 写入后保留提示 (docs/dictation.md section 2)", () => {
+  it("is off by default: the pill closes at once, and no time is offered", async () => {
+    const { backend } = renderApp({ path: "/settings/dictation" });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("speak-pane");
+    const keep = within(pane).getByRole("switch", { name: "写入后保留提示" });
+    expect(keep).toHaveAttribute("aria-checked", "false");
+    expect(within(pane).getByText(/其他提示的时长不变/)).toBeInTheDocument();
+    expect(within(pane).queryByRole("spinbutton", { name: "保留时长" })).toBeNull();
+    expect(backend.peek().settings.engines.done_dwell_ms).toBe(0);
+  });
+
+  it("switched on keeps the pill 1 s, takes 0.3–2 s in steps of 0.1 s, and switched off closes it at once again, the rest unchanged", async () => {
+    const user = userEvent.setup();
+    const { backend } = renderApp({ path: "/settings/dictation" });
+    const dialog = await screen.findByRole("dialog", { name: "设置" });
+    const pane = within(dialog).getByTestId("speak-pane");
+    const engines = () => backend.peek().settings.engines;
+    await user.click(within(pane).getByRole("switch", { name: "写入后保留提示" }));
+    await waitFor(() => {
+      expect(engines()).toEqual({ ...defaultEngineSettings(), done_dwell_ms: 1000 });
+    });
+    const dwell = await within(pane).findByRole("spinbutton", { name: "保留时长" });
+    expect(dwell).toHaveValue("1");
+    expect(dwell).toHaveAttribute("data-testid", "dictation-done-dwell");
+    expect(within(pane).getByText(/0\.3–2 秒/)).toBeInTheDocument();
+    await user.click(within(pane).getByRole("button", { name: "增加 0.1 秒" }));
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(1100);
+    });
+    await user.click(within(pane).getByRole("button", { name: "减少 0.1 秒" }));
+    await user.click(within(pane).getByRole("button", { name: "减少 0.1 秒" }));
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(900);
+    });
+    await user.clear(dwell);
+    await user.type(dwell, "1.7{Enter}");
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(1700);
+    });
+    // A typed time is held to the range.
+    await user.clear(dwell);
+    await user.type(dwell, "10{Enter}");
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(2000);
+    });
+    expect(dwell).toHaveValue("2");
+    await user.clear(dwell);
+    await user.type(dwell, "0.1{Enter}");
+    await waitFor(() => {
+      expect(engines().done_dwell_ms).toBe(300);
+    });
+    expect(engines()).toEqual({ ...defaultEngineSettings(), done_dwell_ms: 300 });
+    await user.click(within(pane).getByRole("switch", { name: "写入后保留提示" }));
+    await waitFor(() => {
+      expect(engines()).toEqual(defaultEngineSettings());
+    });
+    expect(within(pane).queryByRole("spinbutton", { name: "保留时长" })).toBeNull();
+  });
+
   it("regression (PR #272 review): a saved dwell outside the range shows the time the notice stays", async () => {
-    // A settings file edited by hand loads as it is, and the core holds the number to 0.3–10 s. Before
-    // 2026-12-02 the page was a select of seven choices, and it showed 「0.3 秒」, its first option,
-    // for a saved 3000 while the notice stayed 3 s.
+    // A settings file edited by hand, or saved by an earlier version (up to 10 s), loads as it is,
+    // and the core holds the number to 0.3–2 s. The page shows that time and leaves the number.
     const backend = new MockBackend({
       settings: { engines: { ...defaultEngineSettings(), done_dwell_ms: 20_000 } },
     });
     renderApp({ path: "/settings/dictation", backend });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     const pane = within(dialog).getByTestId("speak-pane");
-    const dwell = within(pane).getByRole("spinbutton", { name: "写入后提示显示时长" });
-    expect(dwell).toHaveValue("10");
-    // At the top of the range + is marked unavailable and does nothing; it stays focusable (review
-    // of 2026-12-03, NumberField).
+    expect(within(pane).getByRole("switch", { name: "写入后保留提示" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    const dwell = within(pane).getByRole("spinbutton", { name: "保留时长" });
+    expect(dwell).toHaveValue("2");
+    // At the top of the range + is marked unavailable and does nothing; it stays focusable
+    // (NumberField).
     expect(within(pane).getByRole("button", { name: "增加 0.1 秒" })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -1026,39 +1088,14 @@ describe("Settings · 听写 · 写入后提示显示时长 (docs/dictation.md s
     expect(backend.peek().settings.engines.done_dwell_ms).toBe(20_000);
   });
 
-  it("takes a time of the user's own from 0.3 to 10 s: − / + change it by 0.1 s, a typed one is held to the range, written through settings_patch_engines with the rest unchanged", async () => {
-    // User request 2026-12-02: 「让时长可以自定义，而不是写死；通过输入框可以加减数字调整时间」.
-    const user = userEvent.setup();
-    const { backend } = renderApp({ path: "/settings/dictation" });
+  it("a saved number below 0.3 s shows 0.3 s, as the core keeps the pill", async () => {
+    const backend = new MockBackend({
+      settings: { engines: { ...defaultEngineSettings(), done_dwell_ms: 120 } },
+    });
+    renderApp({ path: "/settings/dictation", backend });
     const dialog = await screen.findByRole("dialog", { name: "设置" });
     const pane = within(dialog).getByTestId("speak-pane");
-    const dwell = within(pane).getByRole("spinbutton", { name: "写入后提示显示时长" });
-    expect(dwell).toHaveValue("1.5");
-    expect(dwell).toHaveAttribute("data-testid", "dictation-done-dwell");
-    expect(within(pane).getByText(/0\.3–10 秒/)).toBeInTheDocument();
-    expect(within(pane).getByText(/其他提示的时长不变/)).toBeInTheDocument();
-    const engines = () => backend.peek().settings.engines;
-    await user.click(within(pane).getByRole("button", { name: "增加 0.1 秒" }));
-    await waitFor(() => {
-      expect(engines()).toEqual({ ...defaultEngineSettings(), done_dwell_ms: 1600 });
-    });
-    await user.click(within(pane).getByRole("button", { name: "减少 0.1 秒" }));
-    await user.click(within(pane).getByRole("button", { name: "减少 0.1 秒" }));
-    await waitFor(() => {
-      expect(engines().done_dwell_ms).toBe(1400);
-    });
-    await user.clear(dwell);
-    await user.type(dwell, "7.3{Enter}");
-    await waitFor(() => {
-      expect(engines().done_dwell_ms).toBe(7300);
-    });
-    await user.clear(dwell);
-    await user.type(dwell, "60{Enter}");
-    await waitFor(() => {
-      expect(engines().done_dwell_ms).toBe(10_000);
-    });
-    expect(dwell).toHaveValue("10");
-    expect(engines()).toEqual({ ...defaultEngineSettings(), done_dwell_ms: 10_000 });
+    expect(within(pane).getByRole("spinbutton", { name: "保留时长" })).toHaveValue("0.3");
   });
 });
 

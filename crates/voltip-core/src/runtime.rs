@@ -27,7 +27,7 @@ use crate::dictation::activation::{Activation, ActivationConfig, ActivationMachi
 use crate::dictation::engine::{Effect, Internal};
 use crate::dictation::{
     DictationEngine, DictationError, DictationPhase, DictationPorts, DictationStatus, LevelFrame, MAX_DONE_DWELL_MS, MIN_DONE_DWELL_MS, RefineHints,
-    SelectionTiming, SwitchRefusal, TakeKind,
+    SelectionTiming, SwitchRefusal, TakeKind, done_dwell_accepted,
 };
 use crate::engine_patch::EngineSettingsPatch;
 use crate::engines::{
@@ -2742,12 +2742,13 @@ impl Runtime {
     }
 
     fn set_engines(&mut self, engines: EngineSettings) -> Result<(), CoreError> {
-        // docs/dictation.md §2: 插入后提示显示时长 is a number of ms the settings page takes. A
-        // number already saved stays (a settings file edited by hand loads as it is, and every engine
-        // block the window saves carries it): only a new one is checked, and here rather than in
-        // `check_engines`, which imports and 重新识别 on other models run on the saved settings.
-        if engines.done_dwell_ms != self.settings.engines.done_dwell_ms && !(MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS).contains(&engines.done_dwell_ms) {
-            return Err(CoreError::Invalid(format!("done_dwell_ms: 写入后提示显示时长须在 {MIN_DONE_DWELL_MS}–{MAX_DONE_DWELL_MS} 毫秒之间")));
+        // docs/dictation.md §2: 写入后保留提示 is 0 (the pill closes at once) or a number of ms the
+        // settings page takes. A number already saved stays (a settings file edited by hand, or
+        // saved by an earlier version, loads as it is, and every engine block the window saves
+        // carries it): only a new one is checked, and here rather than in `check_engines`, which
+        // imports and 重新识别 on other models run on the saved settings.
+        if engines.done_dwell_ms != self.settings.engines.done_dwell_ms && !done_dwell_accepted(engines.done_dwell_ms) {
+            return Err(CoreError::Invalid(format!("done_dwell_ms: 写入后保留提示的时长须为 0 或 {MIN_DONE_DWELL_MS}–{MAX_DONE_DWELL_MS} 毫秒")));
         }
         // docs/dictation.md §21.7: a new output language is a language code or `source`. A saved
         // one stays, for the same reason as the dwell (a hand-edited file runs as 跟随原文).

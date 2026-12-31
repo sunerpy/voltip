@@ -3735,9 +3735,11 @@ export const en: Messages = {
         "If you switch windows while the text is processed, it is only copied by default, so it does not land in the wrong place. Voice edits always only copy.",
       switched: { copyOnly: "Copy only", pasteHere: "Paste into current window" },
       /** docs/dictation.md §2: `engines.done_dwell_ms`. */
-      doneDwellLabel: "Notice after inserting",
+      doneDwellLabel: "Keep notice after inserting",
       doneDwellHelp:
-        "How long the overlay shows its notice after the text is inserted, 0.3 to 10 seconds; other notices keep their time.",
+        "When on, the overlay stays a moment after the text is inserted; other notices keep their time.",
+      doneDwellTimeLabel: "Keep for",
+      doneDwellTimeHelp: "How long the overlay stays after the text is inserted, 0.3 to 2 seconds.",
       doneDwellUnit: "s",
       doneDwellShorter: "{n} s shorter",
       doneDwellLonger: "{n} s longer",
@@ -5909,7 +5911,7 @@ export const en: Messages = {
       insert_check: "paste verify insertion failed not written",
       follow_edits: "follow edits learn corrections experimental",
       result_cards_stay: "result card overlay disappear stay",
-      done_dwell: "dwell time overlay disappear seconds",
+      done_dwell: "dwell time keep notice overlay disappear close at once seconds",
       refine: "polish clean up filler words punctuation correct refine rewrite",
       output_language: "language translate translation into english japanese",
       refine_service: "ai model provider change model fallback services in use",

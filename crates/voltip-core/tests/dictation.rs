@@ -260,8 +260,9 @@ async fn pipeline_history_secrets_and_engines_through_the_core() {
         node.handle.send(CoreCommand::SetEngines(EngineSettings { output_language: Some(bad.into()), ..remote_engines() })).await.unwrap();
         wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("output_language").then_some(()) } else { None }).await;
     }
-    // docs/dictation.md §2: 插入后提示显示时长 is a number of ms from 300 to 10 000.
-    for ms in [0, 100, 299, 10_001] {
+    // docs/dictation.md §2: 写入后保留提示 is 0 (the pill closes at once) or a number of ms from
+    // 300 to 2000.
+    for ms in [1, 100, 299, 2001, 10_000] {
         node.handle.send(CoreCommand::SetEngines(EngineSettings { done_dwell_ms: ms, ..remote_engines() })).await.unwrap();
         wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("done_dwell_ms").then_some(()) } else { None }).await;
     }
@@ -275,9 +276,8 @@ async fn pipeline_history_secrets_and_engines_through_the_core() {
         output_language: Some("en".into()),
         inject: InjectMode::ClipboardOnly,
         refine_enabled: false,
-        // A number of the user's own, past the old longest choice of 4 s, is taken and kept
-        // (docs/dictation.md §2, user request 2026-12-02).
-        done_dwell_ms: 7300,
+        // A time of the user's own inside 0.3–2 s is taken and kept (docs/dictation.md §2).
+        done_dwell_ms: 1700,
         ..remote_engines()
     };
     node.handle.send(CoreCommand::SetEngines(good.clone())).await.unwrap();
@@ -339,7 +339,7 @@ async fn regression_a_saved_dwell_outside_its_range_does_not_refuse_the_other_en
     })
     .await;
     assert_eq!(settings.engines.done_dwell_ms, 20_000, "the saved number is kept");
-    let custom = EngineSettings { done_dwell_ms: 3500, ..other.clone() };
+    let custom = EngineSettings { done_dwell_ms: 1500, ..other.clone() };
     node.handle.send(CoreCommand::SetEngines(custom.clone())).await.unwrap();
     let settings = wait(&mut node, |e| match e {
         CoreEvent::Settings(s) if s.engines == custom => Some(s.clone()),
@@ -347,9 +347,19 @@ async fn regression_a_saved_dwell_outside_its_range_does_not_refuse_the_other_en
         _ => None,
     })
     .await;
-    assert_eq!(settings.engines.done_dwell_ms, 3500);
-    node.handle.send(CoreCommand::SetEngines(EngineSettings { done_dwell_ms: 10_500, ..other })).await.unwrap();
+    assert_eq!(settings.engines.done_dwell_ms, 1500);
+    node.handle.send(CoreCommand::SetEngines(EngineSettings { done_dwell_ms: 2500, ..other.clone() })).await.unwrap();
     wait(&mut node, |e| if let CoreEvent::Error(m) = e { m.contains("done_dwell_ms").then_some(()) } else { None }).await;
+    // Switched off, the pill closes at once again (0, docs/dictation.md §2).
+    let off = EngineSettings { done_dwell_ms: 0, ..other };
+    node.handle.send(CoreCommand::SetEngines(off.clone())).await.unwrap();
+    let settings = wait(&mut node, |e| match e {
+        CoreEvent::Settings(s) if s.engines == off => Some(s.clone()),
+        CoreEvent::Error(m) if m.contains("done_dwell_ms") => panic!("switching it off refused: {m}"),
+        _ => None,
+    })
+    .await;
+    assert_eq!(settings.engines.done_dwell_ms, 0);
     node.handle.send(CoreCommand::Shutdown).await.unwrap();
 }
 
@@ -638,7 +648,14 @@ async fn the_built_in_services_notice_comes_and_goes() {
     let mut node = built_in_core(dir.path(), &busy);
     wait(&mut node, |e| matches!(e, CoreEvent::Ready { .. }).then_some(())).await;
 
-    let raised = notices(&take_events(&mut node).await);
+    let events = take_events(&mut node).await;
+    // §2: the pill closed at once (写入后保留提示 off); the notice is where the reason is read.
+    assert!(
+        matches!(events.last(), Some(CoreEvent::Dictation(s)) if matches!(s.phase, DictationPhase::Done { refined: false, closes: true, .. })),
+        "{:?}",
+        events.last()
+    );
+    let raised = notices(&events);
     assert!(matches!(raised.as_slice(), [Some(n)] if n.failure == voltip_core::RefineFailure::RateLimited), "{raised:?}");
     assert!(notices(&take_events(&mut node).await).is_empty(), "the same kind again changes nothing");
 

@@ -24,6 +24,7 @@ import {
   phoneTakeFinal,
   sentTextFinal,
   DEFAULT_DONE_DWELL_MS,
+  doneDwellAccepted,
   doneDwellMs,
   defaultEngineSettings,
   defaultOverlayStyle,
@@ -544,7 +545,8 @@ describe("dictation contract (docs/dictation.md)", () => {
       insert_check: true,
       result_cards_stay: true,
       follow_edits: false,
-      done_dwell_ms: 1500,
+      // docs/dictation.md §2: the pill closes at once after a take went in.
+      done_dwell_ms: 0,
     });
     // `#[serde(default)]` everywhere: an empty block is the defaults, an empty status the empty one.
     expect(engineSettingsSchema.parse({})).toEqual(defaultEngineSettings());
@@ -635,18 +637,38 @@ describe("dictation contract (docs/dictation.md)", () => {
   });
 
   it("§2: done_dwell_ms takes any whole number a settings file can hold, so one edited by hand still loads", () => {
-    // The core checks a new 写入后提示显示时长 against its range (0.3–10 s), as it checks
-    // recording.max_minutes. A number outside it, edited by hand or written by a later version,
-    // must not make `core_state` fail to parse: the window would fall back to placeholder settings.
+    // The core checks a new 写入后保留提示 (0, or 0.3–2 s), as it checks recording.max_minutes. A
+    // number outside it, edited by hand or written by another version, must not make `core_state`
+    // fail to parse: the window would fall back to placeholder settings.
     expect(engineSettingsSchema.parse({}).done_dwell_ms).toBe(DEFAULT_DONE_DWELL_MS);
+    expect(DEFAULT_DONE_DWELL_MS).toBe(0);
     expect(engineSettingsSchema.parse({ done_dwell_ms: 100 }).done_dwell_ms).toBe(100);
     expect(engineSettingsSchema.parse({ done_dwell_ms: 500 }).done_dwell_ms).toBe(500);
-    // Rust's u32 reads 0 too, and sends it back in `core_state`.
+    expect(engineSettingsSchema.parse({ done_dwell_ms: 10_000 }).done_dwell_ms).toBe(10_000);
     expect(engineSettingsSchema.parse({ done_dwell_ms: 0 }).done_dwell_ms).toBe(0);
     expect(engineSettingsSchema.safeParse({ done_dwell_ms: -1 }).success).toBe(false);
     expect(engineSettingsSchema.safeParse({ done_dwell_ms: 1.5 }).success).toBe(false);
-    // The notice stays as the core holds the number: 0.3–10 s (user request 2026-12-02).
-    expect([0, 100, 3000, 7300, 20_000].map(doneDwellMs)).toEqual([300, 300, 3000, 7300, 10_000]);
+    // The pill keeps the take's end as the core holds the number: not at all for 0, else 0.3–2 s.
+    expect([0, 1, 120, 300, 1500, 2000, 3000, 10_000, 20_000].map(doneDwellMs)).toEqual([
+      0, 300, 300, 300, 1500, 2000, 2000, 2000, 2000,
+    ]);
+    expect([0, 300, 1000, 2000].every(doneDwellAccepted)).toBe(true);
+    expect([1, 299, 2001, 10_000].some(doneDwellAccepted)).toBe(false);
+  });
+
+  it("§2: a done phase says whether the pill closes at once, and one without the word keeps it", () => {
+    const done = {
+      phase: "done",
+      text: "你好",
+      raw_text: "你好",
+      chars: 2,
+      via: "paste",
+      refined: false,
+      duration_ms: 900,
+      asr_ms: 300,
+    };
+    expect(dictationPhaseSchema.parse({ ...done, closes: true })).toMatchObject({ closes: true });
+    expect(dictationPhaseSchema.parse(done)).not.toHaveProperty("closes");
   });
 });
 
