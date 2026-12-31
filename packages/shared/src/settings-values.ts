@@ -174,8 +174,11 @@ export const switchedWindow: Value = (s, { t }) =>
       : "settings.dictation.switched.pasteHere",
   );
 
-export const doneDwell: Value = (s, { t }) =>
-  `${doneDwellMs(s.settings.engines.done_dwell_ms) / 1000} ${t("settings.dictation.doneDwellUnit")}`;
+/** 写入后保留提示 (docs/dictation.md §2): `关` when the pill closes at once, else how long it stays. */
+export const doneDwell: Value = (s, { t }) => {
+  const ms = doneDwellMs(s.settings.engines.done_dwell_ms);
+  return ms === 0 ? t("common.off") : `${ms / 1000} ${t("settings.dictation.doneDwellUnit")}`;
+};
 
 export const outputLanguage: Value = (s, { t }) =>
   outputLanguageName(s.settings.engines.output_language, t);

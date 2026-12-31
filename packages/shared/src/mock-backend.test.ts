@@ -32,6 +32,7 @@ import {
   MOCK_UPDATE_TICKS,
   PHONE_NOTHING_TO_INSTALL,
   MOCK_UPDATE_TOTAL_BYTES,
+  MOCK_CLOSED_DONE_DWELL_MS,
   MOCK_DICTATION_DWELL_MS,
   MOCK_DICTATION_FAILED_DWELL_MS,
   MOCK_DICTATION_RAW,
@@ -803,15 +804,66 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
       language: "en",
       done_dwell_ms: 20_000,
     });
-    await backend.invoke("settings_set_engines", { engines: { ...saved, done_dwell_ms: 3500 } });
+    await backend.invoke("settings_set_engines", { engines: { ...saved, done_dwell_ms: 1500 } });
     expect(events.filter((e) => e.type === "error")).toEqual([]);
-    expect(backend.peek().settings.engines.done_dwell_ms).toBe(3500);
-    await backend.invoke("settings_set_engines", { engines: { ...saved, done_dwell_ms: 10_500 } });
+    expect(backend.peek().settings.engines.done_dwell_ms).toBe(1500);
+    await backend.invoke("settings_set_engines", { engines: { ...saved, done_dwell_ms: 2500 } });
     expect(events.filter((e) => e.type === "error")).toHaveLength(1);
-    expect(backend.peek().settings.engines.done_dwell_ms).toBe(3500);
+    expect(backend.peek().settings.engines.done_dwell_ms).toBe(1500);
   });
 
-  it("docs/dictation.md §2: 写入后提示显示时长 sets how long a paste and 重新识别 stay, takes 0.3–10 s, and leaves a cancel alone", async () => {
+  it("docs/dictation.md §2: by default the pill closes at once after a paste and 重新识别, and the take's end stays 1.5 s", async () => {
+    const backend = new MockBackend({
+      now: () => clock,
+      history: [],
+      audioCache: [
+        { id: "r1", at_ms: T0, duration_ms: 3000, bytes: 96_044, status: { kind: "cancelled" } },
+      ],
+    });
+    expect(backend.peek().settings.engines.done_dwell_ms).toBe(0);
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + 3200);
+    await backend.invoke("dictation_stop");
+    tick(MOCK_ASR_MS + MOCK_REFINE_MS);
+    expect(backend.peek().dictation.phase).toMatchObject({
+      phase: "done",
+      via: "paste",
+      closes: true,
+    });
+    tick(MOCK_CLOSED_DONE_DWELL_MS - 1);
+    expect(backend.peek().dictation.phase.phase).toBe("done");
+    tick(1);
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+
+    await backend.invoke("audio_retake", { id: "r1" });
+    tick(MOCK_ASR_MS + MOCK_REFINE_MS);
+    expect(backend.peek().dictation.phase).toMatchObject({
+      phase: "done",
+      via: "clipboard",
+      closes: true,
+    });
+    tick(MOCK_CLOSED_DONE_DWELL_MS);
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+
+    // A take whose window changed is a result card: it keeps its own dwell and the pill.
+    backend.simulateWindowSwitch(true);
+    await backend.invoke("settings_set_engines", {
+      engines: { ...defaultEngineSettings(), result_cards_stay: false },
+    });
+    await backend.invoke("dictation_start");
+    tick(MOCK_MIC_READY_MS + 3200);
+    await backend.invoke("dictation_stop");
+    tick(MOCK_ASR_MS + MOCK_REFINE_MS);
+    const card = backend.peek().dictation.phase;
+    expect(card).toMatchObject({ phase: "done", clipboard_code: "target_changed" });
+    expect(card).not.toHaveProperty("closes");
+    tick(MOCK_DICTATION_FAILED_DWELL_MS - 1);
+    expect(backend.peek().dictation.phase.phase).toBe("done");
+    tick(1);
+    expect(backend.peek().dictation.phase.phase).toBe("idle");
+  });
+
+  it("docs/dictation.md §2: 写入后保留提示 keeps a paste and 重新识别 0.3–2 s, takes only 0 or that range, and leaves a cancel alone", async () => {
     const backend = new MockBackend({
       now: () => clock,
       history: [],
@@ -820,24 +872,25 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
       ],
     });
     const events = collect(backend);
-    for (const ms of [0, 100, 299, 10_001]) {
+    for (const ms of [1, 100, 299, 2001, 10_000]) {
       await backend.invoke("settings_set_engines", {
         engines: { ...defaultEngineSettings(), done_dwell_ms: ms },
       });
     }
     expect(events).toEqual(
-      Array.from({ length: 4 }, () => ({
+      Array.from({ length: 5 }, () => ({
         type: "error",
-        message: "done_dwell_ms: 写入后提示显示时长须在 300–10000 毫秒之间",
+        message: "done_dwell_ms: 写入后保留提示的时长须为 0 或 300–2000 毫秒",
       })),
     );
     expect(backend.peek().settings.engines.done_dwell_ms).toBe(DEFAULT_DONE_DWELL_MS);
-    // A number of the user's own (user request 2026-12-02), past the old longest choice of 4 s.
-    await backend.invoke("settings_set_engines", {
-      engines: { ...defaultEngineSettings(), done_dwell_ms: 7300 },
-    });
-    expect(events.filter((e) => e.type === "error")).toHaveLength(4);
-    expect(backend.peek().settings.engines.done_dwell_ms).toBe(7300);
+    for (const ms of [300, 2000, 0]) {
+      await backend.invoke("settings_set_engines", {
+        engines: { ...defaultEngineSettings(), done_dwell_ms: ms },
+      });
+      expect(events.filter((e) => e.type === "error")).toHaveLength(5);
+      expect(backend.peek().settings.engines.done_dwell_ms).toBe(ms);
+    }
 
     await backend.invoke("settings_set_engines", {
       engines: { ...defaultEngineSettings(), done_dwell_ms: 500 },
@@ -847,6 +900,7 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     await backend.invoke("dictation_stop");
     tick(MOCK_ASR_MS + MOCK_REFINE_MS);
     expect(backend.peek().dictation.phase).toMatchObject({ phase: "done", via: "paste" });
+    expect(backend.peek().dictation.phase).not.toHaveProperty("closes");
     tick(499);
     expect(backend.peek().dictation.phase.phase).toBe("done");
     tick(1);
@@ -892,13 +946,14 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
     };
     backend.simulateRefineFailure("quota");
     await take();
+    expect(backend.peek().dictation.phase).not.toHaveProperty("closes");
     staysFor(MOCK_DICTATION_DWELL_MS);
-    // A longer time of the user's own stands.
+    // The longest time of the user's own is shorter.
     await backend.invoke("settings_set_engines", {
-      engines: { ...defaultEngineSettings(), done_dwell_ms: 4000 },
+      engines: { ...defaultEngineSettings(), done_dwell_ms: 2000 },
     });
     await take();
-    staysFor(4000);
+    staysFor(MOCK_DICTATION_DWELL_MS);
   });
 
   it("regression: 开始听写 starts a real session and shows the phase; 停止 finishes with the inserted text", async () => {
@@ -969,6 +1024,8 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
         insert_ms: 0,
         done_ms: MOCK_MIC_READY_MS + 3200 + MOCK_ASR_MS + MOCK_REFINE_MS,
       },
+      // docs/dictation.md §2: by default the pill closes at once.
+      closes: true,
     });
     expect(backend.peek().history_recent[0]?.timing).toEqual(
       done.phase === "done" ? done.timing : undefined,
@@ -1183,6 +1240,7 @@ describe("MockBackend dictation pipeline (docs/dictation.md §2)", () => {
         released_ms: MOCK_MIC_READY_MS + 1000,
         asr_ms: MOCK_ASR_MS,
       }),
+      closes: true,
     });
     expect(backend.peek().history_recent[0]).toMatchObject({
       refined: false,
@@ -3105,6 +3163,7 @@ describe("MockBackend output modes (docs/dictation.md §12)", () => {
       mode: "streaming_final",
       segments: [committed, { text: last.current, start_ms: committed.end_ms, end_ms: duration }],
       timing: expect.objectContaining({ asr_ms: MOCK_FINALIZE_MS, refine_ms: MOCK_REFINE_MS }),
+      closes: true,
     });
     expect(backend.peek().history_recent[0]).toMatchObject({
       mode: "streaming_final",

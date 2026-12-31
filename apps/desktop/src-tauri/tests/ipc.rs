@@ -1998,6 +1998,7 @@ fn overlay_pill_and_hotkey_edges_follow_the_dictation_contract() {
         check: None,
         timing: None,
         rest: None,
+        closes: false,
     };
     assert_eq!(pill_for(&done), Some("inserted"));
     // docs/dictation.md §36: a home take's answer is a card of its own, nothing inserted.

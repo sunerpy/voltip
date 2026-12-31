@@ -195,6 +195,7 @@ import {
   MIN_SERVE_PORT,
   MAX_MINUTES_CHOICES,
   DONE_DWELL_MS_RANGE,
+  doneDwellAccepted,
   doneDwellMs,
   HISTORY_RECENT,
   type ChatThinking,
@@ -648,6 +649,9 @@ export const MOCK_IMPORT_SEGMENTS: readonly { raw: string; refined: string }[] =
 ];
 export const MOCK_DICTATION_DWELL_MS = 2500;
 export const MOCK_DICTATION_FAILED_DWELL_MS = 6000;
+/** `voltip_core::CLOSED_DONE_DWELL`: how long a `done` the pill closes at once stays before idle
+ *  (docs/dictation.md §2), for the main window's line about the take. */
+export const MOCK_CLOSED_DONE_DWELL_MS = 1500;
 /** `voltip_core::dictation::engine::WINDOW_CHANGED`: why a take whose window changed was copied
  *  (docs/dictation.md §14.3). */
 export const MOCK_WINDOW_CHANGED = "开始听写时的窗口已不在前台，文字只复制到剪贴板";
@@ -6318,16 +6322,15 @@ export class MockBackend implements Backend {
       this.emit({ type: "error", message: `output_language: ${output.refused}` });
       return;
     }
-    // docs/dictation.md §2: a number of ms the settings page takes, as the core checks; a
-    // number already saved (a settings file edited by hand) stays.
+    // docs/dictation.md §2: 0 (the pill closes at once) or a number of ms the settings page
+    // takes, as the core checks; a number already saved (a settings file edited by hand) stays.
     if (
       engines.done_dwell_ms !== this.state.settings.engines.done_dwell_ms &&
-      (engines.done_dwell_ms < DONE_DWELL_MS_RANGE.min ||
-        engines.done_dwell_ms > DONE_DWELL_MS_RANGE.max)
+      !doneDwellAccepted(engines.done_dwell_ms)
     ) {
       this.emit({
         type: "error",
-        message: `done_dwell_ms: 写入后提示显示时长须在 ${DONE_DWELL_MS_RANGE.min}–${DONE_DWELL_MS_RANGE.max} 毫秒之间`,
+        message: `done_dwell_ms: 写入后保留提示的时长须为 0 或 ${DONE_DWELL_MS_RANGE.min}–${DONE_DWELL_MS_RANGE.max} 毫秒`,
       });
       return;
     }
@@ -7050,6 +7053,8 @@ export class MockBackend implements Backend {
       };
       this.recordHistory(entry);
       this.settleRecording({ kind: "recognized", entry: entry.id });
+      // 重新识别 copies on purpose: it stays as long as 写入后保留提示 says (§2), as in the core.
+      const kept = this.doneDwell(refineFailure);
       this.emitPhase({
         phase: "done",
         text,
@@ -7067,9 +7072,9 @@ export class MockBackend implements Backend {
               refine_failure: refineFailure,
               ...(refineFailure === "unconfigured" ? {} : { refine_error: MOCK_REFINE_FAILED }),
             }),
+        ...(kept.closes ? { closes: true } : {}),
       });
-      // 重新识别 copies on purpose: it stays as long as 写入后提示显示时长 says (§2), as in the core.
-      this.dwell(this.doneDwellMs(refineFailure), session);
+      this.dwell(kept.ms, session);
     };
     this.laterDictation(MOCK_ASR_MS, () => {
       if (this.state.dictation.session !== session) return;
@@ -7825,6 +7830,7 @@ export class MockBackend implements Backend {
         stage("inserting");
         this.laterDictation(MOCK_FINALIZE_MS, () => {
           if (this.session() !== session) return;
+          const kept = this.doneDwell();
           this.emitPhase({
             phase: "done",
             text: shown.text,
@@ -7835,8 +7841,9 @@ export class MockBackend implements Backend {
             duration_ms: 0,
             asr_ms: 0,
             mode: "whole_take",
+            ...(kept.closes ? { closes: true } : {}),
           });
-          this.dwell(this.doneDwellMs(), session);
+          this.dwell(kept.ms, session);
         });
         return;
       }
@@ -8251,6 +8258,10 @@ export class MockBackend implements Backend {
         ...(failedOver === undefined ? {} : { live_error: failedOver }),
         timing,
       };
+      const card = switched || refused || unavailable || check === "not_written";
+      // docs/dictation.md §2: a result card keeps its own dwell; a take that went in stays as
+      // 写入后保留提示 says.
+      const kept = card ? undefined : this.doneDwell(refineFailure);
       const done: DictationPhase = {
         phase: "done",
         text,
@@ -8273,6 +8284,7 @@ export class MockBackend implements Backend {
         ...(unavailable ? { clipboard_code: "remote_unavailable" as const } : {}),
         ...checked,
         ...(rest.trim().length === 0 ? {} : { rest }),
+        ...(kept?.closes === true ? { closes: true } : {}),
       };
       const entry: HistoryEntry = {
         id: this.uuid(),
@@ -8314,12 +8326,7 @@ export class MockBackend implements Backend {
       this.settleRecording({ kind: "recognized", entry: entry.id });
       if (this.role === "phone") this.phoneClipboard = text;
       this.emitPhase(done);
-      const card = switched || refused || unavailable || check === "not_written";
-      this.dwellOrPin(
-        card ? MOCK_DICTATION_FAILED_DWELL_MS : this.doneDwellMs(refineFailure),
-        session,
-        card,
-      );
+      this.dwellOrPin(kept?.ms ?? MOCK_DICTATION_FAILED_DWELL_MS, session, card);
     };
     this.laterDictation(asrMs, () => {
       if (this.state.dictation.session !== session) return;
@@ -8475,6 +8482,7 @@ export class MockBackend implements Backend {
           if (this.state.dictation.session !== session) return;
           const via = engines.inject === "clipboard_only" ? "clipboard" : "paste";
           this.recordHistory(row({ kind: "inserted", via }));
+          const kept = this.doneDwell();
           this.emitPhase({
             phase: "done",
             text,
@@ -8486,8 +8494,9 @@ export class MockBackend implements Backend {
             asr_ms: MOCK_ASR_MS,
             refine_ms: MOCK_REFINE_MS,
             mode: "whole_take",
+            ...(kept.closes ? { closes: true } : {}),
           });
-          this.dwell(this.doneDwellMs(), session);
+          this.dwell(kept.ms, session);
         });
       });
     });
@@ -8577,6 +8586,8 @@ export class MockBackend implements Backend {
             ...(context === undefined ? {} : { app: context.app }),
           };
           this.recordHistory(entry);
+          const card = check === "not_written";
+          const kept = card ? undefined : this.doneDwell();
           this.emitPhase({
             phase: "done",
             text,
@@ -8589,13 +8600,9 @@ export class MockBackend implements Backend {
             refine_ms: MOCK_REFINE_MS,
             mode: "whole_take",
             ...checked,
+            ...(kept?.closes === true ? { closes: true } : {}),
           });
-          const card = check === "not_written";
-          this.dwellOrPin(
-            card ? MOCK_DICTATION_FAILED_DWELL_MS : this.doneDwellMs(),
-            session,
-            card,
-          );
+          this.dwellOrPin(kept?.ms ?? MOCK_DICTATION_FAILED_DWELL_MS, session, card);
         });
       });
     });
@@ -8740,15 +8747,19 @@ export class MockBackend implements Backend {
     this.dwell(ms, session);
   }
 
-  /** How long a paste, or a copy on purpose, stays (docs/dictation.md §2, `voltip_core::done_dwell`):
-   *  the usual dwell at least when the pill also says why the text was not polished — once in a run
-   *  when no AI service is set up (§3.19). */
-  private doneDwellMs(refineFailure?: RefineFailure): number {
+  /** How long a paste, or a copy on purpose, stays (docs/dictation.md §2, `voltip_core::done_dwell`),
+   *  and whether the pill closes at once (写入后保留提示 off): the usual dwell at least when the pill
+   *  also says why the text was not polished — once in a run when no AI service is set up (§3.19). */
+  private doneDwell(refineFailure?: RefineFailure): { ms: number; closes: boolean } {
     const chosen = doneDwellMs(this.state.settings.engines.done_dwell_ms);
-    if (refineFailure === undefined) return chosen;
-    const told = refineFailure === "unconfigured" && this.setupTold;
-    if (refineFailure === "unconfigured") this.setupTold = true;
-    return told ? chosen : Math.max(chosen, MOCK_DICTATION_DWELL_MS);
+    if (refineFailure !== undefined) {
+      const told = refineFailure === "unconfigured" && this.setupTold;
+      if (refineFailure === "unconfigured") this.setupTold = true;
+      if (!told) return { ms: Math.max(chosen, MOCK_DICTATION_DWELL_MS), closes: false };
+    }
+    return chosen === 0
+      ? { ms: MOCK_CLOSED_DONE_DWELL_MS, closes: true }
+      : { ms: chosen, closes: false };
   }
 
   private dwell(ms: number, session: number) {

@@ -531,13 +531,20 @@ function failedUnseen({ phase, kind }: DictationStatus): boolean {
   );
 }
 
+/** A take that went in, which the pill does not keep (docs/dictation.md §2: 写入后保留提示 off):
+ *  it closes as the take ends, the way it goes on `idle`, as in the shell's `pill_for`. */
+function closesAtOnce(phase: DictationPhase): boolean {
+  return phase.phase === "done" && phase.closes === true;
+}
+
 /** The take's pill in the live window; `undefined` paints nothing. With the pill off that is every
  *  phase but a question's answer and a translation or question that failed (docs/dictation.md
  *  §39.3), as in the shell's `shown_for`: the window comes up for the answer and goes a frame after
  *  the next take began, and neither the step before nor that take is to be seen in it. The same goes
- *  for a press that has not said what it is for (§13.1). */
+ *  for a press that has not said what it is for (§13.1), and for a take that went in when the pill
+ *  closes at once (§2). */
 function takePill({ off, dictation }: OverlayView): PillState | undefined {
-  if (dictation.undecided === true) return undefined;
+  if (dictation.undecided === true || closesAtOnce(dictation.phase)) return undefined;
   return off && dictation.phase.phase !== "replied" && !failedUnseen(dictation)
     ? undefined
     : pillStateFor(dictation.phase);
@@ -619,7 +626,12 @@ function BrokenPill({ state }: OverlayProps) {
     boxed: false,
   });
   const { phase } = dictation.phase;
-  if (useOverlayWindowState(state) !== LIVE_STATE || phase === "idle" || settings.overlay === "off")
+  if (
+    useOverlayWindowState(state) !== LIVE_STATE ||
+    phase === "idle" ||
+    closesAtOnce(dictation.phase) ||
+    settings.overlay === "off"
+  )
     return <PillFrame extent={extent} theme={resolvedTheme} state="blank" />;
   const running = phase === "listening" || phase === "processing";
   const close = t(running ? "ui.pill.escCancel" : "insertCheck.card.close");

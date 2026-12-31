@@ -2,7 +2,8 @@
 //! of the primary monitor, that shows one pill state. It follows the core's dictation phase
 //! ([`follow_dictation`]): `listening` while the microphone is open and it is known what the take is
 //! for ([`shown_for`]), `processing`, then `inserted` / `error` / `cancelled` for the dwell, and
-//! hidden again on `Idle`.
+//! hidden again on `Idle`. A take that went in hides it at once when 写入后保留提示 is off
+//! (`Done.closes`, docs/dictation.md §2): the window goes the way it goes on `Idle`.
 //!
 //! Lifecycle: the window is **prewarmed** hidden at startup and then
 //! only shown / hidden, never created per use, so the first press does not pay for a webview and
@@ -590,6 +591,8 @@ pub fn pill_for(phase: &DictationPhase) -> Option<&'static str> {
         DictationPhase::Idle => None,
         DictationPhase::Listening { .. } => Some("listening"),
         DictationPhase::Processing { .. } => Some("processing"),
+        // docs/dictation.md §2: 写入后保留提示 is off, the pill closes as the take went in.
+        DictationPhase::Done { closes: true, .. } => None,
         DictationPhase::Done { .. } => Some("inserted"),
         // A home take's answer card (docs/dictation.md §36): nothing was inserted.
         DictationPhase::Answered { .. } => Some("answered"),
@@ -1421,6 +1424,43 @@ mod tests {
         reveal(&pill, &slot, "processing", false).unwrap();
         assert_eq!(pill.restores.get(), 0);
         assert!(pill.visible.get());
+    }
+
+    /// A `Done` of `text` pasted at the cursor; `closes` as 写入后保留提示 says (docs/dictation.md §2).
+    fn pasted(closes: bool) -> DictationPhase {
+        DictationPhase::Done {
+            text: "你好".into(),
+            raw_text: "你好".into(),
+            chars: 2,
+            via: voltip_core::dictation::Via::Paste,
+            refined: false,
+            duration_ms: 900,
+            asr_ms: 300,
+            refine_ms: None,
+            refine_error: None,
+            refine_failure: None,
+            mode: voltip_core::dictation::OutputMode::WholeTake,
+            segments: None,
+            live_error: None,
+            clipboard_code: None,
+            check: None,
+            timing: None,
+            rest: None,
+            closes,
+        }
+    }
+
+    /// docs/dictation.md §2: with 写入后保留提示 off the pill closes as the take went in: the shell
+    /// hides it on that `Done`, as on `Idle`, the pill off or not. Kept, it shows 已写入.
+    #[test]
+    fn a_done_the_pill_closes_at_once_hides_it() {
+        let place = PillPlace { placement: OverlayPlacement::Bottom, position: None };
+        assert_eq!(pill_for(&pasted(true)), None);
+        assert_eq!(shown_at(&pasted(true), TakeKind::Dictation, &place), None);
+        assert_eq!(shown_at(&pasted(true), TakeKind::Edit, &place), None, "a voice edit that went in");
+        assert_eq!(pill_for(&pasted(false)), Some("inserted"));
+        assert_eq!(shown_at(&pasted(false), TakeKind::Dictation, &place), Some(place.in_force()));
+        assert_eq!(pill_for(&DictationPhase::Idle), None);
     }
 
     /// docs/dictation.md §28: 复制上一条结果 flashes the pill only between takes, never over a take

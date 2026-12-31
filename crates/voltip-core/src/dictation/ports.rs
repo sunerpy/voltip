@@ -1296,21 +1296,31 @@ pub const MIN_RECORDING: Duration = Duration::from_millis(300);
 pub const MAX_EDIT_SELECTION_CHARS: usize = super::long::REFINE_MAX_CHARS;
 /// How long a terminal state (`Done` / `Cancelled` / `Failed` without text) stays before `Idle`.
 pub const DWELL: Duration = Duration::from_millis(2500);
-/// The shortest 设置 › 说话「插入后提示显示时长」 takes for a `Done` that was pasted, or copied on
-/// purpose, in ms (`EngineSettings.done_dwell_ms`, docs/dictation.md §2).
+/// The shortest time 设置 › 说话「写入后保留提示」 keeps the pill after a `Done` that was pasted,
+/// or copied on purpose, in ms (`EngineSettings.done_dwell_ms`, docs/dictation.md §2).
 pub const MIN_DONE_DWELL_MS: u32 = 300;
-/// The longest it takes: any number of ms in between is the user's to set (user request
-/// 2026-12-02; until then seven fixed choices from 0.3 to 4 s).
-pub const MAX_DONE_DWELL_MS: u32 = 10_000;
-/// The default of `EngineSettings.done_dwell_ms`. Shorter than [`DWELL`]: a take that worked is in
-/// the text already, and the pill is in the way of it.
-pub const DEFAULT_DONE_DWELL_MS: u32 = 1500;
-/// How long a `Done` that was pasted, or copied on purpose, stays (docs/dictation.md §2): `ms`,
-/// held to [`MIN_DONE_DWELL_MS`]–[`MAX_DONE_DWELL_MS`]. `SetEngines` takes only a number in that
-/// range, but a settings file edited by hand may hold any number.
+/// The longest time it keeps the pill.
+pub const MAX_DONE_DWELL_MS: u32 = 2000;
+/// The default of `EngineSettings.done_dwell_ms`: `0`, the pill closes at once. A take that worked
+/// is in the text already, and the pill is in the way of it.
+pub const DEFAULT_DONE_DWELL_MS: u32 = 0;
+/// How long the pill keeps a `Done` that was pasted, or copied on purpose (docs/dictation.md §2):
+/// nothing for `0` (it closes at once, `Done.closes`), any other `ms` held to
+/// [`MIN_DONE_DWELL_MS`]–[`MAX_DONE_DWELL_MS`]. `SetEngines` takes only what
+/// [`done_dwell_accepted`] takes, but a settings file edited by hand, or saved by an earlier version
+/// (up to 10 s), may hold any number.
 pub fn done_dwell(ms: u32) -> Duration {
-    Duration::from_millis(u64::from(ms.clamp(MIN_DONE_DWELL_MS, MAX_DONE_DWELL_MS)))
+    if ms == 0 { Duration::ZERO } else { Duration::from_millis(u64::from(ms.clamp(MIN_DONE_DWELL_MS, MAX_DONE_DWELL_MS))) }
 }
+/// Whether `SetEngines` takes `ms` as a new `EngineSettings.done_dwell_ms`: `0` (the pill closes at
+/// once) or a time from [`MIN_DONE_DWELL_MS`] to [`MAX_DONE_DWELL_MS`].
+pub fn done_dwell_accepted(ms: u32) -> bool {
+    ms == 0 || (MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS).contains(&ms)
+}
+/// How long a `Done` the pill closes at once (`Done.closes`, docs/dictation.md §2) stays before
+/// `Idle`: the main window's and the phone's line about the take come and go with the phase, and
+/// stay as long as they did when the pill stayed 1.5 s by default. A new take starts at any time.
+pub const CLOSED_DONE_DWELL: Duration = Duration::from_millis(1500);
 /// How long `Failed` with recoverable text stays before `Idle` (the pill offers "copy").
 pub const DWELL_WITH_TEXT: Duration = Duration::from_secs(6);
 /// Minimum interval between two `Listening.live` updates from partial results (12.5 Hz).
@@ -1328,20 +1338,45 @@ pub const PROBE_DEADLINE: Duration = Duration::from_millis(100);
 mod tests {
     use super::*;
 
-    /// docs/dictation.md §2: 插入后提示显示时长 defaults to 1.5 s and takes any number of
-    /// ms from 0.3 to 10 s (user request 2026-12-02: 「让时长可以自定义，而不是写死」); a number
-    /// from a hand-edited settings file is held to that range.
+    /// docs/dictation.md §2: by default the pill closes at once after a paste or a copy on purpose
+    /// (`0`); 写入后保留提示 keeps it from 0.3 to 2 s. A saved number from 1 to 299 ms is kept for
+    /// 0.3 s, one past 2 s (an earlier version took up to 10 s, and a file may be edited by hand)
+    /// for 2 s.
     #[test]
-    fn the_done_dwell_defaults_to_a_short_one_and_holds_a_stored_number_to_its_range() {
-        assert_eq!(done_dwell(DEFAULT_DONE_DWELL_MS), Duration::from_millis(1500));
-        assert!(done_dwell(DEFAULT_DONE_DWELL_MS) < DWELL, "a take that failed or was cancelled stays longer");
-        assert!((MIN_DONE_DWELL_MS..=MAX_DONE_DWELL_MS).contains(&DEFAULT_DONE_DWELL_MS));
-        assert_eq!(done_dwell(50), Duration::from_millis(300));
-        assert_eq!(done_dwell(300), Duration::from_millis(300));
-        assert_eq!(done_dwell(3000), Duration::from_millis(3000));
-        assert_eq!(done_dwell(7300), Duration::from_millis(7300), "a number of the user's own, past the old longest choice");
-        assert_eq!(done_dwell(10_000), Duration::from_secs(10));
-        assert_eq!(done_dwell(20_000), Duration::from_secs(10));
+    fn the_pill_closes_at_once_by_default_and_a_kept_notice_is_held_to_its_range() {
+        assert_eq!(DEFAULT_DONE_DWELL_MS, 0);
+        assert_eq!(done_dwell(DEFAULT_DONE_DWELL_MS), Duration::ZERO, "closes at once");
+        assert_eq!((MIN_DONE_DWELL_MS, MAX_DONE_DWELL_MS), (300, 2000));
+        for (saved, kept) in [
+            (0, 0),
+            (1, 300),
+            (120, 300),
+            (299, 300),
+            (300, 300),
+            (1000, 1000),
+            (1500, 1500),
+            (2000, 2000),
+            (2001, 2000),
+            (3000, 2000),
+            (10_000, 2000),
+            (u32::MAX, 2000),
+        ] {
+            assert_eq!(done_dwell(saved), Duration::from_millis(kept), "{saved} ms saved");
+        }
+        assert!(done_dwell(MAX_DONE_DWELL_MS) < DWELL, "a take that failed or was cancelled stays longer");
+        // The main window's and the phone's line about the take stay as long as before.
+        assert_eq!(CLOSED_DONE_DWELL, Duration::from_millis(1500));
+    }
+
+    /// docs/dictation.md §2: `SetEngines` takes only `0` (closes at once) or a time in the range.
+    #[test]
+    fn a_new_done_dwell_is_zero_or_inside_the_range() {
+        for ms in [0, 300, 301, 1000, 1999, 2000] {
+            assert!(done_dwell_accepted(ms), "{ms}");
+        }
+        for ms in [1, 120, 299, 2001, 3000, 10_000, u32::MAX] {
+            assert!(!done_dwell_accepted(ms), "{ms}");
+        }
     }
 
     #[test]

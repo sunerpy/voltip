@@ -493,7 +493,7 @@ export function OverlayPart() {
               />
             </StatusRow>
           ))}
-        {/* How long a result stays is set where the writing is (说话 › 写入方式). */}
+        {/* Whether, and how long, a result stays is set where the writing is (说话 › 写入方式). */}
         <SettingsLinkRow
           icon="clock"
           label={t("settings.dictation.doneDwellLabel")}

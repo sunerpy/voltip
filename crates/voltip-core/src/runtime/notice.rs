@@ -147,6 +147,7 @@ mod tests {
             check: None,
             timing: None,
             rest: None,
+            closes: false,
         }
     }
 

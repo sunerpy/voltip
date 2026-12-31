@@ -170,6 +170,7 @@ const SPEAK_HELP: readonly string[] = [
   "insertCheck.settings.followHelp",
   "insertCheck.settings.stayHelp",
   "settings.dictation.doneDwellHelp",
+  "settings.dictation.doneDwellTimeHelp",
 ];
 
 function specSheetOnly(path: string): boolean {

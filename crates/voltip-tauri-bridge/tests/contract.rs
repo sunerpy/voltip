@@ -918,6 +918,8 @@ fn done_phase() -> DictationPhase {
         check: Some(InsertCheck::Written),
         timing: Some(Box::new(take_timing())),
         rest: None,
+        // docs/dictation.md §2: 写入后保留提示 off, the default: the pill closes at once.
+        closes: true,
     }
 }
 
@@ -942,6 +944,7 @@ fn streamed_done_phase() -> DictationPhase {
         check: None,
         timing: None,
         rest: None,
+        closes: false,
     }
 }
 
@@ -968,6 +971,7 @@ fn fallen_back_done_phase() -> DictationPhase {
                 check: None,
                 timing: None,
                 rest: None,
+                closes: false,
             }
         }
         other => other,
@@ -2567,6 +2571,7 @@ fn all_events() -> Vec<UiEvent> {
                 check: None,
                 timing: None,
                 rest: None,
+                closes: false,
             },
             session: 8,
             context: None,
@@ -2601,6 +2606,7 @@ fn all_events() -> Vec<UiEvent> {
                 check: None,
                 timing: None,
                 rest: None,
+                closes: false,
             },
             session: 8,
             context: None,
@@ -2634,6 +2640,7 @@ fn all_events() -> Vec<UiEvent> {
                 check: Some(InsertCheck::NotWritten),
                 timing: None,
                 rest: None,
+                closes: false,
             },
             session: 9,
             context: None,
@@ -3058,6 +3065,7 @@ fn all_events() -> Vec<UiEvent> {
                 check: None,
                 timing: None,
                 rest: None,
+                closes: false,
             },
             session: 20,
             context: Some(TakeContext { app: AppRef { id: "slack".into(), name: "Slack".into() }, scene: None }),
@@ -3173,6 +3181,7 @@ fn all_events() -> Vec<UiEvent> {
                 check: None,
                 timing: None,
                 rest: None,
+                closes: false,
             },
             session: 26,
             context: None,
@@ -3207,6 +3216,7 @@ fn all_events() -> Vec<UiEvent> {
                 check: None,
                 timing: None,
                 rest: Some("今天天气很好。".into()),
+                closes: false,
             },
             session: 8,
             context: None,

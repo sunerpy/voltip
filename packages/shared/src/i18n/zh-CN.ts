@@ -3784,9 +3784,11 @@ export const zhCN = {
       switchedLabel: "处理期间切换了窗口",
       switchedHelp: "处理时换了窗口，默认只复制，避免粘贴到错误位置；语音编辑总是只复制。",
       switched: { copyOnly: "只复制", pasteHere: "粘贴到当前窗口" },
-      /** docs/dictation.md §2: `engines.done_dwell_ms`. */
-      doneDwellLabel: "写入后提示显示时长",
-      doneDwellHelp: "文字写入后悬浮窗提示停留的时长，0.3–10 秒；其他提示的时长不变。",
+      /** docs/dictation.md §2: `engines.done_dwell_ms`; off (`0`), the pill closes at once. */
+      doneDwellLabel: "写入后保留提示",
+      doneDwellHelp: "打开后，文字写入后悬浮窗再停留片刻；其他提示的时长不变。",
+      doneDwellTimeLabel: "保留时长",
+      doneDwellTimeHelp: "文字写入后悬浮窗停留的时长，0.3–2 秒。",
       doneDwellUnit: "秒",
       doneDwellShorter: "减少 {n} 秒",
       doneDwellLonger: "增加 {n} 秒",
@@ -5881,7 +5883,7 @@ export const zhCN = {
       insert_check: "粘贴 核对 检查写入 没有写入 插入失败",
       follow_edits: "跟随修改 纠错 学习 改正 实验",
       result_cards_stay: "结果卡 卡片 悬浮窗 消失 停留",
-      done_dwell: "提示时长 停留 悬浮窗 消失 秒",
+      done_dwell: "提示时长 保留时长 停留 悬浮窗 消失 立即关闭 立即收起 秒",
       refine: "自动润色 润色 整理 去口头禅 标点 纠错 大模型 AI 模型",
       output_language: "语言 翻译 译文 翻译成 英文 日文 中译英",
       refine_service: "AI 模型 大模型 服务商 更换模型 润色模型 候补 润色与问答模型 所用服务",
