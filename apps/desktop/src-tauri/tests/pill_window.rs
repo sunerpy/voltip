@@ -1,6 +1,6 @@
 //! The pill's real window on a real X server (docs/dictation.md §38, §39.10): the shell's own
 //! `overlay` functions on the WebKitGTK runtime, and what the X server says of the window. The page
-//! is not the pill's (the asset protocol answers 404); it is the window that is looked at.
+//! is not the pill's but a blank one ([`BlankPage`]); it is the window that is looked at.
 //!
 //! One test, because GTK belongs to the first thread that starts it. It needs an X server and
 //! xdotool, so it is ignored: CI runs it under Xvfb (`smoke-desktop`):
@@ -9,10 +9,12 @@
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::borrow::Cow;
 use std::process::Command;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
 use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Listener as _, Manager as _, Wry};
 use voltip_core::{DictationPhase, DictationStatus, FailureCode, OverlayPlacement, TakeKind};
@@ -39,6 +41,29 @@ type Loads = mpsc::Receiver<PageLoadEvent>;
 /// Until the page's next load event is `event`.
 fn until_load(loads: &Loads, event: PageLoadEvent, what: &str) {
     while loads.recv_timeout(WAIT).expect(what) != event {}
+}
+
+/// The window's page: blank, and like the pill's, whose frame is as tall as the window and hides
+/// what does not fit, never taller than its window. WebKitGTK asks for the height of what its page
+/// lays out beyond its view, and a GTK window that cannot be resized takes the height its content
+/// asks for, above its own limits. Without a page the asset protocol answered with the text `asset
+/// not found: index.html`, which the hidden view, one pixel wide, laid out a letter a line: the
+/// window came up 431 px high.
+struct BlankPage;
+
+impl tauri::Assets<Wry> for BlankPage {
+    fn get(&self, key: &AssetKey) -> Option<Cow<'_, [u8]>> {
+        let page = b"<!doctype html><html style=\"height:100%\"><body style=\"margin:0;height:100%;overflow:hidden\"></body></html>";
+        (key.as_ref() == "/index.html").then_some(Cow::Borrowed(page.as_slice()))
+    }
+
+    fn iter(&self) -> Box<AssetsIter<'_>> {
+        Box::new(std::iter::empty())
+    }
+
+    fn csp_hashes(&self, _: &AssetKey) -> Box<dyn Iterator<Item = CspHash<'_>> + '_> {
+        Box::new(std::iter::empty())
+    }
 }
 
 struct Pill {
@@ -354,7 +379,7 @@ fn the_real_window_grows_from_the_pill_and_a_drag_keeps_the_pills_own_place() {
         })
         .manage(OverlaySlot::default())
         .manage(PillStacking::default())
-        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .build(tauri::test::mock_context(BlankPage))
         .expect("the app");
     overlay::prewarm(app.handle()).expect("the pill's window");
     let handle = app.handle().clone();
