@@ -177,7 +177,7 @@ Recording system audio needs macOS 14.6 or later on a Mac, and a PulseAudio or P
 
 ### Silent ready sound <StatusTag status="building" />
 
-Some Bluetooth headsets cut off their microphone after a few seconds when nothing plays on them. For these, **“Ready to speak” sound** has a third choice besides **Off** and **On**: **Silent**. No sound plays and nothing in the recording is silenced, but Voltip plays silence on the system's default output device for as long as you record, so the headset should be that device too. Like **On**, it works only when the recording source is **Microphone**, and with Bluetooth headphones it may switch the system to its call mode.
+Some Bluetooth headsets cut off their microphone after a few seconds when nothing plays on them. For these, **“Ready to speak” sound** has a third choice besides **Off** and **On**: **Silent**. No sound plays and nothing in the recording is silenced, but Voltip plays silence on the system's default output device for as long as you record, so it helps only when the headset is the default output device. On Windows, one Bluetooth headset may appear as two output devices, one with Stereo in its name and one with Hands-Free; the silence goes only to the one set as default. Like **On**, it works only when the recording source is **Microphone**, and with Bluetooth headphones it may switch the system to its call mode.
 
 ### Switch the recording source on the home page
 
